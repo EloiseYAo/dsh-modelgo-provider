@@ -63,3 +63,12 @@ test('nothing shipped still points at the retired modelgo.com site', () => {
     assert.doesNotMatch(read(name), /modelgo\.com/, name);
   }
 });
+
+test('links to modelgo.ai from the plugin carry the campaign tags', () => {
+  const tagged = 'https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin';
+  for (const name of ['client.js', 'docs/quickstart.zh.md', 'docs/quickstart.en.md']) {
+    const text = readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+    assert.ok(text.includes(tagged), name);
+    assert.doesNotMatch(text, /https:\/\/modelgo\.ai(?![\/?]?\?utm_source)[)'"]/, name);
+  }
+});

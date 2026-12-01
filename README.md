@@ -11,7 +11,7 @@ Desktop app: **Plugins → Add plugin**, enter `@model-go/dsh-modelgo-provider`.
 Command line:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.3.1
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.3.2
 ```
 
 Use `--profile tui` or `--profile headless` for those profiles.

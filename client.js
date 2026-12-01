@@ -28,7 +28,8 @@ window.__ModuleLoader__.load({
     /** The provider route and where its key lives. Mirrors lib/sites.js on the Host. */
     const ROUTE = 'modelgo';
     const KEY_REF = 'MODELGO_API_KEY';
-    const CONSOLE_URL = 'https://modelgo.ai';
+    // Tagged so visits from the plugin's "Get a key" link can be told apart on the site.
+    const CONSOLE_URL = 'https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin';
 
     const ZH = {
       ready: (n) => `已配置，可用 ${n} 个模型。`,
