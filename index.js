@@ -12,10 +12,11 @@ import os from 'node:os';
 import path from 'node:path';
 import z from '@deepseek-ai/schemastery';
 import {
-  LlmError, RetryPolicySchema, assertUsableApiKey, attributionHeaders, resolveImageAttachmentAccess, resolveRetryPolicy,
+  LlmError, RetryPolicySchema, attributionHeaders, resolveImageAttachmentAccess, resolveRetryPolicy,
 } from '@deepseek-ai/dsh-llm';
 import { credentialRef } from '@deepseek-ai/dsh-credentials';
 import { ModelGoAdapter } from './lib/adapter.js';
+import { assertUsableApiKey } from './lib/api-key.js';
 import { Catalog, DEFAULT_TTL_MS, isChatModel } from './lib/catalog.js';
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
 import { SITES, resolveSites } from './lib/sites.js';

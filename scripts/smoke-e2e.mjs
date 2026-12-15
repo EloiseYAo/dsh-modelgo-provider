@@ -60,6 +60,8 @@ try {
     await selectModel(c.model);
     const run = await dsh(['--profile', 'headless', 'Reply with the single word ping.']).catch((error) => error);
     const output = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
+    // A plugin that fails to link (e.g. a named import the host dropped) shows up here first.
+    assert.doesNotMatch(output, /did not activate|failed to import/, `${c.model}: the plugin did not load.\n${output.slice(-2000)}`);
     assert.match(run.stdout ?? '', new RegExp(c.reply), `${c.model}: expected the mock reply.\n${output.slice(-2000)}`);
     const calls = seen.filter((s) => s.method === 'POST');
     assert.ok(calls.length > 0 && calls.every((s) => s.route === c.route && s.model === c.model),

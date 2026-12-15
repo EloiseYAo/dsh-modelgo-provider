@@ -29,7 +29,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dsh: ['0.2.1-rc.2', '0.2.2-rc.1', '0.2.2-rc.5']
+        # Oldest supported, the 0.2.2 line, the 0.2.3 line (no assertUsableApiKey,
+        # new image budget fields) and the 0.3 line.
+        dsh: ['0.2.1-rc.2', '0.2.2-rc.1', '0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-rc.2']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,4 +39,6 @@ jobs:
           node-version: '24'
       # `dsh plugin add` drives pnpm, which the runner image does not ship.
       - run: npm install --global pnpm @deepseek-ai/dsh@${{ matrix.dsh }}
+      - run: dsh --version
+      - run: npm run smoke:install
       - run: npm run smoke:e2e

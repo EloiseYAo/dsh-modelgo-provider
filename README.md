@@ -11,14 +11,14 @@ Desktop app: **Plugins → Add plugin**, enter `@model-go/dsh-modelgo-provider`.
 Command line:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.3.2
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.3.3
 ```
 
 Use `--profile tui` or `--profile headless` for those profiles.
 
 Install by package name, not by GitHub address: DSH offers updates only for plugins installed from npm.
 
-Requires DSH `>=0.2.1-rc.1 <0.3.0`; CI runs the plugin on 0.2.1-rc.2, 0.2.2-rc.1 and 0.2.2-rc.5.
+Requires DSH `>=0.2.1-rc.1 <0.4.0` (0.2.x and 0.3.x); CI runs the plugin on 0.2.1-rc.2, 0.2.2-rc.1, 0.2.2-rc.5, 0.2.3-alpha.4 and 0.3.0-rc.2. DSH 0.2.3 and later need Node.js 24.22.3+ (24.x) or 26.13.1+; the desktop app ships its own.
 
 ## Set your key
 

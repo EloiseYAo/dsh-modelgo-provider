@@ -11,14 +11,14 @@
 命令行：
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.3.2
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.3.3
 ```
 
 其他 profile 把 `web` 换成 `tui` 或 `headless`。
 
 请按包名安装，不要填 GitHub 地址：DSH 只对从 npm 安装的插件提供更新。
 
-需要 DSH `>=0.2.1-rc.1 <0.3.0`；CI 在 0.2.1-rc.2、0.2.2-rc.1、0.2.2-rc.5 上运行本插件。
+需要 DSH `>=0.2.1-rc.1 <0.4.0`（0.2.x 与 0.3.x）；CI 在 0.2.1-rc.2、0.2.2-rc.1、0.2.2-rc.5、0.2.3-alpha.4、0.3.0-rc.2 上运行本插件。DSH 0.2.3 起要求 Node.js 24.22.3 以上（24.x）或 26.13.1 以上，桌面版自带运行时，不受影响。
 
 ## 配置密钥
 
