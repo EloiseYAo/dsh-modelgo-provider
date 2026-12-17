@@ -78,7 +78,7 @@ export MODELGO_API_KEY=mgk_...
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/flow-en-dark.svg">
-  <img alt="How a request travels: DeepSeek Harness (key in the DSH credential store) → ModelGo plugin (runs locally, only routes, passes content and protocol through as is) → api.modelgo.ai (HTTPS) → model vendor (the same model)" src="docs/images/flow-en-light.svg" width="100%">
+  <img alt="How a request travels: DeepSeek Harness (key in the DSH credential store) → ModelGo plugin (runs locally, only routes, passes content and protocol through as is) → api.modelgo.ai (HTTPS) → upstream model services (connected by ModelGo)" src="docs/images/flow-en-light.svg" width="100%">
 </picture>
 
 - **Models come from the site.** The list is read from `GET /v1/models` with your key, so you see exactly the models your key may use. It is cached for 10 minutes and kept on disk, so it is available at once after a restart.
@@ -112,7 +112,7 @@ Embedding, image, video and audio models are not listed: this version covers cha
   - `GET /v1/models` reads the model list, and checks a key before it is saved;
   - `GET /v1/models/{model}/endpoints` asks which protocol a model is offered on;
   - `POST /v1/messages` or `POST /v1/chat/completions` carries your conversation.
-- **What a request carries.** Your key (as the auth header), DSH's own `User-Agent`, and any headers you add in `sites.modelgo.headers`. Conversation content goes to ModelGo, which forwards it to the model's vendor.
+- **What a request carries.** Your key (as the auth header), DSH's own `User-Agent`, and any headers you add in `sites.modelgo.headers`. Conversation content goes to ModelGo, which forwards it to an upstream model service.
 - **What is kept on disk.** The model list is cached in `~/.dsh/plugin-data/dsh-modelgo-provider/models-modelgo.json` (under `DSH_HOME` when it is set), mode `600`. The file holds the model list and a one-way digest of the key, used to tell whether the cache belongs to the current key. It never holds the key itself.
 
 ## Configuration

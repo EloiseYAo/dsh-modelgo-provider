@@ -78,7 +78,7 @@ export MODELGO_API_KEY=mgk_...
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/flow-zh-dark.svg">
-  <img alt="一次请求的路径：DeepSeek Harness（Key 在 DSH 凭据库）→ ModelGo 插件（在本机运行，只做路由，不改写、不转换协议）→ api.modelgo.ai（HTTPS）→ 模型厂商（同一个模型）" src="docs/images/flow-zh-light.svg" width="100%">
+  <img alt="一次请求的路径：DeepSeek Harness（Key 在 DSH 凭据库）→ ModelGo 插件（在本机运行，只做路由，不改写、不转换协议）→ api.modelgo.ai（HTTPS）→ 上游模型服务（由 ModelGo 接入）" src="docs/images/flow-zh-light.svg" width="100%">
 </picture>
 
 - **模型列表来自站点。** 用你的密钥读取 `GET /v1/models`，看到的就是这把密钥能用的模型。列表缓存 10 分钟，并保存在本地，重启后立刻可用。
@@ -112,7 +112,7 @@ export MODELGO_API_KEY=mgk_...
   - `GET /v1/models`：读取模型列表，也用来在保存前验证 Key；
   - `GET /v1/models/{model}/endpoints`：查询某个模型开放的协议；
   - `POST /v1/messages` 或 `POST /v1/chat/completions`：你的对话请求。
-- **请求里带什么。** Key（作为鉴权头）、DSH 自带的 `User-Agent`，以及你在 `sites.modelgo.headers` 里加的头。对话内容会发给 ModelGo，再由 ModelGo 转给模型厂商。
+- **请求里带什么。** Key（作为鉴权头）、DSH 自带的 `User-Agent`，以及你在 `sites.modelgo.headers` 里加的头。对话内容会发给 ModelGo，再由 ModelGo 转给上游模型服务。
 - **本机存了什么。** 模型列表缓存在 `~/.dsh/plugin-data/dsh-modelgo-provider/models-modelgo.json`（设置了 `DSH_HOME` 时在它下面），文件权限 `600`。文件里只有模型列表和 Key 的单向摘要（用来判断缓存是否属于当前 Key），没有 Key 本身。
 
 ## 配置项
