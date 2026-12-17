@@ -1,0 +1,258 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { MOCK_KEY, samplePng, startMockGateway } from '../scripts/mock-gateway.mjs';
+import { compareVersions, inRange, rangeBounds } from '../lib/diagnose.js';
+import { explainImageError, parseImageArgs } from '../lib/image-tool.js';
+import { IMAGE_FILE, imageProtocol, imageRequest, saveImages, sniffImage } from '../lib/images.js';
+import { editPicker, isDefaultPicker, normalizePicker, presentModels, RECOMMENDED } from '../lib/picker.js';
+import { shippedProfiles } from '../lib/profiles.js';
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-features-'));
+process.env.DSH_HOME = home;
+delete process.env.MODELGO_API_KEY;
+const { startPlugin } = await import('./support/host.js');
+test.after(() => fs.rmSync(home, { recursive: true, force: true }));
+
+const TOOL = 'modelgo_generate_image';
+const withMock = (options, run) => async () => {
+  const mock = await startMockGateway(options);
+  fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
+  try { await run(mock); } finally { mock.close(); }
+};
+const at = (mock, extra = {}, rest = {}) => ({ sites: { modelgo: { baseURL: mock.origin, ...extra } }, ...rest });
+const pickerOf = async (plugin) => (await plugin.adapter.listModels('modelgo')).map((m) => `${m.id}|${m.name}`);
+
+// ------------------------------------------------------------------ models
+test('with nothing stored the picker shows every chat model under its id, as before', withMock({ models: ['a', 'b', 'claude-c'] }, async (mock) => {
+  for (const picker of [undefined, {}, { showNew: true, hidden: [], shown: [], names: {} }]) {
+    const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, picker ? { picker } : {}) });
+    assert.deepEqual(await plugin.adapter.listModels('modelgo'), ['a', 'b', 'claude-c'].map((id) => ({ provider: 'modelgo', id, name: id, inputModalities: ['text', 'image'] })));
+  }
+}));
+
+test('hiding and renaming change the picker only', withMock({ models: ['a', 'b', 'c'] }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, { picker: { hidden: ['b'], names: { c: 'My C' } } }) });
+  assert.deepEqual(await pickerOf(plugin), ['a|a', 'c|My C']);
+  const { resolved } = await plugin.adapter.bind('modelgo');
+  assert.deepEqual(resolved.items.map((r) => `${r.model.id}|${r.model.name}`), ['a|a', 'b|b', 'c|c'], 'a hidden model is still served where it is in use');
+}));
+
+test('a model the site adds later is shown, or waits, as the user chose', () => {
+  const rows = ['a', 'b', 'new'].map((id) => ({ id, name: id }));
+  const shown = (picker) => presentModels(normalizePicker(picker), rows).map((r) => r.id);
+  assert.deepEqual(shown(editPicker(normalizePicker(), { showNew: true, shown: ['a'] }, ['a', 'b'])), ['a', 'new']);
+  assert.deepEqual(shown(editPicker(normalizePicker(), { showNew: false, shown: ['a'] }, ['a', 'b'])), ['a']);
+});
+
+test('choices for a model that is not listed right now are kept', () => {
+  const before = normalizePicker({ hidden: ['gone', 'b'], names: { gone: 'Old', a: 'A' } });
+  assert.deepEqual(editPicker(before, { showNew: true, shown: ['a', 'b'], names: { a: '' } }, ['a', 'b']), { showNew: true, hidden: ['gone'], shown: [], names: { gone: 'Old' } });
+  assert.equal(isDefaultPicker(normalizePicker()), true);
+  assert.equal(isDefaultPicker(before), false);
+});
+
+test('the models list in the config file still decides what is served; the page only narrows it', withMock({ models: ['a', 'b', 'c'] }, async (mock) => {
+  const models = [{ id: 'a', name: 'From file' }, { id: 'b' }];
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, { models, picker: { hidden: ['b'] } }) });
+  assert.deepEqual(await pickerOf(plugin), ['a|From file']);
+  const { value } = await plugin.call('models');
+  assert.equal(value.pinned, 2);
+  assert.deepEqual(value.models.map((m) => [m.id, m.defaultName, m.shown]), [['a', 'From file', true], ['b', 'b', false]]);
+  await plugin.call('saveModels', { showNew: true, shown: ['a', 'b'], names: {} });
+  assert.deepEqual(plugin.writes[0].ops.map((op) => op.path), [['sites', 'modelgo', 'picker']], 'nothing else in the configuration is written');
+}));
+
+test('saving stores the choice, reset removes it, and the picker is told', withMock({ models: ['a', 'b'] }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  assert.equal((await plugin.call('saveModels', { showNew: true, shown: ['b'], names: { b: '  Bee ' } })).ok, true);
+  assert.deepEqual(plugin.writes[0], { ns: 'modelgo', ops: [{ op: 'set', path: ['sites', 'modelgo', 'picker'], value: { showNew: true, hidden: ['a'], shown: [], names: { b: 'Bee' } } }] });
+  plugin.configure(at(mock, { picker: plugin.writes[0].ops[0].value }));
+  assert.ok(plugin.emitted.some(([event]) => event === 'llm/models-updated'));
+  assert.deepEqual(await pickerOf(plugin), ['b|Bee']);
+  await plugin.call('saveModels', { reset: true });
+  assert.deepEqual(plugin.writes[1].ops, [{ op: 'unset', path: ['sites', 'modelgo', 'picker'] }]);
+  assert.equal((await plugin.call('saveModels', { shown: 'b' })).ok, false);
+}));
+
+test('every recommended model has a shipped profile', () => {
+  for (const id of RECOMMENDED) assert.ok(shippedProfiles()[id], id);
+});
+
+// --------------------------------------------------------------- self-check
+const RANGE = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).engines.dsh;
+
+test('the version check agrees with the declared range', () => {
+  for (const version of ['0.2.1-rc.1', '0.2.1', '0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-rc.3', '0.3.9']) assert.equal(inRange(version, RANGE), true, version);
+  for (const version of ['0.2.0', '0.2.1-alpha.5', '0.4.0-alpha.1', '0.4.0', '1.0.0']) assert.equal(inRange(version, RANGE), false, version);
+  assert.ok(compareVersions('0.3.0-rc.10', '0.3.0-rc.9') > 0);
+  assert.deepEqual(rangeBounds(RANGE), { from: '0.2.1-rc.1', below: '0.4.0' });
+});
+
+const statuses = (value) => Object.fromEntries(value.checks.map((c) => [c.id, `${c.status} ${c.code}`]));
+
+test('the self-check passes on a working setup, with free reads only', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const { value } = await plugin.call('diagnose');
+  assert.deepEqual(statuses(value), { dsh: 'ok OK', site: 'ok OK', key: 'ok OK', models: 'ok OK', protocols: 'ok OK', image: 'off OFF' });
+  assert.ok(mock.seen.length > 0 && mock.seen.every((s) => s.method === 'GET' && s.route.startsWith('/v1/models')));
+}));
+
+test('each failure is told apart', withMock({ models: ['a'] }, async (mock) => {
+  const check = async (options) => statuses((await startPlugin(options).call('diagnose')).value);
+  const missing = await check({ config: at(mock) });
+  assert.equal(missing.site, 'ok OK', 'the site can be reached without a key');
+  assert.equal(missing.key, 'fail MISSING_CREDENTIAL');
+  assert.equal(missing.models, 'skip NEEDS_KEY');
+  assert.equal((await check({ key: 'mgk_wrong_key_00001', config: at(mock) })).key, 'fail REJECTED');
+  assert.equal((await check({ key: 'sk-other-vendor', config: at(mock) })).key, 'fail NOT_MODELGO');
+  const offline = await check({ key: MOCK_KEY, config: at({ origin: 'http://127.0.0.1:9' }) });
+  assert.equal(offline.site, 'fail UNREACHABLE');
+  assert.equal(offline.key, 'skip UNVERIFIED', 'a key is not called wrong when nobody could be asked');
+  assert.equal((await check({ key: MOCK_KEY, config: at(mock, { picker: { hidden: ['a'] } }) })).models, 'warn ALL_HIDDEN');
+  assert.equal((await check({ key: MOCK_KEY, config: at(mock, { models: [{ id: 'a' }, { id: 'left' }] }) })).models, 'warn PINNED_MISSING');
+  assert.equal((await check({ key: MOCK_KEY, config: at(mock, {}, { imageTool: { enabled: true, model: 'left' } }) })).image, 'fail MODEL_GONE');
+  globalThis.mockDshVersion = '0.4.0';
+  try { assert.equal((await check({ key: MOCK_KEY, config: at(mock) })).dsh, 'fail UNSUPPORTED'); } finally { delete globalThis.mockDshVersion; }
+}));
+
+test('the report never holds the key, a header value or a password in the address', async () => {
+  // A site that repeats everything it was sent, and a key of a shape no pattern knows.
+  const http = await import('node:http');
+  const echo = http.createServer((req, res) => { res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: `bad ${req.headers.authorization} ${req.headers['x-tenant']}` } })); });
+  await new Promise((done) => echo.listen(0, '127.0.0.1', done));
+  try {
+    const origin = `http://127.0.0.1:${echo.address().port}`;
+    for (const key of ['mgk_secret_value_1234', 'odd.secret/value']) {
+      const plugin = startPlugin({ key, config: at({ origin }, { headers: { 'x-tenant': 'tenant-secret' } }) });
+      const { value, raw } = await plugin.call('diagnose');
+      assert.equal(statuses(value).site, 'fail SERVER');
+      assert.match(value.text, /plugin: \d/);
+      for (const secret of [key, 'tenant-secret']) assert.ok(!raw.includes(secret), secret);
+    }
+    const plugin = startPlugin({ key: MOCK_KEY, config: at({ origin: origin.replace('//', '//user:hunter2@') }) });
+    assert.ok(!(await plugin.call('diagnose')).raw.includes('hunter2'));
+  } finally { echo.close(); }
+});
+
+test('a passing report holds no key either', withMock({}, async (mock) => {
+  const { value, raw } = await startPlugin({ key: MOCK_KEY, config: at(mock) }).call('diagnose');
+  assert.ok(!raw.includes(MOCK_KEY) && !/mgk_/.test(value.text));
+  assert.match(value.text, /\[ok\] models OK listed=\d+ chat=2 shown=2/);
+}));
+
+// --------------------------------------------------------------- image tool
+test('the image tool is off by default and registers nothing until it is on with a model', withMock({}, async (mock) => {
+  for (const imageTool of [undefined, {}, { enabled: false, model: 'gpt-image-2' }, { enabled: true }]) {
+    assert.equal(startPlugin({ key: MOCK_KEY, config: at(mock, {}, { imageTool }) }).tools.size, 0, JSON.stringify(imageTool));
+  }
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  plugin.configure(at(mock, {}, { imageTool: { enabled: true, model: 'gpt-image-2' } }));
+  assert.deepEqual([...plugin.tools.keys()], [TOOL]);
+  assert.match(plugin.tools.get(TOOL).description, /gpt-image-2.*costs the user money/);
+  plugin.configure(at(mock, {}, { imageTool: { enabled: false, model: 'gpt-image-2' } }));
+  assert.equal(plugin.tools.size, 0);
+}));
+
+test('a host without tools or without extra routes still runs the rest', withMock({}, async (mock) => {
+  const config = at(mock, {}, { imageTool: { enabled: true, model: 'gpt-image-2' } });
+  const bare = startPlugin({ key: MOCK_KEY, config, services: [] });
+  assert.equal(bare.routes.size, 0);
+  assert.deepEqual(await pickerOf(bare), ['gpt-5|gpt-5', 'claude-sonnet-5|claude-sonnet-5']);
+  const noTools = startPlugin({ key: MOCK_KEY, config, services: ['connection'] });
+  assert.equal((await noTools.call('image')).value.available, false);
+  assert.equal((await noTools.call('models')).value.writable, false);
+  assert.equal((await noTools.call('saveModels', { shown: [] })).error.code, 'modelgo/READ_ONLY');
+  assert.ok(!(await noTools.call('diagnose')).value.checks.some((c) => c.id === 'image'));
+}));
+
+test('only models on a protocol the plugin speaks are offered for images', withMock({}, async (mock) => {
+  const { value } = await startPlugin({ key: MOCK_KEY, config: at(mock) }).call('image');
+  assert.deepEqual(value.models, ['gpt-image-2', 'doubao-seedream-5.0-pro', 'unified-image-demo']);
+  assert.equal(value.enabled, false);
+}));
+
+test('the image settings can still be read, and so switched off, when the site refuses the key', withMock({}, async (mock) => {
+  const { value } = await startPlugin({ key: 'mgk_not_the_right_one', config: at(mock, {}, { imageTool: { enabled: true, model: 'gpt-image-2' } }) }).call('image');
+  assert.equal(value.enabled, true);
+  assert.equal(value.problem.code, 'AUTH');
+  assert.ok(!JSON.stringify(value).includes('mgk_not_the_right_one'));
+}));
+
+test('switching on needs a model', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  assert.equal((await plugin.call('saveImage', { enabled: true })).ok, false);
+  await plugin.call('saveImage', { enabled: true, model: 'gpt-image-2' });
+  assert.deepEqual(plugin.writes.map((w) => w.ops), [[{ op: 'set', path: ['imageTool'], value: { enabled: true, model: 'gpt-image-2' } }]]);
+}));
+
+const signal = new AbortController().signal;
+const draw = (mock, model, args) => {
+  const tool = startPlugin({ key: MOCK_KEY, config: at(mock, {}, { imageTool: { enabled: true, model } }) }).tools.get(TOOL);
+  return tool.execute(args, { signal }).then((value) => ({ value, content: tool.output.render(args, value) }));
+};
+
+test('images are generated on the protocol the site offers and saved', withMock({}, async (mock) => {
+  const cases = [
+    { model: 'gpt-image-2', route: '/v1/images/generations', sent: { model: 'gpt-image-2', prompt: 'a cat', size: '1024x1024' } },
+    { model: 'unified-image-demo', route: '/v1/modelgo/images', sent: { model: 'unified-image-demo', prompt: 'a cat', size: '1024x1024', response_format: 'b64_json' } },
+    { model: 'doubao-seedream-5.0-pro', route: '/v1/images/generations', sent: { model: 'doubao-seedream-5.0-pro', prompt: 'a cat', size: '1024x1024' } },
+  ];
+  for (const c of cases) {
+    mock.seen.length = 0;
+    const { value, content } = await draw(mock, c.model, { prompt: ' a cat ', size: '1024x1024', n: 1 });
+    const post = mock.seen.filter((s) => s.method === 'POST');
+    assert.deepEqual(post.map((s) => [s.route, s.key]), [[c.route, MOCK_KEY]], c.model);
+    assert.deepEqual(post[0].body, c.sent);
+    assert.equal(value.images.length, 1);
+    const [saved] = value.images;
+    assert.ok(saved.path.startsWith(path.join(home, 'plugin-data')) && IMAGE_FILE.test(path.basename(saved.path)));
+    assert.deepEqual([saved.width, saved.height, saved.mediaType], [768, 512, 'image/png']);
+    assert.deepEqual(fs.readFileSync(saved.path), samplePng());
+    assert.equal(fs.statSync(saved.path).mode & 0o777, 0o600);
+    assert.ok(content.every((block) => block.type === 'text'), 'no image block enters the conversation');
+    assert.ok(content[0].text.includes(saved.path));
+  }
+  assert.equal(mock.seen.find((s) => s.download).authorization, undefined, 'a result link is fetched without the key');
+}));
+
+test('a refused parameter names what is allowed; a failed request never repeats the key', withMock({}, async (mock) => {
+  await assert.rejects(draw(mock, 'unified-image-demo', { prompt: 'x', size: '9x9' }), /charged nothing\. size: .*allowed: 1024x1024/);
+  mock.seen.length = 0;
+  await assert.rejects(draw(mock, 'gpt-image-2', { prompt: 'x', aspect_ratio: '16:9' }), /does not take aspect_ratio.*Nothing was sent/);
+  await assert.rejects(draw(mock, 'gemini-3-pro-image', { prompt: 'x' }), /does not currently offer.*Nothing was sent/);
+  assert.equal(mock.seen.filter((s) => s.method === 'POST').length, 0);
+  const tool = startPlugin({ key: 'mgk_wrong_key_00001', config: at(mock, {}, { imageTool: { enabled: true, model: 'gpt-image-2' } }) }).tools.get(TOOL);
+  await assert.rejects(tool.execute({ prompt: 'x' }, { signal }), (error) => !/wrong_key/.test(error.message));
+}));
+
+test('image arguments, requests and error wording', () => {
+  assert.deepEqual(parseImageArgs({ prompt: 'x', size: '', n: 2 }), { prompt: 'x', n: 2 });
+  for (const bad of [{}, { prompt: ' ' }, { prompt: 'x', n: 5 }, { prompt: 'x', n: '2' }, { prompt: 'x', seed: 1 }]) assert.throws(() => parseImageArgs(bad));
+  assert.equal(imageProtocol(['openai_images', 'modelgo_images']), 'modelgo_images');
+  assert.equal(imageProtocol(['gemini_generate_content_managed']), undefined);
+  assert.equal('n' in imageRequest('openai_images', 'm', { prompt: 'x', n: 1 }), false);
+  const say = (error) => explainImageError(error, { model: 'm', protocol: 'openai_images' });
+  assert.match(say({ status: 402, code: 'HTTP' }), /no balance or budget/);
+  assert.match(say({ status: 403, code: 'AUTH' }), /may not use "m"/);
+  assert.match(say({ code: 'TIMEOUT' }), /may still have been generated and charged/);
+});
+
+test('the image route serves only this plugin\'s own files', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const dir = path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'images');
+  const [saved] = await saveImages(dir, [{ data: samplePng(), ...sniffImage(samplePng()) }]);
+  const get = (name) => plugin.routes.get('/api/modelgo.file').fetch(new Request(`http://dsh/api/modelgo.file?name=${encodeURIComponent(name)}`));
+  const ok = await get(path.basename(saved.path));
+  assert.deepEqual([ok.status, ok.headers.get('content-type')], [200, 'image/png']);
+  for (const name of ['', '../models-modelgo.json', `../images/${path.basename(saved.path)}`, 'other.png', 'modelgo-20260101-000000-abcdef-1.png']) assert.equal((await get(name)).status, 404, name);
+}));
+
+test('a settings call without a JSON body or with another method name is refused', withMock({}, async (mock) => {
+  const route = startPlugin({ key: MOCK_KEY, config: at(mock) }).routes.get('/api/modelgo.saveImage');
+  const post = (type, body) => route.fetch(new Request('http://dsh/api/modelgo.saveImage', { method: 'POST', headers: { 'content-type': type }, body }));
+  assert.equal((await post('text/plain', '{}')).status, 415);
+  assert.equal((await post('application/json', '{"type":"client-request","rpcId":"1","method":"modelgo.models"}')).status, 400);
+}));

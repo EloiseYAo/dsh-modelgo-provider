@@ -9,6 +9,12 @@
  *   gpt-5            → POST /v1/chat/completions
  *   claude-sonnet-5  → POST /v1/messages
  *
+ * then the optional parts, each from a fresh config:
+ *
+ *   defaults            → no image tool in any request
+ *   a hidden model      → still answers a conversation that uses it
+ *   image tool on       → the tool is offered, runs, and saves the picture
+ *
  * This proves what unit tests cannot: the plugin loads inside the host, the
  * route registers, each request leaves on the protocol the site advertises for
  * that model, and the key is sent and never printed.
@@ -19,7 +25,7 @@
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -37,15 +43,29 @@ await mkdir(work);
 const env = { ...process.env, DSH_HOME: path.join(root, 'dsh-home'), NO_COLOR: '1', MODELGO_API_KEY: MOCK_KEY };
 const dsh = (args) => exec(dshBin, [...dshArgs, ...args], { env, cwd: work, maxBuffer: 64 * 1024 * 1024, timeout: 120_000 });
 const patchFile = path.join(env.DSH_HOME, 'profiles', 'headless', 'cordis.patch.yml');
-const selectModel = (model) => writeFile(patchFile, [
+const IMAGE_TOOL = 'modelgo_generate_image';
+const configure = (model, { picker, imageTool } = {}) => writeFile(patchFile, [
   '- id: modelgo',
   '  config:',
   '    sites:',
-  `      modelgo: { baseURL: '${origin}' }`,
+  `      modelgo: ${JSON.stringify({ baseURL: origin, ...(picker ? { picker } : {}) })}`,
+  ...(imageTool ? [`    imageTool: ${JSON.stringify(imageTool)}`] : []),
   '- id: agent-default-model',
   `  config: { provider: modelgo, model: ${model} }`,
   '',
 ].join('\n'));
+
+/** One real task; checks what must hold for every one of them. */
+const task = async (label, prompt) => {
+  seen.length = 0;
+  const run = await dsh(['--profile', 'headless', prompt]).catch((error) => error);
+  const output = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
+  // A plugin that fails to link (e.g. a named import the host dropped) shows up here first.
+  assert.doesNotMatch(output, /did not activate|failed to import/, `${label}: the plugin did not load.\n${output.slice(-2000)}`);
+  assert.doesNotMatch(output, /mgk_smoke/, `${label}: the key value leaked into the output`);
+  assert.ok(seen.every((s) => (s.download ? !s.authorization : s.key === MOCK_KEY)), `${label}: a request went out without the key, or a download carried it`);
+  return { stdout: run.stdout ?? '', output, calls: seen.filter((s) => s.method === 'POST') };
+};
 
 try {
   const { tarball } = await pack(root);
@@ -56,20 +76,44 @@ try {
     { model: 'claude-sonnet-5', route: '/v1/messages', reply: 'pong-messages' },
   ];
   for (const c of cases) {
-    seen.length = 0;
-    await selectModel(c.model);
-    const run = await dsh(['--profile', 'headless', 'Reply with the single word ping.']).catch((error) => error);
-    const output = `${run.stdout ?? ''}\n${run.stderr ?? ''}`;
-    // A plugin that fails to link (e.g. a named import the host dropped) shows up here first.
-    assert.doesNotMatch(output, /did not activate|failed to import/, `${c.model}: the plugin did not load.\n${output.slice(-2000)}`);
-    assert.match(run.stdout ?? '', new RegExp(c.reply), `${c.model}: expected the mock reply.\n${output.slice(-2000)}`);
-    const calls = seen.filter((s) => s.method === 'POST');
+    await configure(c.model);
+    const { stdout, output, calls } = await task(c.model, 'Reply with the single word ping.');
+    assert.match(stdout, new RegExp(c.reply), `${c.model}: expected the mock reply.\n${output.slice(-2000)}`);
     assert.ok(calls.length > 0 && calls.every((s) => s.route === c.route && s.model === c.model),
-      `${c.model}: unexpected model requests ${JSON.stringify(calls)}`);
-    assert.ok(seen.every((s) => s.key === MOCK_KEY), `${c.model}: a request went out without the key`);
-    assert.doesNotMatch(output, /mgk_smoke/, `${c.model}: the key value leaked into the output`);
-    console.log(`ok: modelgo/${c.model} → ${c.route} (${seen.length} requests)`);
+      `${c.model}: unexpected model requests ${JSON.stringify(calls.map(({ route, model }) => ({ route, model })))}`);
+    assert.ok(calls.every((s) => !s.tools.includes(IMAGE_TOOL)), `${c.model}: the image tool was offered without being switched on`);
+    console.log(`ok: modelgo/${c.model} → ${c.route} (${seen.length} requests, no image tool)`);
   }
+
+  await configure('gpt-5', { picker: { showNew: true, hidden: ['gpt-5'] } });
+  const hidden = await task('hidden model', 'Reply with the single word ping.');
+  assert.match(hidden.stdout, /pong-chat/, `a hidden model must keep answering.\n${hidden.output.slice(-2000)}`);
+  console.log('ok: a model hidden from the picker still answers');
+
+  const imagesDir = path.join(env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider', 'images');
+  for (const { model, route, files } of [
+    { model: 'gpt-image-2', route: '/v1/images/generations', files: 1 },
+    { model: 'doubao-seedream-5.0-pro', route: '/v1/images/generations', files: 2 },
+    { model: 'unified-image-demo', route: '/v1/modelgo/images', files: 3 },
+  ]) {
+    await configure('gpt-5', { imageTool: { enabled: true, model } });
+    const { stdout, output, calls } = await task(model, 'draw a sunset');
+    assert.ok(calls.some((s) => s.tools.includes(IMAGE_TOOL)), `${model}: the image tool was not offered`);
+    const images = calls.filter((s) => s.route === route);
+    assert.deepEqual(images.map((s) => s.model), [model], `${model}: expected exactly one image request.\n${output.slice(-2000)}`);
+    assert.match(stdout, /image-done/, `${model}: the turn did not finish.\n${output.slice(-2000)}`);
+    const told = calls.at(-1).body.messages.at(-1);
+    assert.match(JSON.stringify(told), /modelgo-\d{8}-\d{6}-[0-9a-f]{6}-1\.png/, `${model}: the model was not told where the picture is`);
+    const saved = await readdir(imagesDir);
+    assert.equal(saved.length, files, `${model}: expected ${files} saved pictures, found ${saved}`);
+    assert.ok((await stat(path.join(imagesDir, saved[0]))).size > 1000);
+    console.log(`ok: image tool with ${model} → ${route}, picture saved`);
+  }
+
+  await configure('gpt-5', { imageTool: { enabled: false, model: 'gpt-image-2' } });
+  const off = await task('image tool off', 'draw a sunset');
+  assert.ok(off.calls.every((s) => !s.tools.includes(IMAGE_TOOL) && s.route === '/v1/chat/completions'), 'switched off again, the tool must be gone');
+  console.log('ok: switched off again, the tool is gone');
 } finally {
   mock.close();
   if (!process.env.KEEP_SMOKE_DIR) await rm(root, { recursive: true, force: true });

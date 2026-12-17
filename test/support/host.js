@@ -1,0 +1,84 @@
+/**
+ * Load index.js without a DSH install: the host packages it imports are
+ * replaced by the few exports it uses, and `startPlugin` runs it on a minimal
+ * context whose optional services the test chooses. The real host is covered by
+ * scripts/smoke-e2e.mjs.
+ */
+import { registerHooks } from 'node:module';
+
+const STUBS = {
+  '@deepseek-ai/schemastery': `
+    const any = new Proxy(function () {}, { get: () => any, apply: () => any });
+    export default any;`,
+  '@deepseek-ai/dsh-llm': `
+    export class LlmError extends Error { constructor(message, code, options) { super(message, options); this.code = code; } }
+    export class LlmAdapter { imageRequestTarget() {} }
+    export const RetryPolicySchema = {};
+    export const attributionHeaders = () => ({ 'user-agent': 'deepseek-harness/' + (globalThis.mockDshVersion ?? '0.3.0-rc.3') + ' (+https://example.invalid)' });
+    export const resolveImageAttachmentAccess = () => undefined;
+    export const resolveRetryPolicy = (policy) => policy;`,
+  '@deepseek-ai/dsh-credentials': 'export const credentialRef = (name) => name;',
+  '@deepseek-ai/dsh-llm-pi-ai': 'export class PiAiAdapter { constructor(config) { this.config = config; } }',
+  '@earendil-works/pi-ai': 'export const createProvider = (options) => options;',
+  '@earendil-works/pi-ai/api/openai-completions.lazy': 'export const openAICompletionsApi = () => ({});',
+  '@earendil-works/pi-ai/api/openai-responses.lazy': 'export const openAIResponsesApi = () => ({});',
+  '@earendil-works/pi-ai/api/anthropic-messages.lazy': 'export const anthropicMessagesApi = () => ({});',
+};
+
+registerHooks({
+  resolve: (specifier, context, next) => (Object.hasOwn(STUBS, specifier)
+    ? { url: `data:text/javascript,${encodeURIComponent(STUBS[specifier])}`, shortCircuit: true }
+    : next(specifier, context)),
+});
+
+const { apply } = await import('../../index.js');
+
+/**
+ * @param options.config - the plugin's configuration, as stored.
+ * @param options.key - the key the credential service holds.
+ * @param options.services - which optional services exist: `tools`, `connection`, `settings`.
+ */
+export function startPlugin({ config = {}, key, services = ['tools', 'connection', 'settings'] } = {}) {
+  let stored = config;
+  const listeners = new Map();
+  const emitted = [];
+  const warnings = [];
+  const tools = new Map();
+  const routes = new Map();
+  const writes = [];
+  let adapter;
+  const available = {
+    credentials: { resolve: async () => (key ? { value: key } : undefined) },
+    ...(services.includes('tools') ? { tools: { register: (tool) => { tools.set(tool.name, tool); return () => tools.delete(tool.name); } } } : {}),
+    ...(services.includes('connection') ? { connection: { fetch: { register: (route) => { routes.set(route.path, route); return () => routes.delete(route.path); } } } } : {}),
+    ...(services.includes('settings') ? { settings: { writable: true, mutate: async (ns, ops) => { writes.push({ ns, ops }); } } } : {}),
+  };
+  const ctx = {
+    fiber: { entry: { options: { id: 'modelgo' } } },
+    logger: { warn: (line) => warnings.push(String(line)), error: (line) => warnings.push(String(line)) },
+    llm: {
+      registerAdapter: (_routes, value) => { adapter = value; return Object.assign(() => {}, { replace() {} }); },
+      registerConfigurableProviders: () => Object.assign(() => {}, { replace() {} }),
+      registerModelDiscovery: () => () => {},
+    },
+    get: (name) => available[name],
+    effect: (run) => run(),
+    on: (event, listener) => listeners.set(event, listener),
+    emit: (...args) => emitted.push(args),
+    inject: (names, run) => { if (names.every((name) => available[name])) run({ ...ctx, ...available }); },
+  };
+  apply(ctx, { get: () => stored });
+  return {
+    adapter, tools, routes, writes, emitted, warnings,
+    configure(next) { stored = next; listeners.get('loader/volatile-update')(); },
+    /** Call one settings-page endpoint the way the browser does. */
+    async call(name, payload = {}) {
+      const response = await routes.get(`/api/modelgo.${name}`).fetch(new Request(`http://dsh/api/modelgo.${name}`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'client-request', rpcId: 'r1', method: `modelgo.${name}`, payload }),
+      }));
+      const body = await response.json();
+      return { ...body.result, raw: JSON.stringify(body) };
+    },
+  };
+}
