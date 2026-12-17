@@ -213,6 +213,20 @@ test('every self-check result has its own explanation, and every problem a next 
 const result = (text, isError = false) => ({ content: [{ type: 'text', text }], isError });
 const SAVED = `Generated 1 image.\n- /images/${FILE} (768x512, 5 KB)`;
 
+test('models a self-check finds show up at once, but never over an edit in progress', async () => {
+  for (const editing of [false, true]) {
+    const list = ['a', 'b'];
+    const answer = async (name) => host({ diagnose: { checks: [], text: 'report' }, models: { models: list.map((id) => model(id)), showNew: true, untouched: true, pinned: 0, writable: true } })(name);
+    const { page } = await open({ answer });
+    if (editing) { switchFor(page, 'a').props.onChange({ target: { checked: false } }); await page.settle(); }
+    list.push('c');
+    button(page, /^Run self-check$/).props.onClick();
+    await page.settle();
+    assert.equal(page.find((n) => /^mgo-show-/.test(n.props.id ?? '')).length, editing ? 2 : 3);
+    assert.equal(switchFor(page, 'a').props.checked, !editing);
+  }
+});
+
 test('the tool view shows the picture, the failure, or that it is being drawn', async () => {
   const client = loadClient();
   const view = async (block) => { const v = client.mount(TOOL, { block }); await v.settle(); return v; };

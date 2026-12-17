@@ -808,7 +808,12 @@ window.__ModuleLoader__.load({
         );
       };
       useEffect(() => { if (call) void load(); return () => { turn.current += 1; }; }, [version, Boolean(call)]);
-      return { ...state, load };
+      /** Reads again behind what is on screen; a failed read, or one `keep` objects to, changes nothing. */
+      const refresh = (keep) => {
+        const mine = turn.current;
+        return call(name).then((value) => { if (mine === turn.current && !keep()) setState({ busy: false, value }); }, () => {});
+      };
+      return { ...state, load, refresh };
     }
 
     /** What stands in for a tab's content while there is none. */
@@ -862,9 +867,13 @@ window.__ModuleLoader__.load({
       useFading(message, setMessage);
 
       const changed = data && draft ? changes(data, draft) : 0;
+      const dirty = changed > 0 || draft?.reset === true;
+      const held = useRef(false);
+      held.current = dirty || busy;
       return {
-        state, data, draft, busy, message, changed,
-        dirty: changed > 0 || draft?.reset === true,
+        state, data, draft, busy, message, changed, dirty,
+        // The site may list other models by now; an edit in progress is never replaced.
+        refresh: () => state.refresh(() => held.current),
         locked: busy || !data?.writable,
         edit: (change) => { setDraft((was) => ({ ...was, reset: false, ...change })); setMessage(undefined); },
         discard: () => { setDraft(draftOf(data)); setMessage(undefined); },
@@ -1224,7 +1233,7 @@ window.__ModuleLoader__.load({
       const tabs = [
         ['models', t.tabModels, () => h(ModelsPanel, { t, models })],
         image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image })],
-        ['check', t.tabCheck, () => h(CheckPanel, { t, call, version, onDone: () => void k.check() })],
+        ['check', t.tabCheck, () => h(CheckPanel, { t, call, version, onDone: () => { void k.check(); void models.refresh(); } })],
       ].filter(Boolean);
       const move = (event) => {
         const at = tabs.findIndex(([id]) => id === tab);
