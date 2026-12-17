@@ -18,6 +18,10 @@
  * drawn in the conversation. Those go through the plugin's own calls
  * (lib/panel.js); on a DSH that cannot serve them the page is the key field alone.
  *
+ * Controls are drawn here with DSH's colour tokens rather than taken from
+ * @deepseek-ai/dsh-client-ui-primitives: its exports differ between the DSH
+ * versions this plugin supports and are documented as shrinking.
+ *
  * Hand-written in the DSH client-module format — no build step.
  */
 window.__ModuleLoader__.load({
@@ -39,6 +43,50 @@ window.__ModuleLoader__.load({
     // Tagged so visits from the plugin's "Get a key" link can be told apart on the site.
     const CONSOLE_URL = 'https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin';
 
+    /**
+     * Vendor marks, each kept in its owner's own colours. Copied from
+     * @lobehub/icons-static-svg 1.107.0 (MIT, Copyright (c) 2023 LobeHub; full text
+     * in LICENSE-lobe-icons) with titles and sizes removed. The marks belong to
+     * their owners and only name whose model a row is. They are drawn as images, so
+     * gradient ids in one never meet those in another.
+     */
+    const LOGOS = {
+      claude: '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z" fill="#D97757" fill-rule="nonzero"/></svg>',
+      gpt: '<svg fill="#fff" fill-rule="evenodd" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z"/></svg>',
+      gemini: '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="#3186FF"/><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#gemini-0-_R_0_)"/><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#gemini-1-_R_0_)"/><path d="M20.616 10.835a14.147 14.147 0 01-4.45-3.001 14.111 14.111 0 01-3.678-6.452.503.503 0 00-.975 0 14.134 14.134 0 01-3.679 6.452 14.155 14.155 0 01-4.45 3.001c-.65.28-1.318.505-2.002.678a.502.502 0 000 .975c.684.172 1.35.397 2.002.677a14.147 14.147 0 014.45 3.001 14.112 14.112 0 013.679 6.453.502.502 0 00.975 0c.172-.685.397-1.351.677-2.003a14.145 14.145 0 013.001-4.45 14.113 14.113 0 016.453-3.678.503.503 0 000-.975 13.245 13.245 0 01-2.003-.678z" fill="url(#gemini-2-_R_0_)"/><defs><linearGradient gradientUnits="userSpaceOnUse" id="gemini-0-_R_0_" x1="7" x2="11" y1="15.5" y2="12"><stop stop-color="#08B962"/><stop offset="1" stop-color="#08B962" stop-opacity="0"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="gemini-1-_R_0_" x1="8" x2="11.5" y1="5.5" y2="11"><stop stop-color="#F94543"/><stop offset="1" stop-color="#F94543" stop-opacity="0"/></linearGradient><linearGradient gradientUnits="userSpaceOnUse" id="gemini-2-_R_0_" x1="3.5" x2="17.5" y1="13.5" y2="12"><stop stop-color="#FABC12"/><stop offset=".46" stop-color="#FABC12" stop-opacity="0"/></linearGradient></defs></svg>',
+      deepseek: '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588zM11.581 18c-2.089-1.642-3.102-2.183-3.52-2.16-.392.024-.321.471-.235.763.09.288.207.486.371.739.114.167.192.416-.113.603-.673.416-1.842-.14-1.897-.167-1.361-.802-2.5-1.86-3.301-3.307-.774-1.393-1.224-2.887-1.298-4.482-.02-.386.093-.522.477-.592a4.696 4.696 0 011.529-.039c2.132.312 3.946 1.265 5.468 2.774.868.86 1.525 1.887 2.202 2.891.72 1.066 1.494 2.082 2.48 2.914.348.292.625.514.891.677-.802.09-2.14.11-3.054-.614zm1-6.44a.306.306 0 01.415-.287.302.302 0 01.2.288.306.306 0 01-.31.307.303.303 0 01-.304-.308zm3.11 1.596c-.2.081-.399.151-.59.16a1.245 1.245 0 01-.798-.254c-.274-.23-.47-.358-.552-.758a1.73 1.73 0 01.016-.588c.07-.327-.008-.537-.239-.727-.187-.156-.426-.199-.688-.199a.559.559 0 01-.254-.078c-.11-.054-.2-.19-.114-.358.028-.054.16-.186.192-.21.356-.202.767-.136 1.146.016.352.144.618.408 1.001.782.391.451.462.576.685.914.176.265.336.537.445.848.067.195-.019.354-.25.452z" fill="#4D6BFE"/></svg>',
+      qwen: '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M19.713 2.825h-5.907c0-.251-.066-.503-.196-.728L12.819.728A1.46 1.46 0 0 0 11.559 0h-1.58c-.52 0-1 .275-1.26.728l-2.42 4.19a1.45 1.45 0 0 0 0 1.453l.791 1.37c.26.448.74.727 1.26.727h11.36c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-.79-1.37a1.46 1.46 0 0 0-1.26-.728zM.195 9.905l2.951 5.115a1.46 1.46 0 0 0-.531.531l-.791 1.37a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h4.84c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451L5.086 7.083a1.46 1.46 0 0 0-1.26-.728h-1.58c-.52 0-1 .276-1.26.728l-.79 1.37a1.45 1.45 0 0 0 0 1.452m15.888 13.367 2.951-5.115c.217.125.469.196.728.196h1.582c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-2.42-4.191a1.46 1.46 0 0 0-1.259-.728h-1.582c-.52 0-1 .276-1.259.728l-5.678 9.838a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h1.582c.52 0 1-.275 1.26-.728z" fill="#082dff"/></svg>',
+      glm: '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="chat-glm-_R_0_" x1="-18.756%" x2="70.894%" y1="49.371%" y2="90.944%"><stop offset="0%" stop-color="#504AF4"/><stop offset="100%" stop-color="#3485FF"/></linearGradient></defs><path d="M9.917 2c4.906 0 10.178 3.947 8.93 10.58-.014.07-.037.14-.057.21l-.003-.277c-.083-3-1.534-8.934-8.87-8.934-3.393 0-8.137 3.054-7.93 8.158-.04 4.778 3.555 8.4 7.95 8.332l.073-.001c1.2-.033 2.763-.429 3.1-1.657.063-.031.26.534.268.598.048.256.112.369.192.34.981-.348 2.286-1.222 1.952-2.38-.176-.61-1.775-.147-1.921-.347.418-.979 2.234-.926 3.153-.716.443.102.657.38 1.012.442.29.052.981-.2.96.242-1.5 3.042-4.893 5.41-8.808 5.41C3.654 22 0 16.574 0 11.737 0 5.947 4.959 2 9.917 2zM9.9 5.3c.484 0 1.125.225 1.38.585 3.669.145 4.313 2.686 4.694 5.444.255 1.838.315 2.3.182 1.387l.083.59c.068.448.554.737.982.516.144-.075.254-.231.328-.47a.2.2 0 01.258-.13l.625.22a.2.2 0 01.124.238 2.172 2.172 0 01-.51.92c-.878.917-2.757.664-3.08-.62-.14-.554-.055-.626-.345-1.242-.292-.621-1.238-.709-1.69-.295-.345.315-.407.805-.406 1.282L12.6 15.9a.9.9 0 01-.9.9h-1.4a.9.9 0 01-.9-.9v-.65a1.15 1.15 0 10-2.3 0v.65a.9.9 0 01-.9.9H4.8a.9.9 0 01-.9-.9l.035-3.239c.012-1.884.356-3.658 2.47-4.134.2-.045.252.13.29.342.025.154.043.252.053.294.701 3.058 1.75 4.299 3.144 3.722l.66-.331.254-.13c.158-.082.25-.131.276-.15.012-.01-.165-.206-.407-.464l-1.012-1.067a8.925 8.925 0 01-.199-.216c-.047-.034-.116.068-.208.306-.074.157-.251.252-.272.326-.013.058.108.298.362.72.164.288.22.508-.31.343-1.04-.8-1.518-2.273-1.684-3.725-.004-.035-.162-1.913-.162-1.913a1.2 1.2 0 011.113-1.281L9.9 5.3zm12.994 8.68c.037.697-.403.704-1.213.591l-1.783-.276c-.265-.053-.385-.099-.313-.147.47-.315 3.268-.93 3.31-.168zm-.915-.083l-.926.042c-.85.077-1.452.24.338.336l.103.003c.815.012 1.264-.359.485-.381zm1.667-3.601h.01c.79.398.067 1.03-.65 1.393-.14.07-.491.176-1.052.315-.241.04-.457.092-.333.16l.01.005c1.952.958-3.123 1.534-2.495 1.285l.38-.148c.68-.266 1.614-.682 1.666-1.337.038-.48 1.253-.442 1.493-.968.048-.106 0-.236-.144-.389-.05-.047-.094-.094-.107-.148-.073-.305.7-.431 1.222-.168zm-2.568-.474c-.135 1.198-2.479 4.192-1.949 2.863l.017-.042c.298-.717.376-2.221 1.337-3.221.25-.26.636.035.595.4zm-7.976-.253c.02-.694 1.002-.968 1.346-.347.01-1.274-1.941-.768-1.346.347z" fill="url(#chat-glm-_R_0_)" fill-rule="evenodd"/></svg>',
+      kimi: '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M21.846 0a1.923 1.923 0 110 3.846H20.15a.226.226 0 01-.227-.226V1.923C19.923.861 20.784 0 21.846 0z" fill="#1783FF"/><path d="M11.065 11.199l7.257-7.2c.137-.136.06-.41-.116-.41H14.3a.164.164 0 00-.117.051l-7.82 7.756c-.122.12-.302.013-.302-.179V3.82c0-.127-.083-.23-.185-.23H3.186c-.103 0-.186.103-.186.23V19.77c0 .128.083.23.186.23h2.69c.103 0 .186-.102.186-.23v-3.25c0-.069.025-.135.069-.178l2.424-2.406a.158.158 0 01.205-.023l6.484 4.772a7.677 7.677 0 003.453 1.283c.108.012.2-.095.2-.23v-3.06c0-.117-.07-.212-.164-.227a5.028 5.028 0 01-2.027-.807l-5.613-4.064c-.117-.078-.132-.279-.028-.381z" fill="currentColor"/></svg>',
+      grok: '<svg fill="currentColor" fill-rule="evenodd" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"/></svg>',
+      doubao: '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M5.31 15.756c.172-3.75 1.883-5.999 2.549-6.739-3.26 2.058-5.425 5.658-6.358 8.308v1.12C1.501 21.513 4.226 24 7.59 24a6.59 6.59 0 002.2-.375c.353-.12.7-.248 1.039-.378.913-.899 1.65-1.91 2.243-2.992-4.877 2.431-7.974.072-7.763-4.5l.002.001z" fill="#1E37FC"/><path d="M22.57 10.283c-1.212-.901-4.109-2.404-7.397-2.8.295 3.792.093 8.766-2.1 12.773a12.782 12.782 0 01-2.244 2.992c3.764-1.448 6.746-3.457 8.596-5.219 2.82-2.683 3.353-5.178 3.361-6.66a2.737 2.737 0 00-.216-1.084v-.002z" fill="#37E1BE"/><path d="M14.303 1.867C12.955.7 11.248 0 9.39 0 7.532 0 5.883.677 4.545 1.807 2.791 3.29 1.627 5.557 1.5 8.125v9.201c.932-2.65 3.097-6.25 6.357-8.307.5-.318 1.025-.595 1.569-.829 1.883-.801 3.878-.932 5.746-.706-.222-2.83-.718-5.002-.87-5.617h.001z" fill="#A569FF"/><path d="M17.305 4.961a199.47 199.47 0 01-1.08-1.094c-.202-.213-.398-.419-.586-.622l-1.333-1.378c.151.615.648 2.786.869 5.617 3.288.395 6.185 1.898 7.396 2.8-1.306-1.275-3.475-3.487-5.266-5.323z" fill="#1E37FC"/></svg>',
+      minimax: '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="minimax-_R_0_" x1="0%" x2="100.182%" y1="50.057%" y2="50.057%"><stop offset="0%" stop-color="#E2167E"/><stop offset="100%" stop-color="#FE603C"/></linearGradient></defs><path d="M16.278 2c1.156 0 2.093.927 2.093 2.07v12.501a.74.74 0 00.744.709.74.74 0 00.743-.709V9.099a2.06 2.06 0 012.071-2.049A2.06 2.06 0 0124 9.1v6.561a.649.649 0 01-.652.645.649.649 0 01-.653-.645V9.1a.762.762 0 00-.766-.758.762.762 0 00-.766.758v7.472a2.037 2.037 0 01-2.048 2.026 2.037 2.037 0 01-2.048-2.026v-12.5a.785.785 0 00-.788-.753.785.785 0 00-.789.752l-.001 15.904A2.037 2.037 0 0113.441 22a2.037 2.037 0 01-2.048-2.026V18.04c0-.356.292-.645.652-.645.36 0 .652.289.652.645v1.934c0 .263.142.506.372.638.23.131.514.131.744 0a.734.734 0 00.372-.638V4.07c0-1.143.937-2.07 2.093-2.07zm-5.674 0c1.156 0 2.093.927 2.093 2.07v11.523a.648.648 0 01-.652.645.648.648 0 01-.652-.645V4.07a.785.785 0 00-.789-.78.785.785 0 00-.789.78v14.013a2.06 2.06 0 01-2.07 2.048 2.06 2.06 0 01-2.071-2.048V9.1a.762.762 0 00-.766-.758.762.762 0 00-.766.758v3.8a2.06 2.06 0 01-2.071 2.049A2.06 2.06 0 010 12.9v-1.378c0-.357.292-.646.652-.646.36 0 .653.29.653.646V12.9c0 .418.343.757.766.757s.766-.339.766-.757V9.099a2.06 2.06 0 012.07-2.048 2.06 2.06 0 012.071 2.048v8.984c0 .419.343.758.767.758.423 0 .766-.339.766-.758V4.07c0-1.143.937-2.07 2.093-2.07z" fill="url(#minimax-_R_0_)" fill-rule="nonzero"/></svg>',
+      mimo: '<svg fill="#fff" fill-rule="evenodd" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M.958 15.936a.459.459 0 01.459.44v2.729a.46.46 0 01-.918 0v-2.729a.459.459 0 01.459-.44zm4.814-2.035a.46.46 0 01.553.45v4.754a.458.458 0 11-.918 0V15.48L3.74 17.202a.462.462 0 01-.655.016.462.462 0 01-.065-.082L.628 14.67a.459.459 0 01.658-.637l2.124 2.187 2.127-2.188a.46.46 0 01.235-.13zm2.068.004a.46.46 0 01.458.445v4.755a.46.46 0 01-.458.458.459.459 0 01-.458-.458V14.35a.459.459 0 01.458-.445zm1.973 2.014a.46.46 0 01.46.457v2.729a.46.46 0 01-.784.324.46.46 0 01-.134-.324v-2.729a.46.46 0 01.458-.458zm.002-2.045a.458.458 0 01.328.157l2.127 2.19 2.125-2.19a.459.459 0 01.784.318v4.756a.46.46 0 01-.455.458.46.46 0 01-.458-.458V15.48l-1.667 1.723a.46.46 0 01-.65.008l-.005-.005c0-.002-.002-.002-.004-.003l-2.455-2.534a.46.46 0 01-.008-.667.461.461 0 01.338-.128zm6.797 1.206a.46.46 0 01.53.651A1.966 1.966 0 0019.81 18.4a.462.462 0 01.623.18.46.46 0 01-.181.624 2.863 2.863 0 01-1.38.353l-.142-.004a2.88 2.88 0 01-2.393-4.263.461.461 0 01.274-.21zm.864-.931a2.884 2.884 0 013.915 3.914.46.46 0 01-.402.24l-.057-.004a.458.458 0 01-.164-.055.46.46 0 01-.182-.622 1.967 1.967 0 00-2.669-2.67.459.459 0 11-.441-.803zM9.59 6.368c1.481 0 1.696 1.202 1.696 1.654v2.648h-.917v-.432c-.26.346-.792.535-1.36.535-.133 0-1.289-.03-1.384-1.136-.082-.932.675-1.61 2.053-1.61h.691c0-.563-.367-.886-.983-.886-.44.013-.864.174-1.2.458l-.36-.664c.484-.379 1.012-.567 1.764-.567zm4.427.1c1.263 0 2.082.97 2.083 2.15 0 1.181-.824 2.154-2.083 2.154-1.26 0-2.084-.972-2.084-2.152 0-1.18.82-2.153 2.084-2.153zm6.801.015c.68 0 1.202.465 1.197 1.548v2.642H21.1V8.29c0-.312-.002-.98-.63-.98s-.628.667-.628.838v2.524h-.89V8.148c0-.17-.001-.838-.63-.838-.628 0-.628.668-.628.98v2.383h-.917v-4.03h.917V7a1.22 1.22 0 01.947-.516c.398 0 .76.193.982.686a1.321 1.321 0 011.195-.686zm-18.093.872l1.457-1.772H5.32L3.311 8.07l2.14 2.602H4.24L2.725 8.796 1.21 10.672H0L2.138 8.07.13 5.583h1.138l1.458 1.772zm4.149 3.317h-.916V6.644h.916v4.028zm16.99 0h-.916V6.644h.916v4.028zM9.925 8.71c-1.055 0-1.359.412-1.326.742.032.329.324.537.757.537a1.013 1.013 0 001.014-.968l.002-.31h-.447zM14.018 7.3c-.663 0-1.184.487-1.184 1.32 0 .832.52 1.32 1.184 1.32.662 0 1.182-.49 1.182-1.32 0-.832-.52-1.32-1.182-1.32zM6.417 5.001a.568.568 0 01.587.582.588.588 0 01-1.175 0A.57.57 0 016.417 5zm16.991 0a.57.57 0 01.592.582.588.588 0 01-1.174 0 .57.57 0 01.357-.542.572.572 0 01.225-.04z"/></svg>',
+      step: '<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M22.012 0h1.032v.927H24v.968h-.956V3.78h-1.032V1.896h-1.878v-.97h1.878V0zM2.6 12.371V1.87h.969v10.502h-.97zm10.423.66h10.95v.918h-6.208v9.579h-4.742V13.03zM5.629 3.333v12.356H0v4.51h10.386V8L20.859 8l-.003-4.668-15.227.001z" fill="url(#stepfun-_R_0_)" fill-rule="evenodd"/><defs><linearGradient gradientUnits="userSpaceOnUse" id="stepfun-_R_0_" x1="1.646" x2="18.342" y1="1.916" y2="22.091"><stop stop-color="#01A9FF"/><stop offset="1" stop-color="#0160FF"/></linearGradient></defs></svg>',
+      amazon: '<svg fill="currentColor" fill-rule="evenodd" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M6.763 11.212c0 .296.032.535.088.71.064.176.144.368.256.576.04.063.056.127.056.183 0 .08-.048.16-.152.24l-.503.335a.383.383 0 01-.208.072c-.08 0-.16-.04-.239-.112a2.47 2.47 0 01-.287-.375 6.18 6.18 0 01-.248-.471c-.622.734-1.405 1.101-2.347 1.101-.67 0-1.205-.191-1.596-.574-.39-.384-.59-.894-.59-1.533 0-.678.24-1.23.726-1.644.487-.415 1.133-.623 1.955-.623.272 0 .551.024.846.064.296.04.6.104.918.176v-.583c0-.607-.127-1.03-.375-1.277-.255-.248-.686-.367-1.3-.367-.28 0-.568.031-.863.103-.295.072-.583.16-.862.272a2.4 2.4 0 01-.28.104.488.488 0 01-.127.023c-.112 0-.168-.08-.168-.247v-.391c0-.128.016-.224.056-.28a.597.597 0 01.224-.167 4.577 4.577 0 011.005-.36 4.84 4.84 0 011.246-.151c.95 0 1.644.216 2.091.647.44.43.662 1.085.662 1.963v2.586h.016zm-3.24 1.214c.263 0 .534-.048.822-.144a1.78 1.78 0 00.758-.51 1.27 1.27 0 00.272-.512c.047-.191.08-.423.08-.694v-.335a6.66 6.66 0 00-.735-.136 6.02 6.02 0 00-.75-.048c-.535 0-.926.104-1.19.32-.263.215-.39.518-.39.917 0 .375.095.655.295.846.191.2.47.296.838.296zm6.41.862c-.144 0-.24-.024-.304-.08-.064-.048-.12-.16-.168-.311L7.586 6.726a1.398 1.398 0 01-.072-.32c0-.128.064-.2.191-.2h.783c.151 0 .255.025.31.08.065.048.113.16.16.312l1.342 5.284 1.245-5.284c.04-.16.088-.264.151-.312a.549.549 0 01.32-.08h.638c.152 0 .256.025.32.08.063.048.12.16.151.312l1.261 5.348 1.381-5.348c.048-.16.104-.264.16-.312a.52.52 0 01.311-.08h.743c.127 0 .2.065.2.2 0 .04-.009.08-.017.128a1.137 1.137 0 01-.056.2l-1.923 6.17c-.048.16-.104.263-.168.311a.51.51 0 01-.303.08h-.687c-.15 0-.255-.024-.32-.08-.063-.056-.119-.16-.15-.32L12.32 7.747l-1.23 5.14c-.04.16-.087.264-.15.32-.065.056-.177.08-.32.08l-.686.001zm10.256.215c-.415 0-.83-.048-1.229-.143-.399-.096-.71-.2-.918-.32-.128-.071-.215-.151-.247-.223a.563.563 0 01-.048-.224v-.407c0-.167.064-.247.183-.247.048 0 .096.008.144.024.048.016.12.048.2.08.271.12.566.215.878.279.32.064.63.096.95.096.502 0 .894-.088 1.165-.264a.86.86 0 00.415-.758.777.777 0 00-.215-.559c-.144-.151-.416-.287-.807-.415l-1.157-.36c-.583-.183-1.014-.454-1.277-.813a1.902 1.902 0 01-.4-1.158c0-.335.073-.63.216-.886.144-.255.335-.479.575-.654.24-.184.51-.32.83-.415.32-.096.655-.136 1.006-.136.175 0 .36.008.535.032.183.024.35.056.518.088.16.04.312.08.455.127.144.048.256.096.336.144a.69.69 0 01.24.2.43.43 0 01.071.263v.375c0 .168-.064.256-.184.256a.83.83 0 01-.303-.096 3.652 3.652 0 00-1.532-.311c-.455 0-.815.071-1.062.223-.248.152-.375.383-.375.71 0 .224.08.416.24.567.16.152.454.304.877.44l1.134.358c.574.184.99.44 1.237.767.247.327.367.702.367 1.117 0 .343-.072.655-.207.926a2.157 2.157 0 01-.583.703c-.248.2-.543.343-.886.447-.36.111-.734.167-1.142.167z"/><path d="M.378 15.475c3.384 1.963 7.56 3.153 11.877 3.153 2.914 0 6.114-.607 9.06-1.852.44-.2.814.287.383.607-2.626 1.94-6.442 2.969-9.722 2.969-4.598 0-8.74-1.7-11.87-4.526-.247-.223-.024-.527.272-.351zm23.531-.2c.287.36-.08 2.826-1.485 4.007-.215.184-.423.088-.327-.151l.175-.439c.343-.88.802-2.198.52-2.555-.336-.43-2.22-.207-3.074-.103-.255.032-.295-.192-.063-.36 1.5-1.053 3.967-.75 4.254-.399z" fill="#F90"/></svg>',
+    };
+    /** Marks published in one colour sit in white on their vendor's colour; the rest on a white tile. */
+    const TILES = { gpt: '#10a37f', mimo: '#ff6900' };
+
+    /** Model series in the order the page lists them: key, name (Chinese, English), and the ids that belong. */
+    const FAMILIES = [
+      ['claude', ['Claude'], /^claude/i],
+      ['gpt', ['GPT'], /^(gpt|chatgpt|codex|o\d)/i],
+      ['gemini', ['Gemini'], /^(gemini|gemma)/i],
+      ['deepseek', ['DeepSeek'], /^deepseek/i],
+      ['qwen', ['Qwen'], /^(qwen|qwq|qvq)/i],
+      ['glm', ['GLM'], /^(chat)?glm/i],
+      ['kimi', ['Kimi'], /^(kimi|moonshot)/i],
+      ['grok', ['Grok'], /^grok/i],
+      ['doubao', ['豆包', 'Doubao'], /^(doubao|seed|dola)/i],
+      ['minimax', ['MiniMax'], /^minimax/i],
+      ['mimo', ['MiMo'], /^mimo/i],
+      ['step', ['阶跃星辰', 'StepFun'], /^step/i],
+      ['amazon', ['Amazon'], /^(amazon|nova)/i],
+    ].map(([key, names, match]) => ({ key, names, match }));
+    const OTHER = { key: 'other', names: ['其他', 'Other'] };
+    const familyOf = (id) => FAMILIES.find((family) => family.match.test(id.replace(/^.*\//, ''))) ?? OTHER;
+
     const ZH = {
       ready: (n) => `已配置，可用 ${n} 个模型。`,
       checking: '正在读取模型列表…',
@@ -55,13 +103,30 @@ window.__ModuleLoader__.load({
       empty: '请先粘贴密钥。',
       badFormat: '密钥以 mgk_ 开头，且不含空格。请检查是否粘贴完整。',
       auth: '这个密钥无效。请确认它没有被删除。',
-      network: '无法连接 ModelGo，请检查网络后重试。密钥没有保存。',
+      network: '无法连接 ModelGo，请检查网络后重试。',
+      notSaved: (m) => `${m}密钥没有保存。`,
       storedBroken: (m) => `已保存的密钥无法读取模型列表：${m}`,
       saved: (n) => `已保存，可用 ${n} 个模型。`,
       savedEmpty: '已保存，但这个密钥目前没有可用的对话模型。请在 ModelGo 控制台检查它的模型权限。',
       removed: '密钥已移除。',
       refused: 'DSH 拒绝了这次操作。',
       summary: '在这里粘贴 ModelGo 密钥即可使用。',
+      heroTitle: '一个密钥，用上各家模型',
+      heroStart: '粘贴密钥，开始使用',
+      replaceKey: '更换密钥',
+      console: '控制台',
+      newTab: '（在新标签页打开）',
+      connection: '连接状态',
+      connOk: '正常',
+      connBad: '异常',
+      connWait: '检查中…',
+      shownLabel: '选择器里显示',
+      shownOf: (n) => `/ ${n} 个模型`,
+      available: '可用模型',
+      tabs: 'ModelGo 设置',
+      tabModels: '模型',
+      tabImage: '生图',
+      tabCheck: '自检',
       loading: '正在读取…',
       retry: '重试',
       needKey: '保存 API 密钥后可用。',
@@ -69,38 +134,49 @@ window.__ModuleLoader__.load({
       loadFailed: (m) => `读取失败：${m}`,
       readOnly: '当前 DSH 不允许在这里修改配置。',
 
-      modelsTitle: '模型选择器里的模型',
       modelsCount: (a, b) => `显示 ${a} / ${b}`,
-      modelsHint: '只影响模型选择器。已经在用某个模型的对话，隐藏它之后仍能继续，只是模型按钮不再显示它的名字。',
+      modelsHint: '只影响模型选择器。正在使用某个模型的对话，隐藏它之后仍能继续，只是模型按钮不再显示它的名字。',
       pinned: (n) => `配置文件的 sites.modelgo.models 指定了 ${n} 个模型，这里只能在它们当中选择；站点新上的模型要先加进配置文件。`,
       search: '搜索模型',
+      filters: '筛选',
+      filterAll: '全部',
+      filterHidden: '已隐藏',
+      groupAll: '本组全开 / 全关',
+      groupSwitch: (name) => `显示 ${name} 的全部模型`,
+      modelSwitch: (id) => `在选择器里显示 ${id}`,
+      unsaved: (n) => `有 ${n} 处修改未保存`,
+      unsavedReset: '恢复默认后还没有保存',
       none: '没有匹配的模型。',
-      tickAll: '全选',
-      tickNone: '全不选',
-      tickRecommended: '只选推荐',
+      noModels: '这个密钥目前没有可用的对话模型。请在 ModelGo 控制台检查它的模型权限。',
+      tickAll: '全部显示',
+      tickNone: '全部隐藏',
+      tickRecommended: '只留推荐',
       recommended: '推荐',
       recommendedHint: 'ModelGo 为各系列挑的起步选择，只是标记，不影响显示。',
       vision: '可看图',
       context: (n) => `上下文 ${n}`,
-      rename: '改显示名称',
+      rename: '改名',
       renameFor: (id) => `${id} 的显示名称`,
       newModels: '站点新上的模型',
       newShow: '自动显示',
       newShowHint: '站点上新后，直接出现在选择器里。',
       newHide: '先不显示',
-      newHideHint: '留在这个列表里，等你勾选后才出现。',
-      allHidden: '没有勾选任何模型，保存后选择器里不会出现 ModelGo。',
+      newHideHint: '留在这个列表里，等你打开后才出现。',
+      allHidden: '所有模型都关掉了，保存后选择器里不会出现 ModelGo。',
       saveModels: '保存',
       savingShort: '保存中…',
-      discard: '放弃修改',
+      discard: '放弃',
       reset: '恢复默认',
       modelsSaved: '已保存，模型选择器已更新。',
       modelsReset: '已恢复默认：显示全部模型，并使用原名。',
 
-      imageTitle: '生图工具',
-      imageIntro: '开启后，对话里的模型可以按你的要求生成图片。',
-      imageFee: '会产生费用：每生成一张图，都按 ModelGo 的价格从你的账户扣费。默认关闭。',
-      imageSwitch: '开启生图工具',
+      imageTitle: '在对话里生成图片',
+      imageIntro: '打开后，直接在对话里说“画一张…”就行。',
+      imageFee: '会产生费用：每生成一张图，都按 ModelGo 的价格从你的账户扣费，不会逐次确认。默认关闭。',
+      imageSwitch: '生图工具',
+      imageStateOn: '已开启',
+      imageStateOff: '未开启',
+      imageShort: '生图 · 每张都扣费',
       imageModel: '生图模型',
       imageNone: '这个密钥目前没有可用的生图模型。请在 ModelGo 控制台检查它的模型权限。',
       imageGone: (id) => `${id}（站点已不提供）`,
@@ -116,8 +192,8 @@ window.__ModuleLoader__.load({
       checkRun: '开始自检',
       checkAgain: '重新自检',
       checkRunning: '检查中…',
-      checkClean: '没有发现问题。',
-      checkProblems: (n) => `有 ${n} 项需要处理。`,
+      checkClean: '一切正常',
+      checkProblems: (n) => `有 ${n} 项需要处理`,
       copy: '复制诊断信息',
       copied: '已复制',
       copyFailed: '浏览器不允许复制，请在下面手动选择。',
@@ -147,13 +223,30 @@ window.__ModuleLoader__.load({
       empty: 'Paste a key first.',
       badFormat: 'A key starts with mgk_ and has no spaces. Check that it was pasted completely.',
       auth: 'This key is not valid. Check that it has not been deleted.',
-      network: 'Could not reach ModelGo. Check your network and try again. The key was not saved.',
+      network: 'Could not reach ModelGo. Check your network and try again.',
+      notSaved: (m) => `${m} The key was not saved.`,
       storedBroken: (m) => `The saved key cannot read the model list: ${m}`,
       saved: (n) => `Saved — ${n} models available.`,
       savedEmpty: 'Saved, but this key has no chat models available yet. Check its model permissions in the ModelGo console.',
       removed: 'Key removed.',
       refused: 'DSH refused this operation.',
       summary: 'Paste your ModelGo key here to start.',
+      heroTitle: 'One key for every model family',
+      heroStart: 'Paste your key to get started',
+      replaceKey: 'Replace key',
+      console: 'Console',
+      newTab: ' (opens in a new tab)',
+      connection: 'Connection',
+      connOk: 'Working',
+      connBad: 'Problem',
+      connWait: 'Checking…',
+      shownLabel: 'Shown in the picker',
+      shownOf: (n) => `of ${n} models`,
+      available: 'Models available',
+      tabs: 'ModelGo settings',
+      tabModels: 'Models',
+      tabImage: 'Images',
+      tabCheck: 'Self-check',
       loading: 'Loading…',
       retry: 'Try again',
       needKey: 'Available once an API key is saved.',
@@ -161,14 +254,22 @@ window.__ModuleLoader__.load({
       loadFailed: (m) => `Could not load: ${m}`,
       readOnly: 'This DSH does not allow changing the configuration here.',
 
-      modelsTitle: 'Models in the picker',
       modelsCount: (a, b) => `${a} of ${b} shown`,
       modelsHint: 'Changes the model picker only. A conversation already using a model keeps working after you hide it; its model button just stops showing the name.',
       pinned: (n) => `Your config file lists ${n} models under sites.modelgo.models, so you can choose among those. Add a new model there first.`,
       search: 'Search models',
+      filters: 'Filter',
+      filterAll: 'All',
+      filterHidden: 'Hidden',
+      groupAll: 'All on / off',
+      groupSwitch: (name) => `Show every ${name} model`,
+      modelSwitch: (id) => `Show ${id} in the picker`,
+      unsaved: (n) => (n === 1 ? '1 unsaved change' : `${n} unsaved changes`),
+      unsavedReset: 'Defaults restored, not saved yet',
       none: 'No matching models.',
-      tickAll: 'Select all',
-      tickNone: 'Clear all',
+      noModels: 'This key has no chat models available. Check its model permissions in the ModelGo console.',
+      tickAll: 'Show all',
+      tickNone: 'Hide all',
       tickRecommended: 'Recommended only',
       recommended: 'Recommended',
       recommendedHint: 'A starting point ModelGo picked in each family. A label only; it does not change what is shown.',
@@ -180,19 +281,22 @@ window.__ModuleLoader__.load({
       newShow: 'Show automatically',
       newShowHint: 'They appear in the picker right away.',
       newHide: 'Keep hidden',
-      newHideHint: 'They wait in this list until you tick them.',
-      allHidden: 'Nothing is ticked. After saving, ModelGo will not appear in the picker.',
+      newHideHint: 'They wait in this list until you turn them on.',
+      allHidden: 'Every model is off. After saving, ModelGo will not appear in the picker.',
       saveModels: 'Save',
       savingShort: 'Saving…',
-      discard: 'Discard changes',
+      discard: 'Discard',
       reset: 'Restore defaults',
       modelsSaved: 'Saved. The model picker is up to date.',
       modelsReset: 'Defaults restored: every model is shown under its own name.',
 
-      imageTitle: 'Image tool',
-      imageIntro: 'When on, the model in a conversation can generate images you ask for.',
-      imageFee: 'This costs money: every image is charged to your account at ModelGo prices. Off by default.',
-      imageSwitch: 'Turn on the image tool',
+      imageTitle: 'Generate images in a conversation',
+      imageIntro: 'Turn it on, then ask for a picture in any conversation.',
+      imageFee: 'This costs money: every image is charged to your account at ModelGo prices, without asking each time. Off by default.',
+      imageSwitch: 'Image tool',
+      imageStateOn: 'On',
+      imageStateOff: 'Off',
+      imageShort: 'Images · each one is charged',
       imageModel: 'Image model',
       imageNone: 'This key has no image model available. Check its model permissions in the ModelGo console.',
       imageGone: (id) => `${id} (no longer offered)`,
@@ -208,8 +312,8 @@ window.__ModuleLoader__.load({
       checkRun: 'Run self-check',
       checkAgain: 'Run again',
       checkRunning: 'Checking…',
-      checkClean: 'No problems found.',
-      checkProblems: (n) => (n === 1 ? '1 item needs attention.' : `${n} items need attention.`),
+      checkClean: 'Everything works',
+      checkProblems: (n) => (n === 1 ? '1 item needs attention' : `${n} items need attention`),
       copy: 'Copy diagnostics',
       copied: 'Copied',
       copyFailed: 'The browser did not allow copying. Select the text below instead.',
@@ -246,18 +350,18 @@ window.__ModuleLoader__.load({
         key: ['API 密钥', {
           OK: (d) => [d.source === 'environment' ? '有效（来自启动 DSH 的环境变量）。' : '有效。'],
           MISSING_CREDENTIAL: () => ['还没有填写。', '请在本页上方粘贴密钥并保存。'],
-          INVALID_CREDENTIAL: () => ['已保存的密钥含有空格或特殊字符。', '请重新复制完整的密钥，在本页上方替换。'],
-          NOT_MODELGO: () => ['已保存的不是 ModelGo 密钥。', 'ModelGo 密钥以 mgk_ 开头，请在本页上方替换。'],
-          REJECTED: (d) => [`ModelGo 不接受这个密钥（HTTP ${d.status}）。`, '它可能已被删除或停用。请在 ModelGo 控制台确认，或换一个新的。'],
-          UNVERIFIED: () => ['已填写，但没能验证。', '请稍后重新自检；如果上面的连接有问题，先解决它。'],
+          INVALID_CREDENTIAL: () => ['已保存的密钥含有空格或特殊字符。', '请重新复制完整的密钥，再点本页上方的“更换密钥”。'],
+          NOT_MODELGO: () => ['已保存的不是 ModelGo 密钥。', 'ModelGo 密钥以 mgk_ 开头，请点本页上方的“更换密钥”。'],
+          REJECTED: (d) => [`ModelGo 不接受这个密钥（HTTP ${d.status}）。`, '它可能已被删除或停用。请在 ModelGo 控制台确认，或点本页上方的“更换密钥”。'],
+          UNVERIFIED: () => ['已填写，但没能验证。', '请稍后重新自检；如果连接有问题，先解决它。'],
         }],
         models: ['模型列表', {
           OK: (d) => [`读到 ${d.chat} 个对话模型，选择器里显示 ${d.shown} 个。`],
           NONE: () => ['这个密钥没有可用的对话模型。', '请在 ModelGo 控制台检查它的模型权限。'],
-          ALL_HIDDEN: () => ['所有模型都被隐藏了。', '请在“模型选择器里的模型”里至少勾选一个。'],
+          ALL_HIDDEN: () => ['所有模型都被隐藏了。', '请在“模型”标签页里至少打开一个，然后保存。'],
           PINNED_MISSING: (d) => [`配置文件里有 ${d.missing.length} 个模型站点没有提供：${d.missing.slice(0, 3).join('、')}${d.missing.length > 3 ? '…' : ''}。`, '请从 sites.modelgo.models 里删掉，或检查密钥权限。'],
           UNREADABLE: () => ['模型列表没有读完。', '请稍后重新自检。'],
-          NEEDS_KEY: () => ['上面的问题解决后才能检查。'],
+          NEEDS_KEY: () => ['其他问题解决后才能检查。'],
         }],
         protocols: ['模型协议', {
           OK: (d) => [`正常。${[[d.chatCompletions, 'Chat Completions'], [d.messages, 'Messages'], [d.responses, 'Responses']].filter(([n]) => n).map(([n, name]) => `${name} ${n} 个`).join('，')}。`],
@@ -268,10 +372,10 @@ window.__ModuleLoader__.load({
         image: ['生图工具', {
           OK: (d) => [`已开启，使用 ${d.model}。`],
           OFF: () => ['未开启。'],
-          NO_MODEL: () => ['已开启，但没有选择生图模型，所以不会生效。', '请在“生图工具”里选择一个模型。'],
-          MODEL_GONE: (d) => [`站点不再提供 ${d.model}。`, '请在“生图工具”里换一个模型。'],
+          NO_MODEL: () => ['已开启，但没有选择生图模型，所以不会生效。', '请在“生图”标签页里选择一个模型。'],
+          MODEL_GONE: (d) => [`站点不再提供 ${d.model}。`, '请在“生图”标签页里换一个模型。'],
           UNREADABLE: (d) => [`读不到 ${d.model} 的信息。`, '请稍后重新自检。'],
-          NEEDS_KEY: () => ['上面的问题解决后才能检查。'],
+          NEEDS_KEY: () => ['其他问题解决后才能检查。'],
         }],
       },
       en: {
@@ -291,18 +395,18 @@ window.__ModuleLoader__.load({
         key: ['API key', {
           OK: (d) => [d.source === 'environment' ? 'Valid (from the environment DSH was started in).' : 'Valid.'],
           MISSING_CREDENTIAL: () => ['No key is set.', 'Paste a key at the top of this page and save it.'],
-          INVALID_CREDENTIAL: () => ['The saved key contains spaces or special characters.', 'Copy the complete key again and replace it at the top of this page.'],
-          NOT_MODELGO: () => ['The saved key is not a ModelGo key.', 'A ModelGo key starts with mgk_. Replace it at the top of this page.'],
-          REJECTED: (d) => [`ModelGo did not accept this key (HTTP ${d.status}).`, 'It may have been deleted or disabled. Check it in the ModelGo console, or use a new one.'],
-          UNVERIFIED: () => ['A key is set but could not be verified.', 'Run the check again later. If the connection above has a problem, fix that first.'],
+          INVALID_CREDENTIAL: () => ['The saved key contains spaces or special characters.', 'Copy the complete key again, then use “Replace key” at the top of this page.'],
+          NOT_MODELGO: () => ['The saved key is not a ModelGo key.', 'A ModelGo key starts with mgk_. Use “Replace key” at the top of this page.'],
+          REJECTED: (d) => [`ModelGo did not accept this key (HTTP ${d.status}).`, 'It may have been deleted or disabled. Check it in the ModelGo console, or use “Replace key” at the top of this page.'],
+          UNVERIFIED: () => ['A key is set but could not be verified.', 'Run the check again later. If the connection has a problem, fix that first.'],
         }],
         models: ['Model list', {
           OK: (d) => [`${d.chat} chat models found, ${d.shown} shown in the picker.`],
           NONE: () => ['This key has no chat models available.', 'Check its model permissions in the ModelGo console.'],
-          ALL_HIDDEN: () => ['Every model is hidden.', 'Tick at least one under “Models in the picker”.'],
+          ALL_HIDDEN: () => ['Every model is hidden.', 'Turn on at least one in the “Models” tab, then save.'],
           PINNED_MISSING: (d) => [`Your config file lists ${d.missing.length} models the site does not offer: ${d.missing.slice(0, 3).join(', ')}${d.missing.length > 3 ? '…' : ''}.`, 'Remove them from sites.modelgo.models, or check the key\'s permissions.'],
           UNREADABLE: () => ['The model list could not be read completely.', 'Run the check again later.'],
-          NEEDS_KEY: () => ['Checked once the problem above is fixed.'],
+          NEEDS_KEY: () => ['Checked once the other problem is fixed.'],
         }],
         protocols: ['Model protocols', {
           OK: (d) => [`Working. ${[[d.chatCompletions, 'Chat Completions'], [d.messages, 'Messages'], [d.responses, 'Responses']].filter(([n]) => n).map(([n, name]) => `${name}: ${n}`).join(', ')}.`],
@@ -313,96 +417,204 @@ window.__ModuleLoader__.load({
         image: ['Image tool', {
           OK: (d) => [`On, using ${d.model}.`],
           OFF: () => ['Off.'],
-          NO_MODEL: () => ['On, but no image model is selected, so it has no effect.', 'Pick a model under “Image tool”.'],
-          MODEL_GONE: (d) => [`The site no longer offers ${d.model}.`, 'Pick another model under “Image tool”.'],
+          NO_MODEL: () => ['On, but no image model is selected, so it has no effect.', 'Pick a model in the “Images” tab.'],
+          MODEL_GONE: (d) => [`The site no longer offers ${d.model}.`, 'Pick another model in the “Images” tab.'],
           UNREADABLE: (d) => [`Details of ${d.model} could not be read.`, 'Run the check again later.'],
-          NEEDS_KEY: () => ['Checked once the problem above is fixed.'],
+          NEEDS_KEY: () => ['Checked once the other problem is fixed.'],
         }],
       },
     };
     const strings = () => (/^zh/i.test(document.documentElement.lang || navigator.language || '') ? ZH : EN);
 
-    // Styled with the host's own tokens so the card follows light and dark themes.
+    // Neutral colours are the host's own tokens, so the page follows light and dark
+    // themes. The accent is ModelGo blue: the host's brand token is black and white.
     const CSS = `
-      .mgo-card{display:flex;flex-direction:column;gap:8px;margin-top:8px;font-size:13px;line-height:1.5;color:var(--dsw-alias-label-primary,#1f2328)}
+      body{--mgo-blue:#2f5bff;--mgo-blue-hover:#2449db;--mgo-blue-text:#2b55e6;--mgo-blue-soft:#edf2ff;--mgo-ink:var(--dsw-alias-label-primary,#17191d);--mgo-ink2:var(--dsw-alias-label-secondary,#57606a);--mgo-ink3:var(--dsw-alias-label-tertiary,#7d8591);--mgo-line:var(--dsw-alias-border-l2,rgba(0,0,0,.1));--mgo-hair:var(--dsw-alias-border-l1,rgba(0,0,0,.05));--mgo-card:var(--dsw-alias-bg-layer-1,#fff);--mgo-soft:#f4f5f8;--mgo-hover:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06));--mgo-ok:#128a3e;--mgo-ok-fill:#16a34a;--mgo-ok-soft:#e9f7ee;--mgo-bad:#cf2525;--mgo-bad-soft:#fdeeee;--mgo-warn:#a04c05;--mgo-warn-soft:#fff6e6;--mgo-off:#c9ced8;--mgo-glass:rgba(255,255,255,.66);--mgo-glass-line:rgba(255,255,255,.75);
+        --mgo-hero:radial-gradient(60% 130% at 8% 0,#3b5bff66,transparent),radial-gradient(55% 130% at 62% 110%,#14b8d455,transparent),radial-gradient(50% 120% at 100% 0,#22d36a55,transparent),#f4f5f8}
+      body[data-ds-dark-theme]{--mgo-blue-hover:#4a70ff;--mgo-blue-text:#8fb0ff;--mgo-blue-soft:#1f2a45;--mgo-card:var(--dsw-alias-bg-layer-1,#1b1c20);--mgo-soft:#22242a;--mgo-ok:#4ade80;--mgo-ok-soft:#16291e;--mgo-bad:#ff8080;--mgo-bad-soft:#331c1e;--mgo-warn:#fbbf60;--mgo-warn-soft:#2d2618;--mgo-off:#4a4e58;--mgo-glass:rgba(24,26,32,.62);--mgo-glass-line:rgba(255,255,255,.12);
+        --mgo-hero:radial-gradient(60% 130% at 8% 0,#3b5bff80,transparent),radial-gradient(55% 130% at 62% 110%,#14b8d455,transparent),radial-gradient(50% 120% at 100% 0,#22d36a66,transparent),#1b1d24}
+      .mgo-card,.mgo-page,.mgo-tool{font-size:13px;line-height:1.5}
+      .mgo-card{display:flex;flex-direction:column;gap:8px;margin-top:8px;color:var(--mgo-ink)}
+      .mgo-page{display:flex;flex-direction:column;gap:18px;color:var(--mgo-ink);container:mgo / inline-size}
+      .mgo-page *,.mgo-card *{box-sizing:border-box}
+      .mgo-page :where(h3,p,ul,fieldset){margin:0;padding:0;border:0;list-style:none}
+      .mgo-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+      .mgo-grow{flex:1;min-width:0}
       .mgo-status{display:flex;align-items:flex-start;gap:6px}
-      .mgo-dot{flex:none;width:7px;height:7px;border-radius:50%;margin-top:6px;background:var(--dsw-alias-label-tertiary,#8b93a1)}
-      .mgo-dot.ok{background:var(--dsw-alias-state-success-primary,#16a34a)}
-      .mgo-dot.bad{background:var(--dsw-alias-state-error-primary,#dc2626)}
+      .mgo-dot{flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--mgo-ink3)}
+      .mgo-dot.ok{background:var(--mgo-ok-fill)}
+      .mgo-dot.bad{background:var(--mgo-bad)}
       .mgo-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
-      .mgo-label{font-size:12px;color:var(--dsw-alias-label-secondary,#57606a)}
-      .mgo-row{display:flex;gap:8px;flex-wrap:wrap}
-      .mgo-input{flex:1;min-width:180px;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.16));background:var(--dsw-alias-bg-base,#fff);color:inherit;font:inherit;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
-      .mgo-input:focus{outline:2px solid var(--dsw-alias-brand-primary,#4d6bfe);outline-offset:-1px}
-      .mgo-btn{height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.16));background:transparent;color:inherit;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
-      .mgo-btn.primary{border-color:transparent;background:var(--dsw-alias-label-primary,#1f2328);color:var(--dsw-alias-bg-base,#fff)}
-      .mgo-btn.danger{color:var(--dsw-alias-state-error-primary,#dc2626)}
-      .mgo-btn:disabled{opacity:.5;cursor:default}
-      .mgo-msg{font-size:12px}
-      .mgo-msg.ok{color:var(--dsw-alias-state-success-primary,#16a34a)}
-      .mgo-msg.bad{color:var(--dsw-alias-state-error-primary,#dc2626)}
-      .mgo-link{font-size:12px;color:var(--dsw-alias-brand-primary,#4d6bfe);text-decoration:none;white-space:nowrap}
-      .mgo-link:hover{text-decoration:underline}
-      .mgo-page{display:flex;flex-direction:column;gap:20px}
-      .mgo-section{display:flex;flex-direction:column;gap:10px;padding-top:18px;border-top:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));font-size:13px;line-height:1.5;color:var(--dsw-alias-label-primary,#1f2328)}
-      .mgo-title{margin:0;font-size:14px;font-weight:600;line-height:1.5}
-      .mgo-note{margin:0;font-size:12px;color:var(--dsw-alias-label-secondary,#57606a)}
-      .mgo-note.warn{color:var(--dsw-alias-state-warn-label,#9a6700)}
-      .mgo-count{font-size:12px;color:var(--dsw-alias-label-secondary,#57606a);font-variant-numeric:tabular-nums;white-space:nowrap}
+      .mgo-label{font-size:12px;color:var(--mgo-ink2)}
+      .mgo-input{flex:1;min-width:180px;height:34px;padding:0 12px;border-radius:10px;border:1px solid var(--mgo-line);background:var(--mgo-card);color:var(--mgo-ink);font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+      .mgo-input::placeholder{color:var(--mgo-ink3)}
+      .mgo-input:focus{outline:2px solid var(--mgo-blue);outline-offset:-1px}
       .mgo-text{font-family:inherit;font-size:13px}
-      .mgo-btn:hover:not(:disabled):not(.primary){background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.05))}
-      .mgo-btn:focus-visible,.mgo-link:focus-visible,.mgo-image:focus-visible,.mgo-section input:focus-visible,.mgo-section summary:focus-visible{outline:2px solid var(--dsw-alias-brand-primary,#4d6bfe);outline-offset:2px}
-      .mgo-btn.quiet{height:28px;padding:0 8px;border-color:transparent;color:var(--dsw-alias-label-secondary,#57606a)}
-      .mgo-list{max-height:336px;overflow:auto;margin:0;padding:4px;list-style:none;border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.16));border-radius:10px}
-      .mgo-item{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 6px 4px 8px;border-radius:7px}
-      .mgo-item:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.04))}
-      .mgo-item label{display:flex;flex:1;align-items:center;gap:10px;min-width:0;cursor:pointer}
-      .mgo-item input[type=checkbox],.mgo-choice input{flex:none;width:15px;height:15px;margin:0;accent-color:var(--dsw-alias-brand-primary,#4d6bfe)}
-      .mgo-names{display:flex;flex-direction:column;min-width:0}
-      .mgo-name{display:flex;align-items:center;gap:6px;min-width:0}
-      .mgo-name>span:first-child,.mgo-id{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .mgo-id{font-size:12px;color:var(--dsw-alias-label-tertiary,#8b93a1)}
-      .mgo-tag{flex:none;padding:0 6px;border-radius:4px;font-size:11px;line-height:18px;color:var(--dsw-alias-brand-primary,#4d6bfe);background:color-mix(in srgb,var(--dsw-alias-brand-primary,#4d6bfe) 12%,transparent)}
-      .mgo-item .mgo-input{height:28px;min-width:120px;flex:0 1 220px}
-      .mgo-choices{display:flex;flex-wrap:wrap;gap:8px 24px;margin:0;padding:0;border:0}
-      .mgo-choices legend{padding:0;margin-bottom:6px;font-size:12px;color:var(--dsw-alias-label-secondary,#57606a)}
-      .mgo-choice{display:flex;align-items:flex-start;gap:8px;cursor:pointer}
-      .mgo-choice input{margin-top:2px}
-      .mgo-choice small{display:block;font-size:12px;color:var(--dsw-alias-label-tertiary,#8b93a1)}
-      .mgo-switch-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
-      .mgo-switch{flex:none;position:relative;width:36px;height:20px;margin:1px 0 0;border-radius:10px;appearance:none;cursor:pointer;background:var(--dsw-alias-border-l4,rgba(120,126,138,.45));transition:background .15s}
+      .mgo-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:34px;padding:0 14px;border-radius:10px;border:1px solid var(--mgo-line);background:var(--mgo-card);color:var(--mgo-ink);font:inherit;font-size:13px;text-decoration:none;cursor:pointer;white-space:nowrap}
+      .mgo-btn:hover:not(:disabled){background:linear-gradient(var(--mgo-hover),var(--mgo-hover)),var(--mgo-card)}
+      .mgo-btn.primary{border-color:transparent;background:var(--mgo-blue);color:#fff}
+      .mgo-btn.primary:hover:not(:disabled){background:var(--mgo-blue-hover)}
+      .mgo-btn.danger{color:var(--mgo-bad)}
+      .mgo-btn.quiet{height:28px;padding:0 8px;border-color:transparent;background:none;font-size:12px;color:var(--mgo-ink2)}
+      .mgo-btn.quiet:hover:not(:disabled){background:var(--mgo-hover);color:var(--mgo-ink)}
+      .mgo-btn:disabled{opacity:.5;cursor:default}
+      .mgo-btn:focus-visible,.mgo-link:focus-visible,.mgo-image:focus-visible,.mgo-page input:not(.mgo-input):focus-visible,.mgo-page summary:focus-visible,.mgo-page [tabindex]:focus-visible,.mgo-tab:focus-visible,.mgo-fold:focus-visible,.mgo-pill:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:2px}
+      .mgo-msg{font-size:12px;overflow-wrap:anywhere}
+      .mgo-dot,.mgo-badge,.mgo-switch,.mgo-switch::after,.mgo-pill,.mgo-tag{corner-shape:round}
+      .mgo-msg.warn{color:var(--mgo-warn)}
+      .mgo-msg.ok{color:var(--mgo-ok)}
+      .mgo-msg.bad{color:var(--mgo-bad)}
+      .mgo-link{font-size:12px;color:var(--mgo-blue-text);text-decoration:none;white-space:nowrap;border-radius:4px}
+      .mgo-link:hover{text-decoration:underline}
+      .mgo-title{font-size:15px;font-weight:600;line-height:1.5}
+      .mgo-note{font-size:12px;color:var(--mgo-ink2);overflow-wrap:anywhere}
+      .mgo-dim{color:var(--mgo-ink3)}
+      .mgo-notice{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:10px 14px;border-radius:10px;background:var(--mgo-soft);color:var(--mgo-ink2);overflow-wrap:anywhere}
+      .mgo-notice.warn{background:var(--mgo-warn-soft);color:var(--mgo-warn)}
+      .mgo-notice.bad{background:var(--mgo-bad-soft);color:var(--mgo-bad)}
+      .mgo-notice.ok{background:var(--mgo-ok-soft);color:var(--mgo-ok)}
+      .mgo-empty{padding:40px 20px;border:1px dashed var(--mgo-line);border-radius:14px;text-align:center;color:var(--mgo-ink2)}
+      .mgo-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+      .mgo-hero{display:flex;flex-direction:column;gap:18px;padding:22px;border-radius:20px;background:var(--mgo-hero)}
+      .mgo-hero-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+      .mgo-hero-title{font-size:18px;font-weight:600;line-height:1.4}
+      .mgo-marks{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+      .mgo-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+      .mgo-glass{padding:12px 16px;border:1px solid var(--mgo-glass-line);border-radius:14px;background:var(--mgo-glass)}
+      .mgo-big{display:flex;align-items:center;gap:8px;min-height:34px;font-size:22px;font-weight:600;line-height:1.5;font-variant-numeric:tabular-nums}
+      .mgo-big .mgo-dot{margin:0}
+      .mgo-big small{font-size:12px;font-weight:500;color:var(--mgo-ink2)}
+      .mgo-big .mgo-switch{margin-left:auto}
+      .mgo-key{display:flex;flex-direction:column;gap:8px}
+      .mgo-hero .mgo-notice{background:var(--mgo-glass)}
+
+      .mgo-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border-radius:12px;background:var(--mgo-soft)}
+      .mgo-tab{height:34px;padding:0 8px;border:0;border-radius:9px;background:none;color:var(--mgo-ink2);font:inherit;font-size:14px;cursor:pointer}
+      .mgo-tab:hover{color:var(--mgo-ink)}
+      .mgo-tab[aria-selected=true]{background:var(--mgo-card);color:var(--mgo-blue-text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+      body[data-ds-dark-theme] .mgo-tab[aria-selected=true]{background:#343741}
+      .mgo-panel{display:flex;flex-direction:column;gap:12px}
+      .mgo-panel[hidden]{display:none}
+
+      .mgo-find{position:relative;display:flex;flex:1;min-width:220px}
+      .mgo-find svg{position:absolute;left:12px;top:10px;color:var(--mgo-ink3);pointer-events:none}
+      .mgo-find .mgo-input{height:36px;padding-left:34px;border-color:transparent;background:var(--mgo-soft)}
+      .mgo-pill{height:30px;padding:0 12px;border:0;border-radius:99px;background:var(--mgo-soft);color:var(--mgo-ink2);font:inherit;font-size:13px;white-space:nowrap;cursor:pointer}
+      .mgo-pill:hover{color:var(--mgo-ink)}
+      .mgo-pill[aria-pressed=true]{background:var(--mgo-blue-soft);color:var(--mgo-blue-text);font-weight:600}
+      .mgo-count{font-size:12px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+      .mgo-groups{display:flex;flex-direction:column;gap:10px}
+      .mgo-group{border:1px solid var(--mgo-line);border-radius:14px;background:var(--mgo-card);overflow:hidden}
+      .mgo-group-head{display:flex;align-items:center;gap:12px;padding-right:12px}
+      .mgo-group-head:hover{background:var(--mgo-hover)}
+      .mgo-fold{display:flex;flex:1;align-items:center;gap:12px;min-width:0;padding:11px 0 11px 14px;border:0;border-radius:13px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+      .mgo-fold:focus-visible{outline-offset:-3px}
+      .mgo-fold b{font-size:15px;font-weight:600}
+      .mgo-chevron{display:grid;flex:none;place-items:center;align-self:stretch;width:20px;color:var(--mgo-ink3);cursor:pointer}
+      .mgo-chevron svg{transition:transform .15s}
+      .mgo-chevron.open svg{transform:rotate(180deg)}
+      .mgo-group-all{font-size:12px;color:var(--mgo-ink2);cursor:pointer}
+      .mgo-item{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 44px 4px 19px;border-top:1px solid var(--mgo-hair)}
+      .mgo-item:hover,.mgo-item:focus-within{background:var(--mgo-hover)}
+      .mgo-name{display:flex;align-items:center;gap:12px;min-width:0;cursor:pointer}
+      .mgo-name>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+      .mgo-item.off .mgo-name{opacity:.55}
+      .mgo-id{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--mgo-ink3)}
+      .mgo-tag{flex:none;padding:0 8px;border-radius:99px;font-size:11px;line-height:19px;color:var(--mgo-blue-text);background:var(--mgo-blue-soft)}
+      .mgo-tag.plain{color:var(--mgo-ink2);background:var(--mgo-soft)}
+      .mgo-facts{display:flex;flex:none;align-items:center;gap:8px;margin-left:auto}
+      .mgo-context{width:46px;text-align:right;font-size:12px;color:var(--mgo-ink3);font-variant-numeric:tabular-nums}
+      .mgo-item .mgo-rename{flex:none;height:26px;padding:0 6px;opacity:0}
+      .mgo-item:hover .mgo-rename,.mgo-rename:focus-visible,.mgo-item:focus-within .mgo-rename{opacity:1}
+      @media (hover:none){.mgo-item .mgo-rename{opacity:1}}
+      .mgo-item .mgo-input{height:30px;min-width:120px;flex:0 1 260px}
+
+      .mgo-logo{display:grid;flex:none;place-items:center;overflow:hidden;border-radius:28%;background:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1);color:#fff;font-weight:600;line-height:1}
+      .mgo-logo img{display:block;width:68%;height:68%}
+      .mgo-logo.wide img{width:84%;height:84%}
+
+      .mgo-switch{flex:none;position:relative;width:36px;height:20px;margin:0;border-radius:10px;appearance:none;cursor:pointer;background:var(--mgo-off);transition:background .15s}
       .mgo-switch::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
-      .mgo-switch:checked{background:var(--dsw-alias-brand-primary,#4d6bfe)}
-      .mgo-switch:checked::after{transform:translateX(16px);background:var(--dsw-alias-bg-base,#fff)}
+      .mgo-switch:checked{background:var(--mgo-blue)}
+      .mgo-switch:checked::after{transform:translateX(16px)}
+      .mgo-switch:indeterminate{background:color-mix(in srgb,var(--mgo-blue) 55%,var(--mgo-off))}
+      .mgo-switch:indeterminate::after{transform:translateX(8px)}
       .mgo-switch:disabled{opacity:.5;cursor:default}
-      .mgo-select{height:32px;min-width:220px;max-width:100%;padding:0 8px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.16));background:var(--dsw-alias-bg-base,#fff);color:inherit;font:inherit}
-      .mgo-checks{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none}
-      .mgo-check{display:grid;grid-template-columns:18px 1fr;gap:0 8px}
-      .mgo-mark{font-weight:600;text-align:center;color:var(--dsw-alias-label-tertiary,#8b93a1)}
-      .mgo-mark.ok{color:var(--dsw-alias-state-success-primary,#16a34a)}
-      .mgo-mark.fail{color:var(--dsw-alias-state-error-primary,#dc2626)}
-      .mgo-mark.warn{color:var(--dsw-alias-state-warn-primary,#d97706)}
-      .mgo-check strong{font-weight:500}
-      .mgo-check p{margin:0;color:var(--dsw-alias-label-secondary,#57606a)}
-      .mgo-check p.next{color:var(--dsw-alias-label-primary,#1f2328)}
-      .mgo-report{margin:8px 0 0;padding:10px 12px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08));border-radius:8px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.6;background:var(--dsw-alias-bg-layer-2,rgba(0,0,0,.04));user-select:text}
-      .mgo-section summary{font-size:12px;color:var(--dsw-alias-label-secondary,#57606a);cursor:pointer}
-      .mgo-tool{display:flex;flex-direction:column;gap:8px;margin:6px 0;font-size:13px;line-height:1.5;color:var(--dsw-alias-label-secondary,#57606a)}
+
+      .mgo-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:12px}
+      .mgo-pick{display:flex;align-items:center;gap:12px;padding:13px 16px;border:1px solid var(--mgo-line);border-radius:14px;background:var(--mgo-card);cursor:pointer}
+      .mgo-pick:hover{border-color:color-mix(in srgb,var(--mgo-blue) 45%,var(--mgo-line))}
+      .mgo-pick:has(input:checked){border-color:var(--mgo-blue);box-shadow:0 0 0 1px var(--mgo-blue);background:var(--mgo-blue-soft)}
+      .mgo-pick:has(input:focus-visible){outline:2px solid var(--mgo-blue-text);outline-offset:2px}
+      .mgo-pick:has(input:disabled){opacity:.6;cursor:default}
+      .mgo-pick .mgo-grow{overflow-wrap:anywhere;font-size:14px;font-weight:500}
+      .mgo-pick small{display:block;font-size:12px;font-weight:400;color:var(--mgo-ink2)}
+      .mgo-page .mgo-pick input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--mgo-blue)}
+      .mgo-page .mgo-pick input:focus-visible{outline:none}
+      .mgo-choices legend{padding:0;margin:8px 0 10px;font-size:14px;font-weight:600}
+
+      .mgo-sum{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px;border-radius:14px;background:var(--mgo-soft)}
+      .mgo-sum.ok{background:var(--mgo-ok-soft)}
+      .mgo-sum.bad{background:var(--mgo-bad-soft)}
+      .mgo-sum .mgo-grow{min-width:200px}
+      .mgo-badge{display:grid;flex:none;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--mgo-blue);color:#fff;font-size:17px;font-weight:600}
+      .mgo-sum.ok .mgo-badge{background:var(--mgo-ok-fill)}
+      .mgo-sum.bad .mgo-badge{background:#d93636}
+      .mgo-checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr));gap:12px}
+      .mgo-check{display:flex;gap:10px;padding:13px 16px;border:1px solid var(--mgo-line);border-radius:14px;background:var(--mgo-card)}
+      .mgo-check.fail,.mgo-check.warn{grid-column:1/-1}
+      .mgo-check.fail{border-color:color-mix(in srgb,var(--mgo-bad) 45%,transparent)}
+      .mgo-check.warn{border-color:color-mix(in srgb,var(--mgo-warn) 45%,transparent)}
+      .mgo-mark{flex:none;width:16px;font-weight:700;text-align:center;color:var(--mgo-ink3)}
+      .mgo-mark.ok{color:var(--mgo-ok)}
+      .mgo-mark.fail{color:var(--mgo-bad)}
+      .mgo-mark.warn{color:var(--mgo-warn)}
+      .mgo-check strong{font-size:14px;font-weight:500}
+      .mgo-check p{font-size:12px;color:var(--mgo-ink2);overflow-wrap:anywhere}
+      .mgo-check p.next{margin-top:2px;font-size:13px;color:var(--mgo-ink)}
+      .mgo-report{margin:8px 0 0;padding:12px 14px;border-radius:10px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--mgo-soft);user-select:text}
+      .mgo-page summary{width:fit-content;border-radius:4px;font-size:12px;color:var(--mgo-ink2);cursor:pointer}
+
+      .mgo-save{position:sticky;bottom:16px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 10px 10px 18px;border:1px solid var(--mgo-line);border-radius:14px;background:var(--mgo-card);box-shadow:0 8px 28px rgba(0,0,0,.14);outline:none}
+      .mgo-save .mgo-grow{min-width:140px}
+
+      .mgo-tool{display:flex;flex-direction:column;gap:8px;margin:6px 0;color:var(--mgo-ink2)}
       .mgo-tool p{margin:0;overflow-wrap:anywhere}
       .mgo-gallery{display:flex;flex-wrap:wrap;gap:12px}
       .mgo-figure{display:flex;flex-direction:column;gap:4px;margin:0;max-width:min(420px,100%)}
       .mgo-image{display:block;padding:0;border:0;background:none;cursor:zoom-in;border-radius:10px}
-      .mgo-image img{display:block;max-width:100%;max-height:360px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1,rgba(0,0,0,.08))}
+      .mgo-image img{display:block;max-width:100%;max-height:360px;border-radius:10px;border:1px solid var(--mgo-hair)}
       .mgo-figure figcaption{display:flex;align-items:baseline;gap:10px;font-size:12px}
-      .mgo-figure figcaption span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-tertiary,#8b93a1)}
-      @media (prefers-reduced-motion:reduce){.mgo-switch,.mgo-switch::after{transition:none}}
+      .mgo-figure figcaption span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mgo-ink3)}
+
+      @container mgo (max-width:560px){
+        .mgo-hero{padding:16px;border-radius:16px}
+        .mgo-stats{grid-template-columns:1fr 1fr;gap:8px}
+        .mgo-stats>:last-child:nth-child(odd){grid-column:1/-1}
+        .mgo-big{font-size:18px}
+        .mgo-find{flex-basis:100%}
+        .mgo-group-all{display:none}
+        .mgo-hero-head>.mgo-grow{flex-basis:100%}
+        .mgo-item{position:relative;flex-wrap:wrap;gap:2px 8px;padding:8px 90px 8px 54px}
+        .mgo-item .mgo-name{flex-basis:100%;margin-left:-36px}
+        .mgo-item>.mgo-logo{margin-left:-36px}
+        .mgo-facts{margin-left:0}
+        .mgo-item .mgo-rename{order:1}
+        .mgo-facts>.mgo-switch{position:absolute;right:44px;top:50%;margin-top:-10px}
+        .mgo-context{width:auto}
+      }
+      @media (prefers-reduced-motion:reduce){.mgo-switch,.mgo-switch::after,.mgo-chevron svg{transition:none}}
+      @media (forced-colors:active){.mgo-switch{border:1px solid ButtonText;forced-color-adjust:none}.mgo-tab[aria-selected=true],.mgo-pill[aria-pressed=true]{outline:1px solid Highlight}}
     `;
     const ensureStyles = () => {
-      if (document.getElementById('mgo-card-styles')) return;
-      const style = document.createElement('style');
+      // After an update without a page reload the previous version's sheet is still there.
+      const old = document.getElementById('mgo-card-styles');
+      const style = old ?? document.createElement('style');
       style.id = 'mgo-card-styles';
       style.textContent = CSS;
-      document.head.appendChild(style);
+      if (!old) document.head.appendChild(style);
     };
 
     /** A key ModelGo could have issued: the `mgk_` prefix, then printable ASCII with no spaces. */
@@ -416,21 +628,31 @@ window.__ModuleLoader__.load({
       return text || t.refused;
     };
 
-    function ModelGoCard(props) {
-      const remote = props.modelgo.remote;
-      const t = strings();
+    /** Good news leaves by itself; a problem stays until something is done about it. */
+    const useFading = (message, setMessage) => useEffect(() => {
+      if (message?.kind !== 'ok') return undefined;
+      const timer = setTimeout(() => setMessage(undefined), 6000);
+      return () => clearTimeout(timer);
+    }, [message]);
+
+    /**
+     * The stored key as one place on screen sees it: whether there is one, whether
+     * it still works, and replacing or removing it.
+     * @param options.keyConfigured - what the Models page knows; left out elsewhere, where asking the Host answers it.
+     */
+    function useKey({ remote, t, keyConfigured, mine = true, onChange }) {
       const [key, setKey] = useState('');
       const [busy, setBusy] = useState(false);
-      const [confirmingRemove, setConfirmingRemove] = useState(false);
-      // What this card itself learned since it opened; the page's own join catches up afterwards.
+      // What was learned here since it opened; the Models page's own join catches up afterwards.
       const [override, setOverride] = useState(undefined);
       const [result, setResult] = useState(undefined);
       const [count, setCount] = useState(undefined);
-      const [storedProblem, setStoredProblem] = useState(undefined);
-      // The Models page tells the card whether a key is stored; elsewhere the card finds out by asking.
+      const [problem, setProblem] = useState(undefined);
       const [probed, setProbed] = useState(undefined);
-      const configured = override ?? (props.keyConfigured ?? probed) === true;
-      const mine = props.provider === undefined || props.provider.provider === ROUTE;
+      const turn = useRef(0);
+      useFading(result, setResult);
+      const told = keyConfigured !== undefined;
+      const configured = override ?? (keyConfigured ?? probed) === true;
 
       /** Ask the Host which chat models a key can use; with no key it answers for the stored one. */
       const listModels = async (apiKey) => {
@@ -439,45 +661,48 @@ window.__ModuleLoader__.load({
         return { ok: true, count: Array.isArray(response.value) ? response.value.length : 0 };
       };
 
-      // An already-configured row reports whether its key still works. Where nobody
-      // said whether a key is stored, the same read answers that too.
-      useEffect(() => {
-        const known = props.keyConfigured !== undefined;
-        if (!mine || result?.kind === 'ok' || (known ? !configured : override !== undefined || probed !== undefined)) return undefined;
-        let live = true;
+      /** Read with the stored key: says whether it works and, where nobody told us, whether there is one. */
+      const check = async () => {
+        const mineNow = turn.current += 1;
         setCount(undefined);
-        setStoredProblem(undefined);
-        listModels().then((answer) => {
-          if (!live) return;
-          if (answer.ok) { setProbed(true); setCount(answer.count); return; }
-          if (!known && /MISSING_CREDENTIAL|no key set/i.test(String(answer.message))) { setProbed(false); return; }
-          setProbed(true);
-          setStoredProblem(explain(t, answer.message));
-        }, () => {});
-        return () => { live = false; };
-      }, [configured, props.keyConfigured]);
+        setProblem(undefined);
+        let answer;
+        try { answer = await listModels(); } catch (error) { answer = { ok: false, message: error?.message }; }
+        if (mineNow !== turn.current) return;
+        if (answer.ok) { setProbed(true); setCount(answer.count); return; }
+        if (!told && /MISSING_CREDENTIAL|no key set/i.test(String(answer.message))) { setProbed(false); return; }
+        setProbed(true);
+        setProblem(explain(t, answer.message));
+      };
 
-      if (!mine) return null;
+      useEffect(() => {
+        if (!mine || (result && result.kind !== 'bad') || (told ? !configured : override !== undefined || probed !== undefined)) return undefined;
+        void check();
+        return () => { turn.current += 1; };
+      }, [configured, keyConfigured]);
 
       const save = async () => {
         const value = key.trim();
-        if (!value) { setResult({ kind: 'bad', text: t.empty }); return; }
-        if (!looksLikeKey(value)) { setResult({ kind: 'bad', text: t.badFormat }); return; }
+        if (!value) { setResult({ kind: 'bad', text: t.empty }); return false; }
+        if (!looksLikeKey(value)) { setResult({ kind: 'bad', text: t.badFormat }); return false; }
         setBusy(true);
         setResult(undefined);
+        const refused = (message) => { const text = explain(t, message); setResult({ kind: 'bad', text: text === t.network ? t.notSaved(text) : text }); return false; };
         try {
           const answer = await listModels(value);
-          if (!answer.ok) { setResult({ kind: 'bad', text: explain(t, answer.message) }); return; }
+          if (!answer.ok) return refused(answer.message);
           const stored = await remote.credentials.set(KEY_REF, value);
-          if (!stored.ok) { setResult({ kind: 'bad', text: stored.error?.message ?? t.refused }); return; }
+          if (!stored.ok) { setResult({ kind: 'bad', text: stored.error?.message ?? t.refused }); return false; }
+          turn.current += 1;
           setKey('');
           setOverride(true);
-          setStoredProblem(undefined);
+          setProblem(undefined);
           setCount(answer.count);
-          props.onKeyChange?.();
-          setResult({ kind: 'ok', text: answer.count > 0 ? t.saved(answer.count) : t.savedEmpty });
+          onChange?.();
+          setResult(answer.count > 0 ? { kind: 'ok', text: t.saved(answer.count) } : { kind: 'warn', text: t.savedEmpty });
+          return true;
         } catch (error) {
-          setResult({ kind: 'bad', text: explain(t, error?.message) });
+          return refused(error?.message);
         } finally {
           setBusy(false);
         }
@@ -488,72 +713,73 @@ window.__ModuleLoader__.load({
         setResult(undefined);
         try {
           const removed = await remote.credentials.unset(KEY_REF);
-          if (removed && removed.ok === false) { setResult({ kind: 'bad', text: removed.error?.message ?? t.refused }); return; }
+          if (removed && removed.ok === false) { setResult({ kind: 'bad', text: removed.error?.message ?? t.refused }); return false; }
+          turn.current += 1;
           setOverride(false);
           setCount(undefined);
-          setStoredProblem(undefined);
-          props.onKeyChange?.();
+          setProblem(undefined);
+          onChange?.();
           setResult({ kind: 'ok', text: t.removed });
+          return true;
         } catch (error) {
           setResult({ kind: 'bad', text: explain(t, error?.message) });
+          return false;
         } finally {
           setBusy(false);
-          setConfirmingRemove(false);
         }
       };
 
-      // One line of state at a time: the outcome of what was just done, else where things stand.
-      const status = result
-        ? undefined
-        : !configured
-          ? { tone: '', text: t.missing }
-          : storedProblem
-            ? { tone: 'bad', text: t.storedBroken(storedProblem) }
-            : count === undefined
-              ? { tone: 'ok', text: t.checking }
-              : { tone: 'ok', text: t.ready(count) };
-
-      return h('div', { className: 'mgo-card' }, [
-        h('div', { key: 'head', className: 'mgo-head' }, [
-          h('label', { key: 'label', className: 'mgo-label', htmlFor: 'mgo-key' }, t.label),
-          h('a', { key: 'link', className: 'mgo-link', href: CONSOLE_URL, target: '_blank', rel: 'noreferrer' }, `${t.getKey} ↗`),
-        ]),
-        h('form', {
-          key: 'row',
-          className: 'mgo-row',
-          onSubmit: (event) => { event.preventDefault(); if (!busy) void save(); },
-        }, [
-          h('input', {
-            key: 'input',
-            id: 'mgo-key',
-            className: 'mgo-input',
-            type: 'password',
-            autoComplete: 'new-password',
-            spellCheck: false,
-            value: key,
-            disabled: busy,
-            placeholder: configured ? t.placeholderReplace : t.placeholder,
-            onChange: (event) => { setKey(event.target.value); setResult(undefined); },
-          }),
-          h('button', { key: 'save', type: 'submit', className: 'mgo-btn primary', disabled: busy || key.trim() === '' }, busy ? t.saving : t.save),
-          configured && !confirmingRemove
-            ? h('button', { key: 'remove', type: 'button', className: 'mgo-btn', disabled: busy, onClick: () => setConfirmingRemove(true) }, t.remove)
-            : null,
-          configured && confirmingRemove
-            ? h('button', { key: 'confirm', type: 'button', className: 'mgo-btn danger', disabled: busy, onClick: () => void remove() }, t.removeConfirm)
-            : null,
-          configured && confirmingRemove
-            ? h('button', { key: 'cancel', type: 'button', className: 'mgo-btn', disabled: busy, onClick: () => setConfirmingRemove(false) }, t.cancel)
-            : null,
-        ]),
-        status
-          ? h('div', { key: 'status', className: 'mgo-status', role: 'status' }, [
-            h('span', { key: 'dot', className: `mgo-dot ${status.tone}` }),
-            h('span', { key: 'text' }, status.text),
-          ])
-          : h('div', { key: 'result', className: `mgo-msg ${result.kind}`, role: result.kind === 'bad' ? 'alert' : 'status' }, result.text),
-      ]);
+      return {
+        configured, known: told || override !== undefined || probed !== undefined, count, problem, result, busy, check, save, remove,
+        value: key, edit: (next) => { setKey(next); setResult(undefined); }, forget: () => { setKey(''); setResult(undefined); },
+      };
     }
+
+    /** The key field with its buttons. `onDone` hears about a saved or removed key; `onCancel` adds a way out. */
+    function KeyForm({ t, k, id, autoFocus, onDone, onCancel }) {
+      const [confirming, setConfirming] = useState(false);
+      return h('form', {
+        className: 'mgo-row',
+        onSubmit: (event) => { event.preventDefault(); if (!k.busy) void k.save().then((ok) => { if (ok) onDone?.(); }); },
+      },
+      h('input', {
+        id, className: 'mgo-input', type: 'password', autoComplete: 'new-password', spellCheck: false, autoFocus,
+        value: k.value, readOnly: k.busy, placeholder: k.configured ? t.placeholderReplace : t.placeholder,
+        onChange: (event) => k.edit(event.target.value),
+      }),
+      h('button', { type: 'submit', className: 'mgo-btn primary', disabled: k.busy || k.value.trim() === '' }, k.busy ? t.saving : t.save),
+      k.configured && !confirming ? h('button', { type: 'button', className: 'mgo-btn danger', disabled: k.busy, onClick: () => setConfirming(true) }, t.remove) : null,
+      k.configured && confirming ? h('button', {
+        type: 'button', className: 'mgo-btn danger', disabled: k.busy, autoFocus: true,
+        onClick: () => void k.remove().then((ok) => { setConfirming(false); if (ok) onDone?.(); }),
+      }, t.removeConfirm) : null,
+      confirming || onCancel ? h('button', { type: 'button', className: 'mgo-btn', disabled: k.busy, onClick: () => (confirming ? setConfirming(false) : onCancel()) }, t.cancel) : null);
+    }
+
+    const ConsoleLink = ({ t, className, children }) => h('a', { className, href: CONSOLE_URL, target: '_blank', rel: 'noreferrer' },
+      children, h('span', { 'aria-hidden': true }, ' ↗'), h('span', { className: 'mgo-vh' }, t.newTab));
+
+    /** The key field in Settings → Models. */
+    function ModelGoCard(props) {
+      const t = strings();
+      const mine = props.provider === undefined || props.provider.provider === ROUTE;
+      const k = useKey({ remote: props.modelgo.remote, t, keyConfigured: props.keyConfigured, mine, onChange: props.onKeyChange });
+      if (!mine) return null;
+
+      // One line of state at a time: the outcome of what was just done, else where things stand.
+      const [tone, text] = !k.configured ? ['', t.missing]
+        : k.problem ? ['bad', t.storedBroken(k.problem)]
+          : ['ok', k.count === undefined ? t.checking : t.ready(k.count)];
+      return h('div', { className: 'mgo-card' },
+        h('div', { className: 'mgo-head' },
+          h('label', { className: 'mgo-label', htmlFor: 'mgo-key-settings' }, t.label),
+          h(ConsoleLink, { t, className: 'mgo-link' }, t.getKey)),
+        h(KeyForm, { t, k, id: 'mgo-key-settings' }),
+        k.result ? h(Message, { value: k.result })
+          : h('div', { className: 'mgo-status', role: 'status' }, h('span', { className: `mgo-dot ${tone}` }), h('span', null, text)));
+    }
+
+    const Message = ({ value }) => (value ? h('div', { className: `mgo-msg ${value.kind}`, role: value.kind === 'bad' ? 'alert' : 'status' }, value.text) : null);
 
     // ------------------------------------------------------- the plugin's own calls
 
@@ -566,7 +792,10 @@ window.__ModuleLoader__.load({
     const noKey = (error) => error?.code === 'MISSING_CREDENTIAL';
     const describe = (t, error) => (noKey(error) ? t.needKey : error?.code === 'READ_ONLY' ? t.readOnly : explain(t, error?.message));
 
-    /** Read once on mount and again when `version` moves; answers that arrive late are dropped. */
+    /**
+     * Read once on mount and again when `version` moves; answers that arrive late
+     * are dropped. Without `call` there is nothing to ask.
+     */
     function useLoad(call, name, version) {
       const [state, setState] = useState({ busy: true });
       const turn = useRef(0);
@@ -578,183 +807,304 @@ window.__ModuleLoader__.load({
           (error) => { if (mine === turn.current) setState({ busy: false, error }); },
         );
       };
-      useEffect(() => { void load(); return () => { turn.current += 1; }; }, [version]);
+      useEffect(() => { if (call) void load(); return () => { turn.current += 1; }; }, [version, Boolean(call)]);
       return { ...state, load };
     }
 
-    /** What stands in for a section's content while there is none. */
+    /** What stands in for a tab's content while there is none. */
     function Pending({ t, state }) {
-      if (!state.error) return h('p', { className: 'mgo-note', role: 'status' }, t.loading);
-      if (noKey(state.error)) return h('p', { className: 'mgo-note' }, t.needKey);
-      return h('div', { className: 'mgo-row' },
-        h('span', { className: 'mgo-msg bad', role: 'alert' }, t.loadFailed(describe(t, state.error))),
-        h('button', { type: 'button', className: 'mgo-btn quiet', onClick: () => void state.load() }, t.retry));
+      if (!state.error) return h('p', { className: 'mgo-empty', role: 'status' }, t.loading);
+      if (noKey(state.error)) return h('p', { className: 'mgo-empty' }, t.needKey);
+      return h('div', { className: 'mgo-notice bad' },
+        h('span', { className: 'mgo-grow', role: 'alert' }, t.loadFailed(describe(t, state.error))),
+        h('button', { type: 'button', className: 'mgo-btn', onClick: () => void state.load() }, t.retry));
     }
 
-    const Message = ({ value }) => (value ? h('div', { className: `mgo-msg ${value.kind}`, role: value.kind === 'bad' ? 'alert' : 'status' }, value.text) : null);
-
     const tokens = (n) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}K`);
+    const familyName = (t, family) => (t === ZH ? family.names[0] : family.names.at(-1));
+
+    const glyph = (size, d) => h('svg', { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d }));
+
+    /** A vendor's mark; a model nobody here knows gets its initial on a colour of its own. */
+    function Logo({ family, id = '', size }) {
+      const style = { width: size, height: size };
+      if (LOGOS[family.key]) {
+        return h('span', { className: `mgo-logo${family.key === 'mimo' ? ' wide' : ''}`, style: { ...style, background: TILES[family.key] }, 'aria-hidden': true },
+          h('img', { src: `data:image/svg+xml,${encodeURIComponent(LOGOS[family.key])}`, alt: '', draggable: false }));
+      }
+      const word = id.replace(/^.*\//, '').match(/[a-z]+/i)?.[0] ?? '';
+      const hue = [...word].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 360, 210);
+      return h('span', { className: 'mgo-logo', style: { ...style, fontSize: Math.round(size * 0.5), background: `hsl(${hue} 55% 42%)` }, 'aria-hidden': true },
+        word ? word[0].toUpperCase() : glyph(size * 0.62, 'M3 3h4v4H3zM9 3h4v4H9zM3 9h4v4H3zM9 9h4v4H9z'));
+    }
 
     // -------------------------------------------------------- models in the picker
-    function ModelsSection({ t, call, version }) {
+    const draftOf = (from) => ({
+      shown: new Set(from.models.filter((m) => m.shown).map((m) => m.id)),
+      names: Object.fromEntries(from.models.filter((m) => m.name).map((m) => [m.id, m.name])),
+      showNew: from.showNew,
+      reset: false,
+    });
+
+    /** How many things differ from what is stored. */
+    const changes = (data, draft) => data.models.filter((m) => m.shown !== draft.shown.has(m.id)).length
+      + data.models.filter((m) => m.name !== (draft.names[m.id] ?? '').trim()).length
+      + (data.showNew === draft.showNew ? 0 : 1);
+
+    /** The stored choice, the edit in progress, and storing it. Held by the page, so it outlives a tab. */
+    function useModels(t, call, version) {
       const state = useLoad(call, 'models', version);
       const [draft, setDraft] = useState(undefined);
-      const [query, setQuery] = useState('');
-      const [renaming, setRenaming] = useState(undefined);
       const [busy, setBusy] = useState(false);
       const [message, setMessage] = useState(undefined);
       const data = state.value;
-      const fresh = (from) => ({
-        shown: new Set(from.models.filter((m) => m.shown).map((m) => m.id)),
-        names: Object.fromEntries(from.models.filter((m) => m.name).map((m) => [m.id, m.name])),
-        showNew: from.showNew,
-      });
-      useEffect(() => { if (data) { setDraft(fresh(data)); setRenaming(undefined); } }, [data]);
+      useEffect(() => { setDraft(data ? draftOf(data) : undefined); }, [data]);
+      useFading(message, setMessage);
 
-      const head = h('div', { className: 'mgo-head' },
-        h('h3', { className: 'mgo-title' }, t.modelsTitle),
-        data && draft ? h('span', { className: 'mgo-count' }, t.modelsCount(draft.shown.size, data.models.length)) : null);
-      if (!data || !draft) return h('section', { className: 'mgo-section' }, head, h(Pending, { t, state }));
+      const changed = data && draft ? changes(data, draft) : 0;
+      return {
+        state, data, draft, busy, message, changed,
+        dirty: changed > 0 || draft?.reset === true,
+        locked: busy || !data?.writable,
+        edit: (change) => { setDraft((was) => ({ ...was, reset: false, ...change })); setMessage(undefined); },
+        discard: () => { setDraft(draftOf(data)); setMessage(undefined); },
+        async save() {
+          const { reset } = draft;
+          setBusy(true);
+          setMessage(undefined);
+          try {
+            await call('saveModels', reset ? { reset: true } : { shown: [...draft.shown], names: draft.names, showNew: draft.showNew });
+            await state.load();
+            setMessage({ kind: 'ok', text: reset ? t.modelsReset : t.modelsSaved });
+          } catch (error) {
+            setMessage({ kind: 'bad', text: t.saveFailed(describe(t, error)) });
+          } finally {
+            setBusy(false);
+          }
+        },
+      };
+    }
 
-      const locked = busy || !data.writable;
-      const edit = (change) => { setDraft((was) => ({ ...was, ...change })); setMessage(undefined); };
+    /** Every model of a series at once: on, off, or neither while only some are shown. */
+    function GroupSwitch({ id, label, some, all, disabled, onChange }) {
+      const box = useRef(null);
+      useEffect(() => { if (box.current) box.current.indeterminate = some && !all; });
+      return h('input', { ref: box, id, type: 'checkbox', className: 'mgo-switch', 'aria-label': label, checked: all, disabled, onChange: () => onChange(!all) });
+    }
+
+    function ModelRow({ t, m, family, models }) {
+      const { draft, edit, locked } = models;
+      const [renaming, setRenaming] = useState(undefined);
+      const back = useRef(null);
+      const was = useRef(false);
+      // Leaving the name field by keyboard puts the focus back where it came from.
+      useEffect(() => { if (was.current === 'key' && renaming === undefined) back.current?.focus(); was.current = false; }, [renaming]);
+      const shown = draft.shown.has(m.id);
+      const label = draft.names[m.id] || m.defaultName;
+      const toggle = (event) => { const next = new Set(draft.shown); if (event.target.checked) next.add(m.id); else next.delete(m.id); edit({ shown: next }); };
+      const rename = (value) => edit({ names: { ...draft.names, [m.id]: value } });
+      const switchId = `mgo-show-${m.id}`;
+      return h('li', { className: `mgo-item${shown ? '' : ' off'}` },
+        renaming === undefined
+          ? [
+            h('label', { key: 'name', className: 'mgo-name', htmlFor: switchId, title: label }, h(Logo, { family, id: m.id, size: 24 }), h('span', null, label)),
+            label === m.id ? null : h('span', { key: 'id', className: 'mgo-id', title: m.id }, m.id),
+            m.recommended ? h('span', { key: 'tag', className: 'mgo-tag', title: t.recommendedHint }, t.recommended) : null,
+            h('button', { key: 'rename', ref: back, type: 'button', className: 'mgo-btn quiet mgo-rename', disabled: locked, 'aria-label': `${t.rename}: ${m.id}`, onClick: () => setRenaming(draft.names[m.id] ?? '') },
+              glyph(12, 'M10.8 2.7l2.5 2.5L5.5 13H3v-2.5z'), t.rename),
+          ]
+          : [
+            h(Logo, { key: 'logo', family, id: m.id, size: 24 }),
+            h('input', {
+              key: 'input', className: 'mgo-input mgo-text', autoFocus: true, maxLength: 80, readOnly: locked, 'aria-label': t.renameFor(m.id),
+              placeholder: m.defaultName, value: draft.names[m.id] ?? '',
+              onChange: (event) => rename(event.target.value),
+              onBlur: () => setRenaming(undefined),
+              onKeyDown: (event) => {
+                // Enter that confirms an input-method candidate is not the end of the edit.
+                if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
+                // Otherwise the same key press would land on the button that gets the focus.
+                event.preventDefault();
+                if (event.key === 'Escape') { event.stopPropagation(); rename(renaming); }
+                was.current = 'key';
+                setRenaming(undefined);
+              },
+            }),
+            label === m.id ? null : h('span', { key: 'id', className: 'mgo-id' }, m.id),
+          ],
+        h('span', { className: 'mgo-facts' },
+          m.image ? h('span', { className: 'mgo-tag plain' }, t.vision) : null,
+          h('span', { className: 'mgo-context', title: t.context(tokens(m.contextWindow)) }, tokens(m.contextWindow)),
+          h('input', { id: switchId, type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.modelSwitch(m.id), checked: shown, disabled: locked, onChange: toggle })));
+    }
+
+    function ModelsPanel({ t, models }) {
+      const { state, data, draft, edit, locked } = models;
+      const [query, setQuery] = useState('');
+      const [filter, setFilter] = useState('all');
+      // Which series are unfolded. While looking for something every match is, except those folded since.
+      const [unfolded, setUnfolded] = useState(undefined);
+      const [folded, setFolded] = useState({});
+      if (!data || !draft) return h(Pending, { t, state });
+
+      if (!data.models.length) return h('p', { className: 'mgo-empty' }, t.noModels);
+
       const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-      const label = (m) => draft.names[m.id] || m.defaultName;
-      const found = data.models.filter((m) => words.every((w) => `${m.id} ${label(m)}`.toLowerCase().includes(w)));
-      const tick = (want) => {
+      const looking = words.length > 0 || filter !== 'all';
+      const passes = {
+        all: () => true,
+        recommended: (m) => m.recommended,
+        vision: (m) => m.image,
+        // A model turned on again stays in sight until it is saved.
+        hidden: (m) => !m.shown || !draft.shown.has(m.id),
+      }[filter];
+      const found = data.models.filter((m) => passes(m) && words.every((w) => `${m.id} ${draft.names[m.id] || m.defaultName} ${familyOf(m.id).names.join(' ')}`.toLowerCase().includes(w)));
+      const groups = [...FAMILIES, OTHER].map((family) => {
+        const mine = found.filter((m) => familyOf(m.id) === family);
+        return { family, models: [...mine.filter((m) => m.recommended), ...mine.filter((m) => !m.recommended)] };
+      }).filter((group) => group.models.length);
+      const first = groups[0]?.family.key;
+      const isOpen = (key) => (looking ? !folded[key] : (unfolded ?? { [first]: true })[key] === true);
+      const fold = (key) => (looking ? setFolded({ ...folded, [key]: !folded[key] }) : setUnfolded({ ...(unfolded ?? { [first]: true }), [key]: !isOpen(key) }));
+      const tick = (want, among = found) => {
         const shown = new Set(draft.shown);
-        for (const m of found) { if (want(m)) shown.add(m.id); else shown.delete(m.id); }
+        for (const m of among) { if (want(m)) shown.add(m.id); else shown.delete(m.id); }
         edit({ shown });
       };
-      const key = (d) => JSON.stringify([[...d.shown].sort(), Object.entries(d.names).map(([id, n]) => [id, n.trim()]).filter(([, n]) => n).sort(), d.showNew]);
-      const dirty = key(draft) !== key(fresh(data));
+      const look = (set) => (value) => { set(value); setFolded({}); };
+      const pill = (value, label) => h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': filter === value, onClick: () => look(setFilter)(value) }, label);
+      const bulk = (label, onClick, more = {}) => h('button', { type: 'button', className: 'mgo-btn quiet', disabled: locked || !found.length, onClick, ...more }, label);
 
-      const store = async (payload, text) => {
-        setBusy(true);
-        setMessage(undefined);
-        try {
-          await call('saveModels', payload);
-          await state.load();
-          setMessage({ kind: 'ok', text });
-        } catch (error) {
-          setMessage({ kind: 'bad', text: t.saveFailed(describe(t, error)) });
-        } finally {
-          setBusy(false);
-        }
+      const group = ({ family, models: mine }) => {
+        const on = mine.filter((m) => draft.shown.has(m.id)).length;
+        const name = familyName(t, family);
+        const open = isOpen(family.key);
+        const [list, all] = [`mgo-list-${family.key}`, `mgo-all-${family.key}`];
+        return h('div', { key: family.key, className: 'mgo-group' },
+          h('div', { className: 'mgo-group-head' },
+            h('button', { type: 'button', className: 'mgo-fold', 'aria-expanded': open, 'aria-controls': open ? list : undefined, onClick: () => fold(family.key) },
+              h(Logo, { family, size: 32 }), h('b', null, name), h('span', { className: 'mgo-count' }, t.modelsCount(on, mine.length))),
+            open ? h('label', { className: 'mgo-group-all', htmlFor: all }, t.groupAll) : null,
+            h(GroupSwitch, { id: all, label: t.groupSwitch(name), some: on > 0, all: on === mine.length, disabled: locked, onChange: (next) => tick(() => next, mine) }),
+            // The whole heading folds; this is the same action for a pointer aiming at the arrow.
+            h('span', { className: `mgo-chevron${open ? ' open' : ''}`, 'aria-hidden': true, onClick: () => fold(family.key) }, glyph(16, 'M4 6l4 4 4-4'))),
+          open ? h('ul', { id: list }, mine.map((m) => h(ModelRow, { key: m.id, t, m, family, models }))) : null);
       };
+      const choice = (value, title, hint) => h('label', { className: 'mgo-pick' },
+        h('span', { className: 'mgo-grow' }, title, h('small', null, hint)),
+        h('input', { type: 'radio', name: 'mgo-new-models', checked: draft.showNew === value, disabled: locked, onChange: () => edit({ showNew: value }) }));
 
-      const row = (m) => h('li', { key: m.id, className: 'mgo-item' },
-        h('label', null,
-          h('input', {
-            type: 'checkbox', checked: draft.shown.has(m.id), disabled: locked,
-            onChange: (event) => { const shown = new Set(draft.shown); if (event.target.checked) shown.add(m.id); else shown.delete(m.id); edit({ shown }); },
-          }),
-          h('span', { className: 'mgo-names' },
-            h('span', { className: 'mgo-name' },
-              h('span', null, label(m)),
-              m.recommended ? h('span', { className: 'mgo-tag', title: t.recommendedHint }, t.recommended) : null),
-            h('span', { className: 'mgo-id' }, [label(m) === m.id ? null : m.id, t.context(tokens(m.contextWindow)), m.image ? t.vision : null].filter(Boolean).join(' · ')))),
-        renaming === m.id
-          ? h('input', {
-            className: 'mgo-input mgo-text', autoFocus: true, maxLength: 80, disabled: locked, 'aria-label': t.renameFor(m.id),
-            placeholder: m.defaultName, value: draft.names[m.id] ?? '',
-            onChange: (event) => edit({ names: { ...draft.names, [m.id]: event.target.value } }),
-            onBlur: () => setRenaming(undefined),
-            // Enter that confirms an input-method candidate is not the end of the edit.
-            onKeyDown: (event) => { if ((event.key === 'Enter' && !event.nativeEvent.isComposing) || event.key === 'Escape') setRenaming(undefined); },
-          })
-          : h('button', { type: 'button', className: 'mgo-btn quiet', disabled: locked, 'aria-label': `${t.rename}: ${m.id}`, onClick: () => setRenaming(m.id) }, t.rename));
-
-      const choice = (value, title, hint) => h('label', { className: 'mgo-choice' },
-        h('input', { type: 'radio', name: 'mgo-new-models', checked: draft.showNew === value, disabled: locked, onChange: () => edit({ showNew: value }) }),
-        h('span', null, title, h('small', null, hint)));
-
-      return h('section', { className: 'mgo-section' },
-        head,
-        h('p', { className: 'mgo-note' }, t.modelsHint),
-        data.pinned ? h('p', { className: 'mgo-note' }, t.pinned(data.pinned)) : null,
-        data.writable ? null : h('p', { className: 'mgo-note warn' }, t.readOnly),
-        h('div', { className: 'mgo-row' },
-          h('input', { className: 'mgo-input mgo-text', type: 'search', value: query, placeholder: t.search, 'aria-label': t.search, onChange: (event) => setQuery(event.target.value) }),
-          h('button', { type: 'button', className: 'mgo-btn', disabled: locked || !found.length, onClick: () => tick(() => true) }, t.tickAll),
-          h('button', { type: 'button', className: 'mgo-btn', disabled: locked || !found.length, onClick: () => tick(() => false) }, t.tickNone),
-          data.models.some((m) => m.recommended)
-            ? h('button', { type: 'button', className: 'mgo-btn', disabled: locked || !found.some((m) => m.recommended), title: t.recommendedHint, onClick: () => tick((m) => m.recommended) }, t.tickRecommended)
-            : null),
-        found.length ? h('ul', { className: 'mgo-list' }, found.map(row)) : h('p', { className: 'mgo-note' }, t.none),
+      return [
+        data.writable ? null : h('p', { key: 'locked', className: 'mgo-notice warn' }, t.readOnly),
+        data.pinned ? h('p', { key: 'pinned', className: 'mgo-notice' }, t.pinned(data.pinned)) : null,
+        h('div', { key: 'find', className: 'mgo-row' },
+          h('div', { className: 'mgo-find' }, glyph(16, 'M7 2.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zM10.3 10.3l3.2 3.2'),
+            h('input', { className: 'mgo-input mgo-text', type: 'search', value: query, placeholder: t.search, 'aria-label': t.search, onChange: (event) => look(setQuery)(event.target.value) })),
+          h('div', { className: 'mgo-row', role: 'group', 'aria-label': t.filters },
+            pill('all', t.filterAll),
+            data.models.some((m) => m.recommended) ? pill('recommended', t.recommended) : null,
+            pill('vision', t.vision), pill('hidden', t.filterHidden))),
+        h('div', { key: 'bulk', className: 'mgo-row' },
+          h('span', { className: 'mgo-count mgo-grow', role: 'status' }, t.modelsCount(draft.shown.size, data.models.length)),
+          bulk(t.tickAll, () => tick(() => true)),
+          bulk(t.tickNone, () => tick(() => false)),
+          data.models.some((m) => m.recommended) ? bulk(t.tickRecommended, () => tick((m) => m.recommended), { disabled: locked || !found.some((m) => m.recommended), title: t.recommendedHint }) : null,
+          data.untouched && !models.dirty ? null : bulk(t.reset, () => edit({ shown: new Set(data.models.map((m) => m.id)), names: {}, showNew: true, reset: !data.untouched }), { disabled: locked })),
+        draft.shown.size ? null : h('p', { key: 'none-shown', className: 'mgo-notice warn', role: 'status' }, t.allHidden),
+        groups.length ? h('div', { key: 'groups', className: 'mgo-groups' }, groups.map(group)) : h('p', { key: 'none', className: 'mgo-empty', role: 'status' }, t.none),
         // With a list in the config file, what the site adds never arrives here by itself.
-        data.pinned ? null : h('fieldset', { className: 'mgo-choices' },
-          h('legend', null, t.newModels), choice(true, t.newShow, t.newShowHint), choice(false, t.newHide, t.newHideHint)),
-        draft.shown.size ? null : h('p', { className: 'mgo-note warn' }, t.allHidden),
-        h('div', { className: 'mgo-row' },
-          h('button', {
-            type: 'button', className: 'mgo-btn primary', disabled: locked || !dirty,
-            onClick: () => void store({ shown: [...draft.shown], names: draft.names, showNew: draft.showNew }, t.modelsSaved),
-          }, busy ? t.savingShort : t.saveModels),
-          dirty ? h('button', { type: 'button', className: 'mgo-btn', disabled: busy, onClick: () => { setDraft(fresh(data)); setMessage(undefined); } }, t.discard) : null,
-          data.untouched ? null : h('button', { type: 'button', className: 'mgo-btn', disabled: locked, onClick: () => void store({ reset: true }, t.modelsReset) }, t.reset)),
-        h(Message, { value: message }));
+        data.pinned ? null : h('fieldset', { key: 'new', className: 'mgo-choices' },
+          h('legend', null, t.newModels), h('div', { className: 'mgo-cards' }, choice(true, t.newShow, t.newShowHint), choice(false, t.newHide, t.newHideHint))),
+        h('p', { key: 'hint', className: 'mgo-note' }, t.modelsHint),
+      ];
+    }
+
+    /** Appears with the first change and says how the saving went. */
+    function SaveBar({ t, models }) {
+      const { data, draft, dirty, busy, message, changed } = models;
+      const bar = useRef(null);
+      if (!dirty && !busy && !message) return null;
+      const save = () => void models.save().then(() => bar.current?.focus());
+      return h('div', { ref: bar, className: 'mgo-save', tabIndex: -1, role: 'group', 'aria-label': t.tabModels },
+        h('div', { className: 'mgo-grow' },
+          message ? h(Message, { value: message })
+            : h('span', { role: 'status' }, draft?.reset && !changed ? t.unsavedReset : t.unsaved(changed),
+              data && draft ? h('span', { className: 'mgo-count mgo-dim' }, ` · ${t.modelsCount(draft.shown.size, data.models.length)}`) : null)),
+        dirty ? h('button', { type: 'button', className: 'mgo-btn', disabled: busy, onClick: models.discard }, t.discard) : null,
+        dirty || busy ? h('button', { type: 'button', className: 'mgo-btn primary', disabled: models.locked, onClick: save }, busy ? t.savingShort : t.saveModels) : null);
     }
 
     // ------------------------------------------------------------------ image tool
-    function ImageSection({ t, call, version }) {
+
+    /** The switch and the chosen model, shared by the top of the page and the image tab. */
+    function useImage(t, call, version) {
       const state = useLoad(call, 'image', version);
       const [picked, setPicked] = useState(undefined);
-      const [busy, setBusy] = useState(false);
+      const [wanted, setWanted] = useState(undefined);
       const [message, setMessage] = useState(undefined);
+      const queue = useRef(Promise.resolve());
+      const turn = useRef(0);
       const data = state.value;
-      // This DSH has no tool registry: there is nothing to switch on.
-      if (data && !data.available) return null;
       const model = picked ?? (data?.model || data?.models[0] || '');
+      const enabled = wanted ?? data?.enabled === true;
       const problem = data?.problem;
-      const gone = Boolean(data?.model) && !problem && !data.models.includes(data.model);
+      const gone = Boolean(data?.model) && !problem && !data.models.includes(data.model) && model === data.model;
 
-      const store = async (next, text) => {
-        setBusy(true);
+      // One write at a time, and only the newest: arrow keys can move through several models quickly.
+      const store = (next, text) => {
+        const mine = turn.current += 1;
         setMessage(undefined);
-        try {
-          await call('saveImage', next);
-          await state.load();
-          setPicked(undefined);
-          setMessage({ kind: 'ok', text });
-        } catch (error) {
-          setMessage({ kind: 'bad', text: t.saveFailed(describe(t, error)) });
-        } finally {
-          setBusy(false);
-        }
+        queue.current = queue.current.then(async () => {
+          if (mine !== turn.current) return;
+          let said;
+          try {
+            await call('saveImage', next);
+            said = { kind: 'ok', text };
+          } catch (error) {
+            said = { kind: 'bad', text: t.saveFailed(describe(t, error)) };
+          }
+          if (mine !== turn.current) return;
+          if (said.kind === 'ok') await state.load();
+          if (mine !== turn.current) return;
+          if (said.kind === 'ok' || enabled) setPicked(undefined);
+          setWanted(undefined);
+          setMessage(said);
+        });
       };
+      return {
+        state, data, model, enabled, problem, gone, message,
+        blocked: !enabled && Boolean(problem || !model || gone),
+        toggle: (on) => { setWanted(on); store({ enabled: on, model }, on ? t.imageOn : t.imageOff); },
+        pick: (next) => { setPicked(next); setMessage(undefined); if (enabled) store({ enabled: true, model: next }, t.imageModelSaved); },
+      };
+    }
 
-      return h('section', { className: 'mgo-section' },
-        h('div', { className: 'mgo-switch-row' },
-          h('div', null,
-            h('h3', { className: 'mgo-title' }, t.imageTitle),
-            h('p', { className: 'mgo-note' }, t.imageIntro),
-            h('p', { className: 'mgo-note warn', id: 'mgo-image-fee' }, t.imageFee)),
-          data ? h('input', {
-            type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.imageSwitch, 'aria-describedby': 'mgo-image-fee',
-            checked: data.enabled, disabled: busy || Boolean(!data.enabled && (problem || !model || (gone && model === data.model))),
-            onChange: (event) => void store({ enabled: event.target.checked, model }, event.target.checked ? t.imageOn : t.imageOff),
-          }) : null),
-        !data ? h(Pending, { t, state })
-          : problem ? h(Pending, { t, state: { error: problem, load: state.load } })
-          : !data.models.length && !data.model ? h('p', { className: 'mgo-note' }, t.imageNone)
-            : h('div', { className: 'mgo-row' },
-              h('label', { className: 'mgo-label', htmlFor: 'mgo-image-model', style: { alignSelf: 'center' } }, t.imageModel),
-              h('select', {
-                id: 'mgo-image-model', className: 'mgo-select', value: model, disabled: busy,
-                onChange: (event) => {
-                  const next = event.target.value;
-                  setPicked(next);
-                  setMessage(undefined);
-                  if (data.enabled) void store({ enabled: true, model: next }, t.imageModelSaved);
-                },
-              },
-              gone ? h('option', { value: data.model }, t.imageGone(data.model)) : null,
-              data.models.map((id) => h('option', { key: id, value: id }, id)))),
-        gone && model === data.model ? h('p', { className: 'mgo-note warn' }, t.imageGoneHint) : null,
-        data?.unread ? h('p', { className: 'mgo-note' }, t.imageUnread(data.unread)) : null,
-        data ? h('p', { className: 'mgo-note' }, t.imageDir(data.dir)) : null,
-        h(Message, { value: message }));
+    const ImageSwitch = ({ t, image, feeId, onToggle }) => h('input', {
+      type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.imageSwitch, 'aria-describedby': feeId,
+      checked: image.enabled, disabled: image.blocked, onChange: (event) => { image.toggle(event.target.checked); onToggle?.(event.target.checked); },
+    });
+
+    function ImagePanel({ t, image }) {
+      const { data, state, model, problem, gone } = image;
+      const option = (id, label) => h('label', { key: id, className: 'mgo-pick' },
+        h(Logo, { family: familyOf(id), id, size: 28 }), h('span', { className: 'mgo-grow' }, label),
+        h('input', { type: 'radio', name: 'mgo-image-model', value: id, checked: model === id, onChange: () => image.pick(id) }));
+      return [
+        h('div', { key: 'head', className: 'mgo-row' },
+          h('div', { className: 'mgo-grow' }, h('h3', { className: 'mgo-title' }, t.imageTitle), h('p', { className: 'mgo-note' }, t.imageIntro)),
+          data ? h(ImageSwitch, { t, image, feeId: 'mgo-image-fee' }) : null),
+        h('p', { key: 'fee', id: 'mgo-image-fee', className: 'mgo-notice warn' }, t.imageFee),
+        image.message ? h('div', { key: 'message', className: `mgo-notice ${image.message.kind}`, role: image.message.kind === 'bad' ? 'alert' : 'status' }, image.message.text) : null,
+        gone ? h('p', { key: 'gone', className: 'mgo-notice bad' }, t.imageGoneHint) : null,
+        !data ? h(Pending, { key: 'wait', t, state })
+          : problem ? h(Pending, { key: 'problem', t, state: { error: problem, load: state.load } })
+            : !data.models.length && !data.model ? h('p', { key: 'none', className: 'mgo-empty' }, t.imageNone)
+              : h('div', { key: 'models', className: 'mgo-cards', role: 'radiogroup', 'aria-label': t.imageModel },
+                data.model && !data.models.includes(data.model) ? option(data.model, t.imageGone(data.model)) : null,
+                data.models.map((id) => option(id, id))),
+        data?.unread ? h('p', { key: 'unread', className: 'mgo-note' }, t.imageUnread(data.unread)) : null,
+        data ? h('p', { key: 'dir', className: 'mgo-note' }, t.imageDir(data.dir)) : null,
+      ];
     }
 
     // ------------------------------------------------------------------ self-check
@@ -773,59 +1123,129 @@ window.__ModuleLoader__.load({
       return done;
     };
 
-    function CheckSection({ t, call, version }) {
+    function CheckPanel({ t, call, version, onDone }) {
       const [state, setState] = useState({});
       const [copied, setCopied] = useState(undefined);
       const turn = useRef(0);
       // A result read with another key no longer describes this setup.
       useEffect(() => { setState({}); setCopied(undefined); return () => { turn.current += 1; }; }, [version]);
       const run = () => {
+        if (state.busy) return;
         const mine = turn.current += 1;
         setCopied(undefined);
         setState({ busy: true });
         call('diagnose').then(
-          (value) => { if (mine === turn.current) setState({ value }); },
+          (value) => { if (mine === turn.current) { setState({ value }); onDone(); } },
           (error) => { if (mine === turn.current) setState({ error }); },
         );
       };
       const words = t === ZH ? CHECKS.zh : CHECKS.en;
-      const problems = (state.value?.checks ?? []).filter((c) => c.status === 'fail' || c.status === 'warn').length;
-      return h('section', { className: 'mgo-section' },
-        h('div', { className: 'mgo-switch-row' },
-          h('div', null, h('h3', { className: 'mgo-title' }, t.checkTitle), h('p', { className: 'mgo-note' }, t.checkIntro)),
-          h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy === true, onClick: run }, state.busy ? t.checkRunning : state.value ? t.checkAgain : t.checkRun)),
-        state.error ? h(Message, { value: { kind: 'bad', text: describe(t, state.error) } }) : null,
+      const checks = state.value?.checks ?? [];
+      const bad = checks.filter((c) => c.status === 'fail' || c.status === 'warn');
+      const [tone, badge, title] = state.busy ? ['', '…', t.checkRunning]
+        : !state.value ? ['', '?', t.checkTitle]
+          : bad.length ? ['bad', '!', t.checkProblems(bad.length)] : ['ok', '✓', t.checkClean];
+      return [
+        h('div', { key: 'sum', className: `mgo-sum ${tone}` },
+          h('span', { className: 'mgo-badge', 'aria-hidden': true }, badge),
+          h('div', { className: 'mgo-grow' }, h('h3', { className: 'mgo-title', role: 'status' }, title), h('p', { className: 'mgo-note' }, t.checkIntro)),
+          state.value ? h('button', { type: 'button', className: 'mgo-btn', onClick: () => void copyText(state.value.text).then(setCopied) }, copied ? t.copied : t.copy) : null,
+          h('button', { type: 'button', className: 'mgo-btn primary', 'aria-disabled': state.busy === true, onClick: run }, state.busy ? t.checkRunning : state.value ? t.checkAgain : t.checkRun)),
+        state.error ? h('p', { key: 'error', className: 'mgo-notice bad', role: 'alert' }, describe(t, state.error)) : null,
+        copied === false ? h('p', { key: 'refused', className: 'mgo-notice bad', role: 'alert' }, t.copyFailed) : null,
         state.value ? [
-          h('div', { key: 'sum', className: `mgo-msg ${problems ? 'bad' : 'ok'}`, role: 'status' }, problems ? t.checkProblems(problems) : t.checkClean),
-          h('ul', { key: 'list', className: 'mgo-checks' }, state.value.checks.map((check) => {
-            const [title, results] = words[check.id];
+          // What needs doing comes first.
+          h('ul', { key: 'list', className: 'mgo-checks' }, [...bad, ...checks.filter((c) => !bad.includes(c))].map((check) => {
+            const [name, results] = words[check.id];
             const [finding, next] = (results[check.code] ?? results.other ?? (() => [check.code]))(check.data);
-            return h('li', { key: check.id, className: 'mgo-check' },
+            return h('li', { key: check.id, className: `mgo-check ${check.status}` },
               h('span', { className: `mgo-mark ${check.status}`, 'aria-hidden': true }, MARKS[check.status]),
-              h('div', null, h('strong', null, title), h('p', null, finding), next ? h('p', { className: 'next' }, next) : null));
+              h('div', null, h('strong', null, name), h('p', null, finding), next ? h('p', { className: 'next' }, next) : null));
           })),
-          h('div', { key: 'copy', className: 'mgo-row' },
-            h('button', { type: 'button', className: 'mgo-btn', onClick: () => void copyText(state.value.text).then(setCopied) }, copied ? t.copied : t.copy),
-            copied === false ? h('span', { className: 'mgo-msg bad', role: 'alert', style: { alignSelf: 'center' } }, t.copyFailed) : null),
           h('details', { key: 'text', ...(copied === false ? { open: true } : {}) }, h('summary', null, t.showReport), h('pre', { className: 'mgo-report' }, state.value.text)),
-        ] : null);
+        ] : null,
+      ];
     }
 
-    /** The plugin's own page under Plugins: the key field first, so setup finishes where install ended. */
-    function ModelGoConfigPage(props) {
-      const [version, setVersion] = useState(0);
-      const t = strings();
-      if (props.view === 'summary') return t.summary;
-      const connection = props.modelgo.connection();
-      const call = connection && caller(connection);
-      return h('div', { className: 'mgo-page' },
-        h(ModelGoCard, { modelgo: props.modelgo, onKeyChange: () => setVersion((n) => n + 1) }),
-        call ? [
-          h(ModelsSection, { key: 'models', t, call, version }),
-          h(ImageSection, { key: 'image', t, call, version }),
-          h(CheckSection, { key: 'check', t, call, version }),
-        ] : null);
+    // --------------------------------------------------------------- the whole page
+
+    /**
+     * The coloured top of the page: the key while there is none, else where things
+     * stand. DSH prints the plugin's logo and name right above, so neither is repeated.
+     */
+    function Hero({ t, k, models, image, onImageOn }) {
+      const [editing, setEditing] = useState(undefined);
+      const opener = useRef(null);
+      const before = useRef(undefined);
+      useEffect(() => { if (before.current && !editing) opener.current?.focus(); before.current = editing; }, [editing]);
+      const setup = k.known && !k.configured;
+      // A key the site refuses can only be replaced, so the field is already there.
+      const open = setup || (editing ?? (k.configured && k.problem === t.auth));
+      const stat = (label, ...value) => h('div', { className: 'mgo-glass' }, h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-big' }, ...value));
+      const { data } = models;
+      const families = data ? [...FAMILIES].filter((family) => data.models.some((m) => familyOf(m.id) === family)) : [];
+      const [tone, word] = k.problem ? ['bad', t.connBad] : k.count === undefined ? ['', t.connWait] : ['ok', t.connOk];
+      return h('section', { className: 'mgo-hero', 'aria-label': 'ModelGo' },
+        h('div', { className: 'mgo-hero-head' },
+          h('div', { className: 'mgo-grow' },
+            h('h3', { className: 'mgo-hero-title' }, setup ? t.heroStart : t.heroTitle),
+            setup ? h('p', { className: 'mgo-note' }, t.missing)
+              : families.length ? h('div', { className: 'mgo-marks' }, families.map((family) => h(Logo, { key: family.key, family, size: 24 }))) : null),
+          k.configured ? h('button', { ref: opener, type: 'button', className: 'mgo-btn', 'aria-expanded': open, onClick: () => { k.forget(); setEditing(!open); } }, t.replaceKey) : null,
+          h(ConsoleLink, { t, className: `mgo-btn${setup ? '' : ' primary'}` }, setup ? t.getKey : t.console)),
+        open ? h('div', { key: 'key', className: 'mgo-glass mgo-key' },
+          h('label', { className: 'mgo-label', htmlFor: 'mgo-key' }, t.label),
+          h(KeyForm, { t, k, id: 'mgo-key', autoFocus: editing === true, onDone: () => setEditing(false), onCancel: k.configured ? () => { k.forget(); setEditing(false); } : undefined })) : null,
+        k.result ? h('div', { className: `mgo-notice ${k.result.kind}`, role: k.result.kind === 'bad' ? 'alert' : 'status' }, k.result.text) : null,
+        k.configured && k.problem ? h('div', { className: 'mgo-notice bad' },
+          h('span', { className: 'mgo-grow', role: 'alert' }, t.storedBroken(k.problem)), h('button', { type: 'button', className: 'mgo-btn', onClick: () => void k.check().then(() => models.retry()) }, t.retry)) : null,
+        setup ? null : h('div', { className: 'mgo-stats' },
+          stat(t.connection, h('span', { className: `mgo-dot ${tone}` }), word),
+          data ? stat(t.shownLabel, String(data.models.filter((m) => m.shown).length), h('small', null, t.shownOf(data.models.length)))
+            : k.count === undefined ? null : stat(t.available, String(k.count)),
+          image.data?.available ? stat(h('span', { id: 'mgo-image-short' }, t.imageShort), image.enabled ? t.imageStateOn : t.imageStateOff,
+            h(ImageSwitch, { t, image, feeId: 'mgo-image-short', onToggle: (on) => { if (on) onImageOn(); } })) : null));
     }
+
+    /** The plugin's own page under Plugins: the key first, so setup finishes where install ended. */
+    function ModelGoPage({ modelgo }) {
+      const t = strings();
+      const [version, setVersion] = useState(0);
+      const [tab, setTab] = useState('models');
+      const connection = modelgo.connection();
+      const call = connection && caller(connection);
+      const k = useKey({ remote: modelgo.remote, t, onChange: () => setVersion((n) => n + 1) });
+      const models = useModels(t, call, version);
+      const image = useImage(t, call, version);
+      const hero = h(Hero, { key: 'hero', t, k, models: { ...models, retry: () => setVersion((n) => n + 1) }, image, onImageOn: () => setTab('image') });
+      if (!call) return h('div', { className: 'mgo-page' }, hero);
+
+      // A DSH without a tool registry has nothing to switch on.
+      const tabs = [
+        ['models', t.tabModels, () => h(ModelsPanel, { t, models })],
+        image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image })],
+        ['check', t.tabCheck, () => h(CheckPanel, { t, call, version, onDone: () => void k.check() })],
+      ].filter(Boolean);
+      const move = (event) => {
+        const at = tabs.findIndex(([id]) => id === tab);
+        const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[event.key];
+        if (to === undefined) return;
+        event.preventDefault();
+        const [id] = tabs[(to + tabs.length) % tabs.length];
+        setTab(id);
+        document.getElementById(`mgo-tab-${id}`)?.focus();
+      };
+      return h('div', { className: 'mgo-page' },
+        hero,
+        h('div', { className: 'mgo-tabs', role: 'tablist', 'aria-label': t.tabs, onKeyDown: move }, tabs.map(([id, label]) => h('button', {
+          key: id, id: `mgo-tab-${id}`, type: 'button', className: 'mgo-tab', role: 'tab', 'aria-selected': tab === id, 'aria-controls': `mgo-panel-${id}`, tabIndex: tab === id ? 0 : -1, onClick: () => setTab(id),
+        }, label))),
+        // All stay mounted: a search, a result or a half-typed name survives a look at another tab.
+        tabs.map(([id, , draw]) => h('div', { key: id, id: `mgo-panel-${id}`, className: 'mgo-panel', role: 'tabpanel', 'aria-labelledby': `mgo-tab-${id}`, hidden: tab !== id }, draw())),
+        h(SaveBar, { t, models }));
+    }
+
+    const ModelGoConfigPage = (props) => (props.view === 'summary' ? strings().summary : h(ModelGoPage, { modelgo: props.modelgo }));
 
     // ------------------------------------------------- images in the conversation
     const SAVED_FILE = /^- (.*?(modelgo-\d{8}-\d{6}-[0-9a-f]{6}-\d\.(?:png|jpg|webp|gif))) \((.*)\)$/gm;
