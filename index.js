@@ -7,7 +7,13 @@
  *
  * Keys are credential references resolved per request through the DSH
  * credential service; this plugin never stores or logs a key value.
+ *
+ * Three optional parts sit beside the route, each mounted only while the DSH
+ * service it needs is present, so a host without one loses that part alone:
+ * the settings page's calls (`connection`), the choice of models shown in the
+ * picker, and an image tool the user can switch on (`tools`).
  */
+import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import z from '@deepseek-ai/schemastery';
@@ -18,9 +24,15 @@ import { credentialRef } from '@deepseek-ai/dsh-credentials';
 import { ModelGoAdapter } from './lib/adapter.js';
 import { assertUsableApiKey } from './lib/api-key.js';
 import { Catalog, DEFAULT_TTL_MS, isChatModel } from './lib/catalog.js';
+import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
+import { generateImages, imageProtocol, imageRequest, saveImages } from './lib/images.js';
+import { createPanel, panelRoutes } from './lib/panel.js';
+import { normalizePicker, presentModels } from './lib/picker.js';
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
 import { SITES, resolveSites } from './lib/sites.js';
 import { redact, siteRoot } from './lib/util.js';
+
+const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
 export const name = 'modelgo';
 export const inject = ['llm'];
@@ -35,6 +47,14 @@ const Model = z.object({
   api: z.union([...APIS]).description('Force the wire protocol for this model.'),
 });
 
+// Presentation only, written by the plugin's settings page. The defaults show every model.
+const Picker = z.object({
+  showNew: z.boolean().default(true).description('Show a model the site adds later. When off, only the models in `shown` appear.'),
+  hidden: z.array(z.string()).default([]).description('Model ids left out of the picker while `showNew` is on.'),
+  shown: z.array(z.string()).default([]).description('Model ids in the picker while `showNew` is off.'),
+  names: z.dict(z.string()).description('Display names by model id.'),
+});
+
 // A factory, not a shared instance: each site carries its own description and key reference.
 const siteSchema = (site) => z.object({
   enabled: z.boolean().default(true).description('Show this site in the model picker.'),
@@ -44,11 +64,16 @@ const siteSchema = (site) => z.object({
   apiKeyEnv: z.string().role('credential-ref').default(site.apiKeyEnv).description('Credential reference holding this site\'s key.'),
   headers: z.dict(z.string()).description('Extra HTTP headers for this site only.'),
   models: z.array(Model).default([]).description('Empty serves every chat model the site lists for your key. A non-empty list serves exactly these.'),
+  picker: Picker.description('Which of the served models the model picker shows. Does not affect conversations already using a model.'),
 });
 
 export const Config = z.object({
   sites: z.object(Object.fromEntries(SITES.map((site) => [site.id, siteSchema(site).description(`${site.displayName} — ${site.baseURL}`)])))
     .description('The ModelGo site.'),
+  imageTool: z.object({
+    enabled: z.boolean().default(false).description('Offer the model a tool that generates images. Each call is charged at ModelGo prices.'),
+    model: z.string().description('Image model id. The tool is offered only once one is set.'),
+  }).description('Image generation from a conversation.'),
   catalogTtlMs: z.number().min(10_000).default(DEFAULT_TTL_MS).description('How long a fetched model list is reused before the site is asked again.'),
   streamIdleTimeoutMs: z.number().min(1000).max(2147483647).default(300_000).description('Abort a model stream that stays silent this long.'),
   retryPolicy: RetryPolicySchema,
@@ -78,11 +103,16 @@ export function apply(ctx, config) {
     return site;
   };
 
+  const pickerFor = (siteId) => normalizePicker(current().sites?.[siteId]?.picker);
+
+  const readKey = async (site) => {
+    const stored = (await ctx.get('credentials')?.resolve(credentialRef(site.apiKeyEnv)))?.value;
+    // Headless and bare compositions may mount no credential service; the launching environment still answers.
+    return { value: stored ?? process.env[site.apiKeyEnv], source: stored ? 'dsh' : 'environment' };
+  };
   const keyFor = async (site) => {
     const ref = credentialRef(site.apiKeyEnv);
-    const stored = (await ctx.get('credentials')?.resolve(ref))?.value;
-    // Headless and bare compositions may mount no credential service; the launching environment still answers.
-    const value = stored ?? process.env[site.apiKeyEnv];
+    const { value } = await readKey(site);
     if (!value) {
       throw new LlmError(
         `modelgo: no key set. Open Settings → Models, find ModelGo and paste a key (create one at ${site.console}).`,
@@ -94,8 +124,10 @@ export function apply(ctx, config) {
 
   // The same home the launcher uses; plugin-owned data lives beside the profiles.
   const dshHome = process.env.DSH_HOME && path.isAbsolute(process.env.DSH_HOME) ? process.env.DSH_HOME : path.join(os.homedir(), '.dsh');
+  const dataDir = path.join(dshHome, 'plugin-data', 'dsh-modelgo-provider');
+  const imagesDir = path.join(dataDir, 'images');
   const catalog = new Catalog({
-    cacheDir: path.join(dshHome, 'plugin-data', 'dsh-modelgo-provider'),
+    cacheDir: dataDir,
     ttlMs: current().catalogTtlMs ?? DEFAULT_TTL_MS,
     headers: () => attributionHeaders(),
     onChange: (siteId) => { try { ctx.emit('llm/models-updated', siteId); } catch (error) { ctx.logger.warn(error); } },
@@ -144,6 +176,7 @@ export function apply(ctx, config) {
   const adapter = new ModelGoAdapter({
     site: siteFor,
     capture,
+    present: (provider, rows) => presentModels(pickerFor(provider), rows),
     reportError,
     logger: ctx.logger,
     retryPolicy: () => resolveRetryPolicy(current().retryPolicy, 'modelgo retryPolicy'),
@@ -216,11 +249,93 @@ export function apply(ctx, config) {
       try { ctx.emit('llm/models-updated', site.id); } catch (error) { ctx.logger.warn(error); }
     }
   });
+  const pickers = () => JSON.stringify(sites().map((site) => pickerFor(site.id)));
+  let shownPickers = pickers();
   ctx.on('loader/volatile-update', () => {
     sitesMemo = undefined;
     catalog.ttlMs = current().catalogTtlMs ?? DEFAULT_TTL_MS;
     catalog.invalidate();
     try { ensureRegistration(); } catch (error) { ctx.logger.error(error); }
+    syncImageTool();
+    if (shownPickers !== (shownPickers = pickers())) {
+      for (const site of sites()) { try { ctx.emit('llm/models-updated', site.id); } catch (error) { ctx.logger.warn(error); } }
+    }
+  });
+
+  // --------------------------------------------------------------- image tool
+  // Registered only while the user has it switched on with a model chosen; a
+  // tool that is off adds nothing to any request.
+  const imageConfig = () => {
+    const { enabled, model } = current().imageTool ?? {};
+    return { enabled: enabled === true, model: model || undefined };
+  };
+  const runImage = async (model, args, signal) => {
+    const site = structuredClone(sites()[0]);
+    const apiKey = await keyFor(site);
+    const known = (await listFor(site, apiKey, { signal })).entries.find((entry) => entry.id === model);
+    const protocol = imageProtocol(known?.protocols ?? await catalog.protocolsFor(site, apiKey, model, { signal }));
+    if (!protocol) throw new Error(`The site does not currently offer "${model}" for image generation with this key. The user can pick another image model under Plugins → ModelGo. Nothing was sent.`);
+    const body = imageRequest(protocol, model, args);
+    let result;
+    try {
+      result = await generateImages({ site, apiKey, headers: attributionHeaders(), protocol, body, signal });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      throw new Error(redact(explainImageError(error, { model, protocol }), apiKey));
+    }
+    return { model, images: await saveImages(imagesDir, result.images), ...(result.problems.length ? { problems: result.problems } : {}) };
+  };
+  let tools;
+  let offered;
+  const syncImageTool = () => {
+    const { enabled, model } = imageConfig();
+    const wanted = tools && enabled && sites()[0].enabled ? model : undefined;
+    if (offered?.model === wanted) return;
+    offered?.dispose();
+    offered = undefined;
+    if (!wanted) return;
+    try {
+      offered = { model: wanted, dispose: tools.register(imageTool({ model: wanted, run: (args, signal) => runImage(wanted, args, signal) })) };
+    } catch (error) {
+      ctx.logger.warn(`modelgo: ${IMAGE_TOOL} is not available: ${error.message}`);
+    }
+  };
+  ctx.inject(['tools'], (scope) => {
+    tools = scope.tools;
+    syncImageTool();
+    scope.effect(() => () => { offered?.dispose(); offered = undefined; tools = undefined; });
+  });
+
+  // ------------------------------------------------------------ settings page
+  const panel = createPanel({
+    site: () => structuredClone(sites()[0]),
+    picker: () => pickerFor(sites()[0].id),
+    imageTool: imageConfig,
+    toolsAvailable: () => tools !== undefined,
+    findKey: async (site) => {
+      const { value, source } = await readKey(site);
+      if (!value) return { code: 'MISSING_CREDENTIAL' };
+      try { return { value: assertUsableApiKey(value, 'modelgo', site.apiKeyEnv), source }; } catch { return { code: 'INVALID_CREDENTIAL' }; }
+    },
+    requireKey: keyFor,
+    catalog,
+    modelsFor,
+    settings: () => ctx.get('settings'),
+    settingsNs,
+    versions: () => ({
+      plugin: manifest.version,
+      // The release every DSH package carries, as DSH names itself to providers.
+      dsh: /deepseek-harness\/([\w.+-]+)/.exec(attributionHeaders()['user-agent'] ?? '')?.[1],
+      node: process.version,
+      platform: `${process.platform} ${process.arch}`,
+    }),
+    range: manifest.engines.dsh,
+    imagesDir,
+  });
+  ctx.inject(['connection'], (scope) => {
+    // Absent on hosts whose connection service takes no extra routes; the page then shows the key field alone.
+    if (typeof scope.connection?.fetch?.register !== 'function') return;
+    for (const route of panelRoutes(panel, imagesDir)) scope.effect(() => scope.connection.fetch.register(route));
   });
 
   // ------------------------------------------------------------ model discovery
