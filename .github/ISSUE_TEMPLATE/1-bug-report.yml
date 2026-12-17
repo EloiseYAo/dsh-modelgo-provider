@@ -1,0 +1,79 @@
+name: Bug report · 问题报告
+description: The plugin does something wrong or fails. 插件出错或行为不对。
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Never paste your API key** (`mgk_...`): replace it with `mgk_***`.
+        感谢反馈。**不要贴出你的 API Key**（`mgk_...`），请替换成 `mgk_***`。
+
+        If a model answers differently from its own vendor, or a DSH version breaks the plugin, use **Compatibility issue** instead.
+        如果是某个模型的表现和原厂不一致，或某个 DSH 版本用不了插件，请改用 **兼容性问题** 模板。
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version · 插件版本
+      description: Shown under Plugins → ModelGo. 在「插件 → ModelGo」页面可以看到。
+      placeholder: "0.3.3"
+    validations:
+      required: true
+  - type: input
+    id: dsh-version
+    attributes:
+      label: DSH version · DSH 版本
+      description: Output of `dsh --version`, or the desktop app's version. `dsh --version` 的输出，或桌面版的版本号。
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: profile
+    attributes:
+      label: Where you run DSH · 运行方式
+      options:
+        - Desktop app · 桌面版
+        - web profile
+        - tui profile
+        - headless profile
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS and Node.js version · 操作系统和 Node.js 版本
+      placeholder: "macOS 15.2, Node 24.22.3"
+  - type: input
+    id: model
+    attributes:
+      label: Model id · 模型 ID
+      description: The model you picked, if the problem is tied to one. 如果问题和某个模型有关，填模型 ID。
+      placeholder: "claude-sonnet-4.6"
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened · 发生了什么
+      description: What you did, what you expected, and what you saw instead. 你做了什么、预期是什么、实际看到了什么。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce · 复现步骤
+      placeholder: |
+        1.
+        2.
+        3.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error message or log · 报错或日志
+      description: Remove keys and private content first. 贴之前先删掉密钥和隐私内容。
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit · 提交前确认
+      options:
+        - label: I removed every API key from this report. 我已删除报告里的所有 API Key。
+          required: true
+        - label: I installed the plugin by package name (`@model-go/dsh-modelgo-provider`), not by GitHub address. 我是按包名安装的，而不是 GitHub 地址。

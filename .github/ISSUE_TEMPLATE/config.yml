@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: ModelGo docs · 文档
+    url: https://modelgo.ai/docs
+    about: API, models and account questions that are not about this plugin. 与本插件无关的 API、模型、账号问题请先看文档。
+  - name: Account, billing or key problems · 账号、计费、密钥问题
+    url: https://modelgo.ai
+    about: Do not post keys or bills in a public issue. Email feedback@modelgo.com or use the console on modelgo.ai. 不要在公开 issue 里贴密钥或账单，请发邮件到 feedback@modelgo.com 或在 modelgo.ai 控制台联系我们。
