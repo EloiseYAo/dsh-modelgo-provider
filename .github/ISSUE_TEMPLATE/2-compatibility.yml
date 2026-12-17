@@ -1,0 +1,72 @@
+name: Compatibility issue · 兼容性问题
+description: A model behaves differently than with its own vendor, or a DSH version does not work with the plugin. 某个模型表现和原厂不一致，或某个 DSH 版本用不了插件。
+labels: [bug]
+title: "[compat] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The plugin forwards requests to ModelGo; it does not change the model. Differences usually come from one of these, so please say which one you see:
+        插件只把请求转给 ModelGo，不改变模型本身。差异通常出在下面几处，请说明你遇到的是哪一种：
+
+        - reasoning levels (thinking on/off, effort) · 推理档位（思考开关、强度）
+        - tool calls · 工具调用
+        - context length or output length · 上下文长度或输出长度
+        - image input · 图片输入
+        - a vendor-only parameter or feature · 某个平台独有的参数或功能
+        - a DSH version the plugin does not install or load on · 插件在某个 DSH 版本上装不上或加载不了
+
+        **Never paste your API key.** **不要贴出 API Key。**
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of difference · 差异类型
+      options:
+        - Reasoning level · 推理档位
+        - Tool calls · 工具调用
+        - Context or output length · 上下文或输出长度
+        - Image input · 图片输入
+        - Vendor-only parameter or feature · 平台独有参数或功能
+        - Model missing from the picker · 模型没出现在列表里
+        - DSH version · DSH 版本
+        - Other · 其他
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model id · 模型 ID
+      placeholder: "glm-5.1"
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Plugin and DSH versions · 插件和 DSH 版本
+      placeholder: "plugin 0.3.3, DSH 0.3.0"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Behaviour with the vendor or another provider · 在原厂或其他渠道的表现
+      description: How the same model behaves elsewhere, and where (vendor console, vendor API, a DSH built-in provider). 同一模型在别处的表现，以及是在哪里（原厂控制台、原厂 API、DSH 内置渠道）。
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Behaviour through this plugin · 通过本插件的表现
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Plugin configuration, if you changed it · 如改过插件配置请贴出
+      description: Your `sites.modelgo` block from `cordis.patch.yml`, without keys or private headers. `cordis.patch.yml` 中的 `sites.modelgo` 段，去掉密钥和私有请求头。
+      render: yaml
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error message or log · 报错或日志
+      render: text

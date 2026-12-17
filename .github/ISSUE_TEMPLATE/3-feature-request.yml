@@ -1,0 +1,24 @@
+name: Feature request · 功能建议
+description: Something the plugin should do. 希望插件新增或改进的功能。
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to do · 你想做什么
+      description: The task or problem, not the solution yet. 先说要完成的事或遇到的问题，不急着给方案。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like · 希望的做法
+  - type: textarea
+    id: workaround
+    attributes:
+      label: What you do today instead · 目前的替代做法
+  - type: input
+    id: versions
+    attributes:
+      label: Plugin and DSH versions · 插件和 DSH 版本
+      placeholder: "plugin 0.3.3, DSH 0.3.0"
