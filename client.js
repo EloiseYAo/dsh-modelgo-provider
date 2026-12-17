@@ -123,7 +123,7 @@ window.__ModuleLoader__.load({
       copyFailed: '浏览器不允许复制，请在下面手动选择。',
       showReport: '查看诊断信息（不含密钥）',
 
-      drawing: 'ModelGo 正在生成图片…',
+      drawing: 'ModelGo 正在生成图片，可能需要几分钟…',
       drew: (n) => `ModelGo 生成了 ${n} 张图片`,
       drawFailed: 'ModelGo 没能生成图片',
       drawStopped: '已停止生成图片',
@@ -215,7 +215,7 @@ window.__ModuleLoader__.load({
       copyFailed: 'The browser did not allow copying. Select the text below instead.',
       showReport: 'View diagnostics (no key inside)',
 
-      drawing: 'ModelGo is generating an image…',
+      drawing: 'ModelGo is generating an image. This can take a few minutes…',
       drew: (n) => (n === 1 ? 'ModelGo generated an image' : `ModelGo generated ${n} images`),
       drawFailed: 'ModelGo could not generate the image',
       drawStopped: 'Image generation stopped',

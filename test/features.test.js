@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { MOCK_KEY, samplePng, startMockGateway } from '../scripts/mock-gateway.mjs';
 import { compareVersions, inRange, rangeBounds } from '../lib/diagnose.js';
-import { explainImageError, parseImageArgs } from '../lib/image-tool.js';
-import { IMAGE_FILE, imageProtocol, imageRequest, saveImages, sniffImage } from '../lib/images.js';
+import { explainImageError, parseImageArgs, renderImageResult } from '../lib/image-tool.js';
+import { IMAGE_FILE, imageProtocol, imageRequest, patientFetch, saveImages, sniffImage } from '../lib/images.js';
 import { editPicker, isDefaultPicker, normalizePicker, presentModels, RECOMMENDED } from '../lib/picker.js';
 import { shippedProfiles } from '../lib/profiles.js';
 
@@ -238,6 +239,46 @@ test('image arguments, requests and error wording', () => {
   assert.match(say({ status: 402, code: 'HTTP' }), /no balance or budget/);
   assert.match(say({ status: 403, code: 'AUTH' }), /may not use "m"/);
   assert.match(say({ code: 'TIMEOUT' }), /may still have been generated and charged/);
+  assert.match(say({ code: 'SERVER', status: 504 }), /may still have been charged. Do not call again/);
+});
+
+test('how long to wait for the answer is set per request, through the process-wide dispatcher', async () => {
+  const server = http.createServer((_req, res) => setTimeout(() => res.end('{}'), 1500));
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  try {
+    assert.equal((await patientFetch(30_000)(url, { method: 'POST', body: 'x' })).status, 200);
+    // A limit that takes effect when short is the one that takes effect when long.
+    await assert.rejects(patientFetch(200)(url), (error) => error.cause?.code === 'UND_ERR_HEADERS_TIMEOUT');
+    const slot = [2, 1].map((n) => Symbol.for(`undici.globalDispatcher.${n}`)).find((key) => globalThis[key]);
+    const before = globalThis[slot];
+    const through = [];
+    globalThis[slot] = { dispatch: (options, handler) => { through.push(options.origin); return before.dispatch(options, handler); } };
+    try { await patientFetch(30_000)(url); } finally { globalThis[slot] = before; }
+    assert.deepEqual(through.map(String), [url], 'a proxy installed there is used');
+  } finally { server.closeAllConnections(); server.close(); }
+});
+
+test('the size of every image type is read from the file', () => {
+  const bytes = (...parts) => Buffer.concat([...parts.map((part) => (typeof part === 'string' ? Buffer.from(part, 'latin1') : Buffer.from(part))), Buffer.alloc(16)]);
+  const sizes = {
+    // A thumbnail segment first, then a Huffman table, then the progressive frame header.
+    'image/jpeg': bytes([0xff, 0xd8, 0xff, 0xe1, 0, 6, 0xff, 0xc0, 1, 1, 0xff, 0xc4, 0, 4, 0, 0, 0xff, 0xc2, 0, 11, 8, 3, 0x40, 4, 0xe0, 1]),
+    'image/gif': bytes('GIF89a', [0xe0, 4, 0x40, 3]),
+    'image/webp': bytes('RIFF', [0, 0, 0, 0], 'WEBPVP8X', [10, 0, 0, 0, 0, 0, 0, 0, 0xdf, 4, 0, 0x3f, 3, 0]),
+  };
+  for (const [mediaType, data] of Object.entries(sizes)) {
+    const { width, height, ...kind } = sniffImage(data);
+    assert.deepEqual([kind.mediaType, width, height], [mediaType, 1248, 832]);
+  }
+  assert.deepEqual(sniffImage(bytes('RIFF', [0, 0, 0, 0], 'WEBPVP8L', [0, 0, 0, 0, 0x2f, 0xdf, 0xc4, 0xcf, 0])).width, 1248);
+  assert.equal(sniffImage(Buffer.from([0xff, 0xd8, 0xff, 0xda, 0xff, 0xff, 0, 0, 0, 0, 0, 0])).width, undefined, 'a damaged file is kept, without a size');
+});
+
+test('the model is told that the page shows the picture', () => {
+  const text = renderImageResult({ model: 'm', images: [{ path: '/x/a.jpg', bytes: 2048, width: 10, height: 20 }] });
+  assert.match(text, /^- \/x\/a\.jpg \(10x20, 2 KB\)$/m);
+  assert.match(text, /do not embed them in Markdown/);
 });
 
 test('the image route serves only this plugin\'s own files', withMock({}, async (mock) => {
