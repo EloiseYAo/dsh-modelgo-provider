@@ -72,3 +72,9 @@ test('links to modelgo.ai from the plugin carry the campaign tags', () => {
     assert.doesNotMatch(text, /https:\/\/modelgo\.ai(?![\/?]?\?utm_source)[)'"]/, name);
   }
 });
+
+test('the vendor marks ship with their licence', () => {
+  assert.match(read('client.js'), /@lobehub\/icons-static-svg/);
+  assert.ok(pkg.files.includes('LICENSE-lobe-icons'));
+  assert.match(read('LICENSE-lobe-icons'), /MIT License[\s\S]*Copyright \(c\) 2023 LobeHub/);
+});

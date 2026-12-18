@@ -12,7 +12,7 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-Current version **0.4.0** · Works with **DSH 0.2.1 – 0.3.x** · New in this release: choose which models appear, a one-click self-check, and an optional image tool
+Current version **0.5.0** · Works with **DSH 0.2.1 – 0.3.x** · New in this release: a redesigned plugin page, with models grouped by vendor under their logos and the connection status at a glance
 
 [中文](README.zh.md) | **English**
 
@@ -27,7 +27,7 @@ Desktop app: **Plugins → Add plugin**, enter `@model-go/dsh-modelgo-provider`.
 Command line:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.4.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.5.0
 ```
 
 Use `--profile tui` or `--profile headless` for those profiles.
@@ -42,7 +42,7 @@ Requires DSH `>=0.2.1-rc.1 <0.4.0` (0.2.x and 0.3.x); CI runs the plugin on 0.2.
 This is the only step after installing:
 
 1. Open **Plugins → [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin)**.
-2. Paste your API key and click **Verify and save**. A key starts with `mgk_` and is created in the [modelgo.ai](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) console.
+2. Paste your API key at the top of the page and click **Verify and save**. A key starts with `mgk_` and is created in the [modelgo.ai](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) console.
 3. Back in a conversation, click the model name at the bottom right of the composer and pick a model from the ModelGo group. No restart is needed.
 
 <table>
@@ -50,7 +50,7 @@ This is the only step after installing:
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-key-en-dark.png">
-  <img alt="The Plugins → ModelGo page: an empty API key field with the Verify and save button beside it" src="docs/images/screenshot-key-en-light.png" width="100%">
+  <img alt="The top of the Plugins → ModelGo page: Paste your key to get started, an empty API key field with the Verify and save button beside it; below it the Models, Images and Self-check tabs" src="docs/images/screenshot-key-en-light.png" width="100%">
 </picture>
 <br><sub>② Paste the key here, then Verify and save (shown before a key is pasted)</sub>
 </td>
@@ -79,9 +79,9 @@ export MODELGO_API_KEY=mgk_...
 | You want to | What the plugin does |
 |---|---|
 | **Use ModelGo models in DSH** | Adds a ModelGo group to the model picker, with the chat models your key may use. |
-| **Keep the picker short** | Under **Plugins → ModelGo**, tick the models to show, rename them, or start from the recommended ones. Models the site adds later appear by themselves, or wait until you tick them. |
-| **Find out why a model does not work** | **Run self-check** goes through the DSH version, network, key, model list, protocols and image tool, and says what to do next. It calls no model and costs nothing. |
-| **Generate images in a conversation** | Pick an image model, turn on the image tool, then just ask for a picture. It appears under the reply and is saved on your machine. Off by default; **every image is charged**. |
+| **Keep the picker short** | On the **Models** tab of **Plugins → ModelGo**, models are grouped by vendor. Switch them on or off one by one or a whole group at once, search, filter by Recommended, Image input or Hidden, rename them, or keep only the recommended ones. Changes take effect when you click **Save** (so does **Restore defaults**); **Discard** drops them. Models the site adds later appear by themselves, or wait until you switch them on. |
+| **Find out why a model does not work** | On the **Self-check** tab, **Run self-check** goes through the DSH version, network, key, model list, protocols and image tool, and says what to do next. It calls no model and costs nothing. |
+| **Generate images in a conversation** | On the **Images** tab, turn image generation on and pick an image model, then just ask for a picture. It appears under the reply and is saved on your machine. Off by default; **every image is charged**. |
 | **Report a problem** | **Copy diagnostics** gives you versions, counts and error codes to paste into an issue, without your key. |
 
 <table>
@@ -89,14 +89,14 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-models-en-dark.png">
-  <img alt="The Models in the picker section: a searchable list with tick boxes, Recommended marks and Rename buttons, 12 of 79 models shown" src="docs/images/screenshot-models-en-light.png" width="100%">
+  <img alt="The plugin page: the top shows the connection working, 70 of 74 models shown in the picker and images off; the Models tab has a search box and filters, with the Claude group open, a switch for each model and Recommended marks" src="docs/images/screenshot-models-en-light.png" width="100%">
 </picture>
-<br><sub>Choose and rename the models in the picker</sub>
+<br><sub>Models grouped by vendor: choose which appear, and rename them</sub>
 </td>
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-self-check-en-dark.png">
-  <img alt="The Self-check section: DSH version, connection, API key, model list, model protocols and image tool all passed" src="docs/images/screenshot-self-check-en-light.png" width="100%">
+  <img alt="The Self-check tab: everything works; DSH version, connection to ModelGo, API key, model list and model protocols passed, image tool off" src="docs/images/screenshot-self-check-en-light.png" width="100%">
 </picture>
 <br><sub>Self-check: every step, with the result</sub>
 </td>
@@ -114,7 +114,7 @@ export MODELGO_API_KEY=mgk_...
 
 ### Generate images
 
-1. Open **Plugins → ModelGo**, pick an **Image model** and turn on **Image tool**.
+1. On the **Images** tab of **Plugins → ModelGo**, turn on **Generate images in a conversation** and pick an **Image model**. The image switch at the top of the page turns it on too.
 2. In any conversation, ask for the image you want. It works from your next message.
 
 > [!WARNING]
@@ -208,14 +208,14 @@ A model entry takes `id`, and optionally `name`, `contextWindow`, `maxTokens`, `
 
 ## Troubleshooting
 
-Start with **Plugins → ModelGo → Run self-check**: it checks the key, network, models and image tool, and says what to do next.
+Start with **Plugins → ModelGo → Self-check → Run self-check**: it checks the key, network, models and image tool, and says what to do next.
 
 | Symptom | Cause |
 |---|---|
 | No ModelGo group in the model picker | No key is saved yet. Set it under **Plugins → ModelGo** |
 | The key is reported as not valid | The key is mistyped or has been deleted |
-| A model you expect is missing | It is unticked under **Plugins → ModelGo**, your key's policy does not allow it, or it is not a chat model |
-| The model button says "Select model" in an old conversation | The model it uses is hidden. The conversation still works; tick the model to see its name again |
+| A model you expect is missing | It is switched off under **Plugins → ModelGo** (the Hidden filter finds it), your key's policy does not allow it, or it is not a chat model |
+| The model button says "Select model" in an old conversation | The model it uses is hidden. The conversation still works; switch the model on to see its name again |
 | The model does not generate images when asked | The image tool is off, or no image model is picked. It also needs a conversation model that can call tools |
 | An image takes very long | Some image models need several minutes. Ask for a lower quality or a smaller size, or pick another image model |
 | The plugin page never shows "update available" | The plugin was installed from a GitHub address. Remove it and add it again by package name |

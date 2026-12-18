@@ -8,7 +8,7 @@ import vm from 'node:vm';
 
 const same = (a, b) => a && b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }) } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }) } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -21,7 +21,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   let client;
   vm.runInNewContext(fs.readFileSync(new URL('../../client.js', import.meta.url), 'utf8'), {
     window: { __ModuleLoader__: { load: ({ factory }) => { client = factory(() => React); } } },
-    document, navigator: { language: lang, clipboard: { writeText: async () => {} } }, URL, console,
+    document, navigator: { language: lang, clipboard: { writeText: async () => {} } }, URL, console, setTimeout: () => 0, clearTimeout() {},
   });
 
   const slots = new Map();
@@ -31,7 +31,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     slots: { inject: (_name, run) => run(), register: (options, component) => slots.set(`${options.name}#${options.key ?? options.id}`, { options, component }) },
     remote: {
       credentials: { status: async () => ({ ok: true, value: {} }) },
-      llm: {},
+      llm: { discoverModels: discover },
     },
     connection: { rpc: { call: async (_channel, method, payload) => { calls.push({ method, payload: structuredClone(payload) }); return answer(method.replace('modelgo.', ''), payload); } } },
     uiConversation: { events: { register: (definition) => definitions.push(definition) } },
