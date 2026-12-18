@@ -12,7 +12,7 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-当前版本 **0.4.0** · 适配 **DSH 0.2.1 – 0.3.x** · 本版新增：自选显示哪些模型、一键自检、可选的生图工具
+当前版本 **0.5.0** · 适配 **DSH 0.2.1 – 0.3.x** · 本版新增：插件页改版，模型按厂商分组、带标志，连接状态一眼可见
 
 **中文** | [English](README.md)
 
@@ -27,7 +27,7 @@
 命令行：
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.4.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.5.0
 ```
 
 其他 profile 把 `web` 换成 `tui` 或 `headless`。
@@ -42,7 +42,7 @@ dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.4.0
 安装后只需要这一步：
 
 1. 打开**插件 → [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin)**。
-2. 粘贴 API 密钥，点**验证并保存**。密钥以 `mgk_` 开头，在 [modelgo.ai](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 的控制台创建。
+2. 在页面顶部粘贴 API 密钥，点**验证并保存**。密钥以 `mgk_` 开头，在 [modelgo.ai](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 的控制台创建。
 3. 回到对话框，点输入框右下角的模型名称，选择 ModelGo 这一组里的模型。不需要重启。
 
 <table>
@@ -50,7 +50,7 @@ dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.4.0
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-key-zh-dark.png">
-  <img alt="插件 → ModelGo 设置页：API 密钥输入框还是空的，右边是「验证并保存」按钮" src="docs/images/screenshot-key-zh-light.png" width="100%">
+  <img alt="插件 → ModelGo 页面顶部：「粘贴密钥，开始使用」，API 密钥输入框还是空的，右边是「验证并保存」按钮；下面是模型、生图、自检三个页签" src="docs/images/screenshot-key-zh-light.png" width="100%">
 </picture>
 <br><sub>② 在这里粘贴 Key，点「验证并保存」（图为粘贴 Key 之前的界面）</sub>
 </td>
@@ -79,9 +79,9 @@ export MODELGO_API_KEY=mgk_...
 | 你想做什么 | 插件怎么做 |
 |---|---|
 | **在 DSH 里用 ModelGo 的模型** | 在模型选择器里加一组 ModelGo，列出你的密钥能用的对话模型。 |
-| **让选择器只显示常用模型** | 在**插件 → ModelGo** 里勾选要显示的模型，可以改显示名称，也可以先只选推荐模型。站点新上的模型可以自动显示，也可以等你勾选。 |
-| **弄清模型为什么用不了** | 点**开始自检**，依次检查 DSH 版本、网络、密钥、模型列表、协议和生图工具，并告诉你下一步怎么做。自检不调用模型，不产生费用。 |
-| **在对话里生成图片** | 选好生图模型、打开生图工具，直接在对话里说要画什么。图片显示在回复下方，并保存在本机。默认关闭，**每张图都会扣费**。 |
+| **让选择器只显示常用模型** | 在**插件 → ModelGo** 的**模型**页签里，模型按厂商分组，可以逐个或整组打开、关闭，可以搜索、按推荐 / 可看图 / 已隐藏筛选，也可以改显示名称或一键只留推荐。改完点**保存**才生效（**恢复默认**也一样），不想要了点**放弃**。站点新上的模型可以自动显示，也可以等你打开。 |
+| **弄清模型为什么用不了** | 在**自检**页签点**开始自检**，依次检查 DSH 版本、网络、密钥、模型列表、协议和生图工具，并告诉你下一步怎么做。自检不调用模型，不产生费用。 |
+| **在对话里生成图片** | 在**生图**页签打开生图、选好生图模型，直接在对话里说要画什么。图片显示在回复下方，并保存在本机。默认关闭，**每张图都会扣费**。 |
 | **反馈问题** | 点**复制诊断信息**，得到版本、数量和错误代码，可以直接贴进 issue，其中不含密钥。 |
 
 <table>
@@ -89,14 +89,14 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-models-zh-dark.png">
-  <img alt="「模型选择器里的模型」：可搜索的勾选列表，带「推荐」标记和「改显示名称」按钮，显示 12 / 79" src="docs/images/screenshot-models-zh-light.png" width="100%">
+  <img alt="插件页：顶部显示连接正常、选择器里显示 70 / 74 个模型、生图未开启；模型页签里有搜索框和筛选，Claude 一组展开，每个模型一个开关，带「推荐」标记" src="docs/images/screenshot-models-zh-light.png" width="100%">
 </picture>
-<br><sub>选择要显示的模型，也可以改名</sub>
+<br><sub>按厂商分组，选择要显示的模型，也可以改名</sub>
 </td>
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-self-check-zh-dark.png">
-  <img alt="「一键自检」：DSH 版本、连接、API 密钥、模型列表、模型协议、生图工具全部通过" src="docs/images/screenshot-self-check-zh-light.png" width="100%">
+  <img alt="自检页签：一切正常，DSH 版本、连接 ModelGo、API 密钥、模型列表、模型协议都通过，生图工具未开启" src="docs/images/screenshot-self-check-zh-light.png" width="100%">
 </picture>
 <br><sub>一键自检：每一步都有结果</sub>
 </td>
@@ -114,7 +114,7 @@ export MODELGO_API_KEY=mgk_...
 
 ### 生成图片
 
-1. 打开**插件 → ModelGo**，选好**生图模型**，打开**生图工具**。
+1. 打开**插件 → ModelGo** 的**生图**页签，打开**在对话里生成图片**，选好**生图模型**。页面顶部的生图开关也可以打开它。
 2. 在任意对话里说出想要的图片。从下一条消息开始生效。
 
 > [!WARNING]
@@ -208,14 +208,14 @@ export MODELGO_API_KEY=mgk_...
 
 ## 常见问题
 
-先到**插件 → ModelGo** 点**开始自检**：它会检查密钥、网络、模型和生图工具，并告诉你下一步怎么做。
+先到**插件 → ModelGo** 的**自检**页签点**开始自检**：它会检查密钥、网络、模型和生图工具，并告诉你下一步怎么做。
 
 | 现象 | 原因 |
 |---|---|
 | 模型选择器里没有 ModelGo | 还没有保存密钥。到**插件 → ModelGo**填写 |
 | 提示密钥无效 | 密钥填错了，或者已经被删除 |
-| 缺少某个预期的模型 | 在**插件 → ModelGo** 里没有勾选它，或者密钥的策略不允许使用它，或者它不是对话模型 |
-| 旧对话的模型按钮显示「请选择模型」 | 它用的模型被隐藏了。对话仍能继续，重新勾选后会再显示名字 |
+| 缺少某个预期的模型 | 在**插件 → ModelGo** 里它是关着的（可以用「已隐藏」筛选找到它），或者密钥的策略不允许使用它，或者它不是对话模型 |
+| 旧对话的模型按钮显示「请选择模型」 | 它用的模型被隐藏了。对话仍能继续，重新打开它后会再显示名字 |
 | 让模型画图，它没有画 | 生图工具没打开，或者没选生图模型。对话模型也需要支持工具调用 |
 | 生图很久没有结果 | 有的生图模型需要几分钟。可以要求更低的质量或更小的尺寸，或者换一个生图模型 |
 | 插件页没有「可更新」 | 插件是用 GitHub 地址装的。卸载后按包名重新添加 |
