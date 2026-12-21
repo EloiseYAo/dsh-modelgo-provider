@@ -311,6 +311,7 @@ test('models carry the site\'s list price once the catalog is read, and the cata
   assert.deepEqual(Object.keys(answer.value.prices), ['gpt-5', 'long-context-demo']);
   assert.deepEqual(answer.value.unpriced, [{ id: 'not-in-catalog', reason: 'unlisted' }]);
   assert.equal(answer.value.url, `${mock.origin}/api/v1/catalog/models`);
+  assert.deepEqual(answer.value.source, { kind: 'custom', host: new URL(mock.origin).host }, 'a catalog other than the website\'s is named by its host');
   assert.deepEqual(await costOf(plugin, 'gpt-5'), { input: 1.25, output: 10, cacheRead: 0.125, cacheWrite: 0 });
   assert.deepEqual((await costOf(plugin, 'long-context-demo')).tiers, [{ inputTokensAbove: 127_999, input: 4, output: 16, cacheRead: 0.4, cacheWrite: 0 }]);
   assert.deepEqual(await costOf(plugin, 'not-in-catalog'), { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });

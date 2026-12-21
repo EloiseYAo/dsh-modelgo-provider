@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CATALOG } from '../scripts/mock-gateway.mjs';
-import { Pricing, catalogUrlFor, estimateCall, parseCatalog, parsePrice, piCost, priceRow, ratesFor, wallMinutes } from '../lib/pricing.js';
+import { PEAK_DAYS_DEFAULT, Pricing, catalogSource, catalogUrlFor, estimateCall, parseCatalog, parsePrice, piCost, priceRow, ratesFor, wallMinutes } from '../lib/pricing.js';
 
 const at = (iso) => Date.parse(iso);
 const item = (model_id, pricing, extra = {}) => ({ model_id, output_modalities: ['text'], pricing: { currency: 'USD', mode: 'token', per_call_price: '0', cache_read_per_1m: '0', ...pricing }, free: false, ...extra });
@@ -14,6 +14,14 @@ test('each gateway is priced from its own site\'s catalog; an unknown address is
   assert.equal(catalogUrlFor('http://127.0.0.1:4000/'), 'http://127.0.0.1:4000/api/v1/catalog/models');
   assert.equal(catalogUrlFor('https://api.modelgo.ai', 'https://prices.example/x/'), 'https://prices.example/x');
   assert.equal(catalogUrlFor('not a url'), undefined);
+});
+
+test('the website\'s catalog is named as such; any other is named by its host only', () => {
+  assert.deepEqual(catalogSource(catalogUrlFor('https://api.modelgo.ai')), { kind: 'official' });
+  assert.deepEqual(catalogSource('https://modelgo-web-api.modelgo.ai/api/v1/catalog/models/'), { kind: 'official' }, 'set by hand to the same address');
+  assert.deepEqual(catalogSource('https://prices.example:8443/team/catalog?x=1'), { kind: 'custom', host: 'prices.example:8443' });
+  assert.deepEqual(catalogSource('https://modelgo-web-api.modelgo.ai/other'), { kind: 'custom', host: 'modelgo-web-api.modelgo.ai' }, 'another path on the same host is not the website catalog');
+  assert.deepEqual(catalogSource('not a url'), { kind: 'custom', host: '' });
 });
 
 test('a catalog item becomes per-million prices; the struck-out promotion price is ignored', () => {
@@ -64,14 +72,58 @@ test('peak hours follow the clock of the rule\'s time zone, start inclusive and 
   assert.equal(wallMinutes(at('2026-12-21T01:00:00Z'), 'Asia/Shanghai'), 9 * 60);
   const rate = (iso) => ratesFor(peak, { time: at(iso) });
   assert.equal(rate('2026-12-21T00:59:00Z').input, 0.5, '08:59 Shanghai');
-  assert.deepEqual([rate('2026-12-21T01:00:00Z').input, rate('2026-12-21T01:00:00Z').peak.label], [2, '09:00–12:00']);
+  assert.deepEqual([rate('2026-12-21T01:00:00Z').input, rate('2026-12-21T01:00:00Z').peak.label], [1, '09:00–12:00'], 'base × rate 2, not the rule row\'s 2 / 8');
   assert.equal(rate('2026-12-21T04:00:00Z').input, 0.5, '12:00 Shanghai is off-peak again');
-  assert.equal(rate('2026-12-21T09:59:00Z').input, 2, '17:59 Shanghai');
-  assert.equal(rate('2026-12-20T02:00:00Z').input, 2, 'the catalog names no weekdays, so a Sunday counts too');
-  // The rule leaves out cache reads: scaled by its input ratio (2 / 0.5).
-  assert.equal(rate('2026-12-21T01:00:00Z').cacheRead, 0.04);
-  assert.equal(estimateCall(peak, { inputTokens: 1e6, outputTokens: 1e6 }, at('2026-12-21T02:30:00Z')).cost, 10);
+  assert.equal(rate('2026-12-21T09:59:00Z').input, 1, '17:59 Shanghai');
+  assert.equal(rate('2026-12-20T02:00:00Z').input, 0.5, 'a rule without weekdays applies Monday to Friday: not on a Sunday');
+  assert.equal(rate('2026-12-25T02:00:00Z').input, 1, 'a public holiday on a weekday is not treated apart');
+  assert.equal(rate('2026-12-26T17:00:00Z').input, 0.5, 'the weekday is the rule\'s time zone\'s: 01:00 Sunday in Shanghai is Saturday in UTC');
+  assert.deepEqual(PEAK_DAYS_DEFAULT, ['mon', 'tue', 'wed', 'thu', 'fri']);
+  // A multiplier rule scales every base price, cache reads included.
+  assert.equal(rate('2026-12-21T01:00:00Z').cacheRead, 0.02);
+  assert.equal(rate('2026-12-21T01:00:00Z').output, 4);
+  assert.equal(estimateCall(peak, { inputTokens: 1e6, outputTokens: 1e6 }, at('2026-12-21T02:30:00Z')).cost, 5);
   assert.equal(estimateCall(peak, { inputTokens: 1e6, outputTokens: 1e6 }, at('2026-12-21T05:00:00Z')).cost, 2.5);
+});
+
+test('deepseek-flash as the catalog lists it today: peak is the discounted base × 2, not the rule row\'s figures', () => {
+  // The catalog row as read on 2026-12-21. Its peak input/output (0.2985 / 1.194) are the pre-discount price × 2: display only.
+  const flash = parsePrice(item('deepseek-flash', { input_per_1m: '0.0746', output_per_1m: '0.2985', cache_read_per_1m: '0.0015' }, {
+    promotion: { original_input_per_1m: '0.1493', original_output_per_1m: '0.597', original_cache_read_per_1m: '0.00299', discount_label_en: '50% OFF' },
+    pricing_rules: [
+      { dimension: 'peak_time', label: '09:00–12:00', input_per_1m: '0.2985', output_per_1m: '1.194', start_time: '09:00', end_time: '12:00', timezone: 'Asia/Shanghai', mode: 'multiplier', rate: '2', unit: 'M', unit_en: 'M' },
+      { dimension: 'peak_time', label: '14:00–18:00', input_per_1m: '0.2985', output_per_1m: '1.194', start_time: '14:00', end_time: '18:00', timezone: 'Asia/Shanghai', mode: 'multiplier', rate: '2', unit: 'M', unit_en: 'M' },
+    ],
+  })).price;
+  const round = (n) => +n.toFixed(6);
+  const shown = flash.peaks.map((p) => [p.input, p.output, p.cacheRead].map(round));
+  assert.deepEqual(shown, [[0.1492, 0.597, 0.003], [0.1492, 0.597, 0.003]], 'the price table shows base × 2');
+  const r = ratesFor(flash, { time: at('2026-12-21T07:00:00Z') });
+  assert.deepEqual([r.input, r.output, r.cacheRead].map(round), [0.1492, 0.597, 0.003]);
+  assert.equal(r.peak.label, '14:00–18:00');
+  const off = ratesFor(flash, { time: at('2026-12-21T05:00:00Z') });
+  assert.deepEqual([off.input, off.output, off.cacheRead], [0.0746, 0.2985, 0.0015]);
+  const cost = estimateCall(flash, { inputTokens: 1e6, cacheReadTokens: 1e6, outputTokens: 1e6 }, at('2026-12-21T02:00:00Z')).cost;
+  assert.equal(round(cost), round(0.1492 + 0.003 + 0.597));
+});
+
+test('weekdays on a peak rule, a mode other than multiplier, and a multiplier on a context band', () => {
+  const p = parsePrice(item('w', { input_per_1m: '1', output_per_1m: '2', cache_read_per_1m: '0.1' }, { cache_write_5m_per_1m: '1.25', pricing_rules: [
+    { dimension: 'context_length', min: 0, max: 999, input_per_1m: '1', output_per_1m: '2' },
+    { dimension: 'context_length', min: 1000, input_per_1m: '3', output_per_1m: '6' },
+    { dimension: 'peak_time', label: 'weekday', start_time: '09:00', end_time: '12:00', timezone: 'UTC', mode: 'multiplier', rate: '1.5', weekdays: ['Mon', 'tue', 'wed', 'thu', 'fri', 'xyz'], input_per_1m: '99', output_per_1m: '99' },
+    { dimension: 'peak_time', label: 'replace', start_time: '20:00', end_time: '22:00', timezone: 'UTC', mode: 'replace', rate: '9', input_per_1m: '5', output_per_1m: '7' },
+    { dimension: 'peak_time', label: 'night', start_time: '23:00', end_time: '01:00', timezone: 'UTC', mode: 'multiplier', rate: '2', weekdays: ['fri'] },
+  ] })).price;
+  assert.deepEqual(p.peaks.map((w) => w.days), [['mon', 'tue', 'wed', 'thu', 'fri'], [...PEAK_DAYS_DEFAULT], ['fri']]);
+  // 2026-12-21 is a Monday, 2026-12-26 a Saturday.
+  assert.deepEqual(ratesFor(p, { time: at('2026-12-21T10:00:00Z') }), { input: 1.5, output: 3, cacheRead: 0.15000000000000002, cacheWrite: 1.875, peak: { label: 'weekday', labelEn: 'weekday' } });
+  assert.equal(ratesFor(p, { time: at('2026-12-26T10:00:00Z') }).peak, undefined, 'not on a Saturday');
+  assert.equal(ratesFor(p, { prompt: 5000, time: at('2026-12-21T10:00:00Z') }).input, 4.5, 'a call in a band pays the band × rate');
+  assert.deepEqual([ratesFor(p, { time: at('2026-12-21T21:00:00Z') }).input, ratesFor(p, { time: at('2026-12-21T21:00:00Z') }).output], [5, 7], 'another mode bills at the rule\'s prices');
+  assert.equal(ratesFor(p, { time: at('2026-12-25T23:30:00Z') }).input, 2, 'Friday 23:30');
+  assert.equal(ratesFor(p, { time: at('2026-12-26T00:30:00Z') }).input, 2, 'past midnight belongs to the Friday it started on');
+  assert.equal(ratesFor(p, { time: at('2026-12-26T23:30:00Z') }).peak, undefined, 'Saturday night is not Friday');
 });
 
 test('a window that runs past midnight, and rules that cannot be read, are handled', () => {
@@ -83,8 +135,9 @@ test('a window that runs past midnight, and rules that cannot be read, are handl
   ] })).price;
   assert.equal(night.peaks.length, 1);
   assert.equal(ratesFor(night, { time: at('2026-12-21T23:30:00Z') }).input, 3);
-  assert.equal(ratesFor(night, { time: at('2026-12-21T01:59:00Z') }).input, 3);
-  assert.equal(ratesFor(night, { time: at('2026-12-21T02:00:00Z') }).input, 1);
+  assert.equal(ratesFor(night, { time: at('2026-12-22T01:59:00Z') }).input, 3, 'Monday night, past midnight');
+  assert.equal(ratesFor(night, { time: at('2026-12-22T02:00:00Z') }).input, 1);
+  assert.equal(ratesFor(night, { time: at('2026-12-21T01:59:00Z') }).input, 1, 'the tail of Sunday night is not a weekday window');
   assert.equal(ratesFor(night, {}).input, 1, 'no time, no peak');
 });
 
@@ -117,6 +170,13 @@ test('every page is read, without a key, and the table survives a restart', asyn
     const offline = new Pricing({ cacheDir, fetchImpl: async () => { throw new Error('offline'); } });
     assert.equal(Object.keys(offline.peek('modelgo', url).prices).length, 4, 'the copy from the last run answers at once');
     assert.equal(offline.peek('modelgo', 'https://other/api/v1/catalog/models'), undefined, 'a copy from another address is not used');
+
+    // A copy saved by 0.6.0 carries peak prices read the old way; it is not used.
+    const file = path.join(cacheDir, 'prices-modelgo.json');
+    const { format, ...old } = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(typeof format, 'number');
+    fs.writeFileSync(file, JSON.stringify(old));
+    assert.equal(new Pricing({ cacheDir, fetchImpl: async () => { throw new Error('offline'); } }).peek('modelgo', url), undefined, 'an older table format is read again');
   } finally {
     fs.rmSync(cacheDir, { recursive: true, force: true });
   }
@@ -161,5 +221,5 @@ test('a recorded call priced again: its estimate, the base price without band or
   assert.ok(Math.abs(r.saved - 50_000 * (4 - 0.4) / 1e6) < 1e-12, 'saved against the input price of the band that applied');
   const peak = prices['peak-demo'];
   const atPeak = priceRow(peak, { t: Date.parse('2026-12-21T02:00:00Z'), i: 1_000_000, cr: 0, cw: 0, o: 0 });
-  assert.deepEqual([atPeak.cost, atPeak.base, atPeak.saved], [2, 0.5, 0]);
+  assert.deepEqual([atPeak.cost, atPeak.base, atPeak.saved], [1, 0.5, 0]);
 });

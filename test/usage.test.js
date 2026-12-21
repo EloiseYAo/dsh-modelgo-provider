@@ -14,10 +14,22 @@ const row = (t, m = 'gpt-5', more = {}) => ({ t, m, i: 100, o: 10, cr: 300, cw: 
 
 test('a stored row holds counts and the estimate only', () => {
   const r = usageRow({ time: 1000.4, sessionId: 's', model: 'm', purpose: 'title', usage: { inputTokens: 5, outputTokens: 2.6, cacheReadTokens: -1, totalTokens: 9 }, estimate: { cost: 0.5, tier: { label: '128K+' }, peak: { label: '09:00–12:00' } } });
-  assert.deepEqual(r, { t: 1000, m: 'm', i: 5, o: 3, cr: 0, cw: 0, s: 's', p: 'title', c: 0.5, tier: '128K+', peak: '09:00–12:00' });
+  assert.deepEqual(r, { t: 1000, m: 'm', i: 5, o: 3, cr: 0, cw: 0, s: 's', p: 'title', c: 0.5, tier: '128K+', peak: '09:00–12:00', pv: 2 });
   const en = usageRow({ time: 1, model: 'm', usage: {}, estimate: { cost: 1, tier: { label: '12.8 万以上', labelEn: 'over 128K' }, peak: { label: '09:00–12:00', labelEn: '09:00–12:00' } } });
   assert.deepEqual([en.tier, en.tierEn, en.peak, en.peakEn], ['12.8 万以上', 'over 128K', '09:00–12:00', undefined], 'the English name is kept only when it differs');
   assert.deepEqual(usageRow({ time: 1, model: 'm', usage: {} }), { t: 1, m: 'm', i: 0, o: 0, cr: 0, cw: 0 });
+});
+
+test('a peak-hour row from 0.6.0 is priced again; one priced as the bill prices peaks keeps its estimate', () => {
+  const now = new Date(2026, 11, 21, 15, 0).getTime();
+  const t = new Date(2026, 11, 21, 10).getTime();
+  const price = () => ({ cost: 0.2, base: 0.1, saved: 0 });
+  const old = summarize([row(t, 'deepseek-flash', { c: 0.4, peak: '09:00–12:00' })], { now, range: 'today', price });
+  assert.equal(old.total.cost, 0.2, 'the 0.6.0 estimate used the catalog row\'s display figures');
+  assert.ok(Math.abs(old.rules.peak.extra - 0.1) < 1e-12);
+  const current = summarize([row(t, 'deepseek-flash', { c: 0.25, peak: '09:00–12:00', pv: 2 })], { now, range: 'today', price });
+  assert.equal(current.total.cost, 0.25);
+  assert.equal(summarize([row(t, 'gpt-5', { c: 0.7 })], { now, range: 'today', price }).total.cost, 0.7, 'off-peak rows keep theirs');
 });
 
 test('rows survive a restart; old ones, the overflow and a torn line are dropped', async () => {

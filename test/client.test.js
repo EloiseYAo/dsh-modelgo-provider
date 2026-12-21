@@ -273,7 +273,7 @@ const { parseCatalog, estimateCall } = await import('../lib/pricing.js');
 const TABLE = (() => { const { prices } = parseCatalog(CATALOG); return { enabled: true, url: 'http://mock/api/v1/catalog/models', fetchedAt: 1_766_000_000_000, currency: 'USD', prices, unpriced: [{ id: 'gpt-image-2', reason: 'per_call' }, { id: 'odd-one', reason: 'unlisted' }], keyed: true }; })();
 
 test('the Costs tab says the figures are list-price estimates, in both languages', async () => {
-  for (const [lang, note, reason] of [['zh', /费用按官网标价估算，不含专属折扣，实际以账单为准/, /按次计费/], ['en', /estimated at the list prices .* leave out any account-specific discount\. Your bill is what counts/, /Billed per call/]]) {
+  for (const [lang, note, reason] of [['zh', /金额按官网标价估算，不是实际账单；实际以 ModelGo 账单为准/, /按次计费/], ['en', /Estimated at list prices, not your actual bill\. Your ModelGo bill is what counts/, /Billed per call/]]) {
     const { page } = await open({ lang, answer: host({ pricing: TABLE }) });
     const text = within(panel(page, 'cost'), () => true).length && page.text();
     assert.match(text, note, lang);
@@ -282,9 +282,31 @@ test('the Costs tab says the figures are list-price estimates, in both languages
     assert.match(text, /feedback@modelgo\.com/, lang);
     assert.match(text, /long-context-demo/, `${lang}: banded models are listed`);
     assert.match(text, /Asia\/Shanghai/, `${lang}: the time zone of peak hours is named`);
+    assert.match(text, lang === 'zh' ? /周一至周五，Asia\/Shanghai 时间/ : /Mon–Fri, Asia\/Shanghai time/, `${lang}: the days of peak hours are named`);
+    assert.match(text, lang === 'zh' ? /法定节假日不单独处理/ : /public holidays are not treated apart/, lang);
   }
   const off = await open({ answer: host({ pricing: { enabled: false } }) });
   assert.match(off.page.text(), /switched off/);
+});
+
+test('the price source is named, not shown as an address', async () => {
+  const OFFICIAL = 'https://modelgo-web-api.modelgo.ai/api/v1/catalog/models';
+  for (const [lang, name, page] of [['zh', 'ModelGo 官网价格目录', 'https://modelgo.ai/zh/models'], ['en', 'ModelGo price catalog', 'https://modelgo.ai/models']]) {
+    const { page: view } = await open({ lang, answer: host({ pricing: { ...TABLE, url: OFFICIAL, source: { kind: 'official' } } }) });
+    const link = view.find((n) => n.type === 'a' && n.children.join('') === name);
+    assert.equal(link.length, 1, lang);
+    assert.equal(link[0].props.href, page, `${lang}: the website's price page in the page language`);
+    assert.equal(link[0].props.target, '_blank');
+    assert.doesNotMatch(view.text(), /modelgo-web-api|\/api\/v1\/catalog/, `${lang}: no internal address on the page`);
+  }
+  const custom = 'https://prices.example.com/team/catalog/models';
+  for (const [lang, label] of [['zh', '自定义目录 · prices.example.com'], ['en', 'Custom catalog · prices.example.com']]) {
+    const { page: view } = await open({ lang, answer: host({ pricing: { ...TABLE, url: custom, source: { kind: 'custom', host: 'prices.example.com' } } }) });
+    const shown = view.find((n) => n.children.join('') === label);
+    assert.equal(shown.length, 1, lang);
+    assert.equal(shown[0].props.title, custom, `${lang}: the full address is in the hover hint`);
+    assert.doesNotMatch(view.text(), /\/team\/catalog/, `${lang}: the path is not shown`);
+  }
 });
 
 test('a model row shows its list price per million tokens', async () => {
@@ -334,7 +356,7 @@ test('under each turn: its estimated cost and the conversation\'s so far, priced
   assert.match(text, new RegExp(`This turn \\$${turn2.toFixed(4)}`));
   assert.match(text, new RegExp(`Conversation \\$${(turn1 + turn2).toFixed(4)}`));
   assert.match(text, /1 call without a price/);
-  assert.ok(tail.find((n) => typeof n.props.title === 'string' && /Your bill is what counts/.test(n.props.title)).length, 'the note is on the line itself');
+  assert.ok(tail.find((n) => typeof n.props.title === 'string' && /Your ModelGo bill is what counts/.test(n.props.title)).length, 'the note is on the line itself');
 
   await button(tail, /^Details/).props.onClick();
   await tail.settle();
@@ -362,7 +384,7 @@ const NOW = Date.now();
 const usageRows = [
   { t: NOW - 3 * DAY, m: 'gpt-5', s: 'sess-a', i: 2000, o: 400, cr: 8000, cw: 0, c: 0.0075 },
   { t: NOW - 60_000, m: 'claude-sonnet-5', s: 'sess-b', i: 6200, o: 1350, cr: 18400, cw: 1200, c: 0.0441, tier: '20 万以上', tierEn: 'over 200K' },
-  { t: NOW - 30_000, m: 'deepseek-flash', s: 'sess-b', i: 900, o: 300, cr: 0, cw: 0, c: 0.0002, peak: '09:00–12:00' },
+  { t: NOW - 30_000, m: 'deepseek-flash', s: 'sess-b', i: 900, o: 300, cr: 0, cw: 0, c: 0.0002, peak: '09:00–12:00', pv: 2 },
   { t: NOW - 10_000, m: 'odd-one', i: 50, o: 5, cr: 0, cw: 0 },
 ];
 const USAGE = (range = '7d') => ({ enabled: true, currency: 'USD', file: '/home/me/.dsh/plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl', ...summarize(usageRows, { now: NOW, range }) });
@@ -420,7 +442,7 @@ test('the usage page: totals, a chart and activity, vendors and models with logo
 
 test('the usage page in English, empty, and with estimates off', async () => {
   const en = await openUsage({ lang: 'en', answer: usageHost() });
-  for (const words of [/Last 7 days/, /Last 30 days/, /By vendor/, /By model/, /By project/, /By session/, /Latest calls/, /Usage in range/, /Activity/, /Saved by the cache/, /Long-context and peak prices/, /Estimated at list prices; not your bill/, /They are not your bill/, /over 200K/]) assert.match(en.page.text(), words);
+  for (const words of [/Last 7 days/, /Last 30 days/, /By vendor/, /By model/, /By project/, /By session/, /Latest calls/, /Usage in range/, /Activity/, /Saved by the cache/, /Long-context and peak prices/, /Estimated at list prices, not your actual bill/, /not your actual bill\. Your ModelGo bill is what counts/, /over 200K/]) assert.match(en.page.text(), words);
   assert.doesNotMatch(en.page.text(), /20 万以上/, 'a band is named in the page language');
 
   const empty = await openUsage({ lang: 'zh', answer: usageHost({ usage: { enabled: true, currency: 'USD', ...summarize([], { now: NOW }) } }) });

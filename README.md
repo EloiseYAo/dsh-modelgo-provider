@@ -82,7 +82,7 @@ export MODELGO_API_KEY=mgk_...
 | **Keep the picker short** | On the **Models** tab of **Plugins → ModelGo**, models are grouped by vendor. Switch them on or off one by one or a whole group at once, search, filter by Recommended, Image input or Hidden, rename them, or keep only the recommended ones. Changes take effect when you click **Save** (so does **Restore defaults**); **Discard** drops them. Models the site adds later appear by themselves, or wait until you switch them on. |
 | **Find out why a model does not work** | On the **Self-check** tab, **Run self-check** goes through the DSH version, network, key, model list, protocols and image tool, and says what to do next. It calls no model and costs nothing. |
 | **Generate images in a conversation** | On the **Images** tab, turn image generation on and pick an image model, then just ask for a picture. It appears under the reply and is saved on your machine. Off by default; **every image is charged**. |
-| **Know roughly what each call costs** | Under each turn answered by ModelGo you see what that turn and the conversation so far cost, estimated; **Details** lists each call's usage and cost. **ModelGo usage** in the left sidebar adds up usage and estimated cost by day, model, vendor, project and session. The **Costs** tab shows the currency, where prices come from, bands and peak hours, and which models have no price. Costs are estimated at list prices, without any account-specific discount; your bill is what counts. |
+| **Know roughly what each call costs** | Under each turn answered by ModelGo you see what that turn and the conversation so far cost, estimated; **Details** lists each call's usage and cost. **ModelGo usage** in the left sidebar adds up usage and estimated cost by day, model, vendor, project and session. The **Costs** tab shows the currency, where prices come from, bands and peak hours, and which models have no price. Estimated at list prices, not your actual bill. Your ModelGo bill is what counts. |
 | **Report a problem** | **Copy diagnostics** gives you versions, counts and error codes to paste into an issue, without your key. |
 
 <table>
@@ -126,7 +126,7 @@ An image can take from several seconds to several minutes, depending on the mode
 ### Cost estimates
 
 > [!NOTE]
-> These are estimates at the public catalog prices, not your actual bill. They leave out any account-specific discount; your ModelGo bill is what counts.
+> Estimated at list prices, not your actual bill. Your ModelGo bill is what counts.
 
 <img alt="Two turns answered by claude-opus-5.5. Under each: ModelGo estimate, this turn $0.0494, conversation $0.0494 and then $0.0988; the second turn's Details are open, listing input 6,200, cache read 18,400, output 1,350 and $0.0494, with the note that costs are estimated at list prices" src="docs/images/screenshot-cost-turn-en.png" width="100%">
 
@@ -135,7 +135,7 @@ An image can take from several seconds to several minutes, depending on the mode
 The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has no cost field), so the plugin works out the cost itself:
 
 - **Prices** are read from the site's public model catalog, without your key, cached for 6 hours and kept on disk. If they cannot be read, the last prices are used; a model never priced shows no estimate. Chats are never held up.
-- **The formula** is the usage the API returns × the list price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt (input + cache reads + cache writes) falls in; a model with peak hours is priced by when the call started, in the time zone the catalog gives. The catalog names no weekdays, so **peak hours apply every day**, weekends and holidays included.
+- **The formula** is the usage the API returns × the list price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt (input + cache reads + cache writes) falls in; a model with peak hours is priced by when the call started, in the time zone the catalog gives, at its base prices (input, output, cache reads and cache writes) × the catalog's multiplier. Peak hours apply on the weekdays the catalog names; where it names none, **they apply Monday to Friday**, and public holidays are not treated apart.
 - **Not estimated:** models billed per call, and models that are not billed by tokens such as image, video and speech models, the image tool included.
 - Estimates appear under each turn in the conversation, on the **ModelGo usage** dashboard in the left sidebar, and on the **Costs** tab of the plugin page; the **Models** tab shows each model's input / output price.
 
@@ -156,7 +156,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 
 Records stay on this computer in `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl` (mode `600`), one line per call with only the time, session ID, model, token counts and estimated cost. **No conversation text and no key.** The last 90 days and at most 50,000 calls are kept; older ones are removed automatically, and **Clear records** at the bottom of the dashboard deletes the file. While `pricing.enabled` is off nothing is recorded and the sidebar entry is hidden; DSH builds without plugin sidebar entries do not show it.
 
-Costs are estimated at list prices and leave out any account-specific discount. Your bill is what counts. Save up to 70% with ModelGo (compared with the vendors' official prices). Questions about a price: feedback@modelgo.com.
+Estimated at list prices, not your actual bill. Your ModelGo bill is what counts. Save up to 70% with ModelGo (compared with the vendors' official prices). Questions about a price: feedback@modelgo.com.
 
 ### How it works
 
@@ -192,7 +192,7 @@ Embedding, video and audio models are not listed. Image models do not appear in 
 - **A lost image request may still be charged.** The plugin waits up to 10 minutes. If the connection drops or times out, the image may have been made and charged anyway; the tool tells the model to ask you before trying again.
 - **Some image models add a watermark.** Seedream images carry the site's default "AI生成" (AI-generated) mark, and the plugin leaves it in place.
 - **A hidden model leaves the picker only.** Conversations already using it keep working, but their model button stops showing its name, and subagents can no longer be given that model by name.
-- **Costs are estimates.** They use list prices, without account discounts or the bill's rounding; cache writes are priced at the 5-minute rate (DSH does not tell 1-hour writes apart); calls that do not show up as an answer in the conversation, such as context compaction or naming a session, are left out of the estimate under each turn but counted on the usage dashboard. The usage DSH shows by itself still counts tokens only. Your ModelGo console shows the actual charges.
+- **Costs are estimates.** They use list prices, without the bill's rounding; cache writes are priced at the 5-minute rate (DSH does not tell 1-hour writes apart); calls that do not show up as an answer in the conversation, such as context compaction or naming a session, are left out of the estimate under each turn but counted on the usage dashboard. The usage DSH shows by itself still counts tokens only. Your ModelGo console shows the actual charges.
 - **The usage dashboard sees this computer only.** It counts calls this computer made through the plugin since 0.6.0, not calls from other computers or other tools using the same key. It shows no account balance (ModelGo has no public API that reads the balance with a key) and not the current session's context use.
 
 ## Network and privacy
