@@ -31,12 +31,12 @@ test('both languages say the same things', () => {
   assert.deepEqual(keys('ZH'), keys('EN'));
 });
 
-test('the page is the key and three tabs; without the plugin\'s own calls it is the key alone', async () => {
-  for (const [lang, labels] of [['zh', ['模型', '生图', '自检']], ['en', ['Models', 'Images', 'Self-check']]]) {
+test('the page is the key and four tabs; without the plugin\'s own calls it is the key alone', async () => {
+  for (const [lang, labels] of [['zh', ['模型', '生图', '费用', '自检']], ['en', ['Models', 'Images', 'Costs', 'Self-check']]]) {
     const { page } = await open({ lang, answer: host() });
     const tabs = page.find((n) => n.props.role === 'tab');
     assert.deepEqual(tabs.map((n) => n.children.join('')), labels);
-    assert.deepEqual(tabs.map((n) => n.props.tabIndex), [0, -1, -1]);
+    assert.deepEqual(tabs.map((n) => n.props.tabIndex), [0, -1, -1, -1]);
     for (const tab of tabs) assert.equal(page.find((n) => n.props.id === tab.props['aria-controls'])[0].props['aria-labelledby'], tab.props.id);
     const bare = await open({ lang, services: [] });
     assert.equal(bare.page.find((n) => n.props.role === 'tab').length, 0, lang);
@@ -50,7 +50,7 @@ test('tabs follow the arrow keys', async () => {
   const press = async (key) => { page.find((n) => n.props.role === 'tablist')[0].props.onKeyDown({ key, preventDefault() {} }); await page.settle(); };
   await press('ArrowRight');
   assert.equal(selected(), 'Images');
-  assert.deepEqual(['models', 'image', 'check'].map((id) => panel(page, id).props.hidden), [true, false, true]);
+  assert.deepEqual(['models', 'image', 'cost', 'check'].map((id) => panel(page, id).props.hidden), [true, false, true, true]);
   await press('End');
   await press('ArrowRight');
   assert.equal(selected(), 'Models');
@@ -264,4 +264,88 @@ test('pictures of a finished turn stay under its reply', async () => {
   const none = client.mount(TAIL, { turn: { data: new Map() } });
   await none.settle();
   assert.equal(none.text(), '');
+});
+
+// ------------------------------------------------------------------ costs
+const { CATALOG } = await import('../scripts/mock-gateway.mjs');
+const { parseCatalog, estimateCall } = await import('../lib/pricing.js');
+const TABLE = (() => { const { prices } = parseCatalog(CATALOG); return { enabled: true, url: 'http://mock/api/v1/catalog/models', fetchedAt: 1_766_000_000_000, currency: 'USD', prices, unpriced: [{ id: 'gpt-image-2', reason: 'per_call' }, { id: 'odd-one', reason: 'unlisted' }], keyed: true }; })();
+
+test('the Costs tab says the figures are list-price estimates, in both languages', async () => {
+  for (const [lang, note, reason] of [['zh', /费用按官网标价估算，不含专属折扣，实际以账单为准/, /按次计费/], ['en', /estimated at the list prices .* leave out any account-specific discount\. Your bill is what counts/, /Billed per call/]]) {
+    const { page } = await open({ lang, answer: host({ pricing: TABLE }) });
+    const text = within(panel(page, 'cost'), () => true).length && page.text();
+    assert.match(text, note, lang);
+    assert.match(text, reason, lang);
+    assert.match(text, /70%/, lang);
+    assert.match(text, /feedback@modelgo\.com/, lang);
+    assert.match(text, /long-context-demo/, `${lang}: banded models are listed`);
+    assert.match(text, /Asia\/Shanghai/, `${lang}: the time zone of peak hours is named`);
+  }
+  const off = await open({ answer: host({ pricing: { enabled: false } }) });
+  assert.match(off.page.text(), /switched off/);
+});
+
+test('a model row shows its list price per million tokens', async () => {
+  const { page } = await open({ answer: host({ models: { models: [model('gpt-5', { price: TABLE.prices['gpt-5'] }), model('b')], showNew: true, untouched: true, pinned: 0, writable: true } }) });
+  const cells = page.find((n) => n.props.className === 'mgo-price');
+  assert.deepEqual(cells.map((n) => n.children.join('')), ['$1.25 / $10']);
+  assert.match(cells[0].props.title, /cache read \$0\.125/);
+});
+
+test('under each turn: its estimated cost and the conversation\'s so far, priced like the host prices them', async () => {
+  const client = loadClient({ answer: host({ pricing: TABLE }) });
+  const definition = client.definitions.find((d) => d.kind === 'modelgo-cost');
+  const message = (turn, model, time, usage, provider = 'modelgo') => ({ type: 'assistant/message', time, data: { turn, step: 1, message: { source: { provider, model } }, usage } });
+  const peakTime = Date.parse('2026-12-21T02:00:00Z');
+  const offTime = Date.parse('2026-12-21T05:00:00Z');
+  const calls = {
+    1: [message(1, 'gpt-5', offTime, { inputTokens: 1200, cacheReadTokens: 800, outputTokens: 300 })],
+    2: [
+      message(2, 'peak-demo', peakTime, { inputTokens: 50_000, outputTokens: 2_000 }),
+      message(2, 'long-context-demo', offTime, { inputTokens: 130_000, outputTokens: 1_000 }),
+      message(2, 'odd-one', offTime, { inputTokens: 10, outputTokens: 10 }),
+      message(2, 'other-vendor-model', offTime, { inputTokens: 10, outputTokens: 10 }, 'openai'),
+    ],
+  };
+  let previous;
+  const states = {};
+  for (const turn of [1, 2]) {
+    let state;
+    for (const event of [{ type: 'turn/start', data: { turn } }, ...calls[turn]]) {
+      const match = definition.match(event);
+      if (!match) continue;
+      state = match.role === 'start' ? definition.start({}, { event }, { previous: () => previous }) : definition.update({ state }, { event });
+    }
+    states[turn] = state;
+    previous = { state };
+  }
+  assert.equal(states[2].calls.length, 3, 'another provider\'s calls are not ModelGo\'s to price');
+  const location = definition.buildLocationData({ state: states[2] }, 'turn', null);
+  assert.equal(definition.buildLocationData({ state: states[2] }, 'turn', location), location);
+
+  const host$ = (model, event) => estimateCall(TABLE.prices[model], event.data.usage, event.time).cost;
+  const turn1 = host$('gpt-5', calls[1][0]);
+  const turn2 = host$('peak-demo', calls[2][0]) + host$('long-context-demo', calls[2][1]);
+  const tail = client.mount(TAIL, { turn: { data: new Map([[location.key, location.value]]) } });
+  await tail.settle();
+  const text = tail.text();
+  assert.match(text, new RegExp(`This turn \\$${turn2.toFixed(4)}`));
+  assert.match(text, new RegExp(`Conversation \\$${(turn1 + turn2).toFixed(4)}`));
+  assert.match(text, /1 call without a price/);
+  assert.ok(tail.find((n) => typeof n.props.title === 'string' && /Your bill is what counts/.test(n.props.title)).length, 'the note is on the line itself');
+
+  await button(tail, /^Details/).props.onClick();
+  await tail.settle();
+  const rows = tail.text();
+  assert.match(rows, /Peak hours 09:00–12:00 \$/);
+  assert.match(rows, /128K\+/);
+  assert.match(rows, /odd-one .* no price/);
+
+  // History that starts mid-conversation says so instead of passing for the whole.
+  const partial = definition.start({}, { event: { type: 'turn/start', data: { turn: 7 } } }, { previous: () => undefined });
+  const later = definition.update({ state: partial }, { event: calls[1][0] });
+  const cut = client.mount(TAIL, { turn: { data: new Map([['modelgo-cost', later]]) } });
+  await cut.settle();
+  assert.match(cut.text(), /Loaded part/);
 });

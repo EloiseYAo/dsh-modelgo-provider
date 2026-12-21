@@ -14,6 +14,7 @@
  *   defaults            → no image tool in any request
  *   a hidden model      → still answers a conversation that uses it
  *   image tool on       → the tool is offered, runs, and saves the picture
+ *   list prices         → read from the mock catalog without the key, kept on disk
  *
  * This proves what unit tests cannot: the plugin loads inside the host, the
  * route registers, each request leaves on the protocol the site advertises for
@@ -25,7 +26,7 @@
  */
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -63,7 +64,7 @@ const task = async (label, prompt) => {
   // A plugin that fails to link (e.g. a named import the host dropped) shows up here first.
   assert.doesNotMatch(output, /did not activate|failed to import/, `${label}: the plugin did not load.\n${output.slice(-2000)}`);
   assert.doesNotMatch(output, /mgk_smoke/, `${label}: the key value leaked into the output`);
-  assert.ok(seen.every((s) => (s.download ? !s.authorization : s.key === MOCK_KEY)), `${label}: a request went out without the key, or a download carried it`);
+  assert.ok(seen.every((s) => (s.download || s.catalog ? !s.authorization : s.key === MOCK_KEY)), `${label}: a request went out without the key, or a download or the price catalog got it`);
   return { stdout: run.stdout ?? '', output, calls: seen.filter((s) => s.method === 'POST') };
 };
 
@@ -84,6 +85,11 @@ try {
     assert.ok(calls.every((s) => !s.tools.includes(IMAGE_TOOL)), `${c.model}: the image tool was offered without being switched on`);
     console.log(`ok: modelgo/${c.model} → ${c.route} (${seen.length} requests, no image tool)`);
   }
+
+  // The price list is read inside the real host, without the key, and kept for the next start.
+  const prices = JSON.parse(await readFile(path.join(env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider', 'prices-modelgo.json'), 'utf8'));
+  assert.equal(prices.prices['gpt-5']?.output, 10, 'the catalog prices were not read');
+  console.log(`ok: list prices read from the catalog (${Object.keys(prices.prices).length} priced models), without the key`);
 
   await configure('gpt-5', { picker: { showNew: true, hidden: ['gpt-5'] } });
   const hidden = await task('hidden model', 'Reply with the single word ping.');

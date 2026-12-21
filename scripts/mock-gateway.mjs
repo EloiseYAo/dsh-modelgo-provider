@@ -9,6 +9,7 @@
  *   POST /v1/messages                  Anthropic SSE stream
  *   POST /v1/images/generations        OpenAI Images; a link, or base64 for gpt-image models
  *   POST /v1/modelgo/images            unified images; refuses undeclared parameters as the site does
+ *   GET  /api/v1/catalog/models        the web catalog with list prices; no key, paged by cursor
  *
  * A chat request that offers the image tool and asks to "draw" gets a call to
  * that tool back, so one prompt runs the whole loop.
@@ -59,6 +60,37 @@ export function samplePng(width = 768, height = 512) {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]);
 }
 
+/**
+ * Catalog items in the site's real shape (fields as `modelgo-web-api` returns
+ * them; figures made up). One plain price with a cache, one with cache writes,
+ * one billed by prompt length, one with peak hours, and a per-call image model.
+ */
+const priced = (model_id, input, output, extra = {}) => ({
+  id: `cat-${model_id}`, model_id, name: model_id, display_name: model_id, provider: 'Mock', vendor: 'Mock',
+  input_modalities: ['text', 'image'], output_modalities: ['text'], context_length: 200000,
+  input_price: input, output_price: output,
+  pricing: { input_per_1m: input, output_per_1m: output, cache_read_per_1m: '0', currency: 'USD', mode: 'token', per_call_price: '0' },
+  free: false, status: 'available', cache_write_5m_per_1m: '0', cache_write_1h_per_1m: '0', pricing_rules: [], ...extra,
+});
+export const CATALOG = [
+  priced('gpt-5', '1.25', '10', { pricing: { input_per_1m: '1.25', output_per_1m: '10', cache_read_per_1m: '0.125', currency: 'USD', mode: 'token', per_call_price: '0' }, promotion: { original_input_per_1m: '2.5', original_output_per_1m: '20', discount_label_en: '50% OFF' } }),
+  priced('claude-sonnet-5', '3', '15', { pricing: { input_per_1m: '3', output_per_1m: '15', cache_read_per_1m: '0.3', currency: 'USD', mode: 'token', per_call_price: '0' }, cache_write_5m_per_1m: '3.75', cache_write_1h_per_1m: '6' }),
+  priced('long-context-demo', '2', '8', {
+    pricing_rules: [
+      { dimension: 'context_length', label: '0–128K', label_en: '0–128K', min: 0, max: 127999, input_per_1m: '2', output_per_1m: '8', cache_read_per_1m: '0.2', unit: 'M' },
+      { dimension: 'context_length', label: '128K以上', label_en: '128K+', min: 128000, input_per_1m: '4', output_per_1m: '16', unit: 'M' },
+    ],
+  }),
+  priced('peak-demo', '0.5', '2', {
+    pricing: { input_per_1m: '0.5', output_per_1m: '2', cache_read_per_1m: '0.01', currency: 'USD', mode: 'token', per_call_price: '0' },
+    pricing_rules: [
+      { dimension: 'peak_time', label: '09:00–12:00', input_per_1m: '2', output_per_1m: '8', start_time: '09:00', end_time: '12:00', timezone: 'Asia/Shanghai', mode: 'multiplier', rate: '2', unit: 'M', unit_en: 'M' },
+      { dimension: 'peak_time', label: '14:00–18:00', input_per_1m: '2', output_per_1m: '8', start_time: '14:00', end_time: '18:00', timezone: 'Asia/Shanghai', mode: 'multiplier', rate: '2', unit: 'M', unit_en: 'M' },
+    ],
+  }),
+  priced('gpt-image-2', '0', '0', { output_modalities: ['image'], pricing: { input_per_1m: '0', output_per_1m: '0', cache_read_per_1m: '0', currency: 'USD', mode: 'per_call', per_call_price: '0.04' } }),
+];
+
 const UNIFIED_SIZES = ['1024x1024', '1536x1024', '1024x1536'];
 const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits'], 'doubao-seedream-5.0-pro': ['openai_images', 'ark_images_generations'], 'unified-image-demo': ['openai_images', 'modelgo_images'], 'gemini-3-pro-image': ['gemini_generate_content_managed'] };
 
@@ -66,14 +98,25 @@ const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits']
  * Start the mock on a free loopback port.
  * @param options.models - chat model ids to list; the array may be changed while running.
  * @param options.imageDelayMs - how long an image takes.
+ * @param options.catalog - web catalog items; the array may be changed while running. `null` answers the catalog with 503.
  * @returns the origin, every request seen so far, and a close function.
  */
-export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0 } = {}) {
+export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG } = {}) {
   const seen = [];
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://mock');
     const route = url.pathname;
     if (req.method === 'GET' && route === '/files/seedream.png') { seen.push({ method: 'GET', route, download: true, authorization: req.headers.authorization }); res.writeHead(200, { 'content-type': 'image/png' }); return res.end(samplePng()); }
+    if (req.method === 'GET' && route === '/api/v1/catalog/models') {
+      // Public, like the real one: a key sent here would be a leak, so it is recorded.
+      seen.push({ method: 'GET', route, catalog: true, authorization: req.headers.authorization, cursor: url.searchParams.get('cursor') });
+      if (catalog === null) return json(res, 503, { code: 503, msg: 'catalog unavailable' });
+      const size = Math.max(1, Number(url.searchParams.get('page_size') ?? 20));
+      const from = Number(url.searchParams.get('cursor') ?? 0);
+      const items = catalog.slice(from, from + size);
+      const more = from + size < catalog.length;
+      return json(res, 200, { code: 0, msg: null, data: { items, page_size: size, has_more: more, next_cursor: more ? String(from + size) : null }, request_id: 'mock', trace_id: 'mock' });
+    }
     const key = (req.headers.authorization ?? '').replace(/^Bearer /, '') || req.headers['x-api-key'];
     let body = '';
     for await (const chunk of req) body += chunk;

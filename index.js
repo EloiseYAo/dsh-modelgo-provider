@@ -28,6 +28,7 @@ import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
 import { generateImages, imageProtocol, imageRequest, saveImages } from './lib/images.js';
 import { createPanel, panelRoutes } from './lib/panel.js';
 import { normalizePicker, presentModels } from './lib/picker.js';
+import { Pricing, catalogUrlFor } from './lib/pricing.js';
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
 import { SITES, resolveSites } from './lib/sites.js';
 import { redact, siteRoot } from './lib/util.js';
@@ -74,6 +75,10 @@ export const Config = z.object({
     enabled: z.boolean().default(false).description('Offer the model a tool that generates images. Each call is charged at ModelGo prices.'),
     model: z.string().description('Image model id. The tool is offered only once one is set.'),
   }).description('Image generation from a conversation.'),
+  pricing: z.object({
+    enabled: z.boolean().default(true).description('Read list prices from the site\'s public catalog (no key is sent) to estimate what each call costs. Estimates only: account discounts are not included and the bill is what counts.'),
+    catalogURL: z.string().description('Catalog address; empty picks the one that matches the site address.'),
+  }).description('Cost estimates at list price.'),
   catalogTtlMs: z.number().min(10_000).default(DEFAULT_TTL_MS).description('How long a fetched model list is reused before the site is asked again.'),
   streamIdleTimeoutMs: z.number().min(1000).max(2147483647).default(300_000).description('Abort a model stream that stays silent this long.'),
   retryPolicy: RetryPolicySchema,
@@ -134,6 +139,19 @@ export function apply(ctx, config) {
     onError: (siteId, error) => reportError(siteId, error),
   });
 
+  const pricing = new Pricing({
+    cacheDir: dataDir,
+    headers: () => attributionHeaders(),
+    onError: (siteId, error) => reportError(`${siteId} prices`, error),
+  });
+  /** The price table for a site as held now (never waits), or undefined when estimates are off or not read yet. */
+  const pricingConfig = () => ({ enabled: current().pricing?.enabled !== false, catalogURL: current().pricing?.catalogURL || undefined });
+  const pricesUrl = (site) => (pricingConfig().enabled ? catalogUrlFor(site.baseURL, pricingConfig().catalogURL) : undefined);
+  const pricesFor = (site) => {
+    const url = pricesUrl(site);
+    return url ? pricing.peek(site.id, url) : undefined;
+  };
+
   const listFor = async (site, apiKey, opts) => {
     try {
       const listed = await catalog.get(site, apiKey, opts);
@@ -155,9 +173,10 @@ export function apply(ctx, config) {
     const wanted = explicit.length
       ? explicit.map((override) => ({ entry: byId.get(override.id) ?? { id: override.id }, override }))
       : [...byId.values()].filter(isChatModel).map((entry) => ({ entry, override: undefined }));
-    const items = wanted.map(({ entry, override }) => resolveModel(site, entry, { override })).filter(Boolean);
+    const table = pricesFor(site);
+    const items = wanted.map(({ entry, override }) => resolveModel(site, entry, { override, price: table?.prices[entry.id] })).filter(Boolean);
     const caps = (listed?.entries ?? []).map((e) => e.maxRequestBytes).filter(Boolean);
-    return { items, stamp: listed?.fetchedAt ?? 0, maxRequestBytes: caps.length ? Math.min(...caps) : undefined };
+    return { items, stamp: `${listed?.fetchedAt ?? 0}|${table?.fetchedAt ?? 0}`, maxRequestBytes: caps.length ? Math.min(...caps) : undefined, prices: table };
   };
 
   // Capture site, address, headers, overrides and credential reference before any await.
@@ -320,6 +339,11 @@ export function apply(ctx, config) {
     requireKey: keyFor,
     catalog,
     modelsFor,
+    pricing: async (site, { signal, force } = {}) => {
+      const url = pricesUrl(site);
+      if (!url) return { enabled: false };
+      return { enabled: true, url, table: await pricing.get(site.id, url, { signal, force }) };
+    },
     settings: () => ctx.get('settings'),
     settingsNs,
     versions: () => ({
