@@ -609,13 +609,14 @@ test('the peak hint sits above the message box: the multiplier, the end, two che
   assert.match(text, /DeepSeek Flash 输入低 75% · 输出低 75%/);
   assert.match(text, /gpt-5-mini 输入低 50% · 输出低 50%/);
   assert.match(text, /按官网标价比较，不是实际账单/);
+  assert.match(text, /能力可能不同。 点“切换”后，之后的新会话也会用这个模型。/, 'said before the click');
   assert.doesNotMatch(text, /专属折扣|折扣/);
   assert.equal(dock.find((n) => n.props.role === 'dialog' || n.props.autoFocus).length, 0, 'not a dialog, never takes focus');
   assert.equal(dock.find((n) => n.props.className?.startsWith?.('mgo-logo')).length, 2);
   dock.find((n) => n.type === 'button' && n.props['aria-label'] === '切换到 DeepSeek Flash')[0].props.onClick();
   await dock.settle();
   assert.deepEqual(JSON.parse(JSON.stringify(picked)), [{ sessionId: 'sess-1', provider: 'modelgo', model: 'deepseek-flash' }]);
-  assert.match(dock.text(), /已切换到 DeepSeek Flash/);
+  assert.match(dock.text(), /已切换到 DeepSeek Flash，下一条消息起生效。之后的新会话也会用这个模型，可以在模型选择器里换回。/);
   assert.doesNotMatch(dock.text(), /高峰时段/, 'the peak line goes once switched');
 });
 
@@ -625,14 +626,17 @@ test('the peak hint in English; without cheaper models it names the window only;
   assert.match(en.dock.text(), /Cheaper right now among your models: .*DeepSeek Flash input 75% less · output 75% less/);
   assert.match(en.dock.text(), /Not again this peak period/);
   assert.match(en.dock.text(), /Compared at list prices, not your actual bill/);
+  assert.match(en.dock.text(), /Capabilities may differ\. New sessions will use this model too\./);
 
   const none = await openDock({ hint: { ...PEAK, cheaper: [] }, session: { selectModel: async () => ({ ok: true }) } });
   assert.match(none.dock.text(), /高峰时段/);
-  assert.doesNotMatch(none.dock.text(), /更便宜|切换/);
+  assert.doesNotMatch(none.dock.text(), /更便宜|切换|能力可能不同/);
 
   const plain = await openDock({});
   assert.match(plain.dock.text(), /DeepSeek Flash/);
   assert.equal(button(plain.dock, /^切换$/), undefined, 'a host without session.selectModel: the hint only informs');
+  assert.match(plain.dock.text(), /能力可能不同/);
+  assert.doesNotMatch(plain.dock.text(), /新会话/, 'nothing to switch, nothing to warn about');
 
   const denied = await openDock({ session: { selectModel: async () => ({ ok: true }) }, props: { ...using('peak-demo'), useAccess: () => false } });
   assert.equal(button(denied.dock, /^切换$/), undefined, 'nor where this peer may not select');
