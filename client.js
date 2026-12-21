@@ -141,7 +141,18 @@ window.__ModuleLoader__.load({
       tabModels: '模型',
       tabImage: '生图',
       tabCheck: '自检',
-      tabCost: '费用',
+      tabCost: '价格',
+      tabUsage: '用量',
+      tabSetup: '开始使用',
+      keyInUse: '正在用的密钥',
+      keyUnset: '未设置',
+      keySet: '已设置',
+      keyFromEnv: '来自环境变量',
+      enterKey: '填写密钥',
+      setupSteps: ['在 ModelGo 控制台创建一个 API 密钥（以 mgk_ 开头）。', '粘贴到下面，点“验证并保存”。', '回到对话，在模型选择器里选 ModelGo 的模型。'],
+      promo: ['一个 Key 用 100+ 模型', 'SLA 99.5%', '最高省 70%（相对厂商官方价）'],
+      promoLabel: 'ModelGo 的优势',
+      promoClose: '关闭，14 天内不再显示',
       loading: '正在读取…',
       retry: '重试',
       needKey: '保存 API 密钥后可用。',
@@ -223,7 +234,7 @@ window.__ModuleLoader__.load({
       imageMissing: '图片文件已不在这台电脑上。',
 
       costNote: '金额按官网标价估算，不是实际账单；实际以 ModelGo 账单为准。',
-      usageEntry: 'ModelGo 用量',
+      usageEntry: 'ModelGo',
       usageTitle: 'ModelGo 用量',
       usageIntro: '本机经 ModelGo 发出的每次调用：用了多少 token，按官网标价估算花了多少。',
       usageNote: '金额按官网标价估算，不是实际账单；实际以 ModelGo 账单为准。',
@@ -306,8 +317,6 @@ window.__ModuleLoader__.load({
       usageEmpty: '还没有记录。用 ModelGo 的模型对话后，这里会显示每次调用的用量和估算费用。',
       usageNone: '这段时间没有调用。',
       usageOff: '费用估算已关闭（配置项 pricing.enabled），不记录用量。',
-      usagePrices: '价格表',
-      usageBack: '返回用量',
       usageRefresh: '刷新',
       usageClear: '清空记录',
       usageClearSure: '确认清空全部记录',
@@ -412,7 +421,18 @@ window.__ModuleLoader__.load({
       tabModels: 'Models',
       tabImage: 'Images',
       tabCheck: 'Self-check',
-      tabCost: 'Costs',
+      tabCost: 'Prices',
+      tabUsage: 'Usage',
+      tabSetup: 'Get started',
+      keyInUse: 'Key in use',
+      keyUnset: 'Not set',
+      keySet: 'Set',
+      keyFromEnv: 'from the environment',
+      enterKey: 'Enter key',
+      setupSteps: ['Create an API key in the ModelGo console (it starts with mgk_).', 'Paste it below and choose “Verify and save”.', 'Back in a conversation, pick a ModelGo model in the model picker.'],
+      promo: ['100+ models with one key', '99.5% SLA', 'Save up to 70% (vs. vendors\' official prices)'],
+      promoLabel: 'Why ModelGo',
+      promoClose: 'Close; hidden for 14 days',
       loading: 'Loading…',
       retry: 'Try again',
       needKey: 'Available once an API key is saved.',
@@ -494,7 +514,7 @@ window.__ModuleLoader__.load({
       imageMissing: 'The image file is no longer on this computer.',
 
       costNote: 'Estimated at list prices, not your actual bill. Your ModelGo bill is what counts.',
-      usageEntry: 'ModelGo usage',
+      usageEntry: 'ModelGo',
       usageTitle: 'ModelGo usage',
       usageIntro: 'Every call this computer made through ModelGo: the tokens it used, and what it cost at list prices.',
       usageNote: 'Estimated at list prices, not your actual bill. Your ModelGo bill is what counts.',
@@ -577,8 +597,6 @@ window.__ModuleLoader__.load({
       usageEmpty: 'Nothing recorded yet. Once you chat with a ModelGo model, each call’s usage and estimated cost shows here.',
       usageNone: 'No calls in this period.',
       usageOff: 'Cost estimates are switched off (setting pricing.enabled), so no usage is recorded.',
-      usagePrices: 'Price list',
-      usageBack: 'Back to usage',
       usageRefresh: 'Refresh',
       usageClear: 'Clear records',
       usageClearSure: 'Yes, clear every record',
@@ -868,7 +886,21 @@ window.__ModuleLoader__.load({
       .mgo-hero{display:flex;flex-direction:column;gap:18px;padding:22px;border-radius:20px;background:var(--mgo-hero)}
       .mgo-hero-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
       .mgo-hero-title{font-size:18px;font-weight:600;line-height:1.4}
-      .mgo-marks{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+      .mgo-marks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+      .mgo-logo.tile{border-radius:9px;background:rgba(255,255,255,.9);box-shadow:inset 0 0 0 1px rgba(255,255,255,.95),0 1px 3px rgba(5,50,255,.12)}
+      body[data-ds-dark-theme] .mgo-logo.tile{background:rgba(255,255,255,.86);box-shadow:inset 0 0 0 1px rgba(255,255,255,.4),0 1px 3px rgba(0,0,0,.3)}
+      .mgo-keyval.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.02em}
+      .mgo-keyval small{font-family:inherit}
+      .mgo-setup{display:flex;flex-direction:column;gap:10px;padding:18px 20px;border-color:var(--mgo-line);background:var(--mgo-card)}
+      .mgo-page .mgo-steps{display:flex;flex-direction:column;gap:4px;padding-left:20px;list-style:decimal;color:var(--mgo-ink2)}
+      .mgo-promo{display:flex;align-items:center;gap:8px;min-height:34px;padding:4px 6px 4px 14px;border:1px solid rgba(36,75,255,.18);border-radius:10px;background:linear-gradient(90deg,rgba(5,50,255,.08),rgba(46,124,225,.07) 40%,rgba(26,180,159,.07) 75%,rgba(15,204,107,.08));color:var(--mgo-ink2);font-size:12px}
+      body[data-ds-dark-theme] .mgo-promo{border-color:rgba(36,75,255,.35);background:linear-gradient(90deg,rgba(5,50,255,.18),rgba(46,124,225,.12) 40%,rgba(26,180,159,.12) 75%,rgba(15,204,107,.14))}
+      .mgo-page .mgo-promo ul{display:flex;flex-wrap:wrap;gap:4px 18px}
+      .mgo-promo li{display:flex;align-items:center;gap:6px}
+      .mgo-promo li::before{content:"";width:6px;height:6px;border-radius:50%;background:linear-gradient(135deg,#0532FF,#2593CC,#19D07A)}
+      .mgo-promo-close{flex:none;width:24px;height:24px;border:0;border-radius:6px;background:none;color:var(--mgo-ink3);font:inherit;font-size:16px;line-height:1;cursor:pointer}
+      .mgo-promo-close:hover{background:var(--mgo-hover);color:var(--mgo-ink)}
+      .mgo-promo-close:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:1px}
       .mgo-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
       .mgo-glass{padding:12px 16px;border:1px solid var(--mgo-glass-line);border-radius:14px;background:var(--mgo-glass)}
       .mgo-big{display:flex;align-items:center;gap:8px;min-height:34px;font-size:22px;font-weight:600;line-height:1.5;font-variant-numeric:tabular-nums}
@@ -1303,11 +1335,13 @@ window.__ModuleLoader__.load({
     const glyph = (size, d) => h('svg', { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d }));
 
     /** A vendor's mark; a model nobody here knows gets its initial on a colour of its own. */
-    function Logo({ family, id = '', size }) {
+    function Logo({ family, id = '', size, tile }) {
       const style = { width: size, height: size };
       if (LOGOS[family.key]) {
-        return h('span', { className: `mgo-logo${family.key === 'mimo' ? ' wide' : ''}`, style: { ...style, background: TILES[family.key] }, 'aria-hidden': true },
-          h('img', { src: `data:image/svg+xml,${encodeURIComponent(LOGOS[family.key])}`, alt: '', draggable: false }));
+        // On a `tile` every mark sits on the same glass square, in its own colour: a white one takes its vendor's.
+        const svg = tile && TILES[family.key] ? LOGOS[family.key].replace('fill="#fff"', `fill="${TILES[family.key]}"`) : LOGOS[family.key];
+        return h('span', { className: `mgo-logo${family.key === 'mimo' ? ' wide' : ''}${tile ? ' tile' : ''}`, style: { ...style, ...(tile ? {} : { background: TILES[family.key] }) }, 'aria-hidden': true },
+          h('img', { src: `data:image/svg+xml,${encodeURIComponent(svg)}`, alt: '', draggable: false }));
       }
       const word = id.replace(/^.*\//, '').match(/[a-z]+/i)?.[0] ?? '';
       const hue = [...word].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 360, 210);
@@ -1727,17 +1761,60 @@ window.__ModuleLoader__.load({
     // --------------------------------------------------------------- the whole page
 
     /**
+     * Which key is in use, masked by the Host (`account`): enough to tell two keys
+     * apart, never enough to use one. The key's name, budget and the balance join
+     * this answer once ModelGo can be asked for them; nothing stands in for them now.
+     */
+    function KeyStat({ t, k, account }) {
+      const key = account?.value?.key;
+      const set = key ? key.set : k.known ? k.configured : undefined;
+      const shown = set === false || (k.known && !k.configured) ? t.keyUnset
+        : key?.masked ? key.masked : set ? t.keySet : t.connWait;
+      return h('div', { className: 'mgo-glass' },
+        h('div', { className: 'mgo-label' }, t.keyInUse),
+        h('div', { className: `mgo-big mgo-keyval${key?.masked ? ' mono' : ''}` }, shown,
+          key?.masked && key.source === 'environment' ? h('small', null, ` ${t.keyFromEnv}`) : null));
+    }
+
+    /** The first tab while there is no key: where to get one, and the field. */
+    function SetupPanel({ t, k }) {
+      return h('div', { className: 'mgo-glass mgo-setup' },
+        h('h3', { className: 'mgo-hero-title' }, t.heroStart),
+        h('ol', { className: 'mgo-steps' }, t.setupSteps.map((step, i) => h('li', { key: i }, step))),
+        h('label', { className: 'mgo-label', htmlFor: 'mgo-key' }, t.label),
+        h(KeyForm, { t, k, id: 'mgo-key' }),
+        h(ConsoleLink, { t, className: 'mgo-link' }, t.getKey));
+    }
+
+    /** The long-standing reasons to use ModelGo, under the top block. Closed, it stays away for 14 days. */
+    const PROMO_STORE = 'modelgo.promo';
+    const PROMO_QUIET = 14 * 24 * 60 * 60 * 1000;
+    const promoClosedAt = () => { try { return Number(globalThis.localStorage?.getItem(PROMO_STORE)) || 0; } catch { return 0; } };
+    function Promo({ t }) {
+      const [closed, setClosed] = useState(Date.now() - promoClosedAt() < PROMO_QUIET);
+      if (closed) return null;
+      const close = () => {
+        try { globalThis.localStorage?.setItem(PROMO_STORE, String(Date.now())); } catch { /* shown again next time */ }
+        setClosed(true);
+      };
+      return h('aside', { className: 'mgo-promo', 'aria-label': t.promoLabel },
+        h('ul', { className: 'mgo-grow' }, t.promo.map((point, i) => h('li', { key: i }, point))),
+        h('button', { type: 'button', className: 'mgo-promo-close', 'aria-label': t.promoClose, title: t.promoClose, onClick: close }, '×'));
+    }
+
+    /**
      * The coloured top of the page: the key while there is none, else where things
      * stand. DSH prints the plugin's logo and name right above, so neither is repeated.
      */
-    function Hero({ t, k, models, image, onImageOn }) {
+    function Hero({ t, k, account, models, image, onImageOn, onSetup }) {
       const [editing, setEditing] = useState(undefined);
       const opener = useRef(null);
       const before = useRef(undefined);
       useEffect(() => { if (before.current && !editing) opener.current?.focus(); before.current = editing; }, [editing]);
       const setup = k.known && !k.configured;
       // A key the site refuses can only be replaced, so the field is already there.
-      const open = setup || (editing ?? (k.configured && k.problem === t.auth));
+      // Without a key the field is the setup tab's, where there is one.
+      const open = (setup && !onSetup) || (editing ?? (k.configured && k.problem === t.auth));
       const stat = (label, ...value) => h('div', { className: 'mgo-glass' }, h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-big' }, ...value));
       const { data } = models;
       const families = data ? [...FAMILIES].filter((family) => data.models.some((m) => familyOf(m.id) === family)) : [];
@@ -1745,10 +1822,11 @@ window.__ModuleLoader__.load({
       return h('section', { className: 'mgo-hero', 'aria-label': 'ModelGo' },
         h('div', { className: 'mgo-hero-head' },
           h('div', { className: 'mgo-grow' },
-            h('h3', { className: 'mgo-hero-title' }, setup ? t.heroStart : t.heroTitle),
+            h('h3', { className: 'mgo-hero-title' }, setup && !onSetup ? t.heroStart : t.heroTitle),
             setup ? h('p', { className: 'mgo-note' }, t.missing)
-              : families.length ? h('div', { className: 'mgo-marks' }, families.map((family) => h(Logo, { key: family.key, family, size: 24 }))) : null),
-          k.configured ? h('button', { ref: opener, type: 'button', className: 'mgo-btn', 'aria-expanded': open, onClick: () => { k.forget(); setEditing(!open); } }, t.replaceKey) : null,
+              : families.length ? h('div', { className: 'mgo-marks' }, families.map((family) => h(Logo, { key: family.key, family, size: 28, tile: true }))) : null),
+          k.configured ? h('button', { ref: opener, type: 'button', className: 'mgo-btn', 'aria-expanded': open, onClick: () => { k.forget(); setEditing(!open); } }, t.replaceKey)
+            : setup && onSetup ? h('button', { type: 'button', className: 'mgo-btn', onClick: onSetup }, t.enterKey) : null,
           h(ConsoleLink, { t, className: `mgo-btn${setup ? '' : ' primary'}` }, setup ? t.getKey : t.console)),
         open ? h('div', { key: 'key', className: 'mgo-glass mgo-key' },
           h('label', { className: 'mgo-label', htmlFor: 'mgo-key' }, t.label),
@@ -1756,34 +1834,45 @@ window.__ModuleLoader__.load({
         k.result ? h('div', { className: `mgo-notice ${k.result.kind}`, role: k.result.kind === 'bad' ? 'alert' : 'status' }, k.result.text) : null,
         k.configured && k.problem ? h('div', { className: 'mgo-notice bad' },
           h('span', { className: 'mgo-grow', role: 'alert' }, t.storedBroken(k.problem)), h('button', { type: 'button', className: 'mgo-btn', onClick: () => void k.check().then(() => models.retry()) }, t.retry)) : null,
-        setup ? null : h('div', { className: 'mgo-stats' },
-          stat(t.connection, h('span', { className: `mgo-dot ${tone}` }), word),
-          data ? stat(t.shownLabel, String(data.models.filter((m) => m.shown).length), h('small', null, t.shownOf(data.models.length)))
+        h('div', { className: 'mgo-stats' },
+          h(KeyStat, { t, k, account }),
+          setup ? null : stat(t.connection, h('span', { className: `mgo-dot ${tone}` }), word),
+          setup ? null : data ? stat(t.shownLabel, String(data.models.filter((m) => m.shown).length), h('small', null, t.shownOf(data.models.length)))
             : k.count === undefined ? null : stat(t.available, String(k.count)),
-          image.data?.available ? stat(h('span', { id: 'mgo-image-short' }, t.imageShort), image.enabled ? t.imageStateOn : t.imageStateOff,
+          !setup && image.data?.available ? stat(h('span', { id: 'mgo-image-short' }, t.imageShort), image.enabled ? t.imageStateOn : t.imageStateOff,
             h(ImageSwitch, { t, image, feeId: 'mgo-image-short', onToggle: (on) => { if (on) onImageOn(); } })) : null));
     }
 
     /** The plugin's own page under Plugins: the key first, so setup finishes where install ended. */
-    function ModelGoPage({ modelgo, initialTab = 'models' }) {
+    function ModelGoPage({ modelgo }) {
       const t = strings();
       const [version, setVersion] = useState(0);
-      const [tab, setTab] = useState(initialTab);
+      // The tab a person picked; until then, and once it is gone, the page's own choice.
+      const [picked, setTab] = useState(undefined);
       const connection = modelgo.connection();
       const call = connection && caller(connection);
       const k = useKey({ remote: modelgo.remote, t, onChange: () => setVersion((n) => n + 1) });
       const models = useModels(t, call, version);
       const image = useImage(t, call, version);
-      const hero = h(Hero, { key: 'hero', t, k, models: { ...models, retry: () => setVersion((n) => n + 1) }, image, onImageOn: () => setTab('image') });
+      const account = useLoad(call, 'account', version);
+      const setup = k.known && !k.configured;
+      const hero = h(Hero, {
+        key: 'hero', t, k, account, models: { ...models, retry: () => setVersion((n) => n + 1) }, image, onImageOn: () => setTab('image'),
+        onSetup: call ? () => { setTab('setup'); document.getElementById('mgo-key')?.focus(); } : undefined,
+      });
       if (!call) return h('div', { className: 'mgo-page' }, hero);
 
       // A DSH without a tool registry has nothing to switch on.
       const tabs = [
+        setup ? ['setup', t.tabSetup, () => h(SetupPanel, { t, k })] : null,
+        ['usage', t.tabUsage, () => h(UsageBoard, { t, call })],
         ['models', t.tabModels, () => h(ModelsPanel, { t, models })],
         image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image })],
         ['cost', t.tabCost, () => h(CostPanel, { t, call, version })],
         ['check', t.tabCheck, () => h(CheckPanel, { t, call, version, onDone: () => { void k.check(); void models.refresh(); } })],
       ].filter(Boolean);
+      // Without a key the page opens on setting one; with one, on usage.
+      const tab = tabs.some(([id]) => id === picked) ? picked : setup ? 'setup' : 'usage';
       const move = (event) => {
         const at = tabs.findIndex(([id]) => id === tab);
         const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[event.key];
@@ -1795,6 +1884,7 @@ window.__ModuleLoader__.load({
       };
       return h('div', { className: 'mgo-page' },
         hero,
+        h(Promo, { key: 'promo', t }),
         h('div', { className: 'mgo-tabs', role: 'tablist', 'aria-label': t.tabs, onKeyDown: move }, tabs.map(([id, label]) => h('button', {
           key: id, id: `mgo-tab-${id}`, type: 'button', className: 'mgo-tab', role: 'tab', 'aria-selected': tab === id, 'aria-controls': `mgo-panel-${id}`, tabIndex: tab === id ? 0 : -1, onClick: () => setTab(id),
         }, label))),
@@ -1897,7 +1987,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-share', role: 'presentation' }, h('span', { style: { width: `${Math.max(1, share * 100)}%` } }))),
       h('div', { className: 'mgo-right' }, h(Amount, { t, value, currency }), h('div', { className: 'mgo-note' }, percent(share))));
 
-    function UsageBoard({ t, call, onPrices }) {
+    function UsageBoard({ t, call }) {
       const [range, setRange] = useState('7d');
       const [span, setSpan] = useState({ from: localDay(daysBack(6)), to: localDay(Date.now()) });
       const [outside, setOutside] = useState(false);
@@ -1946,8 +2036,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-grow' }, h('h2', { className: 'mgo-hero-title' }, t.usageTitle), h('p', { className: 'mgo-note' }, t.usageIntro)),
         h('div', { className: 'mgo-row' },
           h('div', { className: 'mgo-row', role: 'group', 'aria-label': t.usageRange }, ranges.map(([id, name]) => h('button', { key: id, type: 'button', className: 'mgo-pill', 'aria-pressed': range === id, onClick: () => setRange(id) }, name))),
-          h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy, onClick: () => setVersion((n) => n + 1) }, state.busy ? t.loading : t.usageRefresh),
-          h('button', { type: 'button', className: 'mgo-btn', onClick: onPrices }, t.usagePrices)));
+          h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy, onClick: () => setVersion((n) => n + 1) }, state.busy ? t.loading : t.usageRefresh)));
       const note = h('p', { key: 'note', className: 'mgo-notice info', role: 'note' }, t.usageNote);
       const saving = h('p', { key: 'saving', className: 'mgo-note' }, t.costSaving);
       if (!data) return [head, customRow, note, h(Pending, { key: 'wait', t, state })];
@@ -2081,20 +2170,8 @@ window.__ModuleLoader__.load({
       ];
     }
 
-    /** The "ModelGo usage" page in the main column; the price list is one click away. */
-    function UsagePage({ modelgo }) {
-      const t = strings();
-      const [view, setView] = useState('usage');
-      const connection = modelgo.connection();
-      const call = connection && caller(connection);
-      if (view === 'prices') {
-        return h('div', { className: 'mgo-main' },
-          h('div', { className: 'mgo-stack' },
-            h('button', { type: 'button', className: 'mgo-btn quiet mgo-back', onClick: () => setView('usage') }, `← ${t.usageBack}`),
-            h(ModelGoPage, { modelgo, initialTab: 'cost' })));
-      }
-      return h('div', { className: 'mgo-main' }, h('div', { className: 'mgo-page mgo-usage' }, h(UsageBoard, { t, call, onPrices: () => setView('prices') })));
-    }
+    /** The sidebar's "ModelGo" page in the main column: the same page as under Plugins. */
+    const UsagePage = ({ modelgo }) => h('div', { className: 'mgo-main' }, h(ModelGoPage, { modelgo }));
 
     // ------------------------------------------------------ the peak-hour hint
     /**
@@ -2386,31 +2463,22 @@ window.__ModuleLoader__.load({
           connection = scope.connection;
           pageConnection = connection;
           scope.effect(() => () => { connection = undefined; pageConnection = undefined; });
-          // "ModelGo usage" in the sidebar, while cost estimates are on. A host
+          // "ModelGo" in the sidebar: the plugin's whole page, key first. A host
           // without the sidebar's panel list or the keyed main column never
           // declares them, and the entry simply does not appear.
-          let entry;
-          const syncEntry = () => {
-            const on = prices.value?.enabled === true;
-            if (on && !entry) {
-              entry = [
-                scope.slots.inject('main', () => scope.slots.register({
-                  name: 'main',
-                  key: USAGE_PANEL,
-                  inject: () => ({ modelgo: { remote: ctx.remote, connection: () => connection } }),
-                }, UsagePage)),
-                scope.slots.inject('sidebar.panellist', () => scope.slots.register({
-                  name: 'sidebar.panellist',
-                  id: USAGE_PANEL,
-                  order: 30,
-                  label: () => strings().usageEntry,
-                }, UsageIcon)),
-              ].filter((off) => typeof off === 'function');
-            } else if (!on && entry) {
-              for (const off of entry) off();
-              entry = undefined;
-            }
-          };
+          const entry = [
+            scope.slots.inject('main', () => scope.slots.register({
+              name: 'main',
+              key: USAGE_PANEL,
+              inject: () => ({ modelgo: { remote: ctx.remote, connection: () => connection } }),
+            }, UsagePage)),
+            scope.slots.inject('sidebar.panellist', () => scope.slots.register({
+              name: 'sidebar.panellist',
+              id: USAGE_PANEL,
+              order: 30,
+              label: () => strings().usageEntry,
+            }, UsageIcon)),
+          ].filter((off) => typeof off === 'function');
           // The peak-hour hint above the message box, on hosts that have that row.
           const off = scope.slots.inject('conversation.input.dock', () => scope.slots.register({
             name: 'conversation.input.dock',
@@ -2422,13 +2490,9 @@ window.__ModuleLoader__.load({
             } }),
           }, PeakHint));
           if (typeof off === 'function') scope.effect(() => off);
-          prices.listeners.add(syncEntry);
           loadPrices();
-          syncEntry();
           scope.effect(() => () => {
-            prices.listeners.delete(syncEntry);
-            for (const off of entry ?? []) off();
-            entry = undefined;
+            for (const off of entry) off();
           });
         });
         // Keyed by package name; a host without the Plugins page simply never asks for it.
