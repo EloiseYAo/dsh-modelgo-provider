@@ -1,10 +1,10 @@
-import test from 'node:test';
+import test, { mock as mocks } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { MOCK_KEY, samplePng, startMockGateway } from '../scripts/mock-gateway.mjs';
+import { CATALOG, MOCK_KEY, samplePng, startMockGateway } from '../scripts/mock-gateway.mjs';
 import { compareVersions, inRange, rangeBounds } from '../lib/diagnose.js';
 import { explainImageError, parseImageArgs, renderImageResult } from '../lib/image-tool.js';
 import { IMAGE_FILE, imageProtocol, imageRequest, patientFetch, saveImages, sniffImage } from '../lib/images.js';
@@ -473,4 +473,41 @@ test('with estimates switched off nothing is recorded and the page says so', wit
   await settle();
   assert.equal(fs.existsSync(usageFile()), false);
   assert.deepEqual((await plugin.call('usage')).value, { enabled: false });
+}));
+
+// ------------------------------------------------------------------ peak-hour hint
+const FLASH = { ...CATALOG.find((i) => i.model_id === 'gpt-5'), id: 'cat-flash-demo', model_id: 'flash-demo', pricing: { input_per_1m: '0.1', output_per_1m: '0.4', cache_read_per_1m: '0', currency: 'USD', mode: 'token', per_call_price: '0' }, promotion: undefined };
+const peakMock = { models: ['gpt-5', 'peak-demo', 'flash-demo'], catalog: [...CATALOG, FLASH] };
+/** Shanghai wall clock on Monday 2026-12-21 (peak-demo: 09:00–12:00 and 14:00–18:00, ×2). */
+const mondayCst = (h, m = 0) => Date.UTC(2026, 11, 21, h - 8, m);
+const at$ = async (time, run) => { mocks.timers.enable({ apis: ['Date'], now: time }); try { return await run(); } finally { mocks.timers.reset(); } };
+
+test('the peak hint: in the window, the multiplier, the end and a cheaper shown model', withMock(peakMock, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const hint = (await at$(mondayCst(10, 30), () => plugin.call('peakHint', { model: 'peak-demo' }))).value;
+  assert.equal(hint.enabled, true);
+  assert.equal(hint.peak, true);
+  assert.deepEqual([hint.rate, hint.end, hint.endsAt, hint.timeZone], [2, '12:00', mondayCst(12), 'Asia/Shanghai']);
+  assert.deepEqual(hint.current, { input: 1, output: 4 });
+  assert.deepEqual(hint.cheaper.map((c) => c.id), ['flash-demo'], 'gpt-5 costs more; the image model and the model itself are not offered');
+  assert.equal(hint.cheaper[0].outputOff, 0.9);
+  assert.deepEqual((await at$(mondayCst(12, 30), () => plugin.call('peakHint', { model: 'peak-demo' }))).value, { enabled: true, peak: false }, 'between the windows');
+  assert.deepEqual((await at$(Date.UTC(2026, 11, 19, 2), () => plugin.call('peakHint', { model: 'peak-demo' }))).value, { enabled: true, peak: false }, 'Saturday');
+  assert.deepEqual((await at$(mondayCst(10), () => plugin.call('peakHint', { model: 'gpt-5' }))).value, { enabled: true, peak: false }, 'no peak hours');
+}));
+
+test('the peak hint offers only models the picker shows, and names the window without a key', withMock(peakMock, async (mock) => {
+  const hidden = startPlugin({ key: MOCK_KEY, config: at(mock, { picker: { hidden: ['flash-demo'] } }) });
+  const hint = (await at$(mondayCst(15), () => hidden.call('peakHint', { model: 'peak-demo' }))).value;
+  assert.deepEqual([hint.peak, hint.end, hint.cheaper], [true, '18:00', []]);
+  const keyless = startPlugin({ config: at(mock) });
+  const bare = (await at$(mondayCst(15), () => keyless.call('peakHint', { model: 'peak-demo' }))).value;
+  assert.deepEqual([bare.peak, bare.cheaper], [true, []]);
+}));
+
+test('the peak hint can be switched off, and is off with cost estimates', withMock(peakMock, async (mock) => {
+  for (const rest of [{ peakHint: { enabled: false } }, { pricing: { enabled: false } }]) {
+    const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, {}, rest) });
+    assert.deepEqual((await at$(mondayCst(10), () => plugin.call('peakHint', { model: 'peak-demo' }))).value, { enabled: false });
+  }
 }));

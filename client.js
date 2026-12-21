@@ -333,6 +333,18 @@ window.__ModuleLoader__.load({
       costTier: '按上下文分档',
       colon: '：',
       costPeak: '高峰时段',
+      peakNow: (model, rate, end) => `${model} 现在是高峰时段，价格是平时的 ${rate} 倍，${end} 结束。`,
+      peakZone: (zone, end) => `（按 ${zone} 时间 ${end}）`,
+      peakCheaper: '此刻更便宜的可选模型：',
+      peakOff: (input, output) => `输入低 ${input} · 输出低 ${output}`,
+      peakPrices: (input, output) => `此刻每百万 token：输入 ${input}，输出 ${output}`,
+      peakSwitch: '切换',
+      peakSwitchTo: (name) => `切换到 ${name}`,
+      peakSwitched: (name) => `已切换到 ${name}，下一条消息起生效。`,
+      peakSwitchFailed: '没能切换，请在模型选择器里手动切换。',
+      peakBasis: '按官网标价比较，不是实际账单',
+      peakMute: '本时段不再提示',
+      peakClose: '关闭提示',
       costPeakZone: (z, days) => `（${dayNames(ZH_DAYS, days, '每天', '、', '至')}，${z}）`,
       zoneBeijing: '北京时间',
       zoneNamed: (z) => `${z} 时间`,
@@ -590,6 +602,18 @@ window.__ModuleLoader__.load({
       costTier: 'By context length',
       colon: ': ',
       costPeak: 'Peak hours',
+      peakNow: (model, rate, end) => `${model} is in peak hours now: ${rate}× its usual price until ${end}.`,
+      peakZone: (zone, end) => ` (${end} ${zone} time)`,
+      peakCheaper: 'Cheaper right now among your models:',
+      peakOff: (input, output) => `input ${input} less · output ${output} less`,
+      peakPrices: (input, output) => `per million tokens now: input ${input}, output ${output}`,
+      peakSwitch: 'Switch',
+      peakSwitchTo: (name) => `Switch to ${name}`,
+      peakSwitched: (name) => `Switched to ${name}; it applies from your next message.`,
+      peakSwitchFailed: 'Could not switch. Pick the model in the model picker instead.',
+      peakBasis: 'Compared at list prices, not your actual bill',
+      peakMute: 'Not again this peak period',
+      peakClose: 'Close hint',
       costPeakZone: (z, days) => ` (${dayNames(EN_DAYS, days, 'every day', ', ', '–')}, ${z})`,
       zoneBeijing: 'Beijing time, UTC+8',
       zoneNamed: (z) => `${z} time`,
@@ -730,6 +754,17 @@ window.__ModuleLoader__.load({
       .mgo-usage-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
       .mgo-usage-head h2{margin:0}
       .mgo-usage-hero{padding:16px}
+      .mgo-peak{display:flex;align-items:flex-start;gap:10px;margin:0 0 8px;padding:8px 10px 8px 12px;border:1px solid color-mix(in srgb,var(--mgo-blue) 28%,var(--mgo-line));border-radius:12px;background:color-mix(in srgb,var(--mgo-blue-soft) 55%,var(--mgo-card));color:var(--mgo-ink);font-size:12.5px;line-height:1.5}
+      .mgo-peak p{margin:0}
+      .mgo-peak-mark{display:grid;flex:none;place-items:center;width:22px;height:22px;margin-top:1px;border-radius:99px;background:var(--mgo-blue-soft);color:var(--mgo-blue-text)}
+      .mgo-peak-body{display:flex;flex-direction:column;gap:4px;min-width:0}
+      .mgo-peak-alts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+      .mgo-peak-alt{display:inline-flex;align-items:center;gap:6px;padding:2px 4px 2px 8px;border-radius:99px;background:var(--mgo-card);border:1px solid var(--mgo-line)}
+      .mgo-peak-alt strong{font-weight:600}
+      .mgo-peak .mgo-btn.mgo-peak-switch{height:24px;padding:0 10px;border-radius:99px;font-size:12px}
+      .mgo-peak-actions{display:flex;flex:none;align-items:center;gap:2px}
+      .mgo-peak-actions .mgo-btn{height:26px;padding:0 8px;font-size:12px}
+      .mgo-peak-x{font-size:16px !important;line-height:1}
       .mgo-custom{display:flex;flex-direction:column;gap:6px}
       .mgo-date-field{display:flex;align-items:center;gap:6px}
       .mgo-date{flex:0 0 auto;min-width:0;width:150px;height:32px;padding:0 10px;font:inherit;font-size:13px;font-variant-numeric:tabular-nums;color-scheme:light}
@@ -2057,6 +2092,102 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'mgo-main' }, h('div', { className: 'mgo-page mgo-usage' }, h(UsageBoard, { t, call, onPrices: () => setView('prices') })));
     }
 
+    // ------------------------------------------------------ the peak-hour hint
+    /**
+     * What has been shown and closed, by session and peak period (its end time):
+     * a session is told once per period, and "not again" covers every session
+     * until the period ends. Kept in the browser, pruned as periods end.
+     */
+    const PEAK_STORE = 'modelgo.peakHint';
+    const peakMemory = (() => {
+      let state = { seen: {}, closed: {} };
+      try { state = { ...state, ...JSON.parse(globalThis.localStorage?.getItem(PEAK_STORE) ?? '{}') }; } catch { /* private mode */ }
+      const save = () => {
+        const now = Date.now();
+        for (const part of [state.seen, state.closed]) for (const key of Object.keys(part)) if (Number(key.split('|').pop()) < now) delete part[key];
+        try { globalThis.localStorage?.setItem(PEAK_STORE, JSON.stringify(state)); } catch { /* not kept */ }
+      };
+      return {
+        /** Whether this session may show the hint for `model` in the period ending `endsAt`; marks it shown. */
+        claim(session, model, endsAt) {
+          if (state.closed[`*|${endsAt}`] || state.closed[`${session}|${endsAt}`]) return false;
+          const key = `${session}|${endsAt}`;
+          if (state.seen[key] && state.seen[key] !== model) return false;
+          if (!state.seen[key]) { state.seen[key] = model; save(); }
+          return true;
+        },
+        close(session, endsAt, everywhere) { state.closed[`${everywhere ? '*' : session}|${endsAt}`] = true; save(); },
+      };
+    })();
+    const clock = (t, time) => new Date(time).toLocaleTimeString(t === ZH ? 'zh-CN' : 'en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+    /**
+     * Above the message box: the conversation's ModelGo model is in its peak
+     * hours. Says the multiplier and the end, and offers up to two of the
+     * user's shown models that cost less now. Never a dialog, never takes focus.
+     */
+    function PeakHint({ sessionId, useProjection, useAccess, modelgo }) {
+      const t = strings();
+      const selection = typeof useProjection === 'function' ? useProjection('modelSelection') : undefined;
+      const chosen = selection?.pending ?? selection?.lastUsed;
+      const model = chosen?.provider === ROUTE ? chosen.model : undefined;
+      const [hint, setHint] = useState(undefined);
+      const [tick, setTick] = useState(0);
+      const [closed, setClosed] = useState(false);
+      const [switching, setSwitching] = useState(undefined);
+      const [message, setMessage] = useState(undefined);
+      const call = modelgo?.call;
+      useEffect(() => {
+        if (!model || !call) { setHint(undefined); return undefined; }
+        let live = true;
+        call('peakHint', { model }).then((value) => { if (live) setHint(value?.model === model || value?.peak === false ? value : undefined); }, () => { if (live) setHint(undefined); });
+        return () => { live = false; };
+      }, [model, tick, Boolean(call)]);
+      // Look again when the period ends, and every few minutes for one starting.
+      useEffect(() => {
+        if (!model) return undefined;
+        const wait = hint?.peak ? Math.max(1000, Math.min(hint.endsAt - Date.now() + 1000, 10 * 60_000)) : 10 * 60_000;
+        const timer = setTimeout(() => setTick((n) => n + 1), wait);
+        return () => clearTimeout(timer);
+      }, [model, hint?.endsAt]);
+      if (!hint?.enabled || !hint.peak || hint.model !== model || closed || !sessionId) return null;
+      if (!peakMemory.claim(sessionId, model, hint.endsAt)) return null;
+      const select = modelgo?.selectModel;
+      let allowed = true;
+      try { if (typeof useAccess === 'function') allowed = useAccess('session/selectModel') !== false; } catch { /* no answer: allowed */ }
+      const canSwitch = typeof select === 'function' && allowed;
+      const end = clock(t, hint.endsAt);
+      const ruleEnd = hint.end && hint.end !== end ? t.peakZone(hint.timeZone, hint.end) : '';
+      const pct = (x) => `${Math.round(x * 100)}%`;
+      const close = (everywhere) => { peakMemory.close(sessionId, hint.endsAt, everywhere); setClosed(true); };
+      const swap = (alt) => {
+        setSwitching(alt.id);
+        setMessage(undefined);
+        Promise.resolve().then(() => select({ sessionId, provider: ROUTE, model: alt.id })).then(
+          (result) => { setSwitching(undefined); setMessage(result?.ok === false ? { kind: 'bad', text: t.peakSwitchFailed } : { kind: 'ok', text: t.peakSwitched(alt.name) }); },
+          () => { setSwitching(undefined); setMessage({ kind: 'bad', text: t.peakSwitchFailed }); },
+        );
+      };
+      return h('div', { className: 'mgo-peak', role: 'status', 'aria-live': 'polite' },
+        h('span', { className: 'mgo-peak-mark', 'aria-hidden': true }, h('svg', { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' }, h('circle', { cx: 12, cy: 12, r: 9 }), h('path', { d: 'M12 7v5l3 2' }))),
+        h('div', { className: 'mgo-grow mgo-peak-body' },
+          h('p', { className: 'mgo-peak-line' }, t.peakNow(model, +Number(hint.rate).toFixed(2), end), ruleEnd ? h('span', { className: 'mgo-dim' }, ruleEnd) : null),
+          hint.cheaper?.length
+            ? h('div', { className: 'mgo-peak-alts' },
+              h('span', { className: 'mgo-note' }, t.peakCheaper),
+              hint.cheaper.map((alt) => h('span', { key: alt.id, className: 'mgo-peak-alt', title: t.peakPrices(money(alt.input, hint.currency), money(alt.output, hint.currency)) },
+                h(Logo, { family: familyOf(alt.id), id: alt.id, size: 16 }),
+                h('strong', null, alt.name),
+                h('span', { className: 'mgo-note' }, t.peakOff(pct(alt.inputOff), pct(alt.outputOff))),
+                canSwitch ? h('button', { type: 'button', className: 'mgo-btn mgo-peak-switch', disabled: Boolean(switching), 'aria-label': t.peakSwitchTo(alt.name), onClick: () => swap(alt) }, switching === alt.id ? t.loading : t.peakSwitch) : null)),
+              h('span', { className: 'mgo-est' }, t.peakBasis))
+            : null,
+          message ? h('p', { className: `mgo-msg ${message.kind}`, role: message.kind === 'bad' ? 'alert' : 'status' }, message.text) : null),
+        h('div', { className: 'mgo-peak-actions' },
+          h('button', { type: 'button', className: 'mgo-btn quiet', onClick: () => close(true) }, t.peakMute),
+          h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => close(false) }, '×')));
+    }
+
     /** Line icon in the sidebar's style: a receipt with a coin. */
     const UsageIcon = ({ size = 18 }) => h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
       h('path', { d: 'M6 3h12v18l-3-2-3 2-3-2-3 2z' }),
@@ -2259,6 +2390,17 @@ window.__ModuleLoader__.load({
               entry = undefined;
             }
           };
+          // The peak-hour hint above the message box, on hosts that have that row.
+          const off = scope.slots.inject('conversation.input.dock', () => scope.slots.register({
+            name: 'conversation.input.dock',
+            id: `${PACKAGE}/peak-hint`,
+            inject: () => ({ modelgo: {
+              call: connection && caller(connection),
+              // One-click switching uses the host's public Session call; without it the hint only informs.
+              selectModel: typeof ctx.remote?.session?.selectModel === 'function' ? (request) => ctx.remote.session.selectModel(request) : undefined,
+            } }),
+          }, PeakHint));
+          if (typeof off === 'function') scope.effect(() => off);
           prices.listeners.add(syncEntry);
           loadPrices();
           syncEntry();

@@ -8,7 +8,7 @@ import vm from 'node:vm';
 
 const same = (a, b) => a && b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -40,6 +40,8 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     remote: {
       credentials: { status: async () => ({ ok: true, value: {} }) },
       llm: { discoverModels: discover },
+      // The host's Session calls, when a test gives them (`selectModel`).
+      ...(session ? { session } : {}),
     },
     connection: { rpc: { call: async (_channel, method, payload) => { calls.push({ method, payload: structuredClone(payload) }); return answer(method.replace('modelgo.', ''), payload); } } },
     uiConversation: { events: { register: (definition) => definitions.push(definition) } },

@@ -583,3 +583,104 @@ test('the timing section: latency, duration, speed, failures, per model, and a t
     assert.doesNotMatch(text, /专属折扣|exclusive discount/i);
   }
 });
+
+// ------------------------------------------------------------------ peak-hour hint
+const DOCK = 'conversation.input.dock#@model-go/dsh-modelgo-provider/peak-hint';
+const ENDS = Date.now() + 90 * 60_000;
+const PEAK = { enabled: true, peak: true, model: 'peak-demo', currency: 'USD', rate: 2, endsAt: ENDS, end: '23:59', timeZone: 'Asia/Shanghai', current: { input: 1, output: 4 },
+  cheaper: [{ id: 'deepseek-flash', name: 'DeepSeek Flash', input: 0.25, output: 1, inputOff: 0.75, outputOff: 0.75 }, { id: 'gpt-5-mini', name: 'gpt-5-mini', input: 0.5, output: 2, inputOff: 0.5, outputOff: 0.5 }] };
+const using = (model, provider = 'modelgo') => ({ sessionId: 'sess-1', useProjection: (key) => (key === 'modelSelection' ? { lastUsed: { provider, model }, pending: null } : undefined), useAccess: () => true });
+const openDock = async ({ hint = PEAK, model = 'peak-demo', provider, lang = 'zh', session, props } = {}) => {
+  const client = loadClient({ lang, answer: host({ pricing: TABLE, peakHint: hint }), session });
+  await ticks();
+  const dock = client.mount(DOCK, props ?? using(model, provider));
+  await dock.settle();
+  return { ...client, dock };
+};
+
+test('the peak hint sits above the message box: the multiplier, the end, two cheaper models with how much less, one click to switch', async () => {
+  const picked = [];
+  const { dock, calls } = await openDock({ session: { selectModel: async (request) => { picked.push(request); return { ok: true, value: { selected: request } }; } } });
+  const text = dock.text();
+  assert.deepEqual(calls.filter((c) => c.method === 'modelgo.peakHint').map((c) => c.payload), [{ model: 'peak-demo' }]);
+  assert.match(text, /peak-demo 现在是高峰时段，价格是平时的 2 倍，\d\d:\d\d 结束。/);
+  assert.match(text, /按 Asia\/Shanghai 时间 23:59/, 'the rule\'s own clock when it differs from this one');
+  assert.match(text, /此刻更便宜的可选模型/);
+  assert.match(text, /DeepSeek Flash 输入低 75% · 输出低 75%/);
+  assert.match(text, /gpt-5-mini 输入低 50% · 输出低 50%/);
+  assert.match(text, /按官网标价比较，不是实际账单/);
+  assert.doesNotMatch(text, /专属折扣|折扣/);
+  assert.equal(dock.find((n) => n.props.role === 'dialog' || n.props.autoFocus).length, 0, 'not a dialog, never takes focus');
+  assert.equal(dock.find((n) => n.props.className?.startsWith?.('mgo-logo')).length, 2);
+  dock.find((n) => n.type === 'button' && n.props['aria-label'] === '切换到 DeepSeek Flash')[0].props.onClick();
+  await dock.settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(picked)), [{ sessionId: 'sess-1', provider: 'modelgo', model: 'deepseek-flash' }]);
+  assert.match(dock.text(), /已切换到 DeepSeek Flash/);
+});
+
+test('the peak hint in English; without cheaper models it names the window only; without the host call it does not offer to switch', async () => {
+  const en = await openDock({ lang: 'en', session: { selectModel: async () => ({ ok: true }) } });
+  assert.match(en.dock.text(), /peak-demo is in peak hours now: 2× its usual price until \d\d:\d\d\./);
+  assert.match(en.dock.text(), /Cheaper right now among your models: .*DeepSeek Flash input 75% less · output 75% less/);
+  assert.match(en.dock.text(), /Not again this peak period/);
+  assert.match(en.dock.text(), /Compared at list prices, not your actual bill/);
+
+  const none = await openDock({ hint: { ...PEAK, cheaper: [] }, session: { selectModel: async () => ({ ok: true }) } });
+  assert.match(none.dock.text(), /高峰时段/);
+  assert.doesNotMatch(none.dock.text(), /更便宜|切换/);
+
+  const plain = await openDock({});
+  assert.match(plain.dock.text(), /DeepSeek Flash/);
+  assert.equal(button(plain.dock, /^切换$/), undefined, 'a host without session.selectModel: the hint only informs');
+
+  const denied = await openDock({ session: { selectModel: async () => ({ ok: true }) }, props: { ...using('peak-demo'), useAccess: () => false } });
+  assert.equal(button(denied.dock, /^切换$/), undefined, 'nor where this peer may not select');
+
+  const failing = await openDock({ session: { selectModel: async () => ({ ok: false, error: { code: 'session/model-unavailable' } }) } });
+  button(failing.dock, /^切换$/).props.onClick();
+  await failing.dock.settle();
+  assert.match(failing.dock.text(), /没能切换，请在模型选择器里手动切换/);
+});
+
+test('no peak hint off peak, for another provider, when switched off, or on a host without the row', async () => {
+  assert.equal((await openDock({ hint: { enabled: true, peak: false } })).dock.text(), '');
+  const other = await openDock({ provider: 'deepseek' });
+  assert.equal(other.dock.text(), '');
+  assert.equal(other.calls.filter((c) => c.method === 'modelgo.peakHint').length, 0, 'not even asked');
+  assert.equal((await openDock({ hint: { enabled: false } })).dock.text(), '');
+  const blank = await openDock({ props: { sessionId: 'sess-1', useProjection: () => undefined } });
+  assert.equal(blank.dock.text(), '', 'no model chosen yet');
+
+  const old = loadClient({ answer: host({ pricing: TABLE, peakHint: PEAK }), undeclared: ['conversation.input.dock'] });
+  await ticks();
+  assert.equal(old.slots.has(DOCK), false);
+});
+
+test('the peak hint shows once per session and period: closing hides it here, "not again" everywhere until the period ends', async () => {
+  const client = loadClient({ lang: 'zh', answer: host({ pricing: TABLE, peakHint: PEAK }) });
+  await ticks();
+  const first = client.mount(DOCK, using('peak-demo'));
+  await first.settle();
+  assert.match(first.text(), /高峰时段/);
+  first.find((n) => n.type === 'button' && n.props['aria-label'] === '关闭提示')[0].props.onClick();
+  await first.settle();
+  assert.equal(first.text(), '');
+  const again = client.mount(DOCK, using('peak-demo'));
+  await again.settle();
+  assert.equal(again.text(), '', 'same session, same period');
+
+  const other = client.mount(DOCK, { ...using('peak-demo'), sessionId: 'sess-2' });
+  await other.settle();
+  assert.match(other.text(), /高峰时段/, 'another session is told');
+  button(other, /本时段不再提示/).props.onClick();
+  await other.settle();
+  const third = client.mount(DOCK, { ...using('peak-demo'), sessionId: 'sess-3' });
+  await third.settle();
+  assert.equal(third.text(), '', 'muted for this period in every session');
+
+  const next = loadClient({ lang: 'zh', answer: host({ pricing: TABLE, peakHint: { ...PEAK, endsAt: ENDS + 6 * 3600_000 } }) });
+  await ticks();
+  const later = next.mount(DOCK, { ...using('peak-demo'), sessionId: 'sess-3' });
+  await later.settle();
+  assert.match(later.text(), /高峰时段/, 'the next period is told again');
+});

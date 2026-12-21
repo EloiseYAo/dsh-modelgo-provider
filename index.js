@@ -80,6 +80,9 @@ export const Config = z.object({
     enabled: z.boolean().default(true).description('Read list prices from the site\'s public catalog (no key is sent) to estimate what each call costs. Estimated at list prices, not your actual bill. Your ModelGo bill is what counts.'),
     catalogURL: z.string().description('Catalog address; empty picks the one that matches the site address.'),
   }).description('Cost estimates at list price.'),
+  peakHint: z.object({
+    enabled: z.boolean().default(true).description('Above the message box, say when the conversation\'s model is in its peak hours: how many times the base price, when they end, and which of your shown models cost less now. Needs cost estimates on.'),
+  }).description('Peak-hour hint.'),
   catalogTtlMs: z.number().min(10_000).default(DEFAULT_TTL_MS).description('How long a fetched model list is reused before the site is asked again.'),
   streamIdleTimeoutMs: z.number().min(1000).max(2147483647).default(300_000).description('Abort a model stream that stays silent this long.'),
   retryPolicy: RetryPolicySchema,
@@ -368,6 +371,7 @@ export function apply(ctx, config) {
         throw Object.assign(error ?? new Error('FAILED'), { catalogUrl: url });
       }
     },
+    peakHint: { enabled: () => pricingConfig().enabled && current().peakHint?.enabled !== false, now: () => Date.now() },
     usage: {
       enabled: () => pricingConfig().enabled,
       summary: async (options) => {
