@@ -23,6 +23,7 @@ import {
 import { credentialRef } from '@deepseek-ai/dsh-credentials';
 import { ModelGoAdapter } from './lib/adapter.js';
 import { assertUsableApiKey } from './lib/api-key.js';
+import { clientHeaders } from './lib/client-id.js';
 import { Catalog, DEFAULT_TTL_MS, isChatModel } from './lib/catalog.js';
 import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
 import { generateImages, imageProtocol, imageRequest, saveImages } from './lib/images.js';
@@ -35,6 +36,9 @@ import { UsageLog, summarize, usageRow } from './lib/usage.js';
 import { redact, siteRoot } from './lib/util.js';
 
 const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+
+/** `X-ModelGo-Client` for one site: set on requests to a ModelGo gateway only (see lib/client-id.js). */
+const clientHeadersFor = (site) => clientHeaders(site, manifest.version, attributionHeaders()['user-agent']);
 
 export const name = 'modelgo';
 export const inject = ['llm'];
@@ -138,11 +142,13 @@ export function apply(ctx, config) {
   const catalog = new Catalog({
     cacheDir: dataDir,
     ttlMs: current().catalogTtlMs ?? DEFAULT_TTL_MS,
-    headers: () => attributionHeaders(),
+    headers: (site) => ({ ...attributionHeaders(), ...clientHeadersFor(site) }),
     onChange: (siteId) => { try { ctx.emit('llm/models-updated', siteId); } catch (error) { ctx.logger.warn(error); } },
     onError: (siteId, error) => reportError(siteId, error),
   });
 
+  // The price catalog is public and read without the key: no client header, as it
+  // is not a gateway call and says nothing about who uses the plugin.
   const pricing = new Pricing({
     cacheDir: dataDir,
     headers: () => attributionHeaders(),
@@ -217,6 +223,7 @@ export function apply(ctx, config) {
     site: siteFor,
     capture,
     present: (provider, rows) => presentModels(pickerFor(provider), rows),
+    clientHeaders: clientHeadersFor,
     reportError,
     logger: ctx.logger,
     retryPolicy: () => resolveRetryPolicy(current().retryPolicy, 'modelgo retryPolicy'),
@@ -319,7 +326,7 @@ export function apply(ctx, config) {
     const body = imageRequest(protocol, model, args);
     let result;
     try {
-      result = await generateImages({ site, apiKey, headers: attributionHeaders(), protocol, body, signal });
+      result = await generateImages({ site, apiKey, headers: { ...attributionHeaders(), ...clientHeadersFor(site) }, protocol, body, signal });
     } catch (error) {
       if (signal?.aborted) throw error;
       throw new Error(redact(explainImageError(error, { model, protocol }), apiKey));
