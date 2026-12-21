@@ -1264,6 +1264,32 @@ window.__ModuleLoader__.load({
         .mgo-disc.band::before{animation:none;display:none}
       }
       @media (forced-colors:active){.mgo-disc{border:1px solid CanvasText;forced-color-adjust:none}.mgo-lens{outline:1px solid Highlight}}
+
+      /* Light theme depth: on a near-white page the clear glass has nothing to bend, so the
+         top of the page sits on the logo band and every card takes a faint band tint, a bright
+         edge and a soft blue shadow. Logo-band colours only. */
+      body:not([data-ds-dark-theme]){
+        --mgo-gl-fill:linear-gradient(165deg,rgba(255,255,255,.88),rgba(240,245,255,.66) 55%,rgba(234,248,244,.6));
+        --mgo-gl-line:rgba(255,255,255,.95);
+        --mgo-gl-shade:inset 0 1px 0 #fff,inset 0 -1px 0 rgba(36,75,255,.06),inset 0 0 0 1px rgba(36,75,255,.09),0 12px 28px -16px rgba(5,50,255,.32),0 2px 6px -2px rgba(10,30,90,.08);
+        --mgo-gl-well:rgba(36,75,255,.07);
+        --mgo-ambient:radial-gradient(40% 320px at 4% 0,rgba(5,50,255,.14),transparent 70%),radial-gradient(36% 300px at 98% 6%,rgba(26,180,159,.15),transparent 70%),radial-gradient(44% 340px at 55% 100%,rgba(25,208,122,.1),transparent 70%);
+        --mgo-hero:linear-gradient(115deg,rgba(5,50,255,.30),rgba(36,75,255,.22) 18%,rgba(46,124,225,.2) 36%,rgba(37,147,204,.2) 52%,rgba(26,180,159,.22) 70%,rgba(25,208,122,.24) 86%,rgba(15,204,107,.26)),radial-gradient(70% 120% at 10% 0,rgba(5,50,255,.18),transparent 70%),#eef3fb}
+      body:not([data-ds-dark-theme]) .mgo-hero{box-shadow:var(--mgo-gl-shade),0 18px 40px -24px rgba(5,50,255,.45)}
+      body:not([data-ds-dark-theme]) .mgo-hero .mgo-glass{background:radial-gradient(240px 120px at var(--mx,50%) var(--my,-40%),color-mix(in srgb,#fff calc(var(--mgo-spot) * 100%),transparent),transparent 70%),linear-gradient(170deg,rgba(255,255,255,.78),rgba(255,255,255,.5))}
+      body:not([data-ds-dark-theme]) .mgo-tabs{background:linear-gradient(100deg,rgba(5,50,255,.07),rgba(46,124,225,.06) 50%,rgba(26,180,159,.07));box-shadow:inset 0 1px 3px rgba(10,30,90,.12),inset 0 -1px 0 #fff}
+
+      /* The parts the integration added: banner, setup guide, empty-usage strip, session tab. */
+      .mgo-promo,.mgo-start{position:relative;overflow:hidden;border:1px solid var(--mgo-gl-line);box-shadow:var(--mgo-gl-shade);
+        background:linear-gradient(100deg,rgba(5,50,255,.1),rgba(46,124,225,.07) 38%,rgba(26,180,159,.08) 70%,rgba(15,204,107,.1)),var(--mgo-gl-fill)}
+      .mgo-promo::after,.mgo-start::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--mgo-band);opacity:.55;pointer-events:none}
+      body[data-ds-dark-theme] .mgo-promo,body[data-ds-dark-theme] .mgo-start{background:linear-gradient(100deg,rgba(5,50,255,.22),rgba(46,124,225,.12) 38%,rgba(26,180,159,.13) 70%,rgba(15,204,107,.16)),var(--mgo-gl-fill)}
+      .mgo-start .mgo-btn.primary,.mgo-start .mgo-btn.primary:hover:not(:disabled){background:radial-gradient(60px 26px at var(--mx,50%) var(--my,-80%),color-mix(in srgb,#fff calc(var(--mgo-spot) * 55%),transparent),transparent 72%),linear-gradient(100deg,#0532ff,#2e7ce1)}
+      .mgo-page .mgo-setup{padding:20px 22px;background:linear-gradient(160deg,rgba(5,50,255,.07),transparent 45%),var(--mgo-gl-fill)}
+      .mgo-setup .mgo-steps li::marker{color:var(--mgo-blue-text);font-weight:600}
+      .mgo-logo.tile{border:1px solid var(--mgo-gl-line);background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(240,245,255,.86));box-shadow:inset 0 1px 0 #fff,0 3px 8px -4px rgba(5,50,255,.35)}
+      body[data-ds-dark-theme] .mgo-logo.tile{border-color:rgba(255,255,255,.3);background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(226,234,250,.84));box-shadow:inset 0 1px 0 #fff,0 4px 10px -4px rgba(0,0,0,.55)}
+      .mgo-session-view{background:var(--mgo-ambient)}
     `;
 
     const REDUCED = '(prefers-reduced-motion: reduce)';
@@ -2598,6 +2624,7 @@ window.__ModuleLoader__.load({
      */
     function SessionUsageView({ sessionId, modelgo }) {
       const t = strings();
+      const glass = useRefraction();
       const call = modelgo?.call;
       const table = usePrices();
       const [version, setVersion] = useState(0);
@@ -2634,7 +2661,7 @@ window.__ModuleLoader__.load({
           openPage ? h('button', { type: 'button', className: 'mgo-btn', title: t.sessionSettingsTitle, onClick: openPage },
             glyph(14, 'M8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1'),
             h('span', null, t.sessionSettings)) : null));
-      const shell = (...body) => h('div', { className: 'mgo-session-view' }, h('div', { className: 'mgo-page mgo-usage' }, head, ...body));
+      const shell = (...body) => h('div', { ref: glass, className: 'mgo-session-view' }, h('div', { className: 'mgo-page mgo-usage' }, head, ...body));
       if (!data) return shell(h(Pending, { key: 'wait', t, state }));
       if (!data.enabled) return shell(h('p', { key: 'off', className: 'mgo-notice' }, t.usageOff));
 
