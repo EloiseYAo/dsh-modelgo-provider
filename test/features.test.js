@@ -344,3 +344,10 @@ test('prices are listed before a key is saved', withMock({}, async (mock) => {
   assert.equal(value.keyed, false);
   assert.deepEqual(Object.keys(value.prices), ['gpt-5', 'claude-sonnet-5', 'long-context-demo', 'peak-demo']);
 }));
+
+test('a model list that cannot be read is told apart from a missing key', withMock({}, async (mock) => {
+  const refused = (await startPlugin({ key: 'mgk_wrong_key_000000001', config: at(mock) }).call('pricing')).value;
+  assert.deepEqual([refused.keyed, refused.listFailed], [false, true]);
+  const keyless = (await startPlugin({ config: at(mock) }).call('pricing')).value;
+  assert.deepEqual([keyless.keyed, keyless.listFailed], [false, undefined]);
+}));
