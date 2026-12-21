@@ -170,8 +170,6 @@ window.__ModuleLoader__.load({
       groupAll: '本组全开 / 全关',
       groupSwitch: (name) => `显示 ${name} 的全部模型`,
       modelSwitch: (id) => `在选择器里显示 ${id}`,
-      unsaved: (n) => `有 ${n} 处修改未保存`,
-      unsavedReset: '恢复默认后还没有保存',
       none: '没有匹配的模型。',
       noModels: '这个密钥目前没有可用的对话模型。请在 ModelGo 控制台检查它的模型权限。',
       tickAll: '全部显示',
@@ -188,29 +186,21 @@ window.__ModuleLoader__.load({
       newShowHint: '站点上新后，直接出现在选择器里。',
       newHide: '先不显示',
       newHideHint: '留在这个列表里，等你打开后才出现。',
-      allHidden: '所有模型都关掉了，保存后选择器里不会出现 ModelGo。',
-      saveModels: '保存',
-      savingShort: '保存中…',
-      discard: '放弃',
+      allHidden: '所有模型都关掉了，选择器里不会出现 ModelGo。',
       reset: '恢复默认',
-      modelsSaved: '已保存，模型选择器已更新。',
-      modelsReset: '已恢复默认：显示全部模型，并使用原名。',
 
       imageTitle: '在对话里生成图片',
       imageIntro: '打开后，直接在对话里说“画一张…”就行。',
-      imageFee: '会产生费用：每生成一张图，都按 ModelGo 的价格从你的账户扣费，不会逐次确认。默认关闭。',
+      imageFee: '按张计费，价格见价格页',
       imageSwitch: '生图工具',
       imageStateOn: '已开启',
       imageStateOff: '未开启',
-      imageShort: '生图 · 每张都扣费',
+      imageShort: '生图',
       imageModel: '生图模型',
       imageNone: '这个密钥目前没有可用的生图模型。请在 ModelGo 控制台检查它的模型权限。',
       imageGone: (id) => `${id}（站点已不提供）`,
       imageGoneHint: '选中的生图模型已不可用，请换一个。',
       imageUnread: (n) => `有 ${n} 个模型的信息没读到，列表可能不全。`,
-      imageOn: '已开启，从下一条消息起生效。',
-      imageOff: '已关闭，模型不再看到这个工具。',
-      imageModelSaved: '已切换生图模型。',
       imageDir: (d) => `图片保存在 ${d}`,
 
       checkTitle: '一键自检',
@@ -450,8 +440,6 @@ window.__ModuleLoader__.load({
       groupAll: 'All on / off',
       groupSwitch: (name) => `Show every ${name} model`,
       modelSwitch: (id) => `Show ${id} in the picker`,
-      unsaved: (n) => (n === 1 ? '1 unsaved change' : `${n} unsaved changes`),
-      unsavedReset: 'Defaults restored, not saved yet',
       none: 'No matching models.',
       noModels: 'This key has no chat models available. Check its model permissions in the ModelGo console.',
       tickAll: 'Show all',
@@ -468,29 +456,21 @@ window.__ModuleLoader__.load({
       newShowHint: 'They appear in the picker right away.',
       newHide: 'Keep hidden',
       newHideHint: 'They wait in this list until you turn them on.',
-      allHidden: 'Every model is off. After saving, ModelGo will not appear in the picker.',
-      saveModels: 'Save',
-      savingShort: 'Saving…',
-      discard: 'Discard',
+      allHidden: 'Every model is off, so ModelGo does not appear in the picker.',
       reset: 'Restore defaults',
-      modelsSaved: 'Saved. The model picker is up to date.',
-      modelsReset: 'Defaults restored: every model is shown under its own name.',
 
       imageTitle: 'Generate images in a conversation',
       imageIntro: 'Turn it on, then ask for a picture in any conversation.',
-      imageFee: 'This costs money: every image is charged to your account at ModelGo prices, without asking each time. Off by default.',
+      imageFee: 'Charged per image. See the Prices tab for rates.',
       imageSwitch: 'Image tool',
       imageStateOn: 'On',
       imageStateOff: 'Off',
-      imageShort: 'Images · each one is charged',
+      imageShort: 'Images',
       imageModel: 'Image model',
       imageNone: 'This key has no image model available. Check its model permissions in the ModelGo console.',
       imageGone: (id) => `${id} (no longer offered)`,
       imageGoneHint: 'The selected image model is no longer available. Pick another one.',
       imageUnread: (n) => `Details of ${n} models could not be read, so this list may be incomplete.`,
-      imageOn: 'On, starting with your next message.',
-      imageOff: 'Off. The model no longer sees this tool.',
-      imageModelSaved: 'Image model changed.',
       imageDir: (d) => `Images are saved in ${d}`,
 
       checkTitle: 'Self-check',
@@ -1017,8 +997,7 @@ window.__ModuleLoader__.load({
       .mgo-report{margin:8px 0 0;padding:12px 14px;border-radius:10px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--mgo-soft);user-select:text}
       .mgo-page summary{width:fit-content;border-radius:4px;font-size:12px;color:var(--mgo-ink2);cursor:pointer}
 
-      .mgo-save{position:sticky;bottom:16px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 10px 10px 18px;border:1px solid var(--mgo-line);border-radius:14px;background:var(--mgo-card);box-shadow:0 8px 28px rgba(0,0,0,.14);outline:none}
-      .mgo-save .mgo-grow{min-width:140px}
+      .mgo-save-failed{position:sticky;bottom:16px;z-index:2;box-shadow:0 8px 28px rgba(0,0,0,.14)}
 
       .mgo-tool{display:flex;flex-direction:column;gap:8px;margin:6px 0;color:var(--mgo-ink2)}
       .mgo-tool p{margin:0;overflow-wrap:anywhere}
@@ -1357,46 +1336,56 @@ window.__ModuleLoader__.load({
       reset: false,
     });
 
-    /** How many things differ from what is stored. */
-    const changes = (data, draft) => data.models.filter((m) => m.shown !== draft.shown.has(m.id)).length
-      + data.models.filter((m) => m.name !== (draft.names[m.id] ?? '').trim()).length
-      + (data.showNew === draft.showNew ? 0 : 1);
-
-    /** The stored choice, the edit in progress, and storing it. Held by the page, so it outlives a tab. */
+    /**
+     * The stored choice and what is on screen, which every change stores at once.
+     * Held by the page, so it outlives a tab. Writes go one at a time and each
+     * carries the whole choice as it stands, so quick changes in a row all arrive
+     * and the last one wins; a failed write puts back what is stored.
+     */
     function useModels(t, call, version) {
       const state = useLoad(call, 'models', version);
       const [draft, setDraft] = useState(undefined);
-      const [busy, setBusy] = useState(false);
       const [message, setMessage] = useState(undefined);
       const data = state.value;
-      useEffect(() => { setDraft(data ? draftOf(data) : undefined); }, [data]);
-      useFading(message, setMessage);
+      // `wanted` counts changes; `done` the ones stored or given up. Refs, because handlers can fire before a render.
+      const ref = useRef({ wanted: 0, done: 0, intent: undefined, stored: undefined, queue: Promise.resolve() }).current;
+      const held = () => ref.wanted !== ref.done;
+      // What the Host reads back replaces the screen only while nothing is on its way.
+      useEffect(() => { if (data && !held()) { ref.stored = ref.intent = draftOf(data); setDraft(ref.intent); } }, [data]);
 
-      const changed = data && draft ? changes(data, draft) : 0;
-      const dirty = changed > 0 || draft?.reset === true;
-      const held = useRef(false);
-      held.current = dirty || busy;
-      return {
-        state, data, draft, busy, message, changed, dirty,
-        // The site may list other models by now; an edit in progress is never replaced.
-        refresh: () => state.refresh(() => held.current),
-        locked: busy || !data?.writable,
-        edit: (change) => { setDraft((was) => ({ ...was, reset: false, ...change })); setMessage(undefined); },
-        discard: () => { setDraft(draftOf(data)); setMessage(undefined); },
-        async save() {
-          const { reset } = draft;
-          setBusy(true);
-          setMessage(undefined);
+      const store = () => {
+        ref.queue = ref.queue.then(async () => {
+          if (!held()) return;
+          const [mine, body] = [ref.wanted, ref.intent];
           try {
-            await call('saveModels', reset ? { reset: true } : { shown: [...draft.shown], names: draft.names, showNew: draft.showNew });
-            await state.load();
-            setMessage({ kind: 'ok', text: reset ? t.modelsReset : t.modelsSaved });
+            await call('saveModels', body.reset ? { reset: true } : { shown: [...body.shown], names: body.names, showNew: body.showNew });
           } catch (error) {
+            ref.done = ref.wanted;
+            ref.intent = ref.stored;
+            setDraft(ref.stored);
             setMessage({ kind: 'bad', text: t.saveFailed(describe(t, error)) });
-          } finally {
-            setBusy(false);
+            return;
           }
+          ref.stored = { ...body, reset: false };
+          ref.done = mine;
+          if (!held()) await state.load();
+        });
+        return ref.queue;
+      };
+      return {
+        state, data, draft, message,
+        // The site may list other models by now; a change on its way is never replaced.
+        refresh: () => state.refresh(held),
+        locked: !data?.writable,
+        /** `change` is the fields to change, or makes them from the choice as it stands. `local` waits for `commit`. */
+        edit: (change, local = false) => {
+          ref.intent = { ...ref.intent, reset: false, ...(typeof change === 'function' ? change(ref.intent) : change) };
+          setDraft(ref.intent);
+          setMessage(undefined);
+          ref.wanted += 1;
+          if (!local) void store();
         },
+        commit: () => (held() ? store() : ref.queue),
       };
     }
 
@@ -1416,8 +1405,9 @@ window.__ModuleLoader__.load({
       useEffect(() => { if (was.current === 'key' && renaming === undefined) back.current?.focus(); was.current = false; }, [renaming]);
       const shown = draft.shown.has(m.id);
       const label = draft.names[m.id] || m.defaultName;
-      const toggle = (event) => { const next = new Set(draft.shown); if (event.target.checked) next.add(m.id); else next.delete(m.id); edit({ shown: next }); };
-      const rename = (value) => edit({ names: { ...draft.names, [m.id]: value } });
+      const toggle = (event) => { const on = event.target.checked; edit((d) => { const next = new Set(d.shown); if (on) next.add(m.id); else next.delete(m.id); return { shown: next }; }); };
+      // Typing stays on screen; leaving the field stores the name.
+      const rename = (value) => edit((d) => ({ names: { ...d.names, [m.id]: value } }), true);
       const switchId = `mgo-show-${m.id}`;
       return h('li', { className: `mgo-item${shown ? '' : ' off'}` },
         renaming === undefined
@@ -1434,13 +1424,14 @@ window.__ModuleLoader__.load({
               key: 'input', className: 'mgo-input mgo-text', autoFocus: true, maxLength: 80, readOnly: locked, 'aria-label': t.renameFor(m.id),
               placeholder: m.defaultName, value: draft.names[m.id] ?? '',
               onChange: (event) => rename(event.target.value),
-              onBlur: () => setRenaming(undefined),
+              onBlur: () => { void models.commit(); setRenaming(undefined); },
               onKeyDown: (event) => {
                 // Enter that confirms an input-method candidate is not the end of the edit.
                 if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
                 // Otherwise the same key press would land on the button that gets the focus.
                 event.preventDefault();
                 if (event.key === 'Escape') { event.stopPropagation(); rename(renaming); }
+                void models.commit();
                 was.current = 'key';
                 setRenaming(undefined);
               },
@@ -1458,12 +1449,13 @@ window.__ModuleLoader__.load({
     }
 
     function ModelsPanel({ t, models }) {
-      const { state, data, draft, edit, locked } = models;
+      const { state, data, draft, edit, locked, message } = models;
       const [query, setQuery] = useState('');
       const [filter, setFilter] = useState('all');
       // Which series are unfolded. While looking for something every match is, except those folded since.
       const [unfolded, setUnfolded] = useState(undefined);
       const [folded, setFolded] = useState({});
+      const [hiddenAt, setHiddenAt] = useState(undefined);
       if (!data || !draft) return h(Pending, { t, state });
 
       if (!data.models.length) return h('p', { className: 'mgo-empty' }, t.noModels);
@@ -1474,8 +1466,8 @@ window.__ModuleLoader__.load({
         all: () => true,
         recommended: (m) => m.recommended,
         vision: (m) => m.image,
-        // A model turned on again stays in sight until it is saved.
-        hidden: (m) => !m.shown || !draft.shown.has(m.id),
+        // A model turned on here stays in sight until the filter is picked again.
+        hidden: (m) => hiddenAt?.has(m.id) || !draft.shown.has(m.id),
       }[filter];
       const found = data.models.filter((m) => passes(m) && words.every((w) => `${m.id} ${draft.names[m.id] || m.defaultName} ${familyOf(m.id).names.join(' ')}`.toLowerCase().includes(w)));
       const groups = [...FAMILIES, OTHER].map((family) => {
@@ -1485,13 +1477,13 @@ window.__ModuleLoader__.load({
       const first = groups[0]?.family.key;
       const isOpen = (key) => (looking ? !folded[key] : (unfolded ?? { [first]: true })[key] === true);
       const fold = (key) => (looking ? setFolded({ ...folded, [key]: !folded[key] }) : setUnfolded({ ...(unfolded ?? { [first]: true }), [key]: !isOpen(key) }));
-      const tick = (want, among = found) => {
-        const shown = new Set(draft.shown);
+      const tick = (want, among = found) => edit((was) => {
+        const shown = new Set(was.shown);
         for (const m of among) { if (want(m)) shown.add(m.id); else shown.delete(m.id); }
-        edit({ shown });
-      };
+        return { shown };
+      });
       const look = (set) => (value) => { set(value); setFolded({}); };
-      const pill = (value, label) => h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': filter === value, onClick: () => look(setFilter)(value) }, label);
+      const pill = (value, label) => h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': filter === value, onClick: () => { setHiddenAt(new Set(data.models.filter((m) => !draft.shown.has(m.id)).map((m) => m.id))); look(setFilter)(value); } }, label);
       const bulk = (label, onClick, more = {}) => h('button', { type: 'button', className: 'mgo-btn quiet', disabled: locked || !found.length, onClick, ...more }, label);
 
       const group = ({ family, models: mine }) => {
@@ -1528,7 +1520,8 @@ window.__ModuleLoader__.load({
           bulk(t.tickAll, () => tick(() => true)),
           bulk(t.tickNone, () => tick(() => false)),
           data.models.some((m) => m.recommended) ? bulk(t.tickRecommended, () => tick((m) => m.recommended), { disabled: locked || !found.some((m) => m.recommended), title: t.recommendedHint }) : null,
-          data.untouched && !models.dirty ? null : bulk(t.reset, () => edit({ shown: new Set(data.models.map((m) => m.id)), names: {}, showNew: true, reset: !data.untouched }), { disabled: locked })),
+          data.untouched ? null : bulk(t.reset, () => edit({ shown: new Set(data.models.map((m) => m.id)), names: {}, showNew: true, reset: !data.untouched }), { disabled: locked })),
+        message ? h('p', { key: 'failed', className: 'mgo-notice bad mgo-save-failed', role: 'alert' }, message.text) : null,
         draft.shown.size ? null : h('p', { key: 'none-shown', className: 'mgo-notice warn', role: 'status' }, t.allHidden),
         groups.length ? h('div', { key: 'groups', className: 'mgo-groups' }, groups.map(group)) : h('p', { key: 'none', className: 'mgo-empty', role: 'status' }, t.none),
         // With a list in the config file, what the site adds never arrives here by itself.
@@ -1610,21 +1603,6 @@ window.__ModuleLoader__.load({
       ];
     }
 
-    /** Appears with the first change and says how the saving went. */
-    function SaveBar({ t, models }) {
-      const { data, draft, dirty, busy, message, changed } = models;
-      const bar = useRef(null);
-      if (!dirty && !busy && !message) return null;
-      const save = () => void models.save().then(() => bar.current?.focus());
-      return h('div', { ref: bar, className: 'mgo-save', tabIndex: -1, role: 'group', 'aria-label': t.tabModels },
-        h('div', { className: 'mgo-grow' },
-          message ? h(Message, { value: message })
-            : h('span', { role: 'status' }, draft?.reset && !changed ? t.unsavedReset : t.unsaved(changed),
-              data && draft ? h('span', { className: 'mgo-count mgo-dim' }, ` · ${t.modelsCount(draft.shown.size, data.models.length)}`) : null)),
-        dirty ? h('button', { type: 'button', className: 'mgo-btn', disabled: busy, onClick: models.discard }, t.discard) : null,
-        dirty || busy ? h('button', { type: 'button', className: 'mgo-btn primary', disabled: models.locked, onClick: save }, busy ? t.savingShort : t.saveModels) : null);
-    }
-
     // ------------------------------------------------------------------ image tool
 
     /** The switch and the chosen model, shared by the top of the page and the image tab. */
@@ -1641,32 +1619,36 @@ window.__ModuleLoader__.load({
       const problem = data?.problem;
       const gone = Boolean(data?.model) && !problem && !data.models.includes(data.model) && model === data.model;
 
-      // One write at a time, and only the newest: arrow keys can move through several models quickly.
-      const store = (next, text) => {
+      // Both stored as soon as they change, quietly. One write at a time, and only the newest:
+      // arrow keys can move through several models quickly. A failed write puts back what is stored.
+      const now = useRef({});
+      now.current = { enabled, model };
+      const store = (change) => {
+        const next = { ...now.current, ...change };
+        now.current = next;
         const mine = turn.current += 1;
         setMessage(undefined);
         queue.current = queue.current.then(async () => {
           if (mine !== turn.current) return;
-          let said;
+          let failed;
           try {
             await call('saveImage', next);
-            said = { kind: 'ok', text };
           } catch (error) {
-            said = { kind: 'bad', text: t.saveFailed(describe(t, error)) };
+            failed = { kind: 'bad', text: t.saveFailed(describe(t, error)) };
           }
           if (mine !== turn.current) return;
-          if (said.kind === 'ok') await state.load();
+          if (!failed) await state.load();
           if (mine !== turn.current) return;
-          if (said.kind === 'ok' || enabled) setPicked(undefined);
+          setPicked(undefined);
           setWanted(undefined);
-          setMessage(said);
+          setMessage(failed);
         });
       };
       return {
         state, data, model, enabled, problem, gone, message,
         blocked: !enabled && Boolean(problem || !model || gone),
-        toggle: (on) => { setWanted(on); store({ enabled: on, model }, on ? t.imageOn : t.imageOff); },
-        pick: (next) => { setPicked(next); setMessage(undefined); if (enabled) store({ enabled: true, model: next }, t.imageModelSaved); },
+        toggle: (on) => { setWanted(on); store({ enabled: on }); },
+        pick: (next) => { setPicked(next); store({ model: next }); },
       };
     }
 
@@ -1684,7 +1666,7 @@ window.__ModuleLoader__.load({
         h('div', { key: 'head', className: 'mgo-row' },
           h('div', { className: 'mgo-grow' }, h('h3', { className: 'mgo-title' }, t.imageTitle), h('p', { className: 'mgo-note' }, t.imageIntro)),
           data ? h(ImageSwitch, { t, image, feeId: 'mgo-image-fee' }) : null),
-        h('p', { key: 'fee', id: 'mgo-image-fee', className: 'mgo-notice warn' }, t.imageFee),
+        h('p', { key: 'fee', id: 'mgo-image-fee', className: 'mgo-note' }, t.imageFee),
         image.message ? h('div', { key: 'message', className: `mgo-notice ${image.message.kind}`, role: image.message.kind === 'bad' ? 'alert' : 'status' }, image.message.text) : null,
         gone ? h('p', { key: 'gone', className: 'mgo-notice bad' }, t.imageGoneHint) : null,
         !data ? h(Pending, { key: 'wait', t, state })
@@ -1889,8 +1871,7 @@ window.__ModuleLoader__.load({
           key: id, id: `mgo-tab-${id}`, type: 'button', className: 'mgo-tab', role: 'tab', 'aria-selected': tab === id, 'aria-controls': `mgo-panel-${id}`, tabIndex: tab === id ? 0 : -1, onClick: () => setTab(id),
         }, label))),
         // All stay mounted: a search, a result or a half-typed name survives a look at another tab.
-        tabs.map(([id, , draw]) => h('div', { key: id, id: `mgo-panel-${id}`, className: 'mgo-panel', role: 'tabpanel', 'aria-labelledby': `mgo-tab-${id}`, hidden: tab !== id }, draw())),
-        h(SaveBar, { t, models }));
+        tabs.map(([id, , draw]) => h('div', { key: id, id: `mgo-panel-${id}`, className: 'mgo-panel', role: 'tabpanel', 'aria-labelledby': `mgo-tab-${id}`, hidden: tab !== id }, draw())));
     }
 
     const ModelGoConfigPage = (props) => (props.view === 'summary' ? strings().summary : h(ModelGoPage, { modelgo: props.modelgo }));

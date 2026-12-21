@@ -19,6 +19,31 @@ const host = (over = {}) => {
   };
   return async (name) => (answers[name]?.refuse ? { ok: false, error: answers[name].refuse } : { ok: true, value: answers[name] ?? {} });
 };
+/**
+ * A Host that keeps what is stored: the models list reads back what saveModels
+ * wrote. `gate`, when given, holds each write until the test lets it through.
+ */
+const keeper = (list, { gate, fail, more = {} } = {}) => {
+  const stored = { models: list.map((m) => ({ ...m })), showNew: true, untouched: true, pinned: 0, writable: true };
+  const state = { stored, writes: [], inFlight: 0, most: 0 };
+  state.answer = async (name, payload) => {
+    if (name !== 'saveModels') return host({ models: structuredClone(stored), ...more })(name);
+    state.writes.push(structuredClone(payload));
+    state.inFlight += 1;
+    state.most = Math.max(state.most, state.inFlight);
+    try {
+      if (gate) await gate();
+      if (fail?.(payload)) return { ok: false, error: { message: 'disk is full' } };
+      if (payload.reset) { for (const m of stored.models) Object.assign(m, { shown: true, name: '' }); stored.showNew = true; stored.untouched = true; } else {
+        for (const m of stored.models) Object.assign(m, { shown: payload.shown.includes(m.id), name: (payload.names[m.id] ?? '').trim() });
+        stored.showNew = payload.showNew;
+        stored.untouched = false;
+      }
+      return { ok: true, value: {} };
+    } finally { state.inFlight -= 1; }
+  };
+  return state;
+};
 const open = async (options) => { const client = loadClient(options); const page = client.mount(PAGE, { view: 'page' }); await page.settle(); return { ...client, page }; };
 const within = (node, test) => [node.children].flat(Infinity).filter((n) => n && typeof n === 'object').flatMap((n) => [...(test(n) ? [n] : []), ...within(n, test)]);
 const panel = (page, id) => page.find((n) => n.props.id === `mgo-panel-${id}`)[0];
@@ -174,12 +199,13 @@ test('every model has a mark, and one nobody here knows is still listed', async 
 
 test('a series is switched as a whole, and only what the filter shows', async () => {
   const models = [model('claude-a', { image: true }), model('claude-b'), model('gpt-a')];
-  const { page } = await open({ lang: 'zh', answer: host({ models: { models, showNew: true, untouched: true, pinned: 0, writable: true } }) });
+  const host = keeper(models);
+  const { page } = await open({ lang: 'zh', answer: host.answer });
   const all = () => page.find((n) => n.props.id === 'mgo-all-claude')[0];
   all().props.onChange();
   await page.settle();
   assert.match(page.text(), /Claude 显示 0 \/ 2/);
-  assert.match(page.text(), /有 2 处修改未保存/);
+  assert.deepEqual(host.writes, [{ shown: ['gpt-a'], names: {}, showNew: true }], 'stored at once');
   button(page, /^可看图$/).props.onClick();
   await page.settle();
   all().props.onChange();
@@ -190,20 +216,40 @@ test('a series is switched as a whole, and only what the filter shows', async ()
   assert.equal(all().props.checked, false);
 });
 
-test('the charge is stated beside both switches, which start off', async () => {
-  for (const [lang, fee, short] of [['zh', /每生成一张图，都按 ModelGo 的价格从你的账户扣费/, /每张都扣费/], ['en', /every image is charged to your account at ModelGo prices/, /each one is charged/]]) {
+test('the image card says only on or off; the price is one grey line under the switch; both start off', async () => {
+  for (const [lang, fee, short] of [['zh', '按张计费，价格见价格页', '生图'], ['en', 'Charged per image. See the Prices tab for rates.', 'Images']]) {
     const { page, calls } = await open({ lang, answer: host() });
     const switches = () => page.find((n) => n.props.role === 'switch' && /^mgo-image/.test(n.props['aria-describedby'] ?? ''));
     assert.equal(switches().length, 2);
     for (const [i, said] of [short, fee].entries()) {
       assert.equal(switches()[i].props.checked, false);
-      assert.match(page.find((n) => n.props.id === switches()[i].props['aria-describedby'])[0].children.join(''), said);
+      assert.equal(page.find((n) => n.props.id === switches()[i].props['aria-describedby'])[0].children.join(''), said);
     }
+    const [line] = page.find((n) => n.props.id === 'mgo-image-fee');
+    assert.equal(line.props.className, 'mgo-note', 'a grey line, not a warning');
+    assert.equal(page.find((n) => /mgo-notice warn/.test(n.props.className ?? '') && /charged|扣费|费用/.test(n.children.join(''))).length, 0);
+    assert.doesNotMatch(page.text(), /每张都扣费|each one is charged/);
     switches()[0].props.onChange({ target: { checked: true } });
     await page.settle();
     assert.deepEqual(calls.find((c) => c.method === 'modelgo.saveImage').payload, { enabled: true, model: 'gpt-image-2' });
-    assert.equal(panel(page, 'image').props.hidden, false, 'turning it on at the top leads to the full notice and the model');
+    assert.equal(panel(page, 'image').props.hidden, false, 'turning it on at the top leads to the model');
+    assert.equal(within(panel(page, 'image'), (n) => /mgo-notice/.test(n.props.className ?? '')).length, 0, 'no word when it worked');
   }
+});
+
+test('an image model picked while the tool is off is stored at once, and a failed write puts the switch back', async () => {
+  const image = { available: true, enabled: false, model: 'gpt-image-2', dir: '/images', models: ['gpt-image-2', 'flux-2'], unread: 0 };
+  const { page, calls } = await open({ lang: 'zh', answer: async (name, payload) => (name === 'saveImage' && payload.enabled ? { ok: false, error: { message: 'disk is full' } } : host({ image })(name)) });
+  const radio = (id) => page.find((n) => n.props.name === 'mgo-image-model' && n.props.value === id)[0];
+  radio('flux-2').props.onChange();
+  await page.settle();
+  assert.deepEqual(calls.filter((c) => c.method === 'modelgo.saveImage').map((c) => c.payload), [{ enabled: false, model: 'flux-2' }]);
+  const [toggle] = within(panel(page, 'image'), (n) => n.props.role === 'switch');
+  toggle.props.onChange({ target: { checked: true } });
+  await page.settle();
+  assert.equal(within(panel(page, 'image'), (n) => n.props.role === 'switch')[0].props.checked, false, 'back where it was');
+  assert.match(page.text(), /没有保存：disk is full/);
+  assert.equal(page.find((n) => n.type === 'button' && /^(保存|放弃)$/.test(n.children.join(''))).length, 0);
 });
 
 test('the switch can be turned off while the site is unreachable, and is absent without a tool registry', async () => {
@@ -216,33 +262,95 @@ test('the switch can be turned off while the site is unreachable, and is absent 
   assert.doesNotMatch(none.page.text(), /each one is charged/);
 });
 
-test('only what the user changed is saved, and what happens to new models is spelled out', async () => {
-  const { page, calls } = await open({ lang: 'zh', answer: host() });
+test('every change is stored the moment it is made, with nothing to save or discard', async () => {
+  const host = keeper([model('a', { recommended: true }), model('b'), model('c')]);
+  const { page, calls } = await open({ lang: 'zh', answer: host.answer });
   assert.match(page.text(), /站点新上的模型 自动显示 站点上新后，直接出现在选择器里。 先不显示 留在这个列表里，等你打开后才出现。/);
-  assert.equal(button(page, /^保存$/), undefined, 'nothing to save yet');
+  const noBar = () => {
+    assert.equal(page.find((n) => n.type === 'button' && /^(保存|放弃)$/.test(n.children.join(''))).length, 0);
+    assert.doesNotMatch(page.text(), /未保存|已保存/);
+  };
+  noBar();
   button(page, /^只留推荐$/).props.onClick();
   await page.settle();
   assert.match(page.text(), /显示 1 \/ 3/);
-  button(page, /^保存$/).props.onClick();
+  assert.deepEqual(host.writes.at(-1), { shown: ['a'], names: {}, showNew: true });
+  noBar();
+  switchFor(page, 'b').props.onChange({ target: { checked: true } });
   await page.settle();
-  assert.deepEqual(calls.find((c) => c.method === 'modelgo.saveModels').payload, { shown: ['a'], names: {}, showNew: true });
+  assert.deepEqual(host.writes.at(-1), { shown: ['a', 'b'], names: {}, showNew: true });
+  page.find((n) => n.props.name === 'mgo-new-models' && n.props.checked === false)[0].props.onChange();
+  await page.settle();
+  assert.deepEqual(host.writes.at(-1), { shown: ['a', 'b'], names: {}, showNew: false });
+  assert.equal(host.stored.showNew, false);
+  noBar();
+  assert.equal(calls.filter((c) => c.method === 'modelgo.saveModels').length, 3);
 });
 
-test('restoring defaults waits for the save like any other change', async () => {
-  const models = [model('a', { name: 'Mine' }), model('b', { shown: false })];
-  const { page, calls } = await open({ lang: 'zh', answer: host({ models: { models, showNew: false, untouched: false, pinned: 0, writable: true } }) });
+test('a name is stored when the field is left, not on every key', async () => {
+  const host = keeper([model('a'), model('b')]);
+  const { page } = await open({ lang: 'zh', answer: host.answer });
+  page.find((n) => n.props['aria-label'] === '改名: a')[0].props.onClick();
+  await page.settle();
+  const field = () => page.find((n) => n.props['aria-label'] === 'a 的显示名称')[0];
+  for (const value of ['M', 'Mi', 'Mine ']) { field().props.onChange({ target: { value } }); await page.settle(); }
+  assert.equal(host.writes.length, 0);
+  field().props.onKeyDown({ key: 'Enter', nativeEvent: {}, preventDefault() {} });
+  await page.settle();
+  assert.deepEqual(host.writes, [{ shown: ['a', 'b'], names: { a: 'Mine ' }, showNew: true }]);
+  assert.equal(host.stored.models[0].name, 'Mine');
+});
+
+test('quick changes in a row are stored one write at a time, and none is lost', async () => {
+  const waiting = [];
+  const host = keeper([model('a'), model('b'), model('c'), model('d')], { gate: () => new Promise((go) => waiting.push(go)) });
+  const { page } = await open({ lang: 'zh', answer: host.answer });
+  // Three switches before the page draws again, and a fourth while the first write is still out.
+  for (const id of ['a', 'b', 'c']) switchFor(page, id).props.onChange({ target: { checked: false } });
+  await page.settle();
+  switchFor(page, 'd').props.onChange({ target: { checked: false } });
+  page.find((n) => n.props.name === 'mgo-new-models' && n.props.checked === false)[0].props.onChange();
+  await page.settle();
+  assert.equal(host.writes.length, 1, 'the next write waits for the one out');
+  while (waiting.length) { waiting.shift()(); await page.settle(); }
+  assert.equal(host.most, 1);
+  assert.deepEqual(host.writes, [{ shown: ['d'], names: {}, showNew: true }, { shown: [], names: {}, showNew: false }]);
+  assert.deepEqual(host.stored.models.map((m) => m.shown), [false, false, false, false]);
+  assert.deepEqual(['a', 'b', 'c', 'd'].map((id) => switchFor(page, id).props.checked), [false, false, false, false]);
+  assert.equal(page.find((n) => n.props.name === 'mgo-new-models' && n.props.checked === true)[0].props.value, undefined);
+  assert.equal(page.find((n) => n.props.role === 'alert').length, 0);
+});
+
+test('a write that fails puts the switches back and says why, in one line', async () => {
+  for (const lang of LANGS) {
+    const host = keeper([model('claude-a'), model('claude-b')], { fail: (p) => p.shown.length === 2 });
+    const { page } = await open({ lang, answer: host.answer });
+    switchFor(page, 'claude-a').props.onChange({ target: { checked: false } });
+    await page.settle();
+    assert.equal(switchFor(page, 'claude-a').props.checked, false, 'the first one was stored');
+    page.find((n) => n.props.id === 'mgo-all-claude')[0].props.onChange();
+    await page.settle();
+    assert.deepEqual(['claude-a', 'claude-b'].map((id) => switchFor(page, id).props.checked), [false, true]);
+    const alerts = page.find((n) => n.props.role === 'alert');
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0].children.join(''), lang === 'zh' ? /^没有保存：disk is full$/ : /^Not saved: disk is full$/);
+    // The next change that works clears it.
+    switchFor(page, 'claude-b').props.onChange({ target: { checked: false } });
+    await page.settle();
+    assert.equal(page.find((n) => n.props.role === 'alert').length, 0);
+  }
+});
+
+test('restoring defaults is stored at once like any other change', async () => {
+  const host = keeper([model('a', { name: 'Mine' }), model('b', { shown: false })]);
+  host.stored.showNew = false;
+  host.stored.untouched = false;
+  const { page } = await open({ lang: 'zh', answer: host.answer });
   button(page, /^恢复默认$/).props.onClick();
   await page.settle();
-  assert.equal(calls.filter((c) => c.method === 'modelgo.saveModels').length, 0);
-  assert.match(page.text(), /有 3 处修改未保存/);
-  button(page, /^放弃$/).props.onClick();
-  await page.settle();
-  assert.equal(button(page, /^保存$/), undefined);
-  button(page, /^恢复默认$/).props.onClick();
-  await page.settle();
-  button(page, /^保存$/).props.onClick();
-  await page.settle();
-  assert.deepEqual(calls.find((c) => c.method === 'modelgo.saveModels').payload, { reset: true });
+  assert.deepEqual(host.writes, [{ reset: true }]);
+  assert.equal(button(page, /^恢复默认$/), undefined, 'nothing left to restore');
+  assert.deepEqual(['a', 'b'].map((id) => switchFor(page, id).props.checked), [true, true]);
 });
 
 test('nothing can be edited where the configuration is read-only', async () => {
@@ -290,17 +398,22 @@ test('every self-check result has its own explanation, and every problem a next 
 const result = (text, isError = false) => ({ content: [{ type: 'text', text }], isError });
 const SAVED = `Generated 1 image.\n- /images/${FILE} (768x512, 5 KB)`;
 
-test('models a self-check finds show up at once, but never over an edit in progress', async () => {
+test('models a self-check finds show up at once, but never over a name being typed', async () => {
   for (const editing of [false, true]) {
     const list = ['a', 'b'];
     const answer = async (name) => host({ diagnose: { checks: [], text: 'report' }, models: { models: list.map((id) => model(id)), showNew: true, untouched: true, pinned: 0, writable: true } })(name);
     const { page } = await open({ answer });
-    if (editing) { switchFor(page, 'a').props.onChange({ target: { checked: false } }); await page.settle(); }
+    if (editing) {
+      page.find((n) => n.props['aria-label'] === 'Rename: a')[0].props.onClick();
+      await page.settle();
+      page.find((n) => n.props['aria-label'] === 'Display name for a')[0].props.onChange({ target: { value: 'Half' } });
+      await page.settle();
+    }
     list.push('c');
     button(page, /^Run self-check$/).props.onClick();
     await page.settle();
     assert.equal(page.find((n) => /^mgo-show-/.test(n.props.id ?? '')).length, editing ? 2 : 3);
-    assert.equal(switchFor(page, 'a').props.checked, !editing);
+    if (editing) assert.equal(page.find((n) => n.props['aria-label'] === 'Display name for a')[0].props.value, 'Half');
   }
 });
 
