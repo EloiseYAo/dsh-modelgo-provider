@@ -297,3 +297,123 @@ test('a settings call without a JSON body or with another method name is refused
   assert.equal((await post('text/plain', '{}')).status, 415);
   assert.equal((await post('application/json', '{"type":"client-request","rpcId":"1","method":"modelgo.models"}')).status, 400);
 }));
+
+// ------------------------------------------------------------------ prices
+const costOf = async (plugin, id) => (await plugin.adapter.bind('modelgo')).resolved.items.find((r) => r.model.id === id).model.cost;
+
+test('models carry the site\'s list price once the catalog is read, and the catalog never gets the key', withMock({ models: ['gpt-5', 'long-context-demo', 'not-in-catalog'] }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const first = await costOf(plugin, 'gpt-5');
+  assert.deepEqual(first, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, 'a chat never waits for the price list');
+  const answer = await plugin.call('pricing');
+  assert.equal(answer.ok, true);
+  assert.equal(answer.value.currency, 'USD');
+  assert.deepEqual(Object.keys(answer.value.prices), ['gpt-5', 'long-context-demo']);
+  assert.deepEqual(answer.value.unpriced, [{ id: 'not-in-catalog', reason: 'unlisted' }]);
+  assert.equal(answer.value.url, `${mock.origin}/api/v1/catalog/models`);
+  assert.deepEqual(await costOf(plugin, 'gpt-5'), { input: 1.25, output: 10, cacheRead: 0.125, cacheWrite: 0 });
+  assert.deepEqual((await costOf(plugin, 'long-context-demo')).tiers, [{ inputTokensAbove: 127_999, input: 4, output: 16, cacheRead: 0.4, cacheWrite: 0 }]);
+  assert.deepEqual(await costOf(plugin, 'not-in-catalog'), { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+  const rows = (await plugin.call('models')).value.models;
+  assert.equal(rows.find((m) => m.id === 'gpt-5').price.output, 10);
+  assert.equal(rows.find((m) => m.id === 'not-in-catalog').price, undefined);
+  const catalogCalls = mock.seen.filter((s) => s.catalog);
+  assert.ok(catalogCalls.length > 0 && catalogCalls.every((s) => s.authorization === undefined));
+  assert.doesNotMatch(answer.raw, /mgk_/);
+}));
+
+test('an unreachable catalog costs nothing but the estimate', withMock({ catalog: null }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  assert.deepEqual(await pickerOf(plugin), ['gpt-5|gpt-5', 'claude-sonnet-5|claude-sonnet-5']);
+  const answer = await plugin.call('pricing');
+  assert.equal(answer.ok, true);
+  assert.equal(answer.value.problem.code, 'SERVER');
+  assert.deepEqual(await costOf(plugin, 'gpt-5'), { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+}));
+
+test('with estimates switched off the catalog is never asked', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, {}, { pricing: { enabled: false } }) });
+  await plugin.adapter.listModels('modelgo');
+  assert.deepEqual((await plugin.call('pricing')).value, { enabled: false });
+  assert.equal(mock.seen.filter((s) => s.catalog).length, 0);
+}));
+
+test('prices are listed before a key is saved', withMock({}, async (mock) => {
+  const plugin = startPlugin({ config: at(mock) });
+  const { value } = await plugin.call('pricing');
+  assert.equal(value.keyed, false);
+  assert.deepEqual(Object.keys(value.prices), ['gpt-5', 'claude-sonnet-5', 'long-context-demo', 'peak-demo']);
+}));
+
+test('a model list that cannot be read is told apart from a missing key', withMock({}, async (mock) => {
+  const refused = (await startPlugin({ key: 'mgk_wrong_key_000000001', config: at(mock) }).call('pricing')).value;
+  assert.deepEqual([refused.keyed, refused.listFailed], [false, true]);
+  const keyless = (await startPlugin({ config: at(mock) }).call('pricing')).value;
+  assert.deepEqual([keyless.keyed, keyless.listFailed], [false, undefined]);
+}));
+
+// ------------------------------------------------------------------ usage records
+/** One finished call through the plugin's adapter, with the inner adapter reporting `usage`. */
+const chatOnce = async (plugin, { model = 'gpt-5', sessionId = 'sess-1', usage, purpose } = {}) => {
+  const { inner } = await plugin.adapter.bind('modelgo');
+  inner.stream = async function* () {
+    yield { type: 'text-delta', index: 0, text: 'pong' };
+    if (usage) yield { type: 'usage', usage };
+    yield { type: 'finish', reason: 'stop' };
+  };
+  const chunks = [];
+  for await (const chunk of plugin.adapter.stream({ provider: 'modelgo', model, sessionId, purpose, reasoningEffort: 'high', signal })) chunks.push(chunk);
+  return chunks;
+};
+const usageFile = () => path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'usage-modelgo.jsonl');
+const settle = () => new Promise((done) => setTimeout(done, 30));
+
+test('each finished call is recorded with its estimate; nothing of the conversation is kept', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await plugin.call('pricing');
+  const chunks = await chatOnce(plugin, { usage: { inputTokens: 1000, outputTokens: 200, cacheReadTokens: 4000, cacheWriteTokens: 0 } });
+  assert.deepEqual(chunks.map((c) => c.type), ['text-delta', 'usage', 'finish'], 'the stream passes through untouched');
+  await chatOnce(plugin, { model: 'claude-sonnet-5', sessionId: 'sess-2', usage: { inputTokens: 10, outputTokens: 5 }, purpose: 'title' });
+  await chatOnce(plugin, { model: 'gpt-5', usage: undefined });
+  await settle();
+  const lines = fs.readFileSync(usageFile(), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(lines.length, 2, 'a call that reports no usage is not counted');
+  assert.deepEqual(Object.keys(lines[0]).sort(), ['c', 'cr', 'cw', 'i', 'm', 'o', 's', 't']);
+  assert.equal(lines[0].c, (1000 * 1.25 + 4000 * 0.125 + 200 * 10) / 1e6);
+  assert.equal(lines[1].p, 'title');
+  assert.doesNotMatch(fs.readFileSync(usageFile(), 'utf8'), /pong|mgk_/);
+  assert.equal(fs.statSync(usageFile()).mode & 0o777, 0o600);
+
+  const { value } = await plugin.call('usage', { range: 'today' });
+  assert.equal(value.enabled, true);
+  assert.equal(value.total.calls, 2);
+  assert.equal(value.total.sessions, 2);
+  assert.deepEqual(value.byModel.map((m) => m.model), ['gpt-5', 'claude-sonnet-5']);
+  assert.deepEqual(value.bySession.map((s) => s.sessionId).sort(), ['sess-1', 'sess-2']);
+  assert.equal(value.recent[0].model, 'claude-sonnet-5');
+  assert.equal(value.series.points.length, 24);
+  assert.ok(value.total.saved > 0, 'cache reads saved money against the input price');
+
+  // Kept across a restart of the plugin.
+  const again = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  assert.equal((await again.call('usage', { range: 'all' })).value.total.calls, 2);
+  assert.deepEqual((await again.call('usageClear')).value, { cleared: true });
+  assert.equal(fs.existsSync(usageFile()), false);
+  assert.equal((await again.call('usage')).value.kept, 0);
+}));
+
+test('a call made before prices were read is priced when the page asks', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(plugin, { usage: { inputTokens: 1_000_000, outputTokens: 0 } });
+  await settle();
+  assert.equal(JSON.parse(fs.readFileSync(usageFile(), 'utf8')).c, undefined);
+  assert.equal((await plugin.call('usage')).value.total.cost, 1.25);
+}));
+
+test('with estimates switched off nothing is recorded and the page says so', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, {}, { pricing: { enabled: false } }) });
+  await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 5 } });
+  await settle();
+  assert.equal(fs.existsSync(usageFile()), false);
+  assert.deepEqual((await plugin.call('usage')).value, { enabled: false });
+}));

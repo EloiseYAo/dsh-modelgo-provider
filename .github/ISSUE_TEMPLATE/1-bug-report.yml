@@ -15,7 +15,7 @@ body:
     attributes:
       label: Plugin version · 插件版本
       description: Shown under Plugins → ModelGo. 在「插件 → ModelGo」页面可以看到。
-      placeholder: "0.5.0"
+      placeholder: "0.6.0"
     validations:
       required: true
   - type: input
