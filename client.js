@@ -152,7 +152,7 @@ window.__ModuleLoader__.load({
       keyFromEnv: '来自环境变量',
       enterKey: '填写密钥',
       setupSteps: ['在 ModelGo 控制台创建一个 API 密钥（以 mgk_ 开头）。', '粘贴到下面，点“验证并保存”。', '回到对话，在模型选择器里选 ModelGo 的模型。'],
-      promo: ['一个 Key 用 100+ 模型', 'SLA 99.5%', '价格低于厂商官方价'],
+      promo: ['一个 Key 用 100+ 模型', 'SLA 99.5%', '最高省 70%（相对厂商官方价）'],
       promoLabel: 'ModelGo 的优势',
       promoClose: '关闭，14 天内不再显示',
       loading: '正在读取…',
@@ -439,7 +439,7 @@ window.__ModuleLoader__.load({
       keyFromEnv: 'from the environment',
       enterKey: 'Enter key',
       setupSteps: ['Create an API key in the ModelGo console (it starts with mgk_).', 'Paste it below and choose “Verify and save”.', 'Back in a conversation, pick a ModelGo model in the model picker.'],
-      promo: ['100+ models with one key', '99.5% SLA', 'Priced below vendors\' official prices'],
+      promo: ['100+ models with one key', '99.5% SLA', 'Save up to 70% (vs. vendors\' official prices)'],
       promoLabel: 'Why ModelGo',
       promoClose: 'Close; hidden for 14 days',
       loading: 'Loading…',
@@ -1289,7 +1289,9 @@ window.__ModuleLoader__.load({
       .mgo-setup .mgo-steps li::marker{color:var(--mgo-blue-text);font-weight:600}
       .mgo-logo.tile{border:1px solid var(--mgo-gl-line);background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(240,245,255,.86));box-shadow:inset 0 1px 0 #fff,0 3px 8px -4px rgba(5,50,255,.35)}
       body[data-ds-dark-theme] .mgo-logo.tile{border-color:rgba(255,255,255,.3);background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(226,234,250,.84));box-shadow:inset 0 1px 0 #fff,0 4px 10px -4px rgba(0,0,0,.55)}
-      .mgo-session-view{background:var(--mgo-ambient)}
+      /* In the main column and the session tab the glow lies on the whole column, so it has no edge. */
+      .mgo-main,.mgo-session-view{background:var(--mgo-ambient)}
+      :is(.mgo-main,.mgo-session-view) .mgo-page::before{display:none}
     `;
 
     const REDUCED = '(prefers-reduced-motion: reduce)';

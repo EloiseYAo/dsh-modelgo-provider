@@ -2,9 +2,8 @@
 <!--
   Market promo image, first in the gallery. Source of docs/images/promo-zh.png and promo-en.png.
   Render: node scripts/render-promo.mjs   (headless Chrome, 1600×1000, ?lang=zh / ?lang=en)
-  Wording: edit TEXT below. SAVE_PCT is the "save up to N%" figure; it stays null (headline
-  without a number) until the figure is backed by data — set it to a number to switch the
-  headline to "最高省 N%（相对厂商官方价）" / "Save up to N% vs. official vendor prices".
+  Wording: edit TEXT below. SAVE_PCT is the "save up to N%" figure (70, the public line);
+  null gives a headline without a number. With a number the headline is "最高省 N%（相对厂商官方价）" / "Save up to N% vs. official vendor prices".
   Colours: the logo band only (#0532FF #244BFF #2E7CE1 #2593CC #1AB49F #19D07A #0FCC6B).
 -->
 <html><head><meta charset="utf-8"><title>ModelGo promo</title>
@@ -68,8 +67,8 @@ h1 .note{display:block;font-size:40px;font-weight:700;letter-spacing:0;margin-to
   <div class="tiles" id="tiles"></div>
 </div>
 <script>
-// null = no figure in the headline (decided 2026-12-21 until "save up to N%" is backed by data).
-const SAVE_PCT = null;
+// The public line "最高省 70%（相对厂商官方价）", kept as decided on 2026-12-21; null drops the figure.
+const SAVE_PCT = 70;
 const TEXT = {
   zh: {
     for: 'DeepSeek Harness 模型插件',

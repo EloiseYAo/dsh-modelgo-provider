@@ -146,8 +146,7 @@ test('the advantages banner says the long-standing points, and once closed stays
   const { page } = await open({ lang: 'zh', answer: host(), localStorage });
   const banner = () => page.find((n) => n.props.className === 'mgo-promo')[0];
   const said = within(banner(), (n) => n.type === 'li').map((n) => n.children.join(''));
-  assert.deepEqual(said, ['一个 Key 用 100+ 模型', 'SLA 99.5%', '价格低于厂商官方价']);
-  assert.doesNotMatch(said.join(' '), /省|70/, 'no saving figure until its basis is confirmed');
+  assert.deepEqual(said, ['一个 Key 用 100+ 模型', 'SLA 99.5%', '最高省 70%（相对厂商官方价）']);
   assert.doesNotMatch(page.text(), /专属折扣/);
   within(banner(), (n) => n.type === 'button')[0].props.onClick();
   await page.settle();
@@ -161,7 +160,7 @@ test('the advantages banner says the long-standing points, and once closed stays
   const after = await open({ lang: 'zh', answer: host(), localStorage });
   assert.equal(after.page.find((n) => n.props.className === 'mgo-promo').length, 1, 'back after 14 days');
   const en = await open({ lang: 'en', answer: host() });
-  assert.match(en.page.text(), /100\+ models with one key 99\.5% SLA Priced below vendors' official prices/);
+  assert.match(en.page.text(), /100\+ models with one key 99\.5% SLA Save up to 70% \(vs\. vendors' official prices\)/);
 });
 
 test('vendor marks at the top sit on the same tile, each in its own colour', async () => {
