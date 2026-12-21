@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CATALOG } from '../scripts/mock-gateway.mjs';
-import { Pricing, catalogUrlFor, estimateCall, parseCatalog, parsePrice, piCost, ratesFor, wallMinutes } from '../lib/pricing.js';
+import { Pricing, catalogUrlFor, estimateCall, parseCatalog, parsePrice, piCost, priceRow, ratesFor, wallMinutes } from '../lib/pricing.js';
 
 const at = (iso) => Date.parse(iso);
 const item = (model_id, pricing, extra = {}) => ({ model_id, output_modalities: ['text'], pricing: { currency: 'USD', mode: 'token', per_call_price: '0', cache_read_per_1m: '0', ...pricing }, free: false, ...extra });
@@ -148,4 +148,18 @@ test('a failed read keeps what was there and is tried again soon; a cursor that 
   pricing.peek('modelgo', url);
   await pricing.settled();
   assert.equal(calls, 2, 'the same cursor twice ends the paging');
+});
+
+test('a recorded call priced again: its estimate, the base price without band or peak, and what the cache saved', () => {
+  const { prices } = parseCatalog(CATALOG);
+  const long = prices['long-context-demo'];
+  const big = { t: Date.parse('2026-12-21T02:00:00Z'), i: 100_000, cr: 50_000, cw: 0, o: 1000 };
+  const r = priceRow(long, big);
+  assert.equal(r.cost, estimateCall(long, { inputTokens: 100_000, cacheReadTokens: 50_000, outputTokens: 1000 }, big.t).cost);
+  assert.ok(Math.abs(r.base - (100_000 * 2 + 50_000 * 0.2 + 1000 * 8) / 1e6) < 1e-12, 'the band from zero');
+  assert.ok(r.cost > r.base, 'the long-context band costs more');
+  assert.ok(Math.abs(r.saved - 50_000 * (4 - 0.4) / 1e6) < 1e-12, 'saved against the input price of the band that applied');
+  const peak = prices['peak-demo'];
+  const atPeak = priceRow(peak, { t: Date.parse('2026-12-21T02:00:00Z'), i: 1_000_000, cr: 0, cw: 0, o: 0 });
+  assert.deepEqual([atPeak.cost, atPeak.base, atPeak.saved], [2, 0.5, 0]);
 });

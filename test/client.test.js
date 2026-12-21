@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadClient } from './support/browser.js';
+import { summarize } from '../lib/usage.js';
 
 const PAGE = 'plugins.bundle.config#@model-go/dsh-modelgo-provider';
 const TOOL = 'tool.call.toolview#modelgo_generate_image';
@@ -351,30 +352,109 @@ test('under each turn: its estimated cost and the conversation\'s so far, priced
 });
 
 const ENTRY = 'sidebar.panellist#modelgo-usage';
-const USAGE = 'main#modelgo-usage';
+const USAGE_SLOT = 'main#modelgo-usage';
 const ticks = async (n = 5) => { for (let i = 0; i < n; i += 1) await new Promise((done) => setImmediate(done)); };
 
-test('the sidebar has a "ModelGo usage" entry that opens the Costs tab in the main column', async () => {
-  for (const [lang, label, tab] of [['zh', 'ModelGo 用量', '费用'], ['en', 'ModelGo usage', 'Costs']]) {
-    const client = loadClient({ lang, answer: host({ pricing: TABLE }) });
-    await ticks();
-    const entry = client.slots.get(ENTRY);
-    assert.ok(entry, `${lang}: the entry is registered`);
-    assert.equal(entry.options.label(), label);
-    assert.ok(client.slots.has(USAGE), `${lang}: so is the panel it opens`);
-    const page = client.mount(USAGE);
-    await page.settle();
-    assert.equal(page.find((n) => n.props['aria-selected'] === true)[0].children.join(''), tab);
-    assert.equal(panel(page, 'cost').props.hidden, false);
-    assert.match(page.text(), lang === 'zh' ? /费用按官网标价估算/ : /Your bill is what counts/);
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = Date.now();
+const usageRows = [
+  { t: NOW - 3 * DAY, m: 'gpt-5', s: 'sess-a', i: 2000, o: 400, cr: 8000, cw: 0, c: 0.0075 },
+  { t: NOW - 60_000, m: 'claude-sonnet-5', s: 'sess-b', i: 6200, o: 1350, cr: 18400, cw: 0, c: 0.0441, tier: '20 万以上', tierEn: 'over 200K' },
+  { t: NOW - 30_000, m: 'deepseek-flash', s: 'sess-b', i: 900, o: 300, cr: 0, cw: 0, c: 0.0002, peak: '09:00–12:00' },
+  { t: NOW - 10_000, m: 'odd-one', i: 50, o: 5, cr: 0, cw: 0 },
+];
+const USAGE = (range = '7d') => ({ enabled: true, currency: 'USD', file: '/home/me/.dsh/plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl', ...summarize(usageRows, { now: NOW, range }) });
+const usageHost = (over = {}) => host({ pricing: TABLE, usage: USAGE(), ...over });
+const openUsage = async (options) => {
+  const client = loadClient(options);
+  await ticks();
+  const page = client.mount(USAGE_SLOT);
+  await page.settle();
+  return { ...client, page };
+};
+
+test('the sidebar entry opens the usage page, not the price list', async () => {
+  for (const [lang, label, title] of [['zh', 'ModelGo 用量', /ModelGo 用量/], ['en', 'ModelGo usage', /ModelGo usage/]]) {
+    const { slots, page } = await openUsage({ lang, answer: usageHost() });
+    assert.equal(slots.get(ENTRY).options.label(), label);
+    assert.match(page.text(), title);
+    assert.equal(page.find((n) => n.props.role === 'tab').length, 0, `${lang}: no plugin tabs here`);
   }
+});
+
+test('the usage page: totals, a chart and activity, vendors and models with logos, rules, projects, sessions, the latest calls', async () => {
+  const { page, calls } = await openUsage({ lang: 'zh', answer: usageHost(), services: ['connection', 'uiConversation', 'sessions'], titles: { 'sess-b': { title: '重构支付回调', cwd: '/Users/me/dev/pay/tarspay' }, 'sess-a': { cwd: '/Users/me/dev/ai/modelgo/' } } });
+  const text = page.text();
+  assert.deepEqual(calls.filter((c) => c.method === 'modelgo.usage').map((c) => c.payload), [{ range: '7d' }]);
+  for (const range of ['今天', '近 7 天', '近 30 天', '全部']) assert.match(text, new RegExp(range));
+  assert.match(text, /估算费用 \$0\.0518/, 'the range estimate');
+  assert.match(text, /会话 2 4 次调用/, 'sessions, calls outside a session left out');
+  assert.match(text, /缓存命中 74%/);
+  assert.match(text, /缓存省下/);
+  const names = (key) => within(page.find((n) => n.props.className === `mgo-box mgo-box-${key}`)[0], (n) => n.type === 'strong').map((n) => n.children.join(''));
+  assert.deepEqual(names('vendors'), ['Claude', 'GPT', 'DeepSeek', '其他']);
+  assert.deepEqual(names('models'), ['claude-sonnet-5', 'gpt-5', 'deepseek-flash', 'odd-one']);
+  assert.deepEqual(names('projects'), ['tarspay', 'modelgo', '未知项目']);
+  assert.deepEqual(names('rules'), ['按长上下文档计价的调用', '在高峰时段的调用']);
+  assert.ok(page.find((n) => n.props.className?.startsWith?.('mgo-logo')).length >= 8, 'vendor marks');
+  assert.match(text, /重构支付回调/, 'a session shows by its title');
+  assert.match(text, /#sess-a/, 'one without a title by a short id');
+  assert.match(text, /会话以外的调用/);
+  assert.match(text, /20 万以上/);
+  assert.doesNotMatch(text, /over 200K/);
+  assert.match(text, /高峰时段 09:00–12:00/);
+  assert.match(text, /无价格/);
+  assert.ok(page.find((n) => n.props.className === 'bar').length >= 2, 'the chart has bars on the days with calls');
+  assert.equal(page.find((n) => /^mgo-heat-day l/.test(n.props.className ?? '') && n.props.title).length >= 13 * 7 - 6, true, 'a square a day');
+  // Every amount says it is an estimate, and the page says what it is not.
+  const amounts = page.find((n) => n.props.className === 'mgo-amt');
+  assert.ok(amounts.length > 10);
+  assert.ok(amounts.every((n) => n.props.title === '按官网标价估算，不是实际账单'));
+  assert.match(text, /不是实际账单/);
+  assert.match(text, /不记对话内容和密钥/);
+  assert.match(text, /usage-modelgo\.jsonl/);
+});
+
+test('the usage page in English, empty, and with estimates off', async () => {
+  const en = await openUsage({ lang: 'en', answer: usageHost() });
+  for (const words of [/Last 7 days/, /Last 30 days/, /By vendor/, /By model/, /By project/, /By session/, /Latest calls/, /Usage in range/, /Activity/, /Saved by the cache/, /Long-context and peak prices/, /Estimated at list prices; not your bill/, /They are not your bill/, /over 200K/]) assert.match(en.page.text(), words);
+  assert.doesNotMatch(en.page.text(), /20 万以上/, 'a band is named in the page language');
+
+  const empty = await openUsage({ lang: 'zh', answer: usageHost({ usage: { enabled: true, currency: 'USD', ...summarize([], { now: NOW }) } }) });
+  assert.match(empty.page.text(), /还没有记录/);
+  assert.equal(button(empty.page, /清空记录/), undefined, 'nothing to clear');
+  assert.ok(button(empty.page, /^价格表$/), 'the price list is still one click away');
+
+  const off = loadClient({ answer: host({ pricing: { enabled: false }, usage: { enabled: false } }) });
+  await ticks();
+  assert.equal(off.slots.has(USAGE_SLOT), false);
+});
+
+test('ranges ask again, the price list opens in place, and clearing asks first', async () => {
+  const { page, calls } = await openUsage({ lang: 'en', answer: usageHost({ usageClear: { cleared: true } }) });
+  button(page, /^Today$/).props.onClick();
+  await page.settle();
+  assert.deepEqual(calls.filter((c) => c.method === 'modelgo.usage').map((c) => c.payload.range), ['7d', 'today']);
+
+  button(page, /^Clear records$/).props.onClick();
+  await page.settle();
+  assert.equal(calls.filter((c) => c.method === 'modelgo.usageClear').length, 0, 'not on the first click');
+  button(page, /^Yes, clear every record$/).props.onClick();
+  await page.settle();
+  assert.equal(calls.filter((c) => c.method === 'modelgo.usageClear').length, 1);
+  assert.match(page.text(), /Records cleared/);
+
+  button(page, /^Price list$/).props.onClick();
+  await page.settle();
+  assert.equal(page.find((n) => n.props['aria-selected'] === true)[0].children.join(''), 'Costs');
+  assert.ok(button(page, /Back to usage/));
 });
 
 test('no sidebar entry while cost estimates are off, without the plugin\'s own calls, or on a host without the panel list', async () => {
   const off = loadClient({ answer: host({ pricing: { enabled: false } }) });
   await ticks();
   assert.equal(off.slots.has(ENTRY), false);
-  assert.equal(off.slots.has(USAGE), false);
+  assert.equal(off.slots.has(USAGE_SLOT), false);
 
   const bare = loadClient({ answer: host({ pricing: TABLE }), services: [] });
   await ticks();
@@ -384,7 +464,7 @@ test('no sidebar entry while cost estimates are off, without the plugin\'s own c
   const old = loadClient({ answer: host({ pricing: TABLE }), undeclared: ['sidebar.panellist', 'main'] });
   await ticks();
   assert.equal(old.slots.has(ENTRY), false);
-  assert.equal(old.slots.has(USAGE), false);
+  assert.equal(old.slots.has(USAGE_SLOT), false);
   assert.ok(old.slots.has(PAGE), 'the plugin page is still there');
 
   const failing = loadClient({ answer: async () => ({ ok: false, error: { code: 'boom', message: 'down' } }) });

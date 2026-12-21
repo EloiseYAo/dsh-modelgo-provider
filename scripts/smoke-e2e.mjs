@@ -91,6 +91,14 @@ try {
   assert.equal(prices.prices['gpt-5']?.output, 10, 'the catalog prices were not read');
   console.log(`ok: list prices read from the catalog (${Object.keys(prices.prices).length} priced models), without the key`);
 
+  // Each finished call is recorded for the usage page: counts and estimate, no conversation.
+  const usageText = await readFile(path.join(env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider', 'usage-modelgo.jsonl'), 'utf8');
+  const usage = usageText.trim().split('\n').map((line) => JSON.parse(line));
+  for (const c of cases) assert.ok(usage.some((row) => row.m === c.model && row.i > 0 && row.o > 0), `${c.model}: no usage record`);
+  assert.ok(usage.every((row) => typeof row.s === 'string' && row.s), 'a usage record has no session id');
+  assert.doesNotMatch(usageText, /pong|ping|mgk_/, 'a usage record holds conversation text or the key');
+  console.log(`ok: ${usage.length} calls recorded for the usage page (models, tokens, session ids; no text)`);
+
   await configure('gpt-5', { picker: { showNew: true, hidden: ['gpt-5'] } });
   const hidden = await task('hidden model', 'Reply with the single word ping.');
   assert.match(hidden.stdout, /pong-chat/, `a hidden model must keep answering.\n${hidden.output.slice(-2000)}`);

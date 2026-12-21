@@ -351,3 +351,69 @@ test('a model list that cannot be read is told apart from a missing key', withMo
   const keyless = (await startPlugin({ config: at(mock) }).call('pricing')).value;
   assert.deepEqual([keyless.keyed, keyless.listFailed], [false, undefined]);
 }));
+
+// ------------------------------------------------------------------ usage records
+/** One finished call through the plugin's adapter, with the inner adapter reporting `usage`. */
+const chatOnce = async (plugin, { model = 'gpt-5', sessionId = 'sess-1', usage, purpose } = {}) => {
+  const { inner } = await plugin.adapter.bind('modelgo');
+  inner.stream = async function* () {
+    yield { type: 'text-delta', index: 0, text: 'pong' };
+    if (usage) yield { type: 'usage', usage };
+    yield { type: 'finish', reason: 'stop' };
+  };
+  const chunks = [];
+  for await (const chunk of plugin.adapter.stream({ provider: 'modelgo', model, sessionId, purpose, reasoningEffort: 'high', signal })) chunks.push(chunk);
+  return chunks;
+};
+const usageFile = () => path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'usage-modelgo.jsonl');
+const settle = () => new Promise((done) => setTimeout(done, 30));
+
+test('each finished call is recorded with its estimate; nothing of the conversation is kept', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await plugin.call('pricing');
+  const chunks = await chatOnce(plugin, { usage: { inputTokens: 1000, outputTokens: 200, cacheReadTokens: 4000, cacheWriteTokens: 0 } });
+  assert.deepEqual(chunks.map((c) => c.type), ['text-delta', 'usage', 'finish'], 'the stream passes through untouched');
+  await chatOnce(plugin, { model: 'claude-sonnet-5', sessionId: 'sess-2', usage: { inputTokens: 10, outputTokens: 5 }, purpose: 'title' });
+  await chatOnce(plugin, { model: 'gpt-5', usage: undefined });
+  await settle();
+  const lines = fs.readFileSync(usageFile(), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(lines.length, 2, 'a call that reports no usage is not counted');
+  assert.deepEqual(Object.keys(lines[0]).sort(), ['c', 'cr', 'cw', 'i', 'm', 'o', 's', 't']);
+  assert.equal(lines[0].c, (1000 * 1.25 + 4000 * 0.125 + 200 * 10) / 1e6);
+  assert.equal(lines[1].p, 'title');
+  assert.doesNotMatch(fs.readFileSync(usageFile(), 'utf8'), /pong|mgk_/);
+  assert.equal(fs.statSync(usageFile()).mode & 0o777, 0o600);
+
+  const { value } = await plugin.call('usage', { range: 'today' });
+  assert.equal(value.enabled, true);
+  assert.equal(value.total.calls, 2);
+  assert.equal(value.total.sessions, 2);
+  assert.deepEqual(value.byModel.map((m) => m.model), ['gpt-5', 'claude-sonnet-5']);
+  assert.deepEqual(value.bySession.map((s) => s.sessionId).sort(), ['sess-1', 'sess-2']);
+  assert.equal(value.recent[0].model, 'claude-sonnet-5');
+  assert.equal(value.series.points.length, 24);
+  assert.ok(value.total.saved > 0, 'cache reads saved money against the input price');
+
+  // Kept across a restart of the plugin.
+  const again = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  assert.equal((await again.call('usage', { range: 'all' })).value.total.calls, 2);
+  assert.deepEqual((await again.call('usageClear')).value, { cleared: true });
+  assert.equal(fs.existsSync(usageFile()), false);
+  assert.equal((await again.call('usage')).value.kept, 0);
+}));
+
+test('a call made before prices were read is priced when the page asks', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(plugin, { usage: { inputTokens: 1_000_000, outputTokens: 0 } });
+  await settle();
+  assert.equal(JSON.parse(fs.readFileSync(usageFile(), 'utf8')).c, undefined);
+  assert.equal((await plugin.call('usage')).value.total.cost, 1.25);
+}));
+
+test('with estimates switched off nothing is recorded and the page says so', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, {}, { pricing: { enabled: false } }) });
+  await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 5 } });
+  await settle();
+  assert.equal(fs.existsSync(usageFile()), false);
+  assert.deepEqual((await plugin.call('usage')).value, { enabled: false });
+}));

@@ -213,6 +213,70 @@ window.__ModuleLoader__.load({
 
       costNote: '费用按官网标价估算，不含专属折扣，实际以账单为准。',
       usageEntry: 'ModelGo 用量',
+      usageTitle: 'ModelGo 用量',
+      usageIntro: '本机经 ModelGo 发出的每次调用：用了多少 token，按官网标价估算花了多少。',
+      usageNote: '金额按官网标价估算，不含专属折扣，不是实际账单；实际以 ModelGo 账单为准。',
+      usageEst: '按官网标价估算，不是实际账单',
+      rangeToday: '今天',
+      range7d: '近 7 天',
+      range30d: '近 30 天',
+      rangeAll: '全部',
+      usageRange: '时间范围',
+      usageSessionsN: '会话',
+      usageSessionsSub: (calls) => `${calls.toLocaleString()} 次调用`,
+      usageCalls: '调用',
+      usageCallsN: (n) => `${n.toLocaleString()} 次调用`,
+      usageInput: '输入',
+      usageOutput: '输出',
+      usageCacheRead: '缓存读',
+      usageCacheWrite: '缓存写',
+      usageTokens: 'Token',
+      usageTokensSub: (i, o, cr) => `输入 ${i} · 输出 ${o} · 缓存读 ${cr}`,
+      usageCost: '估算费用',
+      usageCostSub: (n) => (n ? `${n} 次调用没有价格，未计入` : '按官网标价'),
+      usageHit: '缓存命中',
+      usageHitSub: '缓存读 ÷ 全部输入',
+      usageSaved: '缓存省下',
+      usageSavedSub: '缓存读按缓存价、而不是输入价计费省下的钱',
+      usageUnpriced: (n) => `${n} 次调用没有价格，未计入`,
+      usageChart: '范围用量',
+      usageChartTokens: 'Token',
+      usageChartCost: '估算费用',
+      usageBar: (when, value, calls) => `${when}：${value} · ${calls}`,
+      usageActivity: '活跃度',
+      usageActivitySub: (weeks) => `近 ${weeks} 周，每格一天`,
+      usageLess: '少',
+      usageMore: '多',
+      usageVendors: '按厂商',
+      usageModels: '按模型',
+      usageShare: (by) => (by === 'cost' ? '占估算费用' : '占 token'),
+      usageRules: '分档与高峰价',
+      usageTierCalls: '按长上下文档计价的调用',
+      usagePeakCalls: '在高峰时段的调用',
+      usageExtra: '比基础价多出',
+      usagePurpose: { 'session-title': '生成标题', compaction: '压缩上下文' },
+      usageRulesNone: '这段时间没有调用落在长上下文档或高峰时段，全部按基础价计价。',
+      usageProjects: '按项目',
+      usageNoProject: '未知项目',
+      usageSessions: '按会话',
+      usageSessionsOf: (shown, all) => `最近 ${shown} 个，共 ${all} 个`,
+      usageNoSession: '会话以外的调用',
+      usageRecent: '最近调用',
+      usageColTime: '时间',
+      usageColModel: '模型',
+      usageColCost: '估算',
+      usageEmpty: '还没有记录。用 ModelGo 的模型对话后，这里会显示每次调用的用量和估算费用。',
+      usageNone: '这段时间没有调用。',
+      usageOff: '费用估算已关闭（配置项 pricing.enabled），不记录用量。',
+      usagePrices: '价格表',
+      usageBack: '返回用量',
+      usageRefresh: '刷新',
+      usageClear: '清空记录',
+      usageClearSure: '确认清空全部记录',
+      usageClearCancel: '取消',
+      usageCleared: '记录已清空。',
+      usageKept: (n, days) => `本机保留最近 ${days} 天、最多 5 万条记录，现有 ${n.toLocaleString()} 条。只记时间、会话 ID、模型、token 数和估算费用，不记对话内容和密钥。`,
+      usageFile: '保存在',
       costTitle: '每次调用的估算费用',
       costIntro: 'ModelGo 回答的每一轮下方会显示本轮和会话累计的估算费用，点“明细”能看到每次调用的用量和费用。DSH 自带的用量统计只显示 token 数，不显示金额。',
       costHow: '算法：接口返回的用量 × 官网标价（每百万 token），输入、缓存读、缓存写、输出分别计价。按上下文长度分档的模型，整次调用按提示词长度所在的档计价；有高峰时段的模型，按调用开始时刻所在时段计价；高峰时段每天都算，周末和节假日也一样。',
@@ -371,6 +435,70 @@ window.__ModuleLoader__.load({
 
       costNote: 'Costs are estimated at the list prices on the ModelGo website and leave out any account-specific discount. Your bill is what counts.',
       usageEntry: 'ModelGo usage',
+      usageTitle: 'ModelGo usage',
+      usageIntro: 'Every call this computer made through ModelGo: the tokens it used, and what it cost at list prices.',
+      usageNote: 'Amounts are estimates at the list prices on the ModelGo website, without any account-specific discount. They are not your bill; your ModelGo bill is what counts.',
+      usageEst: 'Estimated at list prices; not your bill',
+      rangeToday: 'Today',
+      range7d: 'Last 7 days',
+      range30d: 'Last 30 days',
+      rangeAll: 'All',
+      usageRange: 'Time range',
+      usageSessionsN: 'Sessions',
+      usageSessionsSub: (calls) => `${calls.toLocaleString()} ${calls === 1 ? 'call' : 'calls'}`,
+      usageCalls: 'Calls',
+      usageCallsN: (n) => `${n.toLocaleString()} ${n === 1 ? 'call' : 'calls'}`,
+      usageInput: 'Input',
+      usageOutput: 'Output',
+      usageCacheRead: 'Cache read',
+      usageCacheWrite: 'Cache write',
+      usageTokens: 'Tokens',
+      usageTokensSub: (i, o, cr) => `input ${i} · output ${o} · cache read ${cr}`,
+      usageCost: 'Estimated cost',
+      usageCostSub: (n) => (n ? `${n} ${n === 1 ? 'call has' : 'calls have'} no price, not counted` : 'at list prices'),
+      usageHit: 'Cache hits',
+      usageHitSub: 'cache reads ÷ all input',
+      usageSaved: 'Saved by the cache',
+      usageSavedSub: 'what cache reads saved by being billed at the cache price instead of the input price',
+      usageUnpriced: (n) => `${n} ${n === 1 ? 'call has' : 'calls have'} no price and ${n === 1 ? 'is' : 'are'} not counted`,
+      usageChart: 'Usage in range',
+      usageChartTokens: 'Tokens',
+      usageChartCost: 'Estimated cost',
+      usageBar: (when, value, calls) => `${when}: ${value} · ${calls}`,
+      usageActivity: 'Activity',
+      usageActivitySub: (weeks) => `last ${weeks} weeks, one square a day`,
+      usageLess: 'Less',
+      usageMore: 'More',
+      usageVendors: 'By vendor',
+      usageModels: 'By model',
+      usageShare: (by) => (by === 'cost' ? 'share of estimated cost' : 'share of tokens'),
+      usageRules: 'Long-context and peak prices',
+      usageTierCalls: 'Calls billed at a long-context band',
+      usagePeakCalls: 'Calls in peak hours',
+      usageExtra: 'over the base price',
+      usagePurpose: { 'session-title': 'session title', compaction: 'compaction' },
+      usageRulesNone: 'No call in this period fell in a long-context band or peak hours; all were billed at the base price.',
+      usageProjects: 'By project',
+      usageNoProject: 'Unknown project',
+      usageSessions: 'By session',
+      usageSessionsOf: (shown, all) => `latest ${shown} of ${all}`,
+      usageNoSession: 'Calls outside a session',
+      usageRecent: 'Latest calls',
+      usageColTime: 'Time',
+      usageColModel: 'Model',
+      usageColCost: 'Estimate',
+      usageEmpty: 'Nothing recorded yet. Once you chat with a ModelGo model, each call’s usage and estimated cost shows here.',
+      usageNone: 'No calls in this period.',
+      usageOff: 'Cost estimates are switched off (setting pricing.enabled), so no usage is recorded.',
+      usagePrices: 'Price list',
+      usageBack: 'Back to usage',
+      usageRefresh: 'Refresh',
+      usageClear: 'Clear records',
+      usageClearSure: 'Yes, clear every record',
+      usageClearCancel: 'Cancel',
+      usageCleared: 'Records cleared.',
+      usageKept: (n, days) => `This computer keeps the last ${days} days, up to 50,000 calls; ${n.toLocaleString()} now. Only the time, session ID, model, token counts and estimate are kept, never the conversation or your key.`,
+      usageFile: 'Kept in',
       costTitle: 'Estimated cost of each call',
       costIntro: 'Under each turn answered by ModelGo you see what that turn and the conversation so far cost, estimated. “Details” lists the usage and cost of each call. The usage DSH shows by itself counts tokens only, with no amount.',
       costHow: 'How: the usage the API returns × the list price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt falls in; a model with peak hours bills at the window the call started in. Peak hours apply every day, weekends and holidays included.',
@@ -515,7 +643,59 @@ window.__ModuleLoader__.load({
       .mgo-card,.mgo-page,.mgo-tool{font-size:13px;line-height:1.5}
       .mgo-card{display:flex;flex-direction:column;gap:8px;margin-top:8px;color:var(--mgo-ink)}
       .mgo-main{height:100%;overflow:auto;box-sizing:border-box;padding:32px clamp(20px,5vw,64px) 48px}
-      .mgo-main>.mgo-page{max-width:960px;margin:0 auto}
+      .mgo-main>*{max-width:1040px;margin:0 auto}
+      .mgo-stack{display:flex;flex-direction:column;gap:12px}
+      .mgo-back{align-self:flex-start}
+      .mgo-usage-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+      .mgo-usage-head h2{margin:0}
+      .mgo-usage-hero{padding:16px}
+      .mgo-usage-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+      .mgo-tile{display:flex;flex-direction:column;gap:2px;min-width:0}
+      .mgo-tile .mgo-big{font-size:24px}
+      .mgo-tile.wide .mgo-big{font-size:28px;color:var(--mgo-blue-text)}
+      .mgo-tile.wide .mgo-amt{color:inherit}
+      .mgo-usage-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px}
+      .mgo-usage-grid.even{grid-template-columns:repeat(2,minmax(0,1fr))}
+      @container mgo (max-width:760px){.mgo-usage-grid,.mgo-usage-grid.even{grid-template-columns:minmax(0,1fr)}}
+      .mgo-box{display:flex;flex-direction:column;gap:10px;min-width:0;padding:14px 16px;border:1px solid var(--mgo-line);border-radius:16px;background:var(--mgo-card)}
+      .mgo-box-title{font-size:14px;font-weight:600}
+      .mgo-box .mgo-rules{border:0;border-radius:0;background:none}
+      .mgo-box .mgo-rule{padding:8px 0}
+      .mgo-amt{font-variant-numeric:tabular-nums;color:var(--mgo-ink)}
+      .mgo-section-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+      .mgo-est{font-size:11px;color:var(--mgo-ink3)}
+      .mgo-chart{display:block;width:100%;height:auto;overflow:visible}
+      .mgo-chart text{fill:var(--mgo-ink3);font-size:11px;font-variant-numeric:tabular-nums}
+      .mgo-chart .grid{stroke:var(--mgo-hair)}
+      .mgo-chart .base{stroke:var(--mgo-line)}
+      .mgo-chart .hit{fill:transparent}
+      .mgo-chart .bar{fill:var(--mgo-blue)}
+      .mgo-chart .day:hover .bar{fill:var(--mgo-blue-hover)}
+      .mgo-chart .day:hover .hit{fill:var(--mgo-hover)}
+      .mgo-activity{display:flex;flex-direction:column;gap:8px}
+      .mgo-heat{display:flex;gap:4px;overflow-x:auto}
+      .mgo-heat-week{display:flex;flex-direction:column;gap:4px}
+      .mgo-heat-day{display:block;width:16px;height:16px;border-radius:4px;background:var(--mgo-soft)}
+      .mgo-heat-day.l1{background:color-mix(in srgb,var(--mgo-blue) 22%,var(--mgo-soft))}
+      .mgo-heat-day.l2{background:color-mix(in srgb,var(--mgo-blue) 45%,var(--mgo-soft))}
+      .mgo-heat-day.l3{background:color-mix(in srgb,var(--mgo-blue) 72%,var(--mgo-soft))}
+      .mgo-heat-day.l4{background:var(--mgo-blue)}
+      .mgo-heat-day.lfuture{background:none;box-shadow:inset 0 0 0 1px var(--mgo-hair)}
+      .mgo-heat-key{display:flex;align-items:center;justify-content:flex-end;gap:4px;font-size:11px;color:var(--mgo-ink3)}
+      .mgo-heat-key .mgo-heat-day{width:11px;height:11px;border-radius:3px}
+      .mgo-share{height:6px;margin-top:6px;border-radius:99px;background:var(--mgo-soft);overflow:hidden}
+      .mgo-share>span{display:block;height:100%;border-radius:99px;background:var(--mgo-blue)}
+      .mgo-right{flex:none;min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
+      .mgo-ellipsis{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .mgo-folder{display:grid;flex:none;place-items:center;width:28px;height:28px;border-radius:28%;background:var(--mgo-blue-soft);color:var(--mgo-blue-text);font-size:14px}
+      .mgo-path{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;color:var(--mgo-ink3)}
+      .mgo-table-wrap{border:1px solid var(--mgo-line);border-radius:12px;overflow:auto}
+      .mgo-table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+      .mgo-table th{padding:8px 12px;border-bottom:1px solid var(--mgo-line);font-weight:500;color:var(--mgo-ink2);text-align:right;white-space:nowrap}
+      .mgo-table td{padding:7px 12px;border-top:1px solid var(--mgo-hair);text-align:right;white-space:nowrap}
+      .mgo-table tr:first-child td{border-top:0}
+      .mgo-table :is(th,td):nth-child(-n+2){text-align:left}
+      .mgo-cell-model{display:inline-flex;align-items:center;gap:6px}
       .mgo-page{display:flex;flex-direction:column;gap:18px;color:var(--mgo-ink);container:mgo / inline-size}
       .mgo-page *,.mgo-card *{box-sizing:border-box}
       .mgo-page :where(h3,p,ul,fieldset){margin:0;padding:0;border:0;list-style:none}
@@ -1452,8 +1632,234 @@ window.__ModuleLoader__.load({
     const ModelGoConfigPage = (props) => (props.view === 'summary' ? strings().summary : h(ModelGoPage, { modelgo: props.modelgo }));
 
     // ------------------------------------------------------ the sidebar entry
-    /** The plugin page in the main column, opened on its Costs tab. */
-    const UsagePage = ({ modelgo }) => h('div', { className: 'mgo-main' }, h(ModelGoPage, { modelgo, initialTab: 'cost' }));
+    // ------------------------------------------------------ the usage page
+    /** Token counts as people read them: 980, 12.4K, 3.21M. */
+    const shortTokens = (n) => (n >= 1e9 ? `${+(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `${+(n / 1e6).toFixed(2)}M` : n >= 1e4 ? `${+(n / 1e3).toFixed(1)}K` : Math.round(n).toLocaleString());
+    const percent = (x) => (x === undefined || !Number.isFinite(x) ? '—' : `${(x * 100).toFixed(x > 0 && x < 0.1 ? 1 : 0)}%`);
+    const when = (t, time) => new Date(time).toLocaleString(t === ZH ? 'zh-CN' : 'en', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    /** A group's estimate, or nothing when none of its calls had a price. */
+    const costOf = (sum) => (sum.calls && sum.unpriced === sum.calls ? undefined : sum.cost);
+    /** Every amount on the page says what it is, on hover and to a screen reader. */
+    const Amount = ({ t, value, currency }) => h('span', { className: 'mgo-amt', title: t.usageEst, 'aria-label': value === undefined ? undefined : `${money(value, currency)}, ${t.usageEst}` }, value === undefined ? '—' : money(value, currency));
+
+    // Session titles and folders from the host's public session list, when this DSH has one.
+    let sessionsSource;
+    function useSessionRows() {
+      const [, setTick] = useState(0);
+      useEffect(() => {
+        const list = sessionsSource?.list;
+        if (typeof list?.subscribe !== 'function') return undefined;
+        try { return list.subscribe(() => setTick((n) => n + 1)); } catch { return undefined; }
+      }, []);
+      return (id) => {
+        try {
+          const row = sessionsSource?.list?.getSnapshot?.()?.byId?.[id];
+          return row && typeof row === 'object' ? { title: typeof row.title === 'string' && row.title.trim() ? row.title : undefined, cwd: typeof row.cwd === 'string' && row.cwd ? row.cwd : undefined } : undefined;
+        } catch { return undefined; }
+      };
+    }
+    const folderName = (cwd) => cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || cwd;
+
+    /** A rounded top on a bar standing on the baseline. */
+    const barPath = (x, y, w, height, r) => {
+      const rr = Math.min(r, w / 2, height);
+      return `M${x},${y + height}V${y + rr}Q${x},${y} ${x + rr},${y}H${x + w - rr}Q${x + w},${y} ${x + w},${y + rr}V${y + height}Z`;
+    };
+
+    /** The range as bars: one series, one axis; the exact figure on hover. */
+    function UsageChart({ t, series, metric, currency }) {
+      const W = 720, H = 190, top = 18, bottom = 22, left = 2;
+      const points = series.points;
+      const value = (p) => (metric === 'cost' ? p.cost : p.tokens);
+      const max = Math.max(0, ...points.map(value));
+      const label = (v) => (metric === 'cost' ? money(v, currency) : shortTokens(v));
+      const name = (p) => (series.unit === 'hour' ? `${String(new Date(p.start).getHours()).padStart(2, '0')}:00` : p.day.slice(5).replace('-', '/'));
+      const slot = (W - left) / points.length;
+      const bw = Math.max(2, Math.min(28, slot * 0.7));
+      const plot = H - top - bottom;
+      const ticks = points.length <= 8 ? points.map((_, i) => i) : [0, Math.floor((points.length - 1) / 2), points.length - 1];
+      return h('svg', { className: 'mgo-chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${t.usageChart}: ${points.filter((p) => p.calls).map((p) => `${name(p)} ${label(value(p))}`).join(', ') || t.usageNone}` },
+        [0, 0.5].map((f) => h('line', { key: f, className: 'grid', x1: 0, x2: W, y1: top + plot * f, y2: top + plot * f })),
+        h('line', { className: 'base', x1: 0, x2: W, y1: top + plot, y2: top + plot }),
+        h('text', { x: 0, y: top - 6 }, max ? label(max) : ''),
+        points.map((p, i) => {
+          const v = value(p);
+          const height = max ? Math.max(v > 0 ? 2 : 0, (v / max) * plot) : 0;
+          const x = left + i * slot + (slot - bw) / 2;
+          return h('g', { key: p.start, className: 'day' },
+            h('title', null, t.usageBar(name(p), label(v), t.usageCallsN(p.calls))),
+            h('rect', { className: 'hit', x: left + i * slot, y: 0, width: slot, height: H - bottom }),
+            height ? h('path', { className: 'bar', d: barPath(x, top + plot - height, bw, height, 4) }) : null);
+        }),
+        ticks.map((i) => h('text', { key: i, x: left + i * slot + slot / 2, y: H - 6, textAnchor: ticks.length > 3 ? 'middle' : i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle' }, name(points[i]))));
+    }
+
+    /** Thirteen weeks, a square a day, darker blue for more calls. */
+    function Activity({ t, days }) {
+      const max = Math.max(0, ...days.map((d) => d.calls));
+      const level = (d) => (d.future ? 'future' : !d.calls ? 0 : Math.min(4, Math.ceil((d.calls / max) * 4)));
+      const weeks = [];
+      for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
+      return h('div', { className: 'mgo-activity' },
+        h('div', { className: 'mgo-heat', role: 'img', 'aria-label': `${t.usageActivity}: ${days.filter((d) => d.calls).map((d) => `${d.day} ${t.usageCallsN(d.calls)}`).join(', ')}` },
+          weeks.map((week) => h('div', { key: week[0].day, className: 'mgo-heat-week' },
+            week.map((d) => h('span', { key: d.day, className: `mgo-heat-day l${level(d)}`, title: d.future ? undefined : `${d.day} · ${t.usageCallsN(d.calls)} · ${shortTokens(d.tokens)} ${t.usageTokens}` }))))),
+        h('div', { className: 'mgo-heat-key', 'aria-hidden': true }, h('span', null, t.usageLess), [0, 1, 2, 3, 4].map((l) => h('span', { key: l, className: `mgo-heat-day l${l}` })), h('span', null, t.usageMore)));
+    }
+
+    /** One ranked row: mark, name, counts, a share bar, and the amount. */
+    const ShareRow = ({ t, mark, name, note, share, value, currency }) => h('li', { className: 'mgo-rule' },
+      mark,
+      h('div', { className: 'mgo-grow' },
+        h('div', { className: 'mgo-row' }, h('strong', { className: 'mgo-ellipsis' }, name), h('span', { className: 'mgo-note' }, note)),
+        h('div', { className: 'mgo-share', role: 'presentation' }, h('span', { style: { width: `${Math.max(1, share * 100)}%` } }))),
+      h('div', { className: 'mgo-right' }, h(Amount, { t, value, currency }), h('div', { className: 'mgo-note' }, percent(share))));
+
+    function UsageBoard({ t, call, onPrices }) {
+      const [range, setRange] = useState('7d');
+      const [metric, setMetric] = useState('tokens');
+      const [version, setVersion] = useState(0);
+      const [state, setState] = useState({ busy: true });
+      const [confirming, setConfirming] = useState(false);
+      const [cleared, setCleared] = useState(false);
+      const turn = useRef(0);
+      const sessionOf = useSessionRows();
+      useEffect(() => {
+        if (!call) return undefined;
+        const mine = turn.current += 1;
+        setState((was) => ({ ...was, busy: true, error: undefined }));
+        call('usage', { range }).then(
+          (value) => { if (mine === turn.current) setState({ busy: false, value }); },
+          (error) => { if (mine === turn.current) setState({ busy: false, error }); },
+        );
+        return () => { turn.current += 1; };
+      }, [range, version, Boolean(call)]);
+      const data = state.value;
+      const currency = data?.currency ?? 'USD';
+      const ranges = [['today', t.rangeToday], ['7d', t.range7d], ['30d', t.range30d], ['all', t.rangeAll]];
+
+      const head = h('header', { key: 'head', className: 'mgo-usage-head' },
+        h('div', { className: 'mgo-grow' }, h('h2', { className: 'mgo-hero-title' }, t.usageTitle), h('p', { className: 'mgo-note' }, t.usageIntro)),
+        h('div', { className: 'mgo-row' },
+          h('div', { className: 'mgo-row', role: 'group', 'aria-label': t.usageRange }, ranges.map(([id, name]) => h('button', { key: id, type: 'button', className: 'mgo-pill', 'aria-pressed': range === id, onClick: () => setRange(id) }, name))),
+          h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy, onClick: () => setVersion((n) => n + 1) }, state.busy ? t.loading : t.usageRefresh),
+          h('button', { type: 'button', className: 'mgo-btn', onClick: onPrices }, t.usagePrices)));
+      const note = h('p', { key: 'note', className: 'mgo-notice info', role: 'note' }, t.usageNote);
+      const saving = h('p', { key: 'saving', className: 'mgo-note' }, t.costSaving);
+      if (!data) return [head, note, h(Pending, { key: 'wait', t, state })];
+      if (!data.enabled) return [head, h('p', { key: 'off', className: 'mgo-notice' }, t.usageOff)];
+
+      const est = h('span', { className: 'mgo-est' }, t.usageEst);
+      const box = (key, title, extra, ...body) => h('section', { key, className: `mgo-box mgo-box-${key}` }, h('div', { className: 'mgo-section-head' }, h('h3', { className: 'mgo-box-title mgo-grow' }, title), extra), ...body);
+      const foot = h('footer', { key: 'foot', className: 'mgo-cost-section' },
+        h('p', { className: 'mgo-note' }, t.usageKept(data.kept, data.retentionDays)),
+        data.file ? h('p', { className: 'mgo-note' }, `${t.usageFile} `, h('span', { className: 'mgo-path' }, data.file)) : null,
+        cleared ? h('p', { className: 'mgo-msg ok', role: 'status' }, t.usageCleared) : null,
+        data.kept ? h('div', { className: 'mgo-row' },
+          confirming
+            ? [h('button', { key: 'yes', type: 'button', className: 'mgo-btn danger', onClick: () => { setConfirming(false); void call('usageClear').then(() => { setCleared(true); setVersion((n) => n + 1); }, () => {}); } }, t.usageClearSure),
+              h('button', { key: 'no', type: 'button', className: 'mgo-btn', onClick: () => setConfirming(false) }, t.usageClearCancel)]
+            : h('button', { type: 'button', className: 'mgo-btn danger', onClick: () => { setCleared(false); setConfirming(true); } }, t.usageClear)) : null);
+
+      if (!data.kept) return [head, note, h('p', { key: 'empty', className: 'mgo-empty', role: 'status' }, cleared ? t.usageCleared : t.usageEmpty), foot, saving];
+
+      const sum = data.total;
+      const nothing = h('p', { className: 'mgo-note' }, t.usageNone);
+      const whole = data.shareBy === 'cost' ? sum.cost : sum.tokens;
+      const shareOf = (row) => (whole ? (data.shareBy === 'cost' ? row.cost : row.tokens) / whole : 0);
+      const merge = (rows, keyOf) => {
+        const groups = new Map();
+        for (const row of rows) {
+          const key = keyOf(row);
+          const group = groups.get(key) ?? groups.set(key, { key, calls: 0, tokens: 0, cost: 0, unpriced: 0, sessions: 0 }).get(key);
+          group.calls += row.calls; group.tokens += row.tokens; group.cost += row.cost; group.unpriced += row.unpriced; group.sessions += 1;
+        }
+        return [...groups.values()].sort((a, b) => (b.cost - a.cost) || (b.tokens - a.tokens));
+      };
+      const vendors = merge(data.byModel, (row) => familyOf(row.model).key);
+      const projects = merge(data.bySession, (row) => { const cwd = row.sessionId && sessionOf(row.sessionId)?.cwd; return cwd ? folderName(cwd) : ''; });
+      const tile = (label, value, sub, wide) => h('div', { className: `mgo-glass mgo-tile${wide ? ' wide' : ''}` }, h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-big' }, value), h('div', { className: 'mgo-note' }, sub));
+      const tags = (row) => [
+        row.tier ? h('span', { key: 'tier', className: 'mgo-tag plain' }, (t === ZH ? row.tier : row.tierEn) || row.tier) : null,
+        row.peak ? h('span', { key: 'peak', className: 'mgo-tag plain' }, `${t.costPeak} ${(t === ZH ? row.peak : row.peakEn) || row.peak}`) : null,
+        row.purpose ? h('span', { key: 'purpose', className: 'mgo-tag plain' }, t.usagePurpose[row.purpose] ?? row.purpose) : null,
+      ];
+      const rule = (label, r) => h('li', { className: 'mgo-rule' },
+        h('div', { className: 'mgo-grow' }, h('strong', null, label), h('div', { className: 'mgo-note' }, t.usageCallsN(r.calls))),
+        h('div', { className: 'mgo-right' }, r.calls ? h(Amount, { t, value: r.extra, currency }) : '—', r.calls ? h('div', { className: 'mgo-note' }, t.usageExtra) : null));
+      const sessionsShown = data.bySession.slice(0, 8);
+
+      return [
+        head,
+        note,
+        h('div', { key: 'hero', className: 'mgo-hero mgo-usage-hero' },
+          h('div', { className: 'mgo-usage-tiles' },
+            tile(t.usageCost, h(Amount, { t, value: costOf(sum), currency }), t.usageCostSub(sum.unpriced), true),
+            tile(t.usageTokens, shortTokens(sum.tokens), t.usageTokensSub(shortTokens(sum.input), shortTokens(sum.output), shortTokens(sum.cacheRead))),
+            tile(t.usageSessionsN, sum.sessions.toLocaleString(), t.usageSessionsSub(sum.calls)),
+            tile(t.usageHit, percent(sum.hitRate), t.usageHitSub),
+            tile(t.usageSaved, h(Amount, { t, value: sum.saved, currency }), t.usageSavedSub))),
+        h('div', { key: 'row1', className: 'mgo-usage-grid' },
+          box('chart', t.usageChart,
+            h('div', { className: 'mgo-row', role: 'group', 'aria-label': t.usageChart },
+              h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': metric === 'tokens', onClick: () => setMetric('tokens') }, t.usageChartTokens),
+              h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': metric === 'cost', onClick: () => setMetric('cost') }, t.usageChartCost)),
+            h(UsageChart, { t, series: data.series, metric, currency }), metric === 'cost' ? est : null),
+          box('activity', t.usageActivity, h('span', { className: 'mgo-note' }, t.usageActivitySub(Math.round(data.activity.length / 7))), h(Activity, { t, days: data.activity }))),
+        h('div', { key: 'row2', className: 'mgo-usage-grid even' },
+          box('vendors', t.usageVendors, h('span', { className: 'mgo-note' }, t.usageShare(data.shareBy)),
+            vendors.length ? h('ul', { className: 'mgo-rules' }, vendors.map((v) => {
+              const family = FAMILIES.find((f) => f.key === v.key) ?? OTHER;
+              return h(ShareRow, { key: v.key, t, mark: h(Logo, { family, id: familyName(t, family), size: 28 }), name: familyName(t, family), note: `${t.usageCallsN(v.calls)} · ${shortTokens(v.tokens)}`, share: shareOf(v), value: costOf(v), currency });
+            })) : nothing, est),
+          box('models', t.usageModels, h('span', { className: 'mgo-note' }, t.usageShare(data.shareBy)),
+            data.byModel.length ? h('ul', { className: 'mgo-rules' }, data.byModel.map((row) => h(ShareRow, { key: row.model, t, mark: h(Logo, { family: familyOf(row.model), id: row.model, size: 28 }), name: row.model, note: `${t.usageCallsN(row.calls)} · ${shortTokens(row.tokens)}`, share: shareOf(row), value: costOf(row), currency }))) : nothing, est)),
+        h('div', { key: 'row3', className: 'mgo-usage-grid even' },
+          box('rules', t.usageRules, null,
+            data.rules.tier.calls || data.rules.peak.calls
+              ? h('ul', { className: 'mgo-rules' }, rule(t.usageTierCalls, data.rules.tier), rule(t.usagePeakCalls, data.rules.peak))
+              : h('p', { className: 'mgo-note' }, t.usageRulesNone), est),
+          box('projects', t.usageProjects, null,
+            projects.length ? h('ul', { className: 'mgo-rules' }, projects.slice(0, 8).map((p) => h(ShareRow, { key: p.key || '-', t, mark: h('span', { className: 'mgo-folder', 'aria-hidden': true }, '▤'), name: p.key || t.usageNoProject, note: `${t.usageSessionsSub(p.calls)}`, share: shareOf(p), value: costOf(p), currency }))) : nothing, est)),
+        box('sessions', t.usageSessions, data.sessionCount > sessionsShown.length ? h('span', { className: 'mgo-note' }, t.usageSessionsOf(sessionsShown.length, data.sessionCount)) : null,
+          sessionsShown.length ? h('ul', { className: 'mgo-rules' }, sessionsShown.map((row) => {
+            const known = row.sessionId ? sessionOf(row.sessionId) : undefined;
+            return h('li', { key: row.sessionId ?? '-', className: 'mgo-rule' },
+              h('div', { className: 'mgo-grow' },
+                h('strong', { className: 'mgo-ellipsis', title: row.sessionId }, row.sessionId ? (known?.title ?? `#${row.sessionId.replace(/^session-/, '').slice(0, 8)}`) : t.usageNoSession),
+                h('div', { className: 'mgo-note' }, [when(t, row.last), known?.cwd ? folderName(known.cwd) : null, t.usageCallsN(row.calls), `${shortTokens(row.tokens)} ${t.usageTokens}`].filter(Boolean).join(' · '))),
+              h('div', { className: 'mgo-right' }, h(Amount, { t, value: costOf(row), currency })));
+          })) : nothing, est),
+        box('recent', t.usageRecent, est,
+          data.recent.length ? h('div', { className: 'mgo-table-wrap' }, h('table', { className: 'mgo-table' },
+            h('thead', null, h('tr', null, [t.usageColTime, t.usageColModel, t.usageInput, t.usageCacheRead, t.usageCacheWrite, t.usageOutput, t.usageColCost].map((name) => h('th', { key: name, scope: 'col' }, name)))),
+            h('tbody', null, data.recent.map((row, i) => h('tr', { key: `${row.time}-${i}` },
+              h('td', null, when(t, row.time)),
+              h('td', null, h('span', { className: 'mgo-cell-model' }, h(Logo, { family: familyOf(row.model), id: row.model, size: 18 }), h('span', null, row.model), tags(row))),
+              h('td', null, row.input.toLocaleString()),
+              h('td', null, row.cacheRead.toLocaleString()),
+              h('td', null, row.cacheWrite.toLocaleString()),
+              h('td', null, row.output.toLocaleString()),
+              h('td', null, row.cost === undefined ? h('span', { className: 'mgo-dim' }, t.costNoPrice) : h(Amount, { t, value: row.cost, currency }))))))) : nothing),
+        foot,
+        saving,
+      ];
+    }
+
+    /** The "ModelGo usage" page in the main column; the price list is one click away. */
+    function UsagePage({ modelgo }) {
+      const t = strings();
+      const [view, setView] = useState('usage');
+      const connection = modelgo.connection();
+      const call = connection && caller(connection);
+      if (view === 'prices') {
+        return h('div', { className: 'mgo-main' },
+          h('div', { className: 'mgo-stack' },
+            h('button', { type: 'button', className: 'mgo-btn quiet mgo-back', onClick: () => setView('usage') }, `← ${t.usageBack}`),
+            h(ModelGoPage, { modelgo, initialTab: 'cost' })));
+      }
+      return h('div', { className: 'mgo-main' }, h('div', { className: 'mgo-page mgo-usage' }, h(UsageBoard, { t, call, onPrices: () => setView('prices') })));
+    }
 
     /** Line icon in the sidebar's style: a receipt with a coin. */
     const UsageIcon = ({ size = 18 }) => h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
@@ -1676,6 +2082,12 @@ window.__ModuleLoader__.load({
           name: 'tool.call.toolview',
           key: IMAGE_TOOL,
         }, ImageToolView));
+        // Optional: session titles on the usage page. Without it rows show a short id.
+        ctx.inject(['sessions'], (scope) => {
+          if (typeof scope.sessions?.list?.getSnapshot !== 'function') return;
+          sessionsSource = scope.sessions;
+          scope.effect(() => () => { sessionsSource = undefined; });
+        });
         ctx.inject(['uiConversation'], (scope) => {
           if (typeof scope.uiConversation?.events?.register !== 'function') return;
           scope.uiConversation.events.register(turnImages);

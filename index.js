@@ -28,9 +28,10 @@ import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
 import { generateImages, imageProtocol, imageRequest, saveImages } from './lib/images.js';
 import { createPanel, panelRoutes } from './lib/panel.js';
 import { normalizePicker, presentModels } from './lib/picker.js';
-import { Pricing, catalogUrlFor } from './lib/pricing.js';
+import { Pricing, catalogUrlFor, estimateCall, priceRow } from './lib/pricing.js';
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
 import { SITES, resolveSites } from './lib/sites.js';
+import { UsageLog, summarize, usageRow } from './lib/usage.js';
 import { redact, siteRoot } from './lib/util.js';
 
 const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
@@ -152,6 +153,23 @@ export function apply(ctx, config) {
     return url ? pricing.peek(site.id, url) : undefined;
   };
 
+  // One line per finished ModelGo call, for the "ModelGo usage" page. Only while
+  // cost estimates are on; nothing of the conversation is kept.
+  const usageLog = new UsageLog({
+    file: path.join(dataDir, 'usage-modelgo.jsonl'),
+    onError: (error) => ctx.logger.warn(`modelgo: usage record: ${error?.message ?? error}`),
+  });
+  const estimateFor = (site, model, usage, time) => {
+    const price = pricesFor(site)?.prices[model];
+    return price ? estimateCall(price, usage, time) : undefined;
+  };
+  const onUsage = ({ provider, model, sessionId, purpose, usage, time }) => {
+    if (!pricingConfig().enabled) return;
+    let site;
+    try { site = siteFor(provider); } catch { return; }
+    usageLog.record(usageRow({ time, sessionId, model, purpose, usage, estimate: estimateFor(site, model, usage, time) }));
+  };
+
   const listFor = async (site, apiKey, opts) => {
     try {
       const listed = await catalog.get(site, apiKey, opts);
@@ -200,6 +218,7 @@ export function apply(ctx, config) {
     logger: ctx.logger,
     retryPolicy: () => resolveRetryPolicy(current().retryPolicy, 'modelgo retryPolicy'),
     streamIdleTimeoutMs: () => current().streamIdleTimeoutMs ?? 300_000,
+    onUsage,
     resolveAttachments: () => ctx.get('attachments'),
     resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(attachments, (hostPath) => ctx.get('fs')?.processPathFromHostPath(hostPath), ref),
   });
@@ -343,6 +362,24 @@ export function apply(ctx, config) {
       const url = pricesUrl(site);
       if (!url) return { enabled: false };
       return { enabled: true, url, table: await pricing.get(site.id, url, { signal, force }) };
+    },
+    usage: {
+      enabled: () => pricingConfig().enabled,
+      summary: async (options) => {
+        const site = sites()[0];
+        // Rows recorded before the first price read are priced now.
+        const url = pricesUrl(site);
+        if (url) await pricing.get(site.id, url).catch(() => undefined);
+        const rows = await usageLog.rows();
+        const table = pricesFor(site);
+        const price = (row) => {
+          const listed = table?.prices[row.m];
+          return listed ? priceRow(listed, row) : undefined;
+        };
+        return summarize(rows, { ...options, price });
+      },
+      clear: () => usageLog.clear(),
+      file: usageLog.file,
     },
     settings: () => ctx.get('settings'),
     settingsNs,
