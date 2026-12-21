@@ -1,40 +1,102 @@
 name: compat
 
-# Weekly run against whatever DSH currently publishes as `latest` and `next`,
-# so a host release that breaks the plugin is noticed before users report it.
+# Daily run against every dist-tag DSH currently publishes (latest, next, alpha
+# and any tag added later), plus the pinned releases the plugin promises to
+# support, so a host release that breaks the plugin, or one that falls outside
+# the range the plugin declares, is noticed within a day.
 on:
   schedule:
-    - cron: '17 3 * * 1'
+    - cron: '41 2 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
   issues: write
 
+env:
+  # The pinned releases the plugin promises to support.
+  PINNED: '0.2.2-rc.5 0.2.3-alpha.4 0.3.0-rc.2'
+
 jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      # One entry per distinct version; `tags` names every dist-tag that points at it.
+      - id: list
+        run: |
+          tags="$(npm view @deepseek-ai/dsh dist-tags --json)"
+          echo "$tags"
+          matrix="$(node -e '
+            const tags = JSON.parse(process.argv[1]);
+            const byVersion = new Map();
+            for (const [tag, version] of Object.entries(tags)) byVersion.set(version, [...(byVersion.get(version) ?? []), tag]);
+            for (const version of process.argv[2].split(" ").filter(Boolean)) if (!byVersion.has(version)) byVersion.set(version, ["pinned"]);
+            console.log(JSON.stringify({ include: [...byVersion].map(([dsh, tags]) => ({ dsh, tags: tags.join(", ") })) }));
+          ' "$tags" "$PINNED")"
+          echo "$matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
   e2e:
+    needs: versions
+    name: e2e (DSH ${{ matrix.dsh }}, ${{ matrix.tags }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      matrix:
-        # The moving tags, plus the pinned releases the plugin promises to support.
-        dsh: [latest, next, '0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-rc.2']
+      matrix: ${{ fromJSON(needs.versions.outputs.matrix) }}
+    env:
+      DSH: ${{ matrix.dsh }}
+      TAGS: ${{ matrix.tags }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: npm install --global pnpm @deepseek-ai/dsh@${{ matrix.dsh }}
+      # `dsh plugin add` drives pnpm, which the runner image does not ship.
+      - run: npm install --global pnpm "@deepseek-ai/dsh@$DSH"
       - run: dsh --version
-      - run: npm run smoke:install
-      - run: npm run smoke:e2e
-      - name: Open a tracking issue on failure
-        if: failure()
+      # Recorded here, enforced after the e2e run so both results are visible.
+      - name: Check the version against the declared range
+        id: range
+        continue-on-error: true
+        run: node scripts/check-dsh-range.mjs "$DSH"
+      - id: install
+        run: npm run smoke:install
+      - id: e2e
+        run: npm run smoke:e2e
+
+      # One open issue per title: a later run that fails the same way does not open another.
+      - name: Open a tracking issue when DSH is outside the declared range
+        if: always() && steps.range.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
+          TITLE: DSH ${{ matrix.dsh }} 超出插件声明的支持范围
+          SMOKE: 'smoke:install ${{ steps.install.outcome }}, smoke:e2e ${{ steps.e2e.outcome }}'
         run: |
-          title="Compat check failed on DSH ${{ matrix.dsh }}"
-          if [ -z "$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq '.[0].number')" ]; then
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
-              --body "The weekly end-to-end run failed on DSH \`$(dsh --version 2>/dev/null || echo unknown)\`: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          if [ -z "$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json title --jq '.[] | select(.title == env.TITLE) | .title')" ]; then
+            range="$(node -p 'require("./package.json").peerDependencies["@deepseek-ai/dsh-llm"]')"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$(printf '%s\n\n%s\n\n%s\n\n%s' \
+              "The daily compat run tested DSH \`$DSH\` (dist-tags: $TAGS), which is outside the range declared in package.json peerDependencies: \`$range\`" \
+              "End-to-end result: $SMOKE." \
+              "Even if the plugin works on it, installs may be refused or warn about an unmet peer until the range is widened and a release is published." \
+              "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
+          fi
+      - name: Fail when DSH is outside the declared range
+        if: always() && steps.range.outcome == 'failure'
+        run: |
+          echo "::error::DSH $DSH is outside the range in package.json peerDependencies"
+          exit 1
+      - name: Open a tracking issue on failure
+        if: failure() && steps.range.outcome != 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Compat check failed on DSH ${{ matrix.dsh }}
+        run: |
+          if [ -z "$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json title --jq '.[] | select(.title == env.TITLE) | .title')" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" \
+              --body "The daily end-to-end run failed on DSH \`$DSH\` (dist-tags: $TAGS; \`dsh --version\`: \`$(dsh --version 2>/dev/null || echo unknown)\`): $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           fi
