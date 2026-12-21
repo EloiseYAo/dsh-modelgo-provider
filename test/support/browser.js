@@ -8,7 +8,7 @@ import vm from 'node:vm';
 
 const same = (a, b) => a && b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -22,6 +22,8 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   vm.runInNewContext(fs.readFileSync(new URL('../../client.js', import.meta.url), 'utf8'), {
     window: { __ModuleLoader__: { load: ({ factory }) => { client = factory(() => React); } } },
     document, navigator: { language: lang, clipboard: { writeText: async () => {} } }, URL, console, setTimeout: () => 0, clearTimeout() {},
+    // Only when a test gives one: browsers in private mode may have none.
+    ...(localStorage ? { localStorage } : {}),
   });
 
   const slots = new Map();

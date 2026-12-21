@@ -32,12 +32,15 @@ test('both languages say the same things', () => {
   assert.deepEqual(keys('ZH'), keys('EN'));
 });
 
-test('the page is the key and four tabs; without the plugin\'s own calls it is the key alone', async () => {
-  for (const [lang, labels] of [['zh', ['模型', '生图', '费用', '自检']], ['en', ['Models', 'Images', 'Costs', 'Self-check']]]) {
+test('the page is the top block and five tabs, opening on usage; without the plugin\'s own calls it is the top block alone', async () => {
+  for (const [lang, labels] of [['zh', ['用量', '模型', '生图', '价格', '自检']], ['en', ['Usage', 'Models', 'Images', 'Prices', 'Self-check']]]) {
     const { page } = await open({ lang, answer: host() });
     const tabs = page.find((n) => n.props.role === 'tab');
     assert.deepEqual(tabs.map((n) => n.children.join('')), labels);
-    assert.deepEqual(tabs.map((n) => n.props.tabIndex), [0, -1, -1, -1]);
+    assert.deepEqual(tabs.map((n) => n.props.tabIndex), [0, -1, -1, -1, -1]);
+    assert.equal(panel(page, 'usage').props.hidden, false, lang);
+    assert.equal(button(page, /^(价格表|Price list)$/), undefined, 'no price-list button');
+    assert.doesNotMatch(page.text(), /返回用量|Back to usage/);
     for (const tab of tabs) assert.equal(page.find((n) => n.props.id === tab.props['aria-controls'])[0].props['aria-labelledby'], tab.props.id);
     const bare = await open({ lang, services: [] });
     assert.equal(bare.page.find((n) => n.props.role === 'tab').length, 0, lang);
@@ -50,11 +53,13 @@ test('tabs follow the arrow keys', async () => {
   const selected = () => page.find((n) => n.props['aria-selected'] === true)[0].children.join('');
   const press = async (key) => { page.find((n) => n.props.role === 'tablist')[0].props.onKeyDown({ key, preventDefault() {} }); await page.settle(); };
   await press('ArrowRight');
+  assert.equal(selected(), 'Models');
+  await press('ArrowRight');
   assert.equal(selected(), 'Images');
-  assert.deepEqual(['models', 'image', 'cost', 'check'].map((id) => panel(page, id).props.hidden), [true, false, true, true]);
+  assert.deepEqual(['usage', 'models', 'image', 'cost', 'check'].map((id) => panel(page, id).props.hidden), [true, true, false, true, true]);
   await press('End');
   await press('ArrowRight');
-  assert.equal(selected(), 'Models');
+  assert.equal(selected(), 'Usage');
 });
 
 test('the key field shows while there is no key, and behind a button once there is one', async () => {
@@ -76,6 +81,77 @@ test('the key field shows while there is no key, and behind a button once there 
   const offline = await open({ lang: 'zh', answer: host(), discover: async () => ({ ok: false, error: { message: 'timed out' } }) });
   assert.match(offline.page.text(), /无法连接 ModelGo/);
   assert.doesNotMatch(offline.page.text(), /密钥没有保存/, 'nothing was being saved');
+});
+
+test('the top block: the key in use masked, its connection, replace and console; nothing made up for the balance', async () => {
+  const { page } = await open({ lang: 'zh', answer: host({ account: { key: { set: true, masked: 'mgk_ab…a3f9', source: 'dsh' } } }) });
+  const top = page.find((n) => n.props.className === 'mgo-hero')[0];
+  assert.ok(top);
+  const text = page.text();
+  assert.match(text, /正在用的密钥 mgk_ab…a3f9/);
+  assert.match(text, /连接状态/);
+  assert.ok(button(page, /^更换密钥$/));
+  assert.ok(page.find((n) => n.type === 'a' && /控制台/.test([n.children].flat(Infinity).join(''))).length);
+  assert.doesNotMatch(text, /余额|预算|Key 名|充值/, 'no balance, budget or key name until ModelGo can answer for them');
+
+  const env = await open({ lang: 'en', answer: host({ account: { key: { set: true, masked: 'mgk_ab…a3f9', source: 'environment' } } }) });
+  assert.match(env.page.text(), /Key in use mgk_ab…a3f9 from the environment/);
+});
+
+test('without a key the page opens on setting one; the top block says it is not set', async () => {
+  const none = async () => ({ ok: false, error: { message: 'MISSING_CREDENTIAL' } });
+  const { page } = await open({ lang: 'zh', answer: host({ account: { key: { set: false } } }), discover: none });
+  const tabs = page.find((n) => n.props.role === 'tab');
+  assert.deepEqual(tabs.map((n) => n.children.join('')), ['开始使用', '用量', '模型', '生图', '价格', '自检']);
+  assert.equal(panel(page, 'setup').props.hidden, false);
+  assert.equal(within(panel(page, 'setup'), (n) => n.props.id === 'mgo-key').length, 1, 'the field is in the setup tab');
+  assert.equal(page.find((n) => n.props.id === 'mgo-key').length, 1, 'and only there');
+  assert.match(page.text(), /正在用的密钥 未设置/);
+  assert.doesNotMatch(page.text(), /连接状态/);
+  page.find((n) => n.props.role === 'tablist')[0].props.onKeyDown({ key: 'End', preventDefault() {} });
+  await page.settle();
+  button(page, /^填写密钥$/).props.onClick();
+  await page.settle();
+  assert.equal(panel(page, 'setup').props.hidden, false, '"Enter key" leads back to the field');
+});
+
+test('the advantages banner says the long-standing points, and once closed stays away for 14 days', async () => {
+  const store = new Map();
+  const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  const { page } = await open({ lang: 'zh', answer: host(), localStorage });
+  const banner = () => page.find((n) => n.props.className === 'mgo-promo')[0];
+  const said = within(banner(), (n) => n.type === 'li').map((n) => n.children.join(''));
+  assert.deepEqual(said, ['一个 Key 用 100+ 模型', 'SLA 99.5%', '最高省 70%（相对厂商官方价）']);
+  assert.doesNotMatch(page.text(), /专属折扣/);
+  within(banner(), (n) => n.type === 'button')[0].props.onClick();
+  await page.settle();
+  assert.equal(banner(), undefined);
+  const closedAt = Number(store.get('modelgo.promo'));
+  assert.ok(Date.now() - closedAt < 5000);
+
+  const later = await open({ lang: 'zh', answer: host(), localStorage });
+  assert.equal(later.page.find((n) => n.props.className === 'mgo-promo').length, 0, 'still closed');
+  store.set('modelgo.promo', String(Date.now() - 15 * 24 * 60 * 60 * 1000));
+  const after = await open({ lang: 'zh', answer: host(), localStorage });
+  assert.equal(after.page.find((n) => n.props.className === 'mgo-promo').length, 1, 'back after 14 days');
+  const en = await open({ lang: 'en', answer: host() });
+  assert.match(en.page.text(), /100\+ models with one key 99\.5% SLA Save up to 70% \(vs\. vendors' official prices\)/);
+});
+
+test('vendor marks at the top sit on the same tile, each in its own colour', async () => {
+  const ids = ['claude-a', 'gpt-a', 'mimo-a', 'grok-a', 'deepseek-a'];
+  const { page } = await open({ lang: 'zh', answer: host({ models: { models: ids.map((id) => model(id)), showNew: true, untouched: true, pinned: 0, writable: true } }) });
+  const marks = within(page.find((n) => n.props.className === 'mgo-marks')[0], (n) => /^mgo-logo/.test(n.props.className ?? ''));
+  assert.equal(marks.length, ids.length);
+  for (const mark of marks) {
+    assert.match(mark.props.className, /\btile\b/);
+    assert.equal(mark.props.style.background, undefined, 'one background for all, from the stylesheet');
+    assert.equal(mark.props.style.width, mark.props.style.height);
+    assert.equal(mark.props.style.width, marks[0].props.style.width);
+  }
+  const svgs = marks.map((mark) => decodeURIComponent(within(mark, (n) => n.type === 'img')[0].props.src));
+  assert.ok(svgs.some((svg) => svg.includes('fill="#10a37f"')), 'a white mark takes its vendor colour');
+  assert.ok(svgs.every((svg) => !svg.includes('fill="#fff"')), 'no white mark on the light tile');
 });
 
 test('every model has a mark, and one nobody here knows is still listed', async () => {
@@ -108,7 +184,7 @@ test('a series is switched as a whole, and only what the filter shows', async ()
   await page.settle();
   all().props.onChange();
   await page.settle();
-  button(page, /^全部$/).props.onClick();
+  within(panel(page, 'models'), (n) => n.type === 'button' && /^全部$/.test([n.children].flat(Infinity).join(''))).at(0).props.onClick();
   await page.settle();
   assert.deepEqual(['claude-a', 'claude-b'].map((id) => switchFor(page, id).props.checked), [true, false]);
   assert.equal(all().props.checked, false);
@@ -425,12 +501,14 @@ const openUsage = async (options) => {
   return { ...client, page };
 };
 
-test('the sidebar entry opens the usage page, not the price list', async () => {
-  for (const [lang, label, title] of [['zh', 'ModelGo 用量', /ModelGo 用量/], ['en', 'ModelGo usage', /ModelGo usage/]]) {
+test('the sidebar entry is "ModelGo" and opens the whole page on usage', async () => {
+  for (const [lang, title] of [['zh', /ModelGo 用量/], ['en', /ModelGo usage/]]) {
     const { slots, page } = await openUsage({ lang, answer: usageHost() });
-    assert.equal(slots.get(ENTRY).options.label(), label);
+    assert.equal(slots.get(ENTRY).options.label(), 'ModelGo');
     assert.match(page.text(), title);
-    assert.equal(page.find((n) => n.props.role === 'tab').length, 0, `${lang}: no plugin tabs here`);
+    assert.equal(page.find((n) => n.props.role === 'tab').length, 5, lang);
+    assert.equal(page.find((n) => n.props['aria-selected'] === true)[0].props.id, 'mgo-tab-usage');
+    assert.equal(page.find((n) => n.props.className === 'mgo-hero').length, 1, 'the top block is there');
   }
 });
 
@@ -481,14 +559,13 @@ test('the usage page in English, empty, and with estimates off', async () => {
   const empty = await openUsage({ lang: 'zh', answer: usageHost({ usage: { enabled: true, currency: 'USD', ...summarize([], { now: NOW }) } }) });
   assert.match(empty.page.text(), /还没有记录/);
   assert.equal(button(empty.page, /清空记录/), undefined, 'nothing to clear');
-  assert.ok(button(empty.page, /^价格表$/), 'the price list is still one click away');
+  assert.equal(button(empty.page, /^价格表$/), undefined, 'prices are a tab now');
 
-  const off = loadClient({ answer: host({ pricing: { enabled: false }, usage: { enabled: false } }) });
-  await ticks();
-  assert.equal(off.slots.has(USAGE_SLOT), false);
+  const off = await openUsage({ lang: 'zh', answer: host({ pricing: { enabled: false }, usage: { enabled: false } }) });
+  assert.match(off.page.text(), /费用估算已关闭/, 'the page stays, and says why there is no usage');
 });
 
-test('ranges ask again, the price list opens in place, and clearing asks first', async () => {
+test('ranges ask again, and clearing asks first', async () => {
   const { page, calls } = await openUsage({ lang: 'en', answer: usageHost({ usageClear: { cleared: true } }) });
   button(page, /^Today$/).props.onClick();
   await page.settle();
@@ -502,18 +579,13 @@ test('ranges ask again, the price list opens in place, and clearing asks first',
   assert.equal(calls.filter((c) => c.method === 'modelgo.usageClear').length, 1);
   assert.match(page.text(), /Records cleared/);
   assert.equal(page.text().match(/Records cleared/g).length, 1, "said once");
-
-  button(page, /^Price list$/).props.onClick();
-  await page.settle();
-  assert.equal(page.find((n) => n.props['aria-selected'] === true)[0].children.join(''), 'Costs');
-  assert.ok(button(page, /Back to usage/));
 });
 
-test('no sidebar entry while cost estimates are off, without the plugin\'s own calls, or on a host without the panel list', async () => {
+test('the sidebar entry stays with cost estimates off, and is absent without the plugin\'s own calls or on a host without the panel list', async () => {
   const off = loadClient({ answer: host({ pricing: { enabled: false } }) });
   await ticks();
-  assert.equal(off.slots.has(ENTRY), false);
-  assert.equal(off.slots.has(USAGE_SLOT), false);
+  assert.equal(off.slots.has(ENTRY), true, 'the page holds the key and models too');
+  assert.equal(off.slots.has(USAGE_SLOT), true);
 
   const bare = loadClient({ answer: host({ pricing: TABLE }), services: [] });
   await ticks();
@@ -528,7 +600,7 @@ test('no sidebar entry while cost estimates are off, without the plugin\'s own c
 
   const failing = loadClient({ answer: async () => ({ ok: false, error: { code: 'boom', message: 'down' } }) });
   await ticks();
-  assert.equal(failing.slots.has(ENTRY), false, 'a host that cannot answer gets no entry');
+  assert.equal(failing.slots.has(ENTRY), true, 'a host that cannot answer still gets the page, where the key can be fixed');
 });
 
 const dayText = (time) => { const d = new Date(time); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
