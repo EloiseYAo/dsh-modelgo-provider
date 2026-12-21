@@ -406,6 +406,16 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   assert.equal(value.series.points.length, 24);
   assert.ok(value.total.saved > 0, 'cache reads saved money against the input price');
 
+  // One session's calls, for the tab at the top of that session.
+  const one = (await plugin.call('sessionUsage', { sessionId: 'sess-2' })).value;
+  assert.equal(one.enabled, true);
+  assert.equal(one.sessionId, 'sess-2');
+  assert.equal(one.total.calls, 1);
+  assert.deepEqual(one.byModel.map((m) => m.model), ['claude-sonnet-5']);
+  assert.ok(Number.isFinite(one.timing.totalAvg), 'with timing');
+  assert.equal((await plugin.call('sessionUsage', { sessionId: 'never-seen' })).value.total.calls, 0, 'a session without calls is all zeros');
+  assert.equal((await plugin.call('sessionUsage', {})).ok, false, 'no session id, no answer');
+
   // Kept across a restart of the plugin.
   const again = startPlugin({ key: MOCK_KEY, config: at(mock) });
   assert.equal((await again.call('usage', { range: 'all' })).value.total.calls, 2);

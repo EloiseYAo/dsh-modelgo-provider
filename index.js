@@ -379,7 +379,9 @@ export function apply(ctx, config) {
         // Rows recorded before the first price read are priced now.
         const url = pricesUrl(site);
         if (url) await pricing.get(site.id, url).catch(() => undefined);
-        const rows = await usageLog.rows();
+        const kept = await usageLog.rows();
+        // One session's rows, for that session's tab.
+        const rows = options?.sessionId ? kept.filter((row) => row.s === options.sessionId) : kept;
         const table = pricesFor(site);
         const price = (row) => {
           const listed = table?.prices[row.m];
