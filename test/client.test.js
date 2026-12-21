@@ -411,11 +411,11 @@ const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.now();
 const usageRows = [
   { t: NOW - 3 * DAY, m: 'gpt-5', s: 'sess-a', i: 2000, o: 400, cr: 8000, cw: 0, c: 0.0075 },
-  { t: NOW - 60_000, m: 'claude-sonnet-5', s: 'sess-b', i: 6200, o: 1350, cr: 18400, cw: 1200, c: 0.0441, tier: '20 万以上', tierEn: 'over 200K' },
-  { t: NOW - 30_000, m: 'deepseek-flash', s: 'sess-b', i: 900, o: 300, cr: 0, cw: 0, c: 0.0002, peak: '09:00–12:00', pv: 2 },
-  { t: NOW - 10_000, m: 'odd-one', i: 50, o: 5, cr: 0, cw: 0 },
+  { t: NOW - 60_000, m: 'claude-sonnet-5', s: 'sess-b', i: 6200, o: 1350, cr: 18400, cw: 1200, c: 0.0441, tier: '20 万以上', tierEn: 'over 200K', ft: 1850, d: 21850 },
+  { t: NOW - 30_000, m: 'deepseek-flash', s: 'sess-b', i: 900, o: 300, cr: 0, cw: 0, c: 0.0002, peak: '09:00–12:00', pv: 2, ft: 420, d: 3420 },
+  { t: NOW - 10_000, m: 'odd-one', i: 50, o: 5, cr: 0, cw: 0, d: 640, x: 'error', xc: 'RATE_LIMIT' },
 ];
-const USAGE = (range = '7d') => ({ enabled: true, currency: 'USD', file: '/home/me/.dsh/plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl', ...summarize(usageRows, { now: NOW, range }) });
+const USAGE = (range = '7d', more = {}) => ({ enabled: true, currency: 'USD', file: '/home/me/.dsh/plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl', ...summarize(usageRows, { now: NOW, range, ...more }) });
 const usageHost = (over = {}) => host({ pricing: TABLE, usage: USAGE(), ...over });
 const openUsage = async (options) => {
   const client = loadClient(options);
@@ -529,4 +529,163 @@ test('no sidebar entry while cost estimates are off, without the plugin\'s own c
   const failing = loadClient({ answer: async () => ({ ok: false, error: { code: 'boom', message: 'down' } }) });
   await ticks();
   assert.equal(failing.slots.has(ENTRY), false, 'a host that cannot answer gets no entry');
+});
+
+const dayText = (time) => { const d = new Date(time); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+test('a custom range: two dates inside retention, the reason said, every section asked for that range', async () => {
+  const base = host({ pricing: TABLE });
+  const answer = async (method, payload) => (method === 'usage' ? { ok: true, value: USAGE(payload?.range, payload) } : base(method, payload));
+  const { page, calls } = await openUsage({ lang: 'zh', answer });
+  button(page, /^自选$/).props.onClick();
+  await page.settle();
+  const asked = () => calls.filter((c) => c.method === 'modelgo.usage').map((c) => c.payload);
+  assert.deepEqual(asked().at(-1), { range: 'custom', from: dayText(NOW - 6 * DAY), to: dayText(NOW) }, 'the last 7 days to start with');
+  const dates = page.find((n) => n.type === 'input' && n.props.type === 'date');
+  assert.equal(dates.length, 2);
+  const min = dayText(new Date(new Date(NOW).setHours(0, 0, 0, 0)).setDate(new Date(NOW).getDate() - 89));
+  assert.ok(dates.every((n) => n.props.min === min && n.props.max === dayText(NOW)), 'days past retention cannot be picked');
+  assert.deepEqual(dates.map((n) => n.props['aria-label']), ['开始日期', '结束日期']);
+  assert.match(page.text(), /只能选近 90 天/);
+  assert.match(page.text(), /更早的已经删除/);
+
+  dates[0].props.onChange({ target: { value: dayText(NOW - DAY) } });
+  await page.settle();
+  assert.deepEqual(asked().at(-1), { range: 'custom', from: dayText(NOW - DAY), to: dayText(NOW) });
+  assert.match(page.text(), /估算费用 \$0\.0443/, 'the totals follow the range');
+
+  const before = asked().length;
+  dates[0].props.onChange({ target: { value: '2001-01-01' } });
+  await page.settle();
+  assert.equal(asked().length, before, 'a day past retention typed in is not asked for');
+  assert.match(page.text(), /超出 90 天保留期的日期不能选/);
+
+  page.find((n) => n.type === 'input' && n.props.type === 'date')[1].props.onChange({ target: { value: dayText(NOW - 3 * DAY) } });
+  await page.settle();
+  assert.deepEqual(asked().at(-1), { range: 'custom', from: dayText(NOW - 3 * DAY), to: dayText(NOW - 3 * DAY) }, 'an end before the start moves both');
+});
+
+test('the timing section: latency, duration, speed, failures, per model, and a time column', async () => {
+  for (const [lang, words] of [
+    ['zh', [/耗时 耗时是本机到 ModelGo 的端到端时间，包含网络。/, /首字延迟 1\.14 s P50 420 ms · P95 1\.85 s/, /平均总耗时 12\.6 s/, /输出速度/, /失败率 33% 1 次出错/, /按模型比较/, /首字 P50/, /1 次调用是 0\.7\.0 之前记的，没有耗时，未计入/, /出错/]],
+    ['en', [/Timing Timing is end to end, from this computer to ModelGo and back, network included\./, /Time to first output 1\.14 s P50 420 ms · P95 1\.85 s/, /Average duration 12\.6 s/, /Output speed/, /Failure rate 33% 1 failed/, /First output P50/, /recorded before 0\.7\.0 without timing/, /failed/]],
+  ]) {
+    const { page } = await openUsage({ lang, answer: usageHost() });
+    const text = page.text();
+    for (const w of words) assert.match(text, w, `${lang}: ${w}`);
+    const timing = page.find((n) => n.props.className === 'mgo-box mgo-box-timing')[0];
+    const models = within(timing, (n) => n.type === 'span' && !n.props.className && /^[a-z]/.test(n.children.join(''))).map((n) => n.children.join(''));
+    assert.deepEqual(models, ['deepseek-flash', 'claude-sonnet-5', 'odd-one'], `${lang}: fastest first output first; one with no output last`);
+    assert.ok(within(timing, (n) => n.props.className?.startsWith?.('mgo-logo')).length >= 3, 'vendor marks');
+    const head = page.find((n) => n.props.className === 'mgo-box mgo-box-recent')[0];
+    assert.ok(within(head, (n) => n.type === 'th').some((n) => n.children.join('') === (lang === 'zh' ? '耗时' : 'Time')));
+    assert.match(text, /420 ms \/ 3\.42 s/);
+    assert.doesNotMatch(text, /专属折扣|exclusive discount/i);
+  }
+});
+
+// ------------------------------------------------------------------ peak-hour hint
+const DOCK = 'conversation.input.dock#@model-go/dsh-modelgo-provider/peak-hint';
+const ENDS = Date.now() + 90 * 60_000;
+const PEAK = { enabled: true, peak: true, model: 'peak-demo', currency: 'USD', rate: 2, endsAt: ENDS, end: '23:59', timeZone: 'Asia/Shanghai', current: { input: 1, output: 4 },
+  cheaper: [{ id: 'deepseek-flash', name: 'DeepSeek Flash', input: 0.25, output: 1, inputOff: 0.75, outputOff: 0.75 }, { id: 'gpt-5-mini', name: 'gpt-5-mini', input: 0.5, output: 2, inputOff: 0.5, outputOff: 0.5 }] };
+const using = (model, provider = 'modelgo') => ({ sessionId: 'sess-1', useProjection: (key) => (key === 'modelSelection' ? { lastUsed: { provider, model }, pending: null } : undefined), useAccess: () => true });
+const openDock = async ({ hint = PEAK, model = 'peak-demo', provider, lang = 'zh', session, props } = {}) => {
+  const client = loadClient({ lang, answer: host({ pricing: TABLE, peakHint: hint }), session });
+  await ticks();
+  const dock = client.mount(DOCK, props ?? using(model, provider));
+  await dock.settle();
+  return { ...client, dock };
+};
+
+test('the peak hint sits above the message box: the multiplier, the end, two cheaper models with how much less, one click to switch', async () => {
+  const picked = [];
+  const { dock, calls } = await openDock({ session: { selectModel: async (request) => { picked.push(request); return { ok: true, value: { selected: request } }; } } });
+  const text = dock.text();
+  assert.deepEqual(calls.filter((c) => c.method === 'modelgo.peakHint').map((c) => c.payload), [{ model: 'peak-demo' }]);
+  assert.match(text, /peak-demo 现在是高峰时段，价格是平时的 2 倍，\d\d:\d\d 结束。/);
+  assert.match(text, /按 Asia\/Shanghai 时间 23:59/, 'the rule\'s own clock when it differs from this one');
+  assert.match(text, /此刻更便宜的可选模型/);
+  assert.match(text, /DeepSeek Flash 输入低 75% · 输出低 75%/);
+  assert.match(text, /gpt-5-mini 输入低 50% · 输出低 50%/);
+  assert.match(text, /按官网标价比较，不是实际账单/);
+  assert.match(text, /能力可能不同。 点“切换”后，之后的新会话也会用这个模型。/, 'said before the click');
+  assert.doesNotMatch(text, /专属折扣|折扣/);
+  assert.equal(dock.find((n) => n.props.role === 'dialog' || n.props.autoFocus).length, 0, 'not a dialog, never takes focus');
+  assert.equal(dock.find((n) => n.props.className?.startsWith?.('mgo-logo')).length, 2);
+  dock.find((n) => n.type === 'button' && n.props['aria-label'] === '切换到 DeepSeek Flash')[0].props.onClick();
+  await dock.settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(picked)), [{ sessionId: 'sess-1', provider: 'modelgo', model: 'deepseek-flash' }]);
+  assert.match(dock.text(), /已切换到 DeepSeek Flash，下一条消息起生效。之后的新会话也会用这个模型，可以在模型选择器里换回。/);
+  assert.doesNotMatch(dock.text(), /高峰时段/, 'the peak line goes once switched');
+});
+
+test('the peak hint in English; without cheaper models it names the window only; without the host call it does not offer to switch', async () => {
+  const en = await openDock({ lang: 'en', session: { selectModel: async () => ({ ok: true }) } });
+  assert.match(en.dock.text(), /peak-demo is in peak hours now: 2× its usual price until \d\d:\d\d\./);
+  assert.match(en.dock.text(), /Cheaper right now among your models: .*DeepSeek Flash input 75% less · output 75% less/);
+  assert.match(en.dock.text(), /Not again this peak period/);
+  assert.match(en.dock.text(), /Compared at list prices, not your actual bill/);
+  assert.match(en.dock.text(), /Capabilities may differ\. New sessions will use this model too\./);
+
+  const none = await openDock({ hint: { ...PEAK, cheaper: [] }, session: { selectModel: async () => ({ ok: true }) } });
+  assert.match(none.dock.text(), /高峰时段/);
+  assert.doesNotMatch(none.dock.text(), /更便宜|切换|能力可能不同/);
+
+  const plain = await openDock({});
+  assert.match(plain.dock.text(), /DeepSeek Flash/);
+  assert.equal(button(plain.dock, /^切换$/), undefined, 'a host without session.selectModel: the hint only informs');
+  assert.match(plain.dock.text(), /能力可能不同/);
+  assert.doesNotMatch(plain.dock.text(), /新会话/, 'nothing to switch, nothing to warn about');
+
+  const denied = await openDock({ session: { selectModel: async () => ({ ok: true }) }, props: { ...using('peak-demo'), useAccess: () => false } });
+  assert.equal(button(denied.dock, /^切换$/), undefined, 'nor where this peer may not select');
+
+  const failing = await openDock({ session: { selectModel: async () => ({ ok: false, error: { code: 'session/model-unavailable' } }) } });
+  button(failing.dock, /^切换$/).props.onClick();
+  await failing.dock.settle();
+  assert.match(failing.dock.text(), /没能切换，请在模型选择器里手动切换/);
+});
+
+test('no peak hint off peak, for another provider, when switched off, or on a host without the row', async () => {
+  assert.equal((await openDock({ hint: { enabled: true, peak: false } })).dock.text(), '');
+  const other = await openDock({ provider: 'deepseek' });
+  assert.equal(other.dock.text(), '');
+  assert.equal(other.calls.filter((c) => c.method === 'modelgo.peakHint').length, 0, 'not even asked');
+  assert.equal((await openDock({ hint: { enabled: false } })).dock.text(), '');
+  const blank = await openDock({ props: { sessionId: 'sess-1', useProjection: () => undefined } });
+  assert.equal(blank.dock.text(), '', 'no model chosen yet');
+
+  const old = loadClient({ answer: host({ pricing: TABLE, peakHint: PEAK }), undeclared: ['conversation.input.dock'] });
+  await ticks();
+  assert.equal(old.slots.has(DOCK), false);
+});
+
+test('the peak hint shows once per session and period: closing hides it here, "not again" everywhere until the period ends', async () => {
+  const client = loadClient({ lang: 'zh', answer: host({ pricing: TABLE, peakHint: PEAK }) });
+  await ticks();
+  const first = client.mount(DOCK, using('peak-demo'));
+  await first.settle();
+  assert.match(first.text(), /高峰时段/);
+  first.find((n) => n.type === 'button' && n.props['aria-label'] === '关闭提示')[0].props.onClick();
+  await first.settle();
+  assert.equal(first.text(), '');
+  const again = client.mount(DOCK, using('peak-demo'));
+  await again.settle();
+  assert.equal(again.text(), '', 'same session, same period');
+
+  const other = client.mount(DOCK, { ...using('peak-demo'), sessionId: 'sess-2' });
+  await other.settle();
+  assert.match(other.text(), /高峰时段/, 'another session is told');
+  button(other, /本时段不再提示/).props.onClick();
+  await other.settle();
+  const third = client.mount(DOCK, { ...using('peak-demo'), sessionId: 'sess-3' });
+  await third.settle();
+  assert.equal(third.text(), '', 'muted for this period in every session');
+
+  const next = loadClient({ lang: 'zh', answer: host({ pricing: TABLE, peakHint: { ...PEAK, endsAt: ENDS + 6 * 3600_000 } }) });
+  await ticks();
+  const later = next.mount(DOCK, { ...using('peak-demo'), sessionId: 'sess-3' });
+  await later.settle();
+  assert.match(later.text(), /高峰时段/, 'the next period is told again');
 });

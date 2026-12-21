@@ -12,7 +12,7 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-Current version **0.6.1** · Works with **DSH 0.2.1 – 0.3.x** · New in this release: peak-hour prices corrected to the base price × the catalog's multiplier, Monday to Friday; the Costs tab names where prices come from instead of showing an address
+Current version **0.7.0** · Works with **DSH 0.2.1 – 0.3.x** · New in this release: a custom date range and call timing on the usage dashboard; a peak-hour hint above the message box
 
 [中文](README.zh.md) | **English**
 
@@ -27,7 +27,7 @@ Desktop app: **Plugins → Add plugin**, enter `@model-go/dsh-modelgo-provider`.
 Command line:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.6.1
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.7.0
 ```
 
 Use `--profile tui` or `--profile headless` for those profiles.
@@ -143,18 +143,31 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 
 **ModelGo usage** in the left sidebar adds up every call this computer made through ModelGo:
 
-<img alt="The ModelGo usage dashboard, last 7 days: at the top, estimated cost $5.64, 2.83M tokens, 4 sessions, 66% cache hits and $7.09 saved by the cache; below, a bar chart of usage by day and 13 weeks of activity squares; share of estimated cost by vendor and by model, each with its vendor mark; calls billed at a long-context band or in peak hours and what they cost over the base price; totals by project and by session; a table of the latest calls with time, model, tokens, estimated cost and any band or peak hours" src="docs/images/screenshot-usage-en.png" width="100%">
+<img alt="The ModelGo usage dashboard, last 7 days: estimated cost, tokens, sessions, cache hits and what the cache saved at the top; a bar chart of usage by day and 13 weeks of activity squares; the Timing section with time to first output, duration, output speed, failure rate and a per-model comparison; share of estimated cost by vendor and by model, each with its vendor mark; long-context and peak prices; totals by project and by session; the latest calls with time, model, tokens, time to first output and duration, estimated cost and any band or peak hours" src="docs/images/screenshot-usage-en.png" width="100%">
 
-- **Range:** today, last 7 days, last 30 days, or all.
+- **Range:** today, last 7 days, last 30 days, all, or **Custom** with a start and an end date (both included; a single day shows by the hour). Only the last 90 days can be picked, because older records have been deleted; the page says so under the dates. Every section follows the range.
 - **Totals:** estimated cost, tokens (input / output / cache read / cache write), sessions and calls, cache hit rate, and what the cache saved (cache reads billed at the cache price instead of the input price).
 - **Usage in range** as a bar chart (tokens or estimated cost) and 13 weeks of **activity** squares.
 - **By vendor** and **by model:** calls, tokens and share of the cost.
 - **Long-context and peak prices:** calls billed at a long-context band or in peak hours, and how much more they cost than the base price.
 - **By project** and **by session:** sessions show their DSH title and projects the folder the session works in; a session without a title, or one since deleted, shows as “Untitled session” with its time.
-- **Latest calls:** time, model, each kind of token, estimated cost, and any band or peak hours that applied.
+- **Timing:** average, P50 and P95 time to first output, average duration, output speed (tokens per second after the first output) and failure rate (a call you stopped is not a failure), then each model's first-output time and output speed side by side, fastest first. Timing is end to end, from this computer to ModelGo and back, network included. Calls recorded before 0.7.0 have no timing and are left out of these figures.
+- **Latest calls:** time, model, each kind of token, time to first output / duration (and “failed” or “stopped”), estimated cost, and any band or peak hours that applied.
 - **Price list** at the top right opens the Costs tab with every model's prices and rules.
 
-Records stay on this computer in `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl` (mode `600`), one line per call with only the time, session ID, model, token counts and estimated cost. **No conversation text and no key.** The last 90 days and at most 50,000 calls are kept; older ones are removed automatically, and **Clear records** at the bottom of the dashboard deletes the file. While `pricing.enabled` is off nothing is recorded and the sidebar entry is hidden; DSH builds without plugin sidebar entries do not show it.
+<img alt="A custom range on the ModelGo usage dashboard: Custom is selected, with From and To date fields; under them, only the last 90 days can be chosen because older records are deleted; the totals and the chart cover the chosen days" src="docs/images/screenshot-usage-range-en.png" width="100%">
+
+<img alt="The Timing section: time to first output (average, P50, P95), average duration, output speed and failure rate, then a table comparing each model\'s first-output P50 and average, output speed, failure rate and calls, fastest first; the note says timing is end to end, network included" src="docs/images/screenshot-usage-timing-en.png" width="100%">
+
+Records stay on this computer in `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl` (mode `600`), one line per call with only the time, session ID, model, token counts, estimated cost and, from 0.7.0, its timing: milliseconds to the first output, milliseconds to the end, and whether it failed or was stopped, with the failure's category only (such as `RATE_LIMIT`). **No conversation text, no error message text and no key.** A call that fails is recorded even when it reported no tokens, so the failure rate counts it. The last 90 days and at most 50,000 calls are kept; older ones are removed automatically, and **Clear records** at the bottom of the dashboard deletes the file. While `pricing.enabled` is off nothing is recorded and the sidebar entry is hidden; DSH builds without plugin sidebar entries do not show it.
+
+#### Peak-hour hint
+
+When the conversation's ModelGo model is in its peak hours, a line above the message box says so: how many times its usual price it costs now and when the peak ends. It also names up to two of the models you show in the picker that cost less right now on both input and output, with how much less, and a **Switch** button for each. Capabilities may differ between models. **Switching also changes the model new sessions start with**, as choosing in DSH's model picker does; you can switch back there. Without a cheaper model the line gives the peak hours and their end only.
+
+<img alt="Above the message box: deepseek-v4-pro is in peak hours now, 2× its usual price until 23:30. Cheaper right now among your models: deepseek-v4-flash, input 87% less and output 88% less, and qwen4-flash, input 73% less and output 73% less, each with a Switch button; compared at list prices, not your actual bill; capabilities may differ; new sessions will use this model too. On the right: Not again this peak period, and a close button" src="docs/images/screenshot-peak-hint-en.png" width="100%">
+
+It is never a dialog and never takes focus. Each session is told once per peak period; **×** closes it for this session and **Not again this peak period** for every session until the period ends. Prices follow the same rules as the estimates (base × the catalog's multiplier, Monday to Friday when the catalog names no days). Turn it off with `peakHint.enabled: false`; it is also off while `pricing.enabled` is off. It needs DSH's row above the message box; on a DSH without the public call for choosing a session's model it informs without a Switch button.
 
 Estimated at list prices, not your actual bill. Your ModelGo bill is what counts. Save up to 70% with ModelGo (compared with the vendors' official prices). Questions about a price: feedback@modelgo.com.
 
@@ -208,7 +221,7 @@ Embedding, video and audio models are not listed. Image models do not appear in 
 - **What is kept on disk.** Under `~/.dsh` (or `DSH_HOME` when it is set):
   - `plugin-data/dsh-modelgo-provider/models-modelgo.json`, mode `600`: the model list and a one-way digest of the key, used to tell whether the cache belongs to the current key. It never holds the key itself;
   - `plugin-data/dsh-modelgo-provider/prices-modelgo.json`, mode `600`: a copy of the website's price catalog;
-  - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`, mode `600`: usage records (time, session ID, model, token counts, estimated cost), kept for 90 days and at most 50,000 calls, cleared from the dashboard;
+  - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`, mode `600`: usage records (time, session ID, model, token counts, estimated cost, timing and failure category; no conversation, error text or key), kept for 90 days and at most 50,000 calls, cleared from the dashboard;
   - `plugin-data/dsh-modelgo-provider/images/`: images made with the image tool, each file mode `600`, kept until you delete them;
   - your profile's `cordis.patch.yml`: the choices you make on the plugin page (models shown, names, image tool). Never the key.
 
@@ -240,6 +253,7 @@ Everything is optional. Override the plugin row in your profile's `cordis.patch.
 | `imageTool.enabled` | `false` | Offer the image tool; every image is charged |
 | `imageTool.model` | none | Image model; without one the tool is not offered |
 | `pricing.enabled` | `true` | Read list prices, estimate what each call costs and record usage (off hides ModelGo usage) |
+| `peakHint.enabled` | `true` | Show the peak-hour hint above the message box (also off while `pricing.enabled` is off) |
 | `pricing.catalogURL` | by site | Price catalog address; empty picks the one matching the site address |
 | `catalogTtlMs` | `600000` | How long a fetched model list is reused |
 | `streamIdleTimeoutMs` | `300000` | Abort a stream that stays silent this long |

@@ -232,6 +232,32 @@ window.__ModuleLoader__.load({
       range7d: '近 7 天',
       range30d: '近 30 天',
       rangeAll: '全部',
+      rangeCustom: '自选',
+      usageFrom: '开始日期',
+      usageTo: '结束日期',
+      usageCustomNote: (days, min) => `只能选近 ${days} 天（${min} 起）：本机只保留 ${days} 天的记录，更早的已经删除，选了也没有数据。`,
+      usageCustomOut: (days) => `超出 ${days} 天保留期的日期不能选，这之前的记录已经删除。`,
+      usageTiming: '耗时',
+      usageTimingNote: '耗时是本机到 ModelGo 的端到端时间，包含网络。',
+      usageFirst: '首字延迟',
+      usageFirstSub: (p50, p95) => `P50 ${p50} · P95 ${p95}`,
+      usageTotal: '平均总耗时',
+      usageTotalSub: '从发出请求到输出结束',
+      usageSpeed: '输出速度',
+      usageSpeedSub: '首字之后每秒输出的 token',
+      usageFail: '失败率',
+      usageFailSub: (failed, aborted) => `${failed.toLocaleString()} 次出错${aborted ? ` · ${aborted.toLocaleString()} 次中断（不算失败）` : ''}`,
+      usageTimingModels: '按模型比较',
+      usageColFirstP50: '首字 P50',
+      usageColFirstAvg: '平均首字',
+      usageColSpeed: '输出速度',
+      usageColFail: '失败率',
+      usageColCalls: '调用',
+      usageUntimed: (n) => `${n.toLocaleString()} 次调用是 0.7.0 之前记的，没有耗时，未计入。`,
+      usageTimingNone: '这段时间没有带耗时的调用。0.7.0 起的调用才记录耗时。',
+      usageColLatency: '耗时',
+      usageLatencyTitle: (first, total) => `首字 ${first} · 总耗时 ${total}`,
+      usageOutcome: { error: '出错', aborted: '中断' },
       usageRange: '时间范围',
       usageSessionsN: '会话',
       usageSessionsSub: (calls) => `${calls.toLocaleString()} 次调用`,
@@ -287,7 +313,7 @@ window.__ModuleLoader__.load({
       usageClearSure: '确认清空全部记录',
       usageClearCancel: '取消',
       usageCleared: '记录已清空。',
-      usageKept: (n, days) => `本机保留最近 ${days} 天、最多 5 万条记录，现有 ${n.toLocaleString()} 条。只记时间、会话 ID、模型、token 数和估算费用，不记对话内容和密钥。`,
+      usageKept: (n, days) => `本机保留最近 ${days} 天、最多 5 万条记录，现有 ${n.toLocaleString()} 条。只记时间、会话 ID、模型、token 数、估算费用、耗时和是否出错（只记类别），不记对话内容和密钥。`,
       usageFile: '保存在',
       costTitle: '每次调用的估算费用',
       costIntro: 'ModelGo 回答的每一轮下方会显示本轮和会话累计的估算费用，点“明细”能看到每次调用的用量和费用。DSH 自带的用量统计只显示 token 数，不显示金额。',
@@ -307,6 +333,20 @@ window.__ModuleLoader__.load({
       costTier: '按上下文分档',
       colon: '：',
       costPeak: '高峰时段',
+      peakNow: (model, rate, end) => `${model} 现在是高峰时段，价格是平时的 ${rate} 倍，${end} 结束。`,
+      peakZone: (zone, end) => `（按 ${zone} 时间 ${end}）`,
+      peakCheaper: '此刻更便宜的可选模型：',
+      peakOff: (input, output) => `输入低 ${input} · 输出低 ${output}`,
+      peakPrices: (input, output) => `此刻每百万 token：输入 ${input}，输出 ${output}`,
+      peakSwitch: '切换',
+      peakSwitchTo: (name) => `切换到 ${name}`,
+      peakSwitched: (name) => `已切换到 ${name}，下一条消息起生效。之后的新会话也会用这个模型，可以在模型选择器里换回。`,
+      peakSwitchNote: '点“切换”后，之后的新会话也会用这个模型。',
+      peakCapability: '能力可能不同。',
+      peakSwitchFailed: '没能切换，请在模型选择器里手动切换。',
+      peakBasis: '按官网标价比较，不是实际账单',
+      peakMute: '本时段不再提示',
+      peakClose: '关闭提示',
       costPeakZone: (z, days) => `（${dayNames(ZH_DAYS, days, '每天', '、', '至')}，${z}）`,
       zoneBeijing: '北京时间',
       zoneNamed: (z) => `${z} 时间`,
@@ -463,6 +503,32 @@ window.__ModuleLoader__.load({
       range7d: 'Last 7 days',
       range30d: 'Last 30 days',
       rangeAll: 'All',
+      rangeCustom: 'Custom',
+      usageFrom: 'From',
+      usageTo: 'To',
+      usageCustomNote: (days, min) => `Only the last ${days} days can be chosen (from ${min}): this computer keeps ${days} days of records and earlier ones are deleted, so there is nothing to show before then.`,
+      usageCustomOut: (days) => `Dates past the ${days}-day retention period cannot be chosen; their records have been deleted.`,
+      usageTiming: 'Timing',
+      usageTimingNote: 'Timing is end to end, from this computer to ModelGo and back, network included.',
+      usageFirst: 'Time to first output',
+      usageFirstSub: (p50, p95) => `P50 ${p50} · P95 ${p95}`,
+      usageTotal: 'Average duration',
+      usageTotalSub: 'from the request to the end of the output',
+      usageSpeed: 'Output speed',
+      usageSpeedSub: 'tokens per second after the first output',
+      usageFail: 'Failure rate',
+      usageFailSub: (failed, aborted) => `${failed.toLocaleString()} failed${aborted ? ` · ${aborted.toLocaleString()} stopped (not counted as failures)` : ''}`,
+      usageTimingModels: 'By model',
+      usageColFirstP50: 'First output P50',
+      usageColFirstAvg: 'First output avg',
+      usageColSpeed: 'Output speed',
+      usageColFail: 'Failure rate',
+      usageColCalls: 'Calls',
+      usageUntimed: (n) => `${n.toLocaleString()} ${n === 1 ? 'call was' : 'calls were'} recorded before 0.7.0 without timing and ${n === 1 ? 'is' : 'are'} left out.`,
+      usageTimingNone: 'No call in this period has timing. Timing is recorded from 0.7.0 on.',
+      usageColLatency: 'Time',
+      usageLatencyTitle: (first, total) => `first output ${first} · total ${total}`,
+      usageOutcome: { error: 'failed', aborted: 'stopped' },
       usageRange: 'Time range',
       usageSessionsN: 'Sessions',
       usageSessionsSub: (calls) => `${calls.toLocaleString()} ${calls === 1 ? 'call' : 'calls'}`,
@@ -518,7 +584,7 @@ window.__ModuleLoader__.load({
       usageClearSure: 'Yes, clear every record',
       usageClearCancel: 'Cancel',
       usageCleared: 'Records cleared.',
-      usageKept: (n, days) => `This computer keeps the last ${days} days, up to 50,000 calls; ${n.toLocaleString()} now. Only the time, session ID, model, token counts and estimate are kept, never the conversation or your key.`,
+      usageKept: (n, days) => `This computer keeps the last ${days} days, up to 50,000 calls; ${n.toLocaleString()} now. Only the time, session ID, model, token counts, estimate, timing and whether it failed (the kind only) are kept, never the conversation or your key.`,
       usageFile: 'Kept in',
       costTitle: 'Estimated cost of each call',
       costIntro: 'Under each turn answered by ModelGo you see what that turn and the conversation so far cost, estimated. “Details” lists the usage and cost of each call. The usage DSH shows by itself counts tokens only, with no amount.',
@@ -538,6 +604,20 @@ window.__ModuleLoader__.load({
       costTier: 'By context length',
       colon: ': ',
       costPeak: 'Peak hours',
+      peakNow: (model, rate, end) => `${model} is in peak hours now: ${rate}× its usual price until ${end}.`,
+      peakZone: (zone, end) => ` (${end} ${zone} time)`,
+      peakCheaper: 'Cheaper right now among your models:',
+      peakOff: (input, output) => `input ${input} less · output ${output} less`,
+      peakPrices: (input, output) => `per million tokens now: input ${input}, output ${output}`,
+      peakSwitch: 'Switch',
+      peakSwitchTo: (name) => `Switch to ${name}`,
+      peakSwitched: (name) => `Switched to ${name}; it applies from your next message. New sessions will use this model too; you can switch back in the model picker.`,
+      peakSwitchNote: 'New sessions will use this model too.',
+      peakCapability: 'Capabilities may differ.',
+      peakSwitchFailed: 'Could not switch. Pick the model in the model picker instead.',
+      peakBasis: 'Compared at list prices, not your actual bill',
+      peakMute: 'Not again this peak period',
+      peakClose: 'Close hint',
       costPeakZone: (z, days) => ` (${dayNames(EN_DAYS, days, 'every day', ', ', '–')}, ${z})`,
       zoneBeijing: 'Beijing time, UTC+8',
       zoneNamed: (z) => `${z} time`,
@@ -678,6 +758,25 @@ window.__ModuleLoader__.load({
       .mgo-usage-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
       .mgo-usage-head h2{margin:0}
       .mgo-usage-hero{padding:16px}
+      .mgo-peak{display:flex;align-items:flex-start;gap:10px;margin:0 0 8px;padding:8px 10px 8px 12px;border:1px solid color-mix(in srgb,var(--mgo-blue) 28%,var(--mgo-line));border-radius:12px;background:color-mix(in srgb,var(--mgo-blue-soft) 55%,var(--mgo-card));color:var(--mgo-ink);font-size:12.5px;line-height:1.5}
+      .mgo-peak p{margin:0}
+      .mgo-peak-mark{display:grid;flex:none;place-items:center;width:22px;height:22px;margin-top:1px;border-radius:99px;background:var(--mgo-blue-soft);color:var(--mgo-blue-text)}
+      .mgo-peak-body{display:flex;flex-direction:column;gap:4px;min-width:0}
+      .mgo-peak-alts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+      .mgo-peak-alt{display:inline-flex;align-items:center;gap:6px;padding:2px 4px 2px 8px;border-radius:99px;background:var(--mgo-card);border:1px solid var(--mgo-line)}
+      .mgo-peak-alt strong{font-weight:600}
+      .mgo-peak .mgo-btn.mgo-peak-switch{height:24px;padding:0 10px;border-radius:99px;font-size:12px}
+      .mgo-peak-actions{display:flex;flex:none;align-items:center;gap:2px}
+      .mgo-peak-actions .mgo-btn{height:26px;padding:0 8px;font-size:12px}
+      .mgo-peak-x{font-size:16px !important;line-height:1}
+      .mgo-custom{display:flex;flex-direction:column;gap:6px}
+      .mgo-date-field{display:flex;align-items:center;gap:6px}
+      .mgo-date{flex:0 0 auto;min-width:0;width:150px;height:32px;padding:0 10px;font:inherit;font-size:13px;font-variant-numeric:tabular-nums;color-scheme:light}
+      body[data-ds-dark-theme] .mgo-date{color-scheme:dark}
+      .mgo-speed{display:flex;flex-direction:column;gap:0;min-width:96px}
+      .mgo-speed .mgo-share{margin-top:4px}
+      .mgo-box h4{margin:0}
+      .mgo-timing-table td strong{color:var(--mgo-blue-text);font-weight:600}
       .mgo-usage-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
       .mgo-tile{display:flex;flex-direction:column;gap:2px;min-width:0}
       .mgo-tile .mgo-big{font-size:24px}
@@ -814,6 +913,7 @@ window.__ModuleLoader__.load({
       .mgo-id{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--mgo-ink3)}
       .mgo-tag{flex:none;padding:0 8px;border-radius:99px;font-size:11px;line-height:19px;color:var(--mgo-blue-text);background:var(--mgo-blue-soft)}
       .mgo-tag.plain{color:var(--mgo-ink2);background:var(--mgo-soft)}
+      .mgo-tag.bad{color:var(--mgo-bad);background:var(--mgo-bad-soft)}
       .mgo-facts{display:flex;flex:none;align-items:center;gap:8px;margin-left:auto}
       .mgo-context{width:46px;text-align:right;font-size:12px;color:var(--mgo-ink3);font-variant-numeric:tabular-nums}
       .mgo-price{flex:none;font-size:12px;color:var(--mgo-blue-text);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -1710,6 +1810,14 @@ window.__ModuleLoader__.load({
     /** Token counts as people read them: 980, 12.4K, 3.21M. */
     const shortTokens = (n) => (n >= 1e9 ? `${+(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `${+(n / 1e6).toFixed(2)}M` : n >= 1e4 ? `${+(n / 1e3).toFixed(1)}K` : Math.round(n).toLocaleString());
     const percent = (x) => (x === undefined || !Number.isFinite(x) ? '—' : `${(x * 100).toFixed(x > 0 && x < 0.1 ? 1 : 0)}%`);
+    /** A duration as people read it: 840 ms, 1.24 s, 12.5 s. */
+    const duration = (ms) => (ms === undefined || !Number.isFinite(ms) ? '—' : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(ms < 10_000 ? 2 : 1)} s`);
+    const speedText = (v) => (v === undefined || !Number.isFinite(v) ? '—' : `${v >= 100 ? Math.round(v) : v.toFixed(1)} tok/s`);
+    /** Local calendar day, `YYYY-MM-DD`, as lib/usage.js names days. */
+    const localDay = (time) => { const d = new Date(time); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const daysBack = (n) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - n); return d.getTime(); };
+    // Mirrors USAGE_RETENTION_DAYS in lib/usage.js until the page answers with its own bounds.
+    const RETENTION_DAYS = 90;
     const when = (t, time) => new Date(time).toLocaleString(t === ZH ? 'zh-CN' : 'en', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     /** A group's estimate, or nothing when none of its calls had a price. */
     const costOf = (sum) => (sum.calls && sum.unpriced === sum.calls ? undefined : sum.cost);
@@ -1791,6 +1899,8 @@ window.__ModuleLoader__.load({
 
     function UsageBoard({ t, call, onPrices }) {
       const [range, setRange] = useState('7d');
+      const [span, setSpan] = useState({ from: localDay(daysBack(6)), to: localDay(Date.now()) });
+      const [outside, setOutside] = useState(false);
       const [metric, setMetric] = useState('tokens');
       const [version, setVersion] = useState(0);
       const [state, setState] = useState({ busy: true });
@@ -1802,15 +1912,35 @@ window.__ModuleLoader__.load({
         if (!call) return undefined;
         const mine = turn.current += 1;
         setState((was) => ({ ...was, busy: true, error: undefined }));
-        call('usage', { range }).then(
+        call('usage', range === 'custom' ? { range, from: span.from, to: span.to } : { range }).then(
           (value) => { if (mine === turn.current) setState({ busy: false, value }); },
           (error) => { if (mine === turn.current) setState({ busy: false, error }); },
         );
         return () => { turn.current += 1; };
-      }, [range, version, Boolean(call)]);
+      }, [range, span.from, span.to, version, Boolean(call)]);
       const data = state.value;
       const currency = data?.currency ?? 'USD';
-      const ranges = [['today', t.rangeToday], ['7d', t.range7d], ['30d', t.range30d], ['all', t.rangeAll]];
+      const ranges = [['today', t.rangeToday], ['7d', t.range7d], ['30d', t.range30d], ['all', t.rangeAll], ['custom', t.rangeCustom]];
+      const retention = data?.retentionDays ?? RETENTION_DAYS;
+      const bounds = data?.bounds ?? { min: localDay(daysBack(retention - 1)), max: localDay(Date.now()) };
+      // Days past retention are not offered; one typed in anyway is refused and the reason shown.
+      const pickDay = (end) => (event) => {
+        const day = event?.target?.value;
+        if (!day) return;
+        if (day < bounds.min || day > bounds.max) { setOutside(true); return; }
+        setOutside(false);
+        setSpan((was) => {
+          const next = { ...was, [end]: day };
+          // An end that passes the other moves both to the chosen day.
+          return next.from > next.to ? { from: day, to: day } : next;
+        });
+      };
+      const dateField = (end, label) => h('label', { className: 'mgo-date-field' },
+        h('span', { className: 'mgo-note' }, label),
+        h('input', { type: 'date', className: 'mgo-input mgo-date', 'aria-label': label, min: bounds.min, max: bounds.max, value: span[end], required: true, onChange: pickDay(end) }));
+      const customRow = range === 'custom' ? h('div', { key: 'custom', className: 'mgo-custom' },
+        h('div', { className: 'mgo-row' }, dateField('from', t.usageFrom), h('span', { className: 'mgo-dim', 'aria-hidden': true }, '—'), dateField('to', t.usageTo)),
+        h('p', { className: outside ? 'mgo-msg bad' : 'mgo-note', role: outside ? 'alert' : undefined }, outside ? t.usageCustomOut(retention) : t.usageCustomNote(retention, bounds.min))) : null;
 
       const head = h('header', { key: 'head', className: 'mgo-usage-head' },
         h('div', { className: 'mgo-grow' }, h('h2', { className: 'mgo-hero-title' }, t.usageTitle), h('p', { className: 'mgo-note' }, t.usageIntro)),
@@ -1820,7 +1950,7 @@ window.__ModuleLoader__.load({
           h('button', { type: 'button', className: 'mgo-btn', onClick: onPrices }, t.usagePrices)));
       const note = h('p', { key: 'note', className: 'mgo-notice info', role: 'note' }, t.usageNote);
       const saving = h('p', { key: 'saving', className: 'mgo-note' }, t.costSaving);
-      if (!data) return [head, note, h(Pending, { key: 'wait', t, state })];
+      if (!data) return [head, customRow, note, h(Pending, { key: 'wait', t, state })];
       if (!data.enabled) return [head, h('p', { key: 'off', className: 'mgo-notice' }, t.usageOff)];
 
       const est = h('span', { className: 'mgo-est' }, t.usageEst);
@@ -1835,7 +1965,7 @@ window.__ModuleLoader__.load({
               h('button', { key: 'no', type: 'button', className: 'mgo-btn', onClick: () => setConfirming(false) }, t.usageClearCancel)]
             : h('button', { type: 'button', className: 'mgo-btn danger', onClick: () => { setCleared(false); setConfirming(true); } }, t.usageClear)) : null);
 
-      if (!data.kept) return [head, note, h('p', { key: 'empty', className: 'mgo-empty', role: 'status' }, cleared ? t.usageCleared : t.usageEmpty), foot, saving];
+      if (!data.kept) return [head, customRow, note, h('p', { key: 'empty', className: 'mgo-empty', role: 'status' }, cleared ? t.usageCleared : t.usageEmpty), foot, saving];
 
       const sum = data.total;
       const nothing = h('p', { className: 'mgo-note' }, t.usageNone);
@@ -1862,9 +1992,37 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-grow' }, h('strong', null, label), h('div', { className: 'mgo-note' }, t.usageCallsN(r.calls))),
         h('div', { className: 'mgo-right' }, r.calls ? h(Amount, { t, value: r.extra, currency }) : '—', r.calls ? h('div', { className: 'mgo-note' }, t.usageExtra) : null));
       const sessionsShown = data.bySession.slice(0, 8);
+      const timing = data.timing;
+      const timingBox = timing ? box('timing', t.usageTiming, h('span', { className: 'mgo-note' }, t.usageTimingNote),
+        timing.calls ? [
+          h('div', { key: 'tiles', className: 'mgo-usage-tiles' },
+            tile(t.usageFirst, duration(timing.firstAvg), t.usageFirstSub(duration(timing.firstP50), duration(timing.firstP95))),
+            tile(t.usageTotal, duration(timing.totalAvg), t.usageTotalSub),
+            tile(t.usageSpeed, speedText(timing.speed), t.usageSpeedSub),
+            tile(t.usageFail, percent(timing.failRate), t.usageFailSub(timing.failed, timing.aborted))),
+          data.timingByModel?.length ? h('div', { key: 'models', className: 'mgo-stack' },
+            h('h4', { className: 'mgo-label' }, t.usageTimingModels),
+            h('div', { className: 'mgo-table-wrap' }, h('table', { className: 'mgo-table mgo-timing-table' },
+              h('thead', null, h('tr', null, [t.usageColModel, t.usageColFirstP50, t.usageColFirstAvg, t.usageColSpeed, t.usageColFail, t.usageColCalls].map((name) => h('th', { key: name, scope: 'col' }, name)))),
+              h('tbody', null, data.timingByModel.map((row) => {
+                const fastest = Math.max(0, ...data.timingByModel.map((r) => r.speed ?? 0));
+                return h('tr', { key: row.model },
+                  h('td', null, h('span', { className: 'mgo-cell-model' }, h(Logo, { family: familyOf(row.model), id: row.model, size: 18 }), h('span', null, row.model))),
+                  h('td', null, h('strong', null, duration(row.firstP50))),
+                  h('td', null, duration(row.firstAvg)),
+                  h('td', null, h('div', { className: 'mgo-speed' }, h('span', null, speedText(row.speed)), row.speed && fastest ? h('span', { className: 'mgo-share', role: 'presentation' }, h('span', { style: { width: `${Math.max(2, (row.speed / fastest) * 100)}%` } })) : null)),
+                  h('td', null, percent(row.failRate)),
+                  h('td', null, row.calls.toLocaleString()));
+              }))))) : null,
+        ] : h('p', { className: 'mgo-note' }, t.usageTimingNone),
+        timing.untimed ? h('p', { className: 'mgo-note' }, t.usageUntimed(timing.untimed)) : null) : null;
+      const latency = (row) => (row.durationMs === undefined ? h('span', { className: 'mgo-dim' }, '—') : h('span', { className: 'mgo-cell-model', title: t.usageLatencyTitle(duration(row.firstMs), duration(row.durationMs)) },
+        h('span', null, `${duration(row.firstMs)} / ${duration(row.durationMs)}`),
+        row.outcome ? h('span', { className: `mgo-tag ${row.outcome === 'error' ? 'bad' : 'plain'}` }, t.usageOutcome[row.outcome] ?? row.outcome) : null));
 
       return [
         head,
+        customRow,
         note,
         h('div', { key: 'hero', className: 'mgo-hero mgo-usage-hero' },
           h('div', { className: 'mgo-usage-tiles' },
@@ -1880,6 +2038,7 @@ window.__ModuleLoader__.load({
               h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': metric === 'cost', onClick: () => setMetric('cost') }, t.usageChartCost)),
             h(UsageChart, { t, series: data.series, metric, currency }), metric === 'cost' ? est : null),
           box('activity', t.usageActivity, h('span', { className: 'mgo-note' }, t.usageActivitySub(Math.round(data.activity.length / 7))), h(Activity, { t, days: data.activity }))),
+        timingBox,
         h('div', { key: 'row2', className: 'mgo-usage-grid even' },
           box('vendors', t.usageVendors, h('span', { className: 'mgo-note' }, t.usageShare(data.shareBy)),
             vendors.length ? h('ul', { className: 'mgo-rules' }, vendors.map((v) => {
@@ -1907,7 +2066,7 @@ window.__ModuleLoader__.load({
           })) : nothing, est),
         box('recent', t.usageRecent, est,
           data.recent.length ? h('div', { className: 'mgo-table-wrap' }, h('table', { className: 'mgo-table' },
-            h('thead', null, h('tr', null, [t.usageColTime, t.usageColModel, t.usageInput, t.usageCacheRead, t.usageCacheWrite, t.usageOutput, t.usageColCost].map((name) => h('th', { key: name, scope: 'col' }, name)))),
+            h('thead', null, h('tr', null, [t.usageColTime, t.usageColModel, t.usageInput, t.usageCacheRead, t.usageCacheWrite, t.usageOutput, t.usageColLatency, t.usageColCost].map((name) => h('th', { key: name, scope: 'col' }, name)))),
             h('tbody', null, data.recent.map((row, i) => h('tr', { key: `${row.time}-${i}` },
               h('td', null, when(t, row.time)),
               h('td', null, h('span', { className: 'mgo-cell-model' }, h(Logo, { family: familyOf(row.model), id: row.model, size: 18 }), h('span', null, row.model), tags(row))),
@@ -1915,6 +2074,7 @@ window.__ModuleLoader__.load({
               h('td', null, row.cacheRead.toLocaleString()),
               h('td', null, row.cacheWrite.toLocaleString()),
               h('td', null, row.output.toLocaleString()),
+              h('td', null, latency(row)),
               h('td', null, row.cost === undefined ? h('span', { className: 'mgo-dim' }, t.costNoPrice) : h(Amount, { t, value: row.cost, currency }))))))) : nothing),
         foot,
         saving,
@@ -1934,6 +2094,110 @@ window.__ModuleLoader__.load({
             h(ModelGoPage, { modelgo, initialTab: 'cost' })));
       }
       return h('div', { className: 'mgo-main' }, h('div', { className: 'mgo-page mgo-usage' }, h(UsageBoard, { t, call, onPrices: () => setView('prices') })));
+    }
+
+    // ------------------------------------------------------ the peak-hour hint
+    /**
+     * What has been shown and closed, by session and peak period (its end time):
+     * a session is told once per period, and "not again" covers every session
+     * until the period ends. Kept in the browser, pruned as periods end.
+     */
+    const PEAK_STORE = 'modelgo.peakHint';
+    const peakMemory = (() => {
+      let state = { seen: {}, closed: {} };
+      try { state = { ...state, ...JSON.parse(globalThis.localStorage?.getItem(PEAK_STORE) ?? '{}') }; } catch { /* private mode */ }
+      const save = () => {
+        const now = Date.now();
+        for (const part of [state.seen, state.closed]) for (const key of Object.keys(part)) if (Number(key.split('|').pop()) < now) delete part[key];
+        try { globalThis.localStorage?.setItem(PEAK_STORE, JSON.stringify(state)); } catch { /* not kept */ }
+      };
+      return {
+        /** Whether this session may show the hint for `model` in the period ending `endsAt`; marks it shown. */
+        claim(session, model, endsAt) {
+          if (state.closed[`*|${endsAt}`] || state.closed[`${session}|${endsAt}`]) return false;
+          const key = `${session}|${endsAt}`;
+          if (state.seen[key] && state.seen[key] !== model) return false;
+          if (!state.seen[key]) { state.seen[key] = model; save(); }
+          return true;
+        },
+        close(session, endsAt, everywhere) { state.closed[`${everywhere ? '*' : session}|${endsAt}`] = true; save(); },
+      };
+    })();
+    const clock = (t, time) => new Date(time).toLocaleTimeString(t === ZH ? 'zh-CN' : 'en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+    /**
+     * Above the message box: the conversation's ModelGo model is in its peak
+     * hours. Says the multiplier and the end, and offers up to two of the
+     * user's shown models that cost less now. Never a dialog, never takes focus.
+     */
+    function PeakHint({ sessionId, useProjection, useAccess, modelgo }) {
+      const t = strings();
+      const selection = typeof useProjection === 'function' ? useProjection('modelSelection') : undefined;
+      const chosen = selection?.pending ?? selection?.lastUsed;
+      const model = chosen?.provider === ROUTE ? chosen.model : undefined;
+      const [hint, setHint] = useState(undefined);
+      const [tick, setTick] = useState(0);
+      const [closed, setClosed] = useState(false);
+      const [switching, setSwitching] = useState(undefined);
+      const [message, setMessage] = useState(undefined);
+      const call = modelgo?.call;
+      useEffect(() => {
+        if (!model || !call) { setHint(undefined); return undefined; }
+        let live = true;
+        call('peakHint', { model }).then((value) => { if (live) setHint(value?.model === model || value?.peak === false ? value : undefined); }, () => { if (live) setHint(undefined); });
+        return () => { live = false; };
+      }, [model, tick, Boolean(call)]);
+      // Look again when the period ends, and every few minutes for one starting.
+      useEffect(() => {
+        if (!model) return undefined;
+        const wait = hint?.peak ? Math.max(1000, Math.min(hint.endsAt - Date.now() + 1000, 10 * 60_000)) : 10 * 60_000;
+        const timer = setTimeout(() => setTick((n) => n + 1), wait);
+        return () => clearTimeout(timer);
+      }, [model, hint?.endsAt]);
+      if (!hint?.enabled || !hint.peak || hint.model !== model || closed || !sessionId) return null;
+      if (!peakMemory.claim(sessionId, model, hint.endsAt)) return null;
+      const select = modelgo?.selectModel;
+      let allowed = true;
+      try { if (typeof useAccess === 'function') allowed = useAccess('session/selectModel') !== false; } catch { /* no answer: allowed */ }
+      const canSwitch = typeof select === 'function' && allowed;
+      const end = clock(t, hint.endsAt);
+      const ruleEnd = hint.end && hint.end !== end ? t.peakZone(hint.timeZone, hint.end) : '';
+      const pct = (x) => `${Math.round(x * 100)}%`;
+      const close = (everywhere) => { peakMemory.close(sessionId, hint.endsAt, everywhere); setClosed(true); };
+      const swap = (alt) => {
+        setSwitching(alt.id);
+        setMessage(undefined);
+        Promise.resolve().then(() => select({ sessionId, provider: ROUTE, model: alt.id })).then(
+          (result) => { setSwitching(undefined); setMessage(result?.ok === false ? { kind: 'bad', text: t.peakSwitchFailed } : { kind: 'ok', text: t.peakSwitched(alt.name) }); },
+          () => { setSwitching(undefined); setMessage({ kind: 'bad', text: t.peakSwitchFailed }); },
+        );
+      };
+      // Switched: the peak line no longer applies; only the confirmation stays until closed.
+      if (message?.kind === 'ok') {
+        return h('div', { className: 'mgo-peak', role: 'status', 'aria-live': 'polite' },
+          h('p', { className: 'mgo-grow mgo-msg ok' }, message.text),
+          h('div', { className: 'mgo-peak-actions' }, h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => close(false) }, '×')));
+      }
+      return h('div', { className: 'mgo-peak', role: 'status', 'aria-live': 'polite' },
+        h('span', { className: 'mgo-peak-mark', 'aria-hidden': true }, h('svg', { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' }, h('circle', { cx: 12, cy: 12, r: 9 }), h('path', { d: 'M12 7v5l3 2' }))),
+        h('div', { className: 'mgo-grow mgo-peak-body' },
+          h('p', { className: 'mgo-peak-line' }, t.peakNow(model, +Number(hint.rate).toFixed(2), end), ruleEnd ? h('span', { className: 'mgo-dim' }, ruleEnd) : null),
+          hint.cheaper?.length
+            ? h('div', { className: 'mgo-peak-alts' },
+              h('span', { className: 'mgo-note' }, t.peakCheaper),
+              hint.cheaper.map((alt) => h('span', { key: alt.id, className: 'mgo-peak-alt', title: t.peakPrices(money(alt.input, hint.currency), money(alt.output, hint.currency)) },
+                h(Logo, { family: familyOf(alt.id), id: alt.id, size: 16 }),
+                h('strong', null, alt.name),
+                h('span', { className: 'mgo-note' }, t.peakOff(pct(alt.inputOff), pct(alt.outputOff))),
+                canSwitch ? h('button', { type: 'button', className: 'mgo-btn mgo-peak-switch', disabled: Boolean(switching), 'aria-label': t.peakSwitchTo(alt.name), onClick: () => swap(alt) }, switching === alt.id ? t.loading : t.peakSwitch) : null)),
+              h('span', { className: 'mgo-est' }, t.peakBasis))
+            : null,
+          // Said before any click: what switching also changes, and that the models are not otherwise alike.
+          hint.cheaper?.length ? h('p', { className: 'mgo-note' }, [t.peakCapability, canSwitch ? t.peakSwitchNote : null].filter(Boolean).join(' ')) : null,
+          message ? h('p', { className: `mgo-msg ${message.kind}`, role: message.kind === 'bad' ? 'alert' : 'status' }, message.text) : null),
+        h('div', { className: 'mgo-peak-actions' },
+          h('button', { type: 'button', className: 'mgo-btn quiet', onClick: () => close(true) }, t.peakMute),
+          h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => close(false) }, '×')));
     }
 
     /** Line icon in the sidebar's style: a receipt with a coin. */
@@ -2106,6 +2370,15 @@ window.__ModuleLoader__.load({
           key: NS,
           inject: () => ({ modelgo: { remote: ctx.remote } }),
         }, ModelGoCard));
+        // Optional: the host's public Session calls, for the peak hint's one-click switch.
+        // Read only through an inject; a host without them gets a hint that only informs.
+        let sessionCalls;
+        ctx.inject(['remote.session'], (scope) => {
+          const remote = scope.remote?.session;
+          if (typeof remote?.selectModel !== 'function') return;
+          sessionCalls = (request) => remote.selectModel(request);
+          scope.effect(() => () => { sessionCalls = undefined; });
+        });
         // Not required: without it the page still has the key field.
         let connection;
         ctx.inject(['connection'], (scope) => {
@@ -2138,6 +2411,17 @@ window.__ModuleLoader__.load({
               entry = undefined;
             }
           };
+          // The peak-hour hint above the message box, on hosts that have that row.
+          const off = scope.slots.inject('conversation.input.dock', () => scope.slots.register({
+            name: 'conversation.input.dock',
+            id: `${PACKAGE}/peak-hint`,
+            inject: () => ({ modelgo: {
+              call: connection && caller(connection),
+              // One-click switching uses the host's public Session call; without it the hint only informs.
+              selectModel: sessionCalls,
+            } }),
+          }, PeakHint));
+          if (typeof off === 'function') scope.effect(() => off);
           prices.listeners.add(syncEntry);
           loadPrices();
           syncEntry();
