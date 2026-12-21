@@ -303,7 +303,7 @@ test('under each turn: its estimated cost and the conversation\'s so far, priced
   const calls = {
     1: [message(1, 'gpt-5', offTime, { inputTokens: 1200, cacheReadTokens: 800, outputTokens: 300 })],
     2: [
-      message(2, 'peak-demo', peakTime, { inputTokens: 50_000, outputTokens: 2_000 }),
+      message(2, 'peak-demo', peakTime, { inputTokens: 50_000, cacheWriteTokens: 4_000, outputTokens: 2_000 }),
       message(2, 'long-context-demo', offTime, { inputTokens: 130_000, outputTokens: 1_000 }),
       message(2, 'odd-one', offTime, { inputTokens: 10, outputTokens: 10 }),
       message(2, 'other-vendor-model', offTime, { inputTokens: 10, outputTokens: 10 }, 'openai'),
@@ -341,6 +341,8 @@ test('under each turn: its estimated cost and the conversation\'s so far, priced
   const rows = tail.text();
   assert.match(rows, /Peak hours 09:00–12:00 \$/);
   assert.match(rows, /128K\+/);
+  assert.match(rows, /input 50,000 · cache read 0 · cache write 4,000 · output 2,000/, 'cache writes are listed when a call has them');
+  assert.match(rows, /input 130,000 · cache read 0 · output 1,000/);
   assert.match(rows, /odd-one .* no price/);
 
   // History that starts mid-conversation says so instead of passing for the whole.
@@ -359,7 +361,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.now();
 const usageRows = [
   { t: NOW - 3 * DAY, m: 'gpt-5', s: 'sess-a', i: 2000, o: 400, cr: 8000, cw: 0, c: 0.0075 },
-  { t: NOW - 60_000, m: 'claude-sonnet-5', s: 'sess-b', i: 6200, o: 1350, cr: 18400, cw: 0, c: 0.0441, tier: '20 万以上', tierEn: 'over 200K' },
+  { t: NOW - 60_000, m: 'claude-sonnet-5', s: 'sess-b', i: 6200, o: 1350, cr: 18400, cw: 1200, c: 0.0441, tier: '20 万以上', tierEn: 'over 200K' },
   { t: NOW - 30_000, m: 'deepseek-flash', s: 'sess-b', i: 900, o: 300, cr: 0, cw: 0, c: 0.0002, peak: '09:00–12:00' },
   { t: NOW - 10_000, m: 'odd-one', i: 50, o: 5, cr: 0, cw: 0 },
 ];
@@ -389,7 +391,7 @@ test('the usage page: totals, a chart and activity, vendors and models with logo
   for (const range of ['今天', '近 7 天', '近 30 天', '全部']) assert.match(text, new RegExp(range));
   assert.match(text, /估算费用 \$0\.0518/, 'the range estimate');
   assert.match(text, /会话 2 4 次调用/, 'sessions, calls outside a session left out');
-  assert.match(text, /缓存命中 74%/);
+  assert.match(text, /缓存命中 72%/);
   assert.match(text, /缓存省下/);
   const names = (key) => within(page.find((n) => n.props.className === `mgo-box mgo-box-${key}`)[0], (n) => n.type === 'strong').map((n) => n.children.join(''));
   assert.deepEqual(names('vendors'), ['Claude', 'GPT', 'DeepSeek', '其他']);
@@ -401,6 +403,7 @@ test('the usage page: totals, a chart and activity, vendors and models with logo
   assert.match(text, /#sess-a/, 'one without a title by a short id');
   assert.match(text, /会话以外的调用/);
   assert.match(text, /20 万以上/);
+  assert.match(text, /· 缓存写 1,200/, 'cache writes are named in the token tile when there are any');
   assert.doesNotMatch(text, /over 200K/);
   assert.match(text, /高峰时段 09:00–12:00/);
   assert.match(text, /无价格/);
@@ -443,6 +446,7 @@ test('ranges ask again, the price list opens in place, and clearing asks first',
   await page.settle();
   assert.equal(calls.filter((c) => c.method === 'modelgo.usageClear').length, 1);
   assert.match(page.text(), /Records cleared/);
+  assert.equal(page.text().match(/Records cleared/g).length, 1, "said once");
 
   button(page, /^Price list$/).props.onClick();
   await page.settle();
