@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { CATALOG } from '../scripts/mock-gateway.mjs';
+import { discountFor, loadOfficial, officialCost, officialFor, parseOfficial, tierOf } from '../lib/official.js';
+import { parseCatalog } from '../lib/pricing.js';
+import { summarize } from '../lib/usage.js';
+
+const FIXTURE = fileURLToPath(new URL('./fixtures/official-prices.sample.json', import.meta.url));
+const { prices } = parseCatalog(CATALOG);
+const list = loadOfficial(FIXTURE);
+// Monday 21 Dec 2026, Shanghai time: 10:00 is inside peak-demo's 09:00–12:00 window (×2), 13:00 is not.
+const PEAK = Date.parse('2026-12-21T10:00:00+08:00');
+const CALM = Date.parse('2026-12-21T13:00:00+08:00');
+
+test('the official list is read as given; entries without both prices, and a missing file, give nothing', () => {
+  assert.equal(list.currency, 'USD');
+  assert.equal(list.updated, '2026-12-21');
+  assert.deepEqual(list.models['gpt-5'], { input: 2.5, output: 20, cacheRead: 0.25, vendor: 'Example vendor A', vendorModel: 'example-a', source: 'https://example.invalid/a' });
+  const parsed = parseOfficial({ models: { a: { input: 1 }, b: { input: '1', output: 2 }, c: { input: 1, output: 2, source: 'javascript:alert(1)' } } });
+  assert.deepEqual(Object.keys(parsed.models), ['c'], 'a price missing or not a number drops the entry');
+  assert.equal(parsed.models.c.source, undefined, 'only a web address is kept as the source');
+  assert.deepEqual(loadOfficial('/nonexistent/official-prices.json').models, {});
+});
+
+test('four tiers by tenths: 7 and up clear, 4 to 6.9 blue, 2 to 3.9 teal, under 2 the whole band', () => {
+  assert.deepEqual([9.9, 7, 6.9, 4, 3.9, 2, 1.9, 0.5].map(tierOf), ['clear', 'clear', 'blue', 'blue', 'teal', 'teal', 'band', 'band']);
+});
+
+test('the discount is ModelGo\'s actual price over the vendor\'s, the less generous of input and output, rounded up', () => {
+  // gpt-5: ModelGo 1.25/10 (the promotion price; the struck-out 2.5/20 is ignored) against 2.5/20.
+  assert.deepEqual(discountFor(prices['gpt-5'], list.models['gpt-5'], { time: CALM }), { ratio: 0.5, tenths: 5, off: 50, tier: 'blue', input: 1.25, output: 10 });
+  // long-context-demo: 2/8 against 6.5/26 → 0.3077 on both → 3.1, rounded up, never 3.0.
+  const long = discountFor(prices['long-context-demo'], list.models['long-context-demo'], { time: CALM });
+  assert.equal(long.tenths, 3.1);
+  assert.equal(long.tier, 'teal');
+  assert.equal(long.off, 69);
+  // Uneven: input 0.3 of official, output 0.6 → the output ratio counts.
+  const uneven = discountFor({ currency: 'USD', input: 0.3, output: 6, cacheRead: 0, cacheWrite: 0 }, { input: 1, output: 10 });
+  assert.equal(uneven.tenths, 6);
+  assert.equal(discountFor(prices['claude-sonnet-5'], list.models['claude-sonnet-5'], { time: CALM }).tier, 'clear');
+});
+
+test('a peak window counts at base × rate', () => {
+  const calm = discountFor(prices['peak-demo'], list.models['peak-demo'], { time: CALM });
+  const peak = discountFor(prices['peak-demo'], list.models['peak-demo'], { time: PEAK });
+  assert.deepEqual([calm.tenths, calm.tier, calm.peak], [1.7, 'band', undefined]);
+  assert.deepEqual([peak.tenths, peak.tier, peak.peak, peak.input, peak.output], [3.4, 'teal', true, 1, 4]);
+});
+
+test('no badge without an official price, at or above it, or in another currency', () => {
+  assert.equal(discountFor(prices['gpt-5'], undefined), undefined);
+  assert.equal(discountFor(prices['gpt-5'], { input: 1.25, output: 10 }), undefined, 'the same price is no discount');
+  assert.equal(discountFor(prices['gpt-5'], { input: 1, output: 30 }), undefined, 'dearer on input');
+  assert.equal(discountFor(prices['gpt-5'], { input: 1.2501, output: 10.001 }), undefined, 'rounds up to 10 tenths: shown as none');
+  assert.equal(discountFor(prices['gpt-5'], list.models['gpt-5'], { currency: 'CNY' }), undefined);
+});
+
+test('a call at the vendor\'s price, or none when it used a price the list lacks', () => {
+  const o = list.models['claude-sonnet-5'];
+  assert.equal(officialCost(o, { i: 1_000_000, o: 100_000, cr: 0, cw: 0 }), 3.6 + 1.8);
+  assert.equal(officialCost(o, { i: 0, o: 0, cr: 1_000_000, cw: 1_000_000 }), 0.36 + 4.5);
+  assert.equal(officialCost(list.models['gpt-5'], { i: 1, o: 1, cr: 0, cw: 5 }), undefined, 'no cache-write price in the list');
+  assert.equal(officialCost(list.models['long-context-demo'], { i: 1, o: 1, cr: 5, cw: 0 }), undefined, 'no cache-read price in the list');
+  assert.equal(officialCost(undefined, { i: 1, o: 1, cr: 0, cw: 0 }), undefined);
+});
+
+test('the usage summary says how much was saved against vendors\' prices, and how many calls were left out', () => {
+  const now = new Date(2026, 11, 21, 15, 0).getTime();
+  const t = new Date(2026, 11, 21, 9).getTime();
+  const rows = [
+    { t, m: 'gpt-5', i: 1_000_000, o: 0, cr: 0, cw: 0, c: 1.25 },
+    { t, m: 'gpt-5', i: 0, o: 0, cr: 0, cw: 100, c: 0.0001 },
+    { t, m: 'unlisted', i: 10, o: 10, cr: 0, cw: 0, c: 0.001 },
+    { t, m: 'gpt-5', i: 10, o: 0, cr: 0, cw: 0 },
+  ];
+  const official = (row) => officialCost(list.models[row.m], row);
+  const { vsOfficial } = summarize(rows, { now, range: 'today', official });
+  assert.deepEqual(vsOfficial, { calls: 1, uncounted: 3, official: 2.5, cost: 1.25, saved: 1.25 });
+  assert.deepEqual(summarize(rows, { now, range: 'today' }).vsOfficial, { calls: 0, uncounted: 4, official: 0, cost: 0, saved: 0 });
+});
+
+test('the price list the page reads carries the official price and discount of each model that has one', async () => {
+  const { createPanel } = await import('../lib/panel.js');
+  const table = { fetchedAt: 1, ...parseCatalog(CATALOG) };
+  const panel = createPanel({
+    site: () => ({ id: 'modelgo', models: [] }),
+    requireKey: async () => { throw Object.assign(new Error('no key'), { code: 'MISSING_CREDENTIAL' }); },
+    pricing: async () => ({ enabled: true, url: 'http://127.0.0.1:1/api/v1/catalog/models', table }),
+    peakHint: { enabled: () => true, now: () => PEAK },
+    official: () => list,
+  });
+  const value = await panel.pricing({});
+  assert.deepEqual(Object.keys(value.official.models), ['gpt-5', 'claude-sonnet-5', 'long-context-demo', 'peak-demo']);
+  assert.equal(value.official.currency, 'USD');
+  assert.equal(value.official.models['gpt-5'].discount.tenths, 5);
+  assert.equal(value.official.models['gpt-5'].input, 2.5);
+  assert.deepEqual([value.official.models['peak-demo'].discount.tenths, value.official.models['peak-demo'].discount.peak], [3.4, true], 'at the moment asked, inside the peak window');
+  const none = await createPanel({ ...panel, site: () => ({ id: 'modelgo', models: [] }), requireKey: async () => { throw Object.assign(new Error('x'), { code: 'MISSING_CREDENTIAL' }); }, pricing: async () => ({ enabled: true, url: 'http://x/', table }) }).pricing({});
+  assert.deepEqual(Object.keys(none.official.models), ['gpt-5'], 'without a list, only the catalog\'s struck-out price is left');
+  assert.deepEqual([none.official.models['gpt-5'].from, none.official.models['gpt-5'].discount.tenths], ['catalog', 5]);
+});
+
+test('the official price is the list\'s entry, else the catalog\'s struck-out price when higher, else none', () => {
+  assert.equal(officialFor('gpt-5', prices['gpt-5'], list).from, 'list');
+  assert.equal(officialFor('gpt-5', prices['gpt-5'], list).vendor, 'Example vendor A');
+  assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], { models: {} }), { input: 2.5, output: 20, from: 'catalog' });
+  assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], undefined), { input: 2.5, output: 20, from: 'catalog' });
+  assert.equal(officialFor('claude-sonnet-5', prices['claude-sonnet-5'], { models: {} }), undefined, 'no promotion, no list: nothing');
+  assert.equal(officialFor('gpt-5', { ...prices['gpt-5'], currency: 'CNY' }, list).from, 'catalog', 'a list in another currency is not used');
+});

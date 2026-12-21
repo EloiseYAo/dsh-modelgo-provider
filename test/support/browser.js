@@ -8,7 +8,7 @@ import vm from 'node:vm';
 
 const same = (a, b) => a && b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -53,8 +53,10 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     uiWorkspace: { startSession: (...args) => nav.push(['startSession', ...args]) },
     // The host's public session list, with the titles a test gives.
     sessions: { list: { getSnapshot: () => ({ ids: Object.keys(titles ?? {}), byId: Object.fromEntries(Object.entries(titles ?? {}).map(([id, row]) => [id, { id, ...(typeof row === 'string' ? { title: row } : row) }])) }), subscribe: () => () => {} } },
+    // The host's New Session, when a test gives it (`startSession`).
+    ...(workspace ? { uiWorkspace: workspace } : {}),
     effect: (run) => run(),
-    inject: (names, run) => { if (names.every((name) => services.includes(name) || (name === 'remote.session' && session))) run(ctx); },
+    inject: (names, run) => { if (names.every((name) => services.includes(name) || (name === 'remote.session' && session) || (name === 'uiWorkspace' && workspace))) run(ctx); },
   };
   client.apply(ctx);
 

@@ -680,6 +680,43 @@ window.__ModuleLoader__.load({
       priceNote: 'Prices are list input / output prices per million tokens. Estimated at list prices, not your actual bill. Your ModelGo bill is what counts.',
     };
 
+    // Strings for the price list's official prices and discounts, the usage line
+    // against official prices, and starting a conversation with a model.
+    Object.assign(ZH, {
+      discText: (d) => `${d.tenths} 折`,
+      discSub: (d) => `省 ${d.off}%`,
+      discLabel: (d) => `${d.tenths} 折，比官方价省 ${d.off}%`,
+      priceListTitle: '各模型价格',
+      priceListNote: '每百万 token 的输入 / 输出价格。划线的是官方价；折扣 = ModelGo 实际价 ÷ 官方价，按输入和输出里省得少的一边算，高峰时段按高峰价算。没有官方价、或不比官方价便宜的模型不显示折扣。',
+      priceListUpdated: (day) => `官方价更新于 ${day}`,
+      priceOfficial: (i, o) => `官方 ${i} / ${o}`,
+      priceFromList: (o) => [`${o.vendor ?? ''} ${o.vendorModel ?? ''}`.trim(), '官方价', o.source ? `来源：${o.source}` : ''].filter(Boolean).join(' · '),
+      priceFromCatalog: 'ModelGo 价格目录里的折前标价',
+      pricePeakNow: '高峰价',
+      startWith: '用它开会话',
+      startWithLabel: (id) => `用 ${id} 开一个新会话`,
+      startFailed: (id) => `没能把新会话切换到 ${id}，请在模型选择器里手动选择。`,
+      usageVsOfficial: '比官方价省',
+      usageVsOfficialSub: (calls, left) => (calls ? `按 ${calls} 次有官方价的调用计` : '还没有可对比的调用') + (left ? `；${left} 次没有官方价，未计入` : ''),
+    });
+    Object.assign(EN, {
+      discText: (d) => `${d.off}% off`,
+      discSub: () => '',
+      discLabel: (d) => `${d.off}% below the official price`,
+      priceListTitle: 'Model prices',
+      priceListNote: 'Input / output prices per million tokens. Struck out is the official price; the discount is ModelGo\'s actual price ÷ the official price, on whichever of input and output saves less, at the peak price during peak hours. Models with no official price, or not cheaper than it, show no discount.',
+      priceListUpdated: (day) => `Official prices as of ${day}`,
+      priceOfficial: (i, o) => `Official ${i} / ${o}`,
+      priceFromList: (o) => [`${o.vendor ?? ''} ${o.vendorModel ?? ''}`.trim(), 'official price', o.source ? `source: ${o.source}` : ''].filter(Boolean).join(' · '),
+      priceFromCatalog: 'the pre-promotion price in the ModelGo price catalog',
+      pricePeakNow: 'peak',
+      startWith: 'New chat',
+      startWithLabel: (id) => `Start a new conversation with ${id}`,
+      startFailed: (id) => `Could not switch the new conversation to ${id}. Choose it in the model picker.`,
+      usageVsOfficial: 'Saved vs. official prices',
+      usageVsOfficialSub: (calls, left) => (calls ? `Over ${calls} calls with an official price` : 'No calls to compare yet') + (left ? `; ${left} without one not counted` : ''),
+    });
+
     /**
      * What each self-check result means and what to do about it: a title, then
      * `[finding, next step]` by result code. Codes come from lib/diagnose.js.
@@ -1080,9 +1117,256 @@ window.__ModuleLoader__.load({
       const old = document.getElementById('mgo-card-styles');
       const style = old ?? document.createElement('style');
       style.id = 'mgo-card-styles';
-      style.textContent = CSS;
+      style.textContent = CSS + GLASS_CSS;
       if (!old) document.head.appendChild(style);
     };
+
+    // ------------------------------------------------------------------ glass
+    // The glass look: cards, capsule buttons, the tab bar's sliding lens, switches
+    // and the discount badges. Kept in one sheet after CSS so it restyles the page
+    // without touching its structure. Colours come from the ModelGo logo band only:
+    // #0532FF #244BFF #2E7CE1 #2593CC #1AB49F #19D07A #0FCC6B.
+    // The light follows the pointer (--mx/--my, set by trackGlass), buttons swell
+    // on hover and squash when pressed; all of it stops under reduced motion.
+    // Edge refraction (an SVG displacement map behind the lens and the badges) is
+    // added by refract() on Chromium only; elsewhere the same glass stays without it.
+    const GLASS_CSS = `
+      @property --mgo-spot{syntax:'<number>';inherits:false;initial-value:0}
+      body{--mgo-blue:#244bff;--mgo-blue-hover:#0532ff;--mgo-blue-text:#2348e8;--mgo-blue-soft:#eaf0ff;
+        --mgo-band:linear-gradient(100deg,#0532ff,#244bff 14%,#2e7ce1 30%,#2593cc 44%,#1ab49f 60%,#19d07a 78%,#0fcc6b);
+        --mgo-gl-fill:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,.46));
+        --mgo-gl-line:rgba(255,255,255,.85);
+        --mgo-gl-shade:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(255,255,255,.4),inset 0 0 0 1px rgba(5,50,255,.07),0 8px 22px -12px rgba(5,50,255,.28),0 1px 2px rgba(10,20,60,.06);
+        --mgo-gl-spot:rgba(255,255,255,.9);
+        --mgo-gl-well:rgba(36,75,255,.06);
+        --mgo-ambient:radial-gradient(38% 260px at 6% 0,rgba(5,50,255,.11),transparent 70%),radial-gradient(34% 240px at 96% 8%,rgba(26,180,159,.11),transparent 70%),radial-gradient(40% 300px at 60% 100%,rgba(25,208,122,.07),transparent 70%);
+        --mgo-hero:radial-gradient(60% 130% at 8% 0,rgba(5,50,255,.32),transparent),radial-gradient(55% 130% at 62% 110%,rgba(37,147,204,.3),transparent),radial-gradient(50% 120% at 100% 0,rgba(25,208,122,.3),transparent),#f4f6fb}
+      body[data-ds-dark-theme]{--mgo-blue:#244bff;--mgo-blue-hover:#2e7ce1;--mgo-blue-text:#8fb0ff;--mgo-blue-soft:#1b2648;
+        --mgo-gl-fill:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.035));
+        --mgo-gl-line:rgba(255,255,255,.13);
+        --mgo-gl-shade:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(255,255,255,.06),0 10px 26px -14px rgba(0,0,0,.7);
+        --mgo-gl-spot:rgba(255,255,255,.2);
+        --mgo-gl-well:rgba(0,0,0,.22);
+        --mgo-ambient:radial-gradient(38% 260px at 6% 0,rgba(5,50,255,.22),transparent 70%),radial-gradient(34% 240px at 96% 8%,rgba(26,180,159,.16),transparent 70%),radial-gradient(40% 300px at 60% 100%,rgba(25,208,122,.1),transparent 70%);
+        --mgo-hero:radial-gradient(60% 130% at 8% 0,rgba(5,50,255,.45),transparent),radial-gradient(55% 130% at 62% 110%,rgba(37,147,204,.3),transparent),radial-gradient(50% 120% at 100% 0,rgba(25,208,122,.32),transparent),#151821}
+
+      .mgo-page{position:relative;isolation:isolate}
+      .mgo-page::before{content:'';position:absolute;inset:-28px -20px;z-index:-1;pointer-events:none;background:var(--mgo-ambient)}
+
+      /* cards */
+      :is(.mgo-page,.mgo-card) :is(.mgo-glass,.mgo-box,.mgo-group,.mgo-check,.mgo-pick,.mgo-rules,.mgo-sum,.mgo-table-wrap,.mgo-prow),.mgo-save{
+        border:1px solid var(--mgo-gl-line);
+        background:radial-gradient(240px 120px at var(--mx,50%) var(--my,-40%),color-mix(in srgb,var(--mgo-gl-spot) calc(var(--mgo-spot) * 100%),transparent),transparent 70%),var(--mgo-gl-fill);
+        box-shadow:var(--mgo-gl-shade);
+        transition:--mgo-spot .35s}
+      /* No backdrop blur on cards: a blurred card becomes the backdrop of everything in it, and the
+         refraction of a badge inside would see only the card's half-clear fill. Over the coloured top
+         of the page, the tiles hold no refracting glass and are blurred. */
+      .mgo-hero .mgo-glass{-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%)}
+      :is(.mgo-page,.mgo-card) :is(.mgo-glass,.mgo-box,.mgo-group,.mgo-check,.mgo-pick,.mgo-rules,.mgo-sum,.mgo-prow):hover{--mgo-spot:1}
+      .mgo-page .mgo-box .mgo-rules,.mgo-page .mgo-group .mgo-rules{border:0;background:none;box-shadow:none}
+      .mgo-page .mgo-pick:has(input:checked){border-color:color-mix(in srgb,var(--mgo-blue) 55%,transparent);box-shadow:var(--mgo-gl-shade),0 0 0 1px var(--mgo-blue)}
+      .mgo-page .mgo-sum.ok{background:linear-gradient(100deg,rgba(25,208,122,.16),rgba(15,204,107,.08)),var(--mgo-gl-fill)}
+      .mgo-page .mgo-sum.bad{background:linear-gradient(var(--mgo-bad-soft),var(--mgo-bad-soft))}
+      .mgo-page .mgo-check.fail{border-color:color-mix(in srgb,var(--mgo-bad) 45%,transparent)}
+      .mgo-page .mgo-check.warn{border-color:color-mix(in srgb,var(--mgo-warn) 45%,transparent)}
+      .mgo-hero{border:1px solid var(--mgo-gl-line);box-shadow:var(--mgo-gl-shade)}
+      .mgo-hero .mgo-glass{background:radial-gradient(240px 120px at var(--mx,50%) var(--my,-40%),color-mix(in srgb,var(--mgo-gl-spot) calc(var(--mgo-spot) * 100%),transparent),transparent 70%),var(--mgo-gl-fill)}
+
+      /* capsule buttons */
+      .mgo-btn,.mgo-pill{border-radius:999px;border:1px solid var(--mgo-gl-line);
+        background:radial-gradient(60px 26px at var(--mx,50%) var(--my,-80%),color-mix(in srgb,var(--mgo-gl-spot) calc(var(--mgo-spot) * 100%),transparent),transparent 72%),var(--mgo-gl-fill);
+        -webkit-backdrop-filter:blur(10px) saturate(170%);backdrop-filter:blur(10px) saturate(170%);
+        box-shadow:var(--mgo-gl-shade);
+        transition:transform .5s cubic-bezier(.2,1.9,.4,1),--mgo-spot .3s,color .15s}
+      .mgo-btn:hover:not(:disabled),.mgo-pill:hover{--mgo-spot:1;transform:scale(1.045)}
+      .mgo-btn:active:not(:disabled),.mgo-pill:active{transform:scale(1.03,.9);transition-duration:.12s}
+      .mgo-btn.primary{border-color:rgba(255,255,255,.35);color:#fff;
+        background:radial-gradient(60px 26px at var(--mx,50%) var(--my,-80%),color-mix(in srgb,#fff calc(var(--mgo-spot) * 55%),transparent),transparent 72%),linear-gradient(100deg,#0532ff,#2e7ce1);
+        box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -6px 12px -6px rgba(120,170,255,.9),0 8px 20px -10px rgba(5,50,255,.8)}
+      .mgo-btn.quiet{border-color:transparent;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+      .mgo-btn.quiet:hover:not(:disabled){background:var(--mgo-hover);transform:none}
+      .mgo-pill[aria-pressed=true]{color:var(--mgo-blue-text);border-color:color-mix(in srgb,var(--mgo-blue) 40%,transparent);background:radial-gradient(60px 26px at var(--mx,50%) var(--my,-80%),color-mix(in srgb,var(--mgo-gl-spot) calc(var(--mgo-spot) * 100%),transparent),transparent 72%),linear-gradient(var(--mgo-blue-soft),var(--mgo-blue-soft))}
+      .mgo-page .mgo-input{border-radius:999px;border-color:var(--mgo-gl-line);background:var(--mgo-gl-well);box-shadow:inset 0 1px 3px rgba(10,20,60,.1)}
+      .mgo-page .mgo-find .mgo-input{background:var(--mgo-gl-well)}
+
+      /* the tab bar and its sliding lens */
+      .mgo-tabs{position:relative;isolation:isolate;--gap:4px;gap:var(--gap);border-radius:999px;border:1px solid var(--mgo-gl-line);background:var(--mgo-gl-well);box-shadow:inset 0 1px 3px rgba(10,20,60,.1),inset 0 -1px 0 rgba(255,255,255,.5)}
+      .mgo-tab{position:relative;z-index:1;border-radius:999px;transition:color .2s,transform .5s cubic-bezier(.2,1.9,.4,1)}
+      .mgo-tab:active{transform:scale(.96,.92);transition-duration:.12s}
+      .mgo-tabs:has(.mgo-lens) .mgo-tab[aria-selected=true],body[data-ds-dark-theme] .mgo-tabs:has(.mgo-lens) .mgo-tab[aria-selected=true]{background:none;box-shadow:none}
+      .mgo-lens{position:absolute;z-index:0;top:4px;bottom:4px;pointer-events:none;border-radius:999px;
+        left:calc(4px + var(--i,0) * (100% - 8px + var(--gap)) / var(--n,1));width:calc((100% - 8px - (var(--n,1) - 1) * var(--gap)) / var(--n,1));
+        background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,255,255,.55));
+        -webkit-backdrop-filter:blur(2px) saturate(180%) brightness(1.06);backdrop-filter:blur(2px) saturate(180%) brightness(1.06);
+        box-shadow:inset 0 0 0 1px rgba(255,255,255,.7),inset 1px 1.5px 0 #fff,inset -1px -1.5px 0 rgba(255,255,255,.6),inset 0 -8px 14px -8px rgba(46,124,225,.45),0 4px 14px -6px rgba(5,50,255,.35);
+        transition:left .55s cubic-bezier(.3,1.5,.5,1),width .55s cubic-bezier(.3,1.5,.5,1)}
+      body[data-ds-dark-theme] .mgo-lens{background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.08));box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),inset 1px 1.5px 0 rgba(255,255,255,.55),inset 0 -8px 14px -8px rgba(46,124,225,.7),0 6px 16px -6px rgba(0,0,0,.6)}
+
+      /* switches */
+      .mgo-switch{width:40px;height:22px;border-radius:999px;background:var(--mgo-gl-well);box-shadow:inset 0 1px 3px rgba(10,20,60,.22),inset 0 0 0 1px rgba(5,50,255,.08);transition:background .25s}
+      body[data-ds-dark-theme] .mgo-switch{background:rgba(255,255,255,.1);box-shadow:inset 0 1px 3px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.08)}
+      .mgo-switch::after{top:2px;left:2px;width:18px;height:18px;
+        background:radial-gradient(10px 7px at 40% 25%,#fff,rgba(255,255,255,.75) 60%),linear-gradient(180deg,#fff,#eef2fb);
+        box-shadow:0 2px 5px rgba(10,20,60,.28),inset 0 -1px 1px rgba(46,124,225,.25);
+        transition:transform .45s cubic-bezier(.3,1.6,.5,1),width .2s,left .2s}
+      .mgo-switch:checked,body[data-ds-dark-theme] .mgo-switch:checked{background:linear-gradient(100deg,#0532ff,#2e7ce1);box-shadow:inset 0 1px 3px rgba(0,0,40,.35),inset 0 -4px 8px -4px rgba(120,190,255,.8)}
+      .mgo-switch:checked::after{transform:translateX(18px)}
+      .mgo-switch:indeterminate::after{transform:translateX(9px)}
+      .mgo-switch:active:not(:disabled)::after{width:23px}
+      .mgo-switch:checked:active:not(:disabled)::after{left:-3px}
+
+      /* vendor marks on small glass tiles */
+      .mgo-glass-tile{display:grid;flex:none;place-items:center;width:34px;height:34px;border-radius:11px;border:1px solid var(--mgo-gl-line);background:var(--mgo-gl-fill);box-shadow:var(--mgo-gl-shade);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+
+      /* the price list */
+      .mgo-prices{display:flex;flex-direction:column;gap:8px}
+      .mgo-prow{display:grid;grid-template-columns:auto minmax(0,1fr) auto 96px auto;align-items:center;gap:6px 14px;padding:10px 12px 10px 10px;border-radius:18px}
+      .mgo-prow-name{min-width:0}
+      .mgo-prow-name strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600}
+      .mgo-prow-name small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--mgo-ink3)}
+      .mgo-prow-price{display:flex;flex-direction:column;align-items:flex-end;gap:0}
+      .mgo-was{font-size:12px;color:var(--mgo-ink3);text-decoration:line-through;font-variant-numeric:tabular-nums;white-space:nowrap}
+      .mgo-now{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+      .mgo-now small{margin-left:3px;font-size:11px;font-weight:500;color:var(--mgo-ink3)}
+      .mgo-disc-cell{display:flex;justify-content:center}
+      .mgo-prow .mgo-btn{height:30px;padding:0 12px;font-size:12px}
+      @container mgo (max-width:640px){
+        .mgo-prow{grid-template-columns:auto minmax(0,1fr) auto}
+        .mgo-prow>.mgo-glass-tile{grid-row:1/3}
+        .mgo-prow-price{grid-column:2;grid-row:2;flex-direction:row;align-items:baseline;gap:8px}
+        .mgo-disc-cell{grid-column:3;grid-row:1;justify-content:flex-end}
+        .mgo-prow .mgo-go{grid-column:3;grid-row:2}
+      }
+
+      /* discount badges: four tiers from the logo band */
+      .mgo-disc{position:relative;isolation:isolate;display:inline-flex;align-items:baseline;gap:4px;padding:3px 11px;border-radius:999px;overflow:hidden;font-size:13px;font-weight:800;line-height:1.4;white-space:nowrap;cursor:default;
+        border:1px solid var(--mgo-gl-line);background:var(--mgo-gl-fill);color:var(--mgo-ink);
+        box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -6px 10px -6px var(--mgo-disc-edge,rgba(46,124,225,.35)),0 5px 14px -8px var(--mgo-disc-glow,rgba(5,50,255,.35));
+        -webkit-backdrop-filter:blur(6px) saturate(170%);backdrop-filter:blur(6px) saturate(170%);
+        transition:transform .5s cubic-bezier(.2,1.9,.4,1)}
+      .mgo-disc small{font-size:10.5px;font-weight:600;opacity:.92}
+      .mgo-disc:hover{transform:scale(1.1)}
+      .mgo-disc:active{transform:scale(.94,.88);transition-duration:.12s}
+      .mgo-disc.blue,.mgo-disc.teal,.mgo-disc.band{color:#fff;text-shadow:0 1px 2px rgba(0,0,30,.4);border-color:rgba(255,255,255,.4)}
+      .mgo-disc.blue{background:linear-gradient(100deg,rgba(5,50,255,.86),rgba(46,124,225,.86));--mgo-disc-edge:rgba(140,185,255,.95);--mgo-disc-glow:rgba(36,75,255,.8)}
+      .mgo-disc.teal{background:linear-gradient(100deg,rgba(46,124,225,.88),rgba(26,180,159,.9));--mgo-disc-edge:rgba(120,230,215,.95);--mgo-disc-glow:rgba(30,160,190,.8)}
+      .mgo-disc.band{background:linear-gradient(100deg,#0532ff,#2593cc 40%,#1ab49f 68%,#19d07a);--mgo-disc-edge:rgba(160,255,205,.95);--mgo-disc-glow:rgba(25,208,122,.85)}
+      .mgo-disc.band::before{content:'';position:absolute;z-index:-1;top:-30%;bottom:-30%;left:-45%;width:32%;transform:skewX(-20deg);background:linear-gradient(90deg,transparent,rgba(255,255,255,.65),transparent);animation:mgo-sweep 3.2s ease-in-out infinite}
+      @keyframes mgo-sweep{0%{left:-45%}55%,100%{left:125%}}
+      body[data-ds-dark-theme] .mgo-disc.clear{color:var(--mgo-ink)}
+
+      @media (prefers-reduced-motion:reduce){
+        .mgo-btn,.mgo-pill,.mgo-tab,.mgo-disc,.mgo-lens,.mgo-switch,.mgo-switch::after{transition:none}
+        .mgo-btn:hover:not(:disabled),.mgo-btn:active:not(:disabled),.mgo-pill:hover,.mgo-pill:active,.mgo-tab:active,.mgo-disc:hover,.mgo-disc:active{transform:none}
+        .mgo-switch:active:not(:disabled)::after{width:18px}
+        .mgo-switch:checked:active:not(:disabled)::after{left:2px}
+        .mgo-disc.band::before{animation:none;display:none}
+      }
+      @media (forced-colors:active){.mgo-disc{border:1px solid CanvasText;forced-color-adjust:none}.mgo-lens{outline:1px solid Highlight}}
+    `;
+
+    const REDUCED = '(prefers-reduced-motion: reduce)';
+    const GLASSY = '.mgo-glass,.mgo-box,.mgo-group,.mgo-check,.mgo-pick,.mgo-prow,.mgo-btn,.mgo-pill';
+    /** One listener for the whole document: the light under the pointer, on whatever glass it is over. */
+    const trackGlass = () => {
+      if (globalThis.__mgoGlassTracked || typeof document.addEventListener !== 'function') return;
+      globalThis.__mgoGlassTracked = true;
+      let frame = 0;
+      let last;
+      document.addEventListener('pointermove', (event) => {
+        if (frame || globalThis.matchMedia?.(REDUCED).matches) return;
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          const el = event.target?.closest?.(GLASSY);
+          if (last && last !== el) { last.style.removeProperty('--mx'); last.style.removeProperty('--my'); }
+          last = el ?? undefined;
+          if (!el) return;
+          const r = el.getBoundingClientRect();
+          el.style.setProperty('--mx', `${((event.clientX - r.left) / r.width) * 100}%`);
+          el.style.setProperty('--my', `${((event.clientY - r.top) / r.height) * 100}%`);
+        });
+      }, { passive: true });
+    };
+
+    /**
+     * Edge refraction with chromatic split, as in the approved sample: an SVG
+     * displacement map, sized to the element, used as its backdrop filter. Chromium
+     * draws SVG filters in backdrop-filter; other engines keep the plain glass.
+     * Filters are shared by size, so a list of equal badges makes one.
+     */
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const canRefract = () => /Chrom(e|ium)\//.test(navigator.userAgent ?? '') && !/Firefox\//.test(navigator.userAgent ?? '')
+      && globalThis.CSS?.supports?.('backdrop-filter', 'url(#a)') === true && !globalThis.matchMedia?.(REDUCED).matches;
+    const lensMaps = new Map();
+    const lensFilter = (w, h) => {
+      const key = `${w}x${h}`;
+      if (lensMaps.has(key)) return lensMaps.get(key);
+      let defs = document.getElementById('mgo-lens-defs');
+      if (!defs) {
+        const svg = document.createElementNS(SVG_NS, 'svg');
+        svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); svg.setAttribute('aria-hidden', 'true');
+        svg.style.position = 'absolute';
+        defs = document.createElementNS(SVG_NS, 'defs');
+        defs.id = 'mgo-lens-defs';
+        svg.appendChild(defs);
+        document.body.appendChild(svg);
+      }
+      const b = Math.min(h / 2, w / 2, 16);
+      const ramp = (id, horizontal, length, channel) => {
+        const steps = [[0, 255], [0.25, 185], [0.5, 150], [0.75, 133], [1, 128]];
+        const color = (x) => (channel === 'r' ? `rgb(${x},0,0)` : `rgb(0,${x},0)`);
+        const stops = [...steps.map(([at, x]) => `<stop offset="${(at * b) / length}" stop-color="${color(x)}"/>`),
+          ...steps.slice().reverse().map(([at, x]) => `<stop offset="${1 - (at * b) / length}" stop-color="${color(255 - x)}"/>`)].join('');
+        return `<linearGradient id="${id}" x1="0" y1="0" x2="${horizontal ? 1 : 0}" y2="${horizontal ? 0 : 1}">${stops}</linearGradient>`;
+      };
+      const map = `<svg xmlns="${SVG_NS}" width="${w}" height="${h}"><defs>${ramp('x', true, w, 'r')}${ramp('y', false, h, 'g')}</defs><rect width="${w}" height="${h}" fill="url(#x)"/><rect width="${w}" height="${h}" fill="url(#y)" style="mix-blend-mode:screen"/></svg>`;
+      const id = `mgo-lens-${key}`;
+      const s = b * 2.6;
+      const channel = (scale, matrix, name) => `<feDisplacementMap in="s" in2="m" scale="${scale}" xChannelSelector="R" yChannelSelector="G" result="d${name}"/><feColorMatrix in="d${name}" values="${matrix}" result="${name}"/>`;
+      const filter = document.createElementNS(SVG_NS, 'filter');
+      for (const [name, value] of [['id', id], ['x', 0], ['y', 0], ['width', w], ['height', h], ['filterUnits', 'userSpaceOnUse'], ['primitiveUnits', 'userSpaceOnUse'], ['color-interpolation-filters', 'sRGB']]) filter.setAttribute(name, String(value));
+      filter.innerHTML = `<feImage href="data:image/svg+xml;charset=utf-8,${encodeURIComponent(map)}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="m"/>`
+        + '<feGaussianBlur in="SourceGraphic" stdDeviation="0.6" result="s"/>'
+        + channel(s, '1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0', 'r')
+        + channel(s * 0.88, '0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0', 'g')
+        + channel(s * 0.76, '0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0', 'b')
+        + '<feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen" result="lens"/>'
+        // Whatever the map pulls from beyond the backdrop is empty; the backdrop itself shows there instead of grey.
+        + '<feMerge><feMergeNode in="s"/><feMergeNode in="lens"/></feMerge>';
+      defs.appendChild(filter);
+      lensMaps.set(key, id);
+      return id;
+    };
+    /** Give every `.mgo-lq` under `root` the refraction for its current size. */
+    const refract = (root) => {
+      if (!root?.querySelectorAll || !canRefract()) return;
+      for (const el of root.querySelectorAll('.mgo-lq')) {
+        const w = Math.round(el.offsetWidth);
+        const h = Math.round(el.offsetHeight);
+        if (!w || !h || el.dataset.lq === `${w}x${h}`) continue;
+        el.dataset.lq = `${w}x${h}`;
+        const value = `url(#${lensFilter(w, h)}) saturate(170%) brightness(1.08)`;
+        el.style.webkitBackdropFilter = value;
+        el.style.backdropFilter = value;
+      }
+    };
+    /** Refract the glass inside the element this ref lands on, after each render. */
+    function useRefraction() {
+      const root = useRef(null);
+      useEffect(() => { refract(root.current); });
+      return root;
+    }
+    /** The tab bar's sliding lens: index and count as CSS variables on the tab list, and the lens itself. */
+    const lensVars = (index, count) => ({ '--i': Math.max(0, index), '--n': Math.max(1, count) });
+    const GlassLens = () => h('span', { className: 'mgo-lens mgo-lq', 'aria-hidden': true });
+
+    /** A discount against the official price, in the tier's colours; nothing when there is none. */
+    function DiscountBadge({ t, discount, title }) {
+      if (!discount) return null;
+      return h('span', { className: `mgo-disc mgo-lq ${discount.tier}`, title, 'aria-label': t.discLabel(discount) },
+        t.discText(discount), t.discSub(discount) ? h('small', null, t.discSub(discount)) : null);
+    }
 
     /** A key ModelGo could have issued: the `mgk_` prefix, then printable ASCII with no spaces. */
     const looksLikeKey = (value) => /^mgk_[\x21-\x7E]{8,}$/.test(value);
@@ -1596,6 +1880,40 @@ window.__ModuleLoader__.load({
       return h('span', { title: url }, host ? `${t.costSourceCustom} · ${host}` : t.costSourceCustom);
     }
 
+    /**
+     * Every priced model in a row: the official price struck out, ModelGo's
+     * price, the discount badge, and a way to start a conversation with it.
+     */
+    function PriceList({ t, data }) {
+      const [failed, setFailed] = useState(undefined);
+      const ids = Object.keys(data.prices);
+      if (!ids.length) return null;
+      const official = data.official?.models ?? {};
+      const start = sessionStarter();
+      return h('section', { className: 'mgo-cost-section' },
+        h('h3', { className: 'mgo-label' }, t.priceListTitle),
+        h('p', { className: 'mgo-note' }, t.priceListNote, data.official?.updated ? ` ${t.priceListUpdated(data.official.updated)}` : ''),
+        h('ul', { className: 'mgo-prices' }, ids.map((id) => {
+          const price = data.prices[id];
+          const off = official[id];
+          const d = off?.discount;
+          const cur = price.currency;
+          const source = off?.from === 'catalog' ? t.priceFromCatalog : off ? t.priceFromList(off) : undefined;
+          return h('li', { key: id, className: 'mgo-prow' },
+            h('span', { className: 'mgo-glass-tile' }, h(Logo, { family: familyOf(id), id, size: 22 })),
+            h('div', { className: 'mgo-prow-name' }, h('strong', null, id), h('small', null, off?.vendor ? [off.vendor, off.vendorModel].filter(Boolean).join(' · ') : familyName(t, familyOf(id)))),
+            h('div', { className: 'mgo-prow-price' },
+              d ? h('span', { className: 'mgo-was', title: source }, t.priceOfficial(unit(off.input, cur), unit(off.output, cur))) : null,
+              h('span', { className: 'mgo-now' }, t.priceCell(unit(d ? d.input : price.input, cur), unit(d ? d.output : price.output, cur)), d?.peak ? h('small', null, t.pricePeakNow) : null)),
+            h('div', { className: 'mgo-disc-cell' }, h(DiscountBadge, { t, discount: d, title: source })),
+            start ? h('button', {
+              type: 'button', className: 'mgo-btn mgo-go', 'aria-label': t.startWithLabel(id), title: failed === id ? t.startFailed(id) : undefined,
+              onClick: () => { setFailed(undefined); if (!start(id)) setFailed(id); },
+            }, t.startWith) : h('span', { 'aria-hidden': true }));
+        })),
+        failed ? h('p', { className: 'mgo-msg bad', role: 'alert' }, t.startFailed(failed)) : null);
+    }
+
     function CostPanel({ t, call, version }) {
       const [refresh, setRefresh] = useState(0);
       const state = useLoad(call, 'pricing', `${version}|${refresh}`);
@@ -1641,6 +1959,7 @@ window.__ModuleLoader__.load({
         h('div', { key: 'refresh', className: 'mgo-row' },
           h('span', { className: 'mgo-grow mgo-note' }, data.keyed ? '' : data.listFailed ? t.costListFailed : t.costKeyless),
           h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy, onClick: () => setRefresh((n) => n + 1) }, state.busy ? t.loading : t.costRefresh)),
+        h(PriceList, { key: 'prices', t, data }),
         ruled.length ? h('section', { key: 'rules', className: 'mgo-cost-section' }, h('h3', { className: 'mgo-label' }, t.costRules), h('ul', { className: 'mgo-rules' }, ruled.map(ruleRow))) : null,
         h('section', { key: 'unpriced', className: 'mgo-cost-section' }, h('h3', { className: 'mgo-label' }, t.costUnpriced),
           data.unpriced.length
@@ -1882,6 +2201,7 @@ window.__ModuleLoader__.load({
       const connection = modelgo.connection();
       const call = connection && caller(connection);
       const k = useKey({ remote: modelgo.remote, t, onChange: () => setVersion((n) => n + 1) });
+      const glass = useRefraction();
       const models = useModels(t, call, version);
       const image = useImage(t, call, version);
       const account = useLoad(call, 'account', version);
@@ -1890,7 +2210,7 @@ window.__ModuleLoader__.load({
         key: 'hero', t, k, account, models: { ...models, retry: () => setVersion((n) => n + 1) }, image, onImageOn: () => setTab('image'),
         onSetup: call ? () => { setTab('setup'); document.getElementById('mgo-key')?.focus(); } : undefined,
       });
-      if (!call) return h('div', { className: 'mgo-page' }, hero);
+      if (!call) return h('div', { ref: glass, className: 'mgo-page' }, hero);
 
       // A DSH without a tool registry has nothing to switch on.
       const tabs = [
@@ -1912,10 +2232,10 @@ window.__ModuleLoader__.load({
         setTab(id);
         document.getElementById(`mgo-tab-${id}`)?.focus();
       };
-      return h('div', { className: 'mgo-page' },
+      return h('div', { ref: glass, className: 'mgo-page' },
         hero,
         h(Promo, { key: 'promo', t }),
-        h('div', { className: 'mgo-tabs', role: 'tablist', 'aria-label': t.tabs, onKeyDown: move }, tabs.map(([id, label]) => h('button', {
+        h('div', { className: 'mgo-tabs', role: 'tablist', 'aria-label': t.tabs, onKeyDown: move, style: lensVars(tabs.findIndex(([id]) => id === tab), tabs.length) }, h(GlassLens, { key: 'lens' }), tabs.map(([id, label]) => h('button', {
           key: id, id: `mgo-tab-${id}`, type: 'button', className: 'mgo-tab', role: 'tab', 'aria-selected': tab === id, 'aria-controls': `mgo-panel-${id}`, tabIndex: tab === id ? 0 : -1, onClick: () => setTab(id),
         }, label))),
         // All stay mounted: a search, a result or a half-typed name survives a look at another tab.
@@ -2157,7 +2477,8 @@ window.__ModuleLoader__.load({
             tile(t.usageTokens, shortTokens(sum.tokens), t.usageTokensSub(shortTokens(sum.input), shortTokens(sum.output), shortTokens(sum.cacheRead), sum.cacheWrite ? shortTokens(sum.cacheWrite) : '')),
             tile(t.usageSessionsN, sum.sessions.toLocaleString(), t.usageSessionsSub(sum.calls)),
             tile(t.usageHit, percent(empty ? 0 : sum.hitRate), t.usageHitSub),
-            tile(t.usageSaved, h(Amount, { t, value: sum.saved, currency }), t.usageSavedSub))),
+            tile(t.usageSaved, h(Amount, { t, value: sum.saved, currency }), t.usageSavedSub),
+            data.vsOfficial ? tile(t.usageVsOfficial, h(Amount, { t, value: data.vsOfficial.calls ? data.vsOfficial.saved : undefined, currency }), t.usageVsOfficialSub(data.vsOfficial.calls, data.vsOfficial.uncounted)) : null)),
         h('div', { key: 'row1', className: 'mgo-usage-grid' },
           box('chart', t.usageChart,
             h('div', { className: 'mgo-row', role: 'group', 'aria-label': t.usageChart },
@@ -2458,6 +2779,39 @@ window.__ModuleLoader__.load({
           h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => close(false) }, '×')));
     }
 
+    // ------------------------------------------- a new conversation with a model
+    // "New chat" on the price list opens a new conversation through the host's own
+    // New Session (uiWorkspace.startSession), then sets its model with the public
+    // Session call once the conversation's input row appears for it. Without both
+    // host calls the button is not shown.
+    let startSessionCall;
+    let selectModelCall;
+    let pendingStart;
+    const START_WINDOW_MS = 20_000;
+    const sessionStarter = () => (startSessionCall && selectModelCall ? (model) => {
+      pendingStart = { model, at: Date.now() };
+      try { startSessionCall(); return true; } catch { pendingStart = undefined; return false; }
+    } : undefined);
+
+    /** Sits in the input row; applies a model chosen on the price list to the conversation just opened for it. */
+    function StartModel({ sessionId }) {
+      const t = strings();
+      const [failed, setFailed] = useState(undefined);
+      useEffect(() => {
+        const want = pendingStart;
+        if (!sessionId || !want || Date.now() - want.at > START_WINDOW_MS || !selectModelCall) return;
+        pendingStart = undefined;
+        Promise.resolve().then(() => selectModelCall({ sessionId, provider: ROUTE, model: want.model })).then(
+          (result) => { if (result?.ok === false) setFailed(want.model); },
+          () => setFailed(want.model),
+        );
+      }, [sessionId]);
+      if (!failed) return null;
+      return h('div', { className: 'mgo-peak', role: 'alert' },
+        h('p', { className: 'mgo-grow mgo-msg bad' }, t.startFailed(failed)),
+        h('div', { className: 'mgo-peak-actions' }, h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => setFailed(undefined) }, '×')));
+    }
+
     /** Line icon in the sidebar's style: a receipt with a coin. */
     const UsageIcon = ({ size = 18 }) => h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
       h('path', { d: 'M6 3h12v18l-3-2-3 2-3-2-3 2z' }),
@@ -2624,6 +2978,7 @@ window.__ModuleLoader__.load({
       inject: ['slots', 'remote', 'remote.credentials', 'remote.llm'],
       apply(ctx) {
         ensureStyles();
+        trackGlass();
         ctx.slots.inject('settings.models.provider-card', () => ctx.slots.register({
           name: 'settings.models.provider-card',
           key: NS,
@@ -2636,20 +2991,27 @@ window.__ModuleLoader__.load({
           const remote = scope.remote?.session;
           if (typeof remote?.selectModel !== 'function') return;
           sessionCalls = (request) => remote.selectModel(request);
-          scope.effect(() => () => { sessionCalls = undefined; });
+          selectModelCall = sessionCalls;
+          scope.effect(() => () => { sessionCalls = undefined; selectModelCall = undefined; });
         });
         // Optional host navigation: "New session" on the empty usage page and the
-        // session tab's "Settings". A host without either simply gets no button.
+        // price list, and the session tab's "Settings". A host without either simply gets no button.
         ctx.inject(['uiWorkspace'], (scope) => {
-          if (typeof scope.uiWorkspace?.startSession !== 'function') return;
-          hostNav.workspace = scope.uiWorkspace;
-          scope.effect(() => () => { hostNav.workspace = undefined; });
+          const workspace = scope.uiWorkspace;
+          if (typeof workspace?.startSession !== 'function') return;
+          hostNav.workspace = workspace;
+          startSessionCall = () => workspace.startSession();
+          scope.effect(() => () => { hostNav.workspace = undefined; startSessionCall = undefined; });
         });
         ctx.inject(['layout'], (scope) => {
           if (typeof scope.layout?.selectPanel !== 'function') return;
           hostNav.layout = scope.layout;
           scope.effect(() => () => { hostNav.layout = undefined; });
         });
+        ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
+          name: 'conversation.input.dock',
+          id: `${PACKAGE}/start-model`,
+        }, StartModel));
         // Not required: without it the page still has the key field.
         let connection;
         ctx.inject(['connection'], (scope) => {
