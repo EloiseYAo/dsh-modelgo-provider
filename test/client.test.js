@@ -670,12 +670,132 @@ test('the usage page in English, empty, and with estimates off', async () => {
   assert.doesNotMatch(en.page.text(), /20 万以上/, 'a band is named in the page language');
 
   const empty = await openUsage({ lang: 'zh', answer: usageHost({ usage: { enabled: true, currency: 'USD', ...summarize([], { now: NOW }) } }) });
-  assert.match(empty.page.text(), /还没有记录/);
   assert.equal(button(empty.page, /清空记录/), undefined, 'nothing to clear');
   assert.equal(button(empty.page, /^价格表$/), undefined, 'prices are a tab now');
 
   const off = await openUsage({ lang: 'zh', answer: host({ pricing: { enabled: false }, usage: { enabled: false } }) });
   assert.match(off.page.text(), /费用估算已关闭/, 'the page stays, and says why there is no usage');
+});
+
+test('no records yet: the whole board at zero, a line on how to start, and "New session" when the host can start one', async () => {
+  const none = { usage: { enabled: true, currency: 'USD', file: '/x/usage-modelgo.jsonl', ...summarize([], { now: NOW }) } };
+  const { page, nav } = await openUsage({ lang: 'zh', answer: usageHost(none), services: ['connection', 'uiConversation', 'uiWorkspace'] });
+  const text = page.text();
+  assert.match(text, /发一条消息试试，这里会显示每次调用的用量和估算费用/);
+  assert.doesNotMatch(text, /还没有记录/);
+  // The real board, every figure 0, and no made-up sample.
+  for (const box of ['chart', 'activity', 'timing', 'vendors', 'models', 'rules', 'projects', 'sessions', 'recent']) {
+    assert.equal(page.find((n) => n.props.className === `mgo-box mgo-box-${box}`).length, 1, `${box} is drawn`);
+  }
+  assert.match(text, /估算费用 \$0 /);
+  assert.match(text, /Token 0 输入 0 · 输出 0 · 缓存读 0/);
+  assert.match(text, /会话 0 0 次调用/);
+  assert.match(text, /缓存命中 0%/);
+  assert.match(text, /失败率 0%/);
+  assert.equal(page.find((n) => n.props.className === 'bar').length, 0, 'no bars');
+  assert.doesNotMatch(text, /gpt-5|claude|deepseek|示例/i, 'no sample data');
+  assert.doesNotMatch(text, /0\.7\.0/, 'no talk of older versions on a fresh start');
+  const start = button(page, /^新建会话$/);
+  assert.ok(start);
+  start.props.onClick();
+  assert.deepEqual(nav, [['startSession']]);
+
+  // A host without uiWorkspace: the line is there, the button is not.
+  const plain = await openUsage({ lang: 'en', answer: usageHost(none) });
+  assert.match(plain.page.text(), /Send a message to get started/);
+  assert.equal(button(plain.page, /^New session$/), undefined);
+});
+
+const VIEW = 'conversation.view#modelgo-session';
+const sessionAnswer = (sessionId) => {
+  const rows = usageRows.filter((row) => row.s === sessionId);
+  const s = summarize(rows, { now: NOW, range: 'all' });
+  return { enabled: true, currency: 'USD', sessionId, total: s.total, byModel: s.byModel, shareBy: s.shareBy, timing: s.timing, recent: s.recent, since: s.since };
+};
+const openSession = async (options, sessionId = 'sess-b') => {
+  const client = loadClient(options);
+  await ticks();
+  const view = client.mount(VIEW, { sessionId });
+  await view.settle();
+  return { ...client, view };
+};
+
+test('the session\'s "ModelGo" tab: this session\'s cost, models, cache hits and timing, and "Settings" to the sidebar page', async () => {
+  const { slots, view, calls, nav } = await openSession({ lang: 'zh', answer: usageHost({ sessionUsage: sessionAnswer('sess-b') }), services: ['connection', 'uiConversation', 'layout'] });
+  assert.equal(slots.get(VIEW).options.label(), 'ModelGo');
+  assert.ok(slots.get(VIEW).options.order > 0, 'after Chat');
+  assert.deepEqual(calls.filter((c) => c.method === 'modelgo.sessionUsage').map((c) => c.payload), [{ sessionId: 'sess-b' }]);
+  const text = view.text();
+  assert.match(text, /本会话用量/);
+  assert.match(text, /本会话估算花费 \$0\.0443/, 'this session only');
+  assert.match(text, /调用 2/);
+  assert.match(text, /缓存命中 69%/, '18,400 of 26,600 input tokens read from the cache');
+  assert.match(text, /平均首字 1\.14 s/);
+  assert.match(text, /平均总耗时 12\.6 s/);
+  const models = within(view.find((n) => n.props.className === 'mgo-box mgo-box-models')[0], (n) => n.type === 'strong').map((n) => n.children.join(''));
+  assert.deepEqual(models, ['claude-sonnet-5', 'deepseek-flash']);
+  assert.doesNotMatch(text, /gpt-5|odd-one/, 'other sessions are left out');
+  assert.match(text, /在“对话”页签里看过这个会话后/, 'turns wait for the Chat view');
+  const settings = button(view, /设置/);
+  assert.ok(settings);
+  settings.props.onClick();
+  assert.deepEqual(nav, [['selectPanel', 'modelgo-usage']]);
+
+  // Without the host's layout there is no Settings button, and nothing breaks.
+  const bare = await openSession({ lang: 'en', answer: usageHost({ sessionUsage: sessionAnswer('sess-b') }) });
+  assert.equal(button(bare.view, /Settings/), undefined);
+  assert.match(bare.view.text(), /This session/);
+});
+
+test('the session tab lists the cost of each turn the Chat view has loaded', async () => {
+  const client = loadClient({ lang: 'en', answer: host({ pricing: TABLE, sessionUsage: sessionAnswer('sess-t') }) });
+  await ticks();
+  const definition = client.definitions.find((d) => d.kind === 'modelgo-cost');
+  const time = Date.parse('2026-12-21T05:00:00Z');
+  const message = (turn, model, usage) => ({ type: 'assistant/message', time, data: { turn, step: 1, message: { source: { provider: 'modelgo', model } }, usage } });
+  let previous;
+  let state;
+  for (const [turn, events] of [[1, [message(1, 'gpt-5', { inputTokens: 1000, outputTokens: 100 })]], [2, []], [3, [message(3, 'gpt-5', { inputTokens: 2000, outputTokens: 200 }), message(3, 'odd-one', { inputTokens: 5, outputTokens: 5 })]]]) {
+    state = definition.start({}, { event: { type: 'turn/start', data: { turn } } }, { previous: () => previous });
+    for (const event of events) state = definition.update({ state }, { event });
+    previous = { state };
+  }
+  const tail = client.mount(TAIL, { sessionId: 'sess-t', turn: { data: new Map([['modelgo-cost', state]]) } });
+  await tail.settle();
+  const view = client.mount(VIEW, { sessionId: 'sess-t' });
+  await view.settle();
+  const turns = within(view.find((n) => n.props.className === 'mgo-box mgo-box-turns')[0], (n) => n.type === 'strong').map((n) => n.children.join(''));
+  assert.deepEqual(turns, ['Turn 3', 'Turn 1'], 'latest first; a turn without ModelGo calls is left out');
+  const cost = (input, output) => estimateCall(TABLE.prices['gpt-5'], { inputTokens: input, outputTokens: output }, time).cost;
+  assert.match(view.text(), new RegExp(`Turn 3 gpt-5 · odd-one · 1 call has no price and is not counted .*\\$${cost(2000, 200).toFixed(4)}`));
+  assert.match(view.text(), new RegExp(`Turn 1 gpt-5 .*\\$${cost(1000, 100).toFixed(4)}`));
+  assert.doesNotMatch(view.text(), /Only the turns loaded/, 'the whole conversation is loaded');
+
+  // Another session's tab does not show these turns.
+  const other = client.mount(VIEW, { sessionId: 'sess-other' });
+  await other.settle();
+  assert.doesNotMatch(other.text(), /Turn 3/);
+});
+
+test('a session without ModelGo calls: zeros and a line on how to start', async () => {
+  const { view } = await openSession({ lang: 'zh', answer: usageHost({ sessionUsage: sessionAnswer('nobody') }) }, 'nobody');
+  const text = view.text();
+  assert.match(text, /这个会话还没有经 ModelGo 的调用/);
+  assert.match(text, /本会话估算花费 \$0 /);
+  assert.match(text, /缓存命中 0%/);
+  assert.doesNotMatch(text, /在“对话”页签里看过/, 'nothing to wait for');
+});
+
+test('no session tab while estimates are off, or on a host without session views', async () => {
+  const off = loadClient({ answer: host({ pricing: { enabled: false } }) });
+  await ticks();
+  assert.equal(off.slots.has(VIEW), false);
+  const old = loadClient({ answer: host({ pricing: TABLE }), undeclared: ['conversation.view'] });
+  await ticks();
+  assert.equal(old.slots.has(VIEW), false, 'silently absent');
+  assert.ok(old.slots.has(ENTRY), 'the sidebar entry is still there');
+  const failing = await openSession({ lang: 'en', answer: async (method) => (method === 'modelgo.pricing' || method === 'pricing' ? { ok: true, value: TABLE } : { ok: false, error: { code: 'boom', message: 'down' } }) });
+  assert.match(failing.view.text(), /Could not load: down Try again/, 'a failed read says so and offers to try again');
 });
 
 test('ranges ask again, and clearing asks first', async () => {

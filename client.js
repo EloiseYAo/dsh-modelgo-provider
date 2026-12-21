@@ -41,6 +41,8 @@ window.__ModuleLoader__.load({
     const IMAGE_TOOL = 'modelgo_generate_image';
     // The sidebar entry and the main panel it opens share this id.
     const USAGE_PANEL = 'modelgo-usage';
+    // The session's "ModelGo" view, next to Chat.
+    const SESSION_VIEW = 'modelgo-session';
     const TURN_IMAGES = 'modelgo-images';
     const TURN_COST = 'modelgo-cost';
     // Peak-hour days as lib/pricing.js resolves them, and their names.
@@ -304,7 +306,25 @@ window.__ModuleLoader__.load({
       usageColTime: '时间',
       usageColModel: '模型',
       usageColCost: '估算',
-      usageEmpty: '还没有记录。用 ModelGo 的模型对话后，这里会显示每次调用的用量和估算费用。',
+      usageStart: '发一条消息试试，这里会显示每次调用的用量和估算费用。',
+      usageStartSub: '选一个 ModelGo 的模型对话就会开始记录。下面先是空的看板，数字都是 0。',
+      usageNewSession: '新建会话',
+      sessionTab: 'ModelGo',
+      sessionTitle: '本会话用量',
+      sessionIntro: '这个会话经 ModelGo 发出的调用，按官网标价估算。',
+      sessionSettings: '设置',
+      sessionSettingsTitle: '打开侧边栏的 ModelGo 页面',
+      sessionCost: '本会话估算花费',
+      sessionCalls: '调用',
+      sessionFirst: '平均首字',
+      sessionTotal: (v) => `平均总耗时 ${v}`,
+      sessionTurns: '每轮花费',
+      sessionTurn: (n) => `第 ${n} 轮`,
+      sessionTurnsLoaded: '只列出对话里已加载的轮次。',
+      sessionTurnsWait: '在“对话”页签里看过这个会话后，这里按轮列出花费。',
+      sessionModels: '用到的模型',
+      sessionEmpty: '这个会话还没有经 ModelGo 的调用。用 ModelGo 的模型发一条消息，这里会显示花费、每轮费用和用到的模型。',
+      sessionAux: '含生成标题、压缩上下文等辅助调用。',
       usageNone: '这段时间没有调用。',
       usageOff: '费用估算已关闭（配置项 pricing.enabled），不记录用量。',
       usageRefresh: '刷新',
@@ -574,7 +594,25 @@ window.__ModuleLoader__.load({
       usageColTime: 'Time',
       usageColModel: 'Model',
       usageColCost: 'Estimate',
-      usageEmpty: 'Nothing recorded yet. Once you chat with a ModelGo model, each call’s usage and estimated cost shows here.',
+      usageStart: 'Send a message to get started: each call’s usage and estimated cost shows here.',
+      usageStartSub: 'Recording starts with your first chat on a ModelGo model. Until then the board below is empty and every figure is 0.',
+      usageNewSession: 'New session',
+      sessionTab: 'ModelGo',
+      sessionTitle: 'This session',
+      sessionIntro: 'Calls this session made through ModelGo, estimated at list prices.',
+      sessionSettings: 'Settings',
+      sessionSettingsTitle: 'Open the ModelGo page in the sidebar',
+      sessionCost: 'Estimated cost',
+      sessionCalls: 'Calls',
+      sessionFirst: 'Avg. time to first output',
+      sessionTotal: (v) => `avg. duration ${v}`,
+      sessionTurns: 'Cost per turn',
+      sessionTurn: (n) => `Turn ${n}`,
+      sessionTurnsLoaded: 'Only the turns loaded in the conversation are listed.',
+      sessionTurnsWait: 'Once this session has been open in the Chat tab, its cost per turn is listed here.',
+      sessionModels: 'Models used',
+      sessionEmpty: 'No ModelGo calls in this session yet. Send a message with a ModelGo model to see its cost, the cost of each turn and the models used.',
+      sessionAux: 'Includes helper calls such as titles and context compaction.',
       usageNone: 'No calls in this period.',
       usageOff: 'Cost estimates are switched off (setting pricing.enabled), so no usage is recorded.',
       usageRefresh: 'Refresh',
@@ -930,6 +968,16 @@ window.__ModuleLoader__.load({
       .mgo-context{width:46px;text-align:right;font-size:12px;color:var(--mgo-ink3);font-variant-numeric:tabular-nums}
       .mgo-price{flex:none;font-size:12px;color:var(--mgo-blue-text);font-variant-numeric:tabular-nums;white-space:nowrap}
       .mgo-notice.info{background:var(--mgo-blue-soft);color:var(--mgo-blue-text)}
+      .mgo-start{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;padding:14px 16px;border:1px solid rgba(36,75,255,.22);border-radius:14px;background:linear-gradient(100deg,rgba(5,50,255,.09),rgba(46,124,225,.07) 45%,rgba(26,180,159,.08));color:var(--mgo-ink)}
+      .mgo-start strong{font-size:14px;font-weight:600}
+      .mgo-start .mgo-grow{min-width:220px}
+      .mgo-start-mark{display:grid;flex:none;place-items:center;width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#0532FF,#2E7CE1 55%,#1AB49F);color:#fff}
+      .mgo-start .mgo-btn.primary{background:#244BFF}
+      .mgo-start .mgo-btn.primary:hover:not(:disabled){background:#0532FF}
+      body[data-ds-dark-theme] .mgo-start{border-color:rgba(46,124,225,.35);background:linear-gradient(100deg,rgba(36,75,255,.2),rgba(37,147,204,.12) 45%,rgba(26,180,159,.14))}
+      .mgo-session-view{height:100%;overflow:auto;box-sizing:border-box;padding:24px clamp(16px,4vw,48px) 40px;isolation:isolate}
+      .mgo-session-view>*{max-width:960px;margin:0 auto}
+      .mgo-turn-no{display:grid;flex:none;place-items:center;min-width:28px;height:28px;border-radius:8px;background:var(--mgo-soft);color:var(--mgo-ink2);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
       .mgo-cost-facts .mgo-glass{border-color:var(--mgo-line);background:var(--mgo-card)}
       .mgo-fact{min-height:24px;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
       .mgo-fact .mgo-id{display:block;font-size:12px;font-weight:400}
@@ -1847,7 +1895,7 @@ window.__ModuleLoader__.load({
       // A DSH without a tool registry has nothing to switch on.
       const tabs = [
         setup ? ['setup', t.tabSetup, () => h(SetupPanel, { t, k })] : null,
-        ['usage', t.tabUsage, () => h(UsageBoard, { t, call })],
+        ['usage', t.tabUsage, () => h(UsageBoard, { t, call, newSession: hostNav.newSession() })],
         ['models', t.tabModels, () => h(ModelsPanel, { t, models })],
         image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image })],
         ['cost', t.tabCost, () => h(CostPanel, { t, call, version })],
@@ -1968,7 +2016,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-share', role: 'presentation' }, h('span', { style: { width: `${Math.max(1, share * 100)}%` } }))),
       h('div', { className: 'mgo-right' }, h(Amount, { t, value, currency }), h('div', { className: 'mgo-note' }, percent(share))));
 
-    function UsageBoard({ t, call }) {
+    function UsageBoard({ t, call, newSession }) {
       const [range, setRange] = useState('7d');
       const [span, setSpan] = useState({ from: localDay(daysBack(6)), to: localDay(Date.now()) });
       const [outside, setOutside] = useState(false);
@@ -2035,7 +2083,15 @@ window.__ModuleLoader__.load({
               h('button', { key: 'no', type: 'button', className: 'mgo-btn', onClick: () => setConfirming(false) }, t.usageClearCancel)]
             : h('button', { type: 'button', className: 'mgo-btn danger', onClick: () => { setCleared(false); setConfirming(true); } }, t.usageClear)) : null);
 
-      if (!data.kept) return [head, customRow, note, h('p', { key: 'empty', className: 'mgo-empty', role: 'status' }, cleared ? t.usageCleared : t.usageEmpty), foot, saving];
+      // Nothing recorded yet (or just cleared): the whole board, every figure 0, under a
+      // line that says how to fill it. `newSession` is there when the host can start one.
+      const empty = !data.kept;
+      const starter = empty ? h('div', { key: 'start', className: 'mgo-start', role: 'status' },
+        h('span', { className: 'mgo-start-mark', 'aria-hidden': true }, glyph(16, 'M2.5 8.2 13.5 3l-3.6 10.5-2.3-4.4-5.1-.9z')),
+        h('div', { className: 'mgo-grow' },
+          h('strong', null, cleared ? t.usageCleared : t.usageStart),
+          h('p', { className: 'mgo-note' }, t.usageStartSub)),
+        typeof newSession === 'function' ? h('button', { type: 'button', className: 'mgo-btn primary', onClick: () => newSession() }, t.usageNewSession) : null) : null;
 
       const sum = data.total;
       const nothing = h('p', { className: 'mgo-note' }, t.usageNone);
@@ -2064,12 +2120,12 @@ window.__ModuleLoader__.load({
       const sessionsShown = data.bySession.slice(0, 8);
       const timing = data.timing;
       const timingBox = timing ? box('timing', t.usageTiming, h('span', { className: 'mgo-note' }, t.usageTimingNote),
-        timing.calls ? [
+        timing.calls || empty ? [
           h('div', { key: 'tiles', className: 'mgo-usage-tiles' },
             tile(t.usageFirst, duration(timing.firstAvg), t.usageFirstSub(duration(timing.firstP50), duration(timing.firstP95))),
             tile(t.usageTotal, duration(timing.totalAvg), t.usageTotalSub),
             tile(t.usageSpeed, speedText(timing.speed), t.usageSpeedSub),
-            tile(t.usageFail, percent(timing.failRate), t.usageFailSub(timing.failed, timing.aborted))),
+            tile(t.usageFail, percent(empty ? 0 : timing.failRate), t.usageFailSub(timing.failed, timing.aborted))),
           data.timingByModel?.length ? h('div', { key: 'models', className: 'mgo-stack' },
             h('h4', { className: 'mgo-label' }, t.usageTimingModels),
             h('div', { className: 'mgo-table-wrap' }, h('table', { className: 'mgo-table mgo-timing-table' },
@@ -2093,13 +2149,14 @@ window.__ModuleLoader__.load({
       return [
         head,
         customRow,
+        starter,
         note,
         h('div', { key: 'hero', className: 'mgo-hero mgo-usage-hero' },
           h('div', { className: 'mgo-usage-tiles' },
             tile(t.usageCost, h(Amount, { t, value: costOf(sum), currency }), t.usageCostSub(sum.unpriced), true),
             tile(t.usageTokens, shortTokens(sum.tokens), t.usageTokensSub(shortTokens(sum.input), shortTokens(sum.output), shortTokens(sum.cacheRead), sum.cacheWrite ? shortTokens(sum.cacheWrite) : '')),
             tile(t.usageSessionsN, sum.sessions.toLocaleString(), t.usageSessionsSub(sum.calls)),
-            tile(t.usageHit, percent(sum.hitRate), t.usageHitSub),
+            tile(t.usageHit, percent(empty ? 0 : sum.hitRate), t.usageHitSub),
             tile(t.usageSaved, h(Amount, { t, value: sum.saved, currency }), t.usageSavedSub))),
         h('div', { key: 'row1', className: 'mgo-usage-grid' },
           box('chart', t.usageChart,
@@ -2153,6 +2210,149 @@ window.__ModuleLoader__.load({
 
     /** The sidebar's "ModelGo" page in the main column: the same page as under Plugins. */
     const UsagePage = ({ modelgo }) => h('div', { className: 'mgo-main' }, h(ModelGoPage, { modelgo }));
+
+    // ------------------------------------------------- the session's ModelGo tab
+    /**
+     * Optional host navigation, filled in by apply() when the host has it:
+     * `workspace` (uiWorkspace.startSession) and `layout` (layout.selectPanel).
+     * Each getter answers undefined on a host without it, and the button that
+     * would use it is not drawn.
+     */
+    const hostNav = {
+      workspace: undefined,
+      layout: undefined,
+      newSession: () => (typeof hostNav.workspace?.startSession === 'function' ? () => { try { hostNav.workspace.startSession(); } catch { /* the host shows its own notice */ } } : undefined),
+      openPage: () => (typeof hostNav.layout?.selectPanel === 'function' ? () => { try { hostNav.layout.selectPanel(USAGE_PANEL); } catch { /* the page is not registered right now */ } } : undefined),
+    };
+
+    /**
+     * Each session's turn costs as the Chat view last drew them: the latest
+     * turn's TURN_COST value, which links back through every loaded turn.
+     * Kept in memory only; nothing of the conversation is stored.
+     */
+    const turnLedger = {
+      bySession: new Map(),
+      listeners: new Set(),
+      note(sessionId, value) {
+        if (!sessionId || !value) return;
+        const was = this.bySession.get(sessionId);
+        if (was === value || (was && was.turn > value.turn)) return;
+        this.bySession.set(sessionId, value);
+        for (const listener of this.listeners) listener(sessionId);
+      },
+    };
+
+    /**
+     * The turns of one TURN_COST chain that used ModelGo, oldest first, with their
+     * estimate at the current prices; `whole` when the chain starts at turn 1.
+     */
+    const turnsOf = (latest, table) => {
+      const turns = [];
+      for (let at = latest; at; at = at.before) turns.unshift(at);
+      const whole = !turns.length || turns[0].turn <= 1;
+      const price = (call) => {
+        const known = table?.prices?.[call.model];
+        return known ? estimateCall(known, call.usage, call.time) : undefined;
+      };
+      const rows = turns.filter((turn) => turn.calls.length).map((turn) => {
+        const priced = turn.calls.map((call) => price(call));
+        return {
+          turn: turn.turn,
+          models: [...new Set(turn.calls.map((call) => call.model))],
+          cost: priced.reduce((total, estimate) => total + (estimate?.cost ?? 0), 0),
+          priced: priced.some(Boolean),
+          unpriced: priced.filter((estimate) => !estimate).length,
+        };
+      });
+      return { rows, whole };
+    };
+
+    /**
+     * "ModelGo" at the top of a session, next to Chat: what this session has
+     * cost, turn by turn, the models it used, cache hits and timing. The
+     * figures come from the plugin's usage records for this session id; the
+     * turns from what the Chat view has loaded. "Settings" opens the
+     * sidebar's ModelGo page.
+     */
+    function SessionUsageView({ sessionId, modelgo }) {
+      const t = strings();
+      const call = modelgo?.call;
+      const table = usePrices();
+      const [version, setVersion] = useState(0);
+      const [state, setState] = useState({ busy: true });
+      const [latest, setLatest] = useState(() => turnLedger.bySession.get(sessionId));
+      const turn = useRef(0);
+      useEffect(() => {
+        setLatest(turnLedger.bySession.get(sessionId));
+        const listener = (id) => { if (id === sessionId) { setLatest(turnLedger.bySession.get(sessionId)); setVersion((n) => n + 1); } };
+        turnLedger.listeners.add(listener);
+        return () => { turnLedger.listeners.delete(listener); };
+      }, [sessionId]);
+      // New calls land while this tab is open too; look again now and then.
+      useEffect(() => {
+        const timer = setTimeout(() => setVersion((n) => n + 1), 30_000);
+        return () => clearTimeout(timer);
+      }, [version]);
+      useEffect(() => {
+        if (!call || !sessionId) return undefined;
+        const mine = turn.current += 1;
+        setState((was) => ({ ...was, busy: true, error: undefined }));
+        call('sessionUsage', { sessionId }).then(
+          (value) => { if (mine === turn.current) setState({ busy: false, value }); },
+          (error) => { if (mine === turn.current) setState({ busy: false, error }); },
+        );
+        return () => { turn.current += 1; };
+      }, [sessionId, version, Boolean(call)]);
+      const openPage = modelgo?.openPage?.();
+      const data = state.value;
+      const head = h('header', { key: 'head', className: 'mgo-usage-head' },
+        h('div', { className: 'mgo-grow' }, h('h2', { className: 'mgo-hero-title' }, t.sessionTitle), h('p', { className: 'mgo-note' }, t.sessionIntro)),
+        h('div', { className: 'mgo-row' },
+          h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy, onClick: () => setVersion((n) => n + 1) }, state.busy ? t.loading : t.usageRefresh),
+          openPage ? h('button', { type: 'button', className: 'mgo-btn', title: t.sessionSettingsTitle, onClick: openPage },
+            glyph(14, 'M8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1'),
+            h('span', null, t.sessionSettings)) : null));
+      const shell = (...body) => h('div', { className: 'mgo-session-view' }, h('div', { className: 'mgo-page mgo-usage' }, head, ...body));
+      if (!data) return shell(h(Pending, { key: 'wait', t, state }));
+      if (!data.enabled) return shell(h('p', { key: 'off', className: 'mgo-notice' }, t.usageOff));
+
+      const currency = data.currency ?? 'USD';
+      const sum = data.total;
+      const empty = !sum.calls;
+      const timing = data.timing ?? {};
+      const tile = (label, value, sub, wide) => h('div', { className: `mgo-glass mgo-tile${wide ? ' wide' : ''}` }, h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-big' }, value), h('div', { className: 'mgo-note' }, sub));
+      const box = (key, title, extra, ...body) => h('section', { key, className: `mgo-box mgo-box-${key}` }, h('div', { className: 'mgo-section-head' }, h('h3', { className: 'mgo-box-title mgo-grow' }, title), extra), ...body);
+      const est = h('span', { className: 'mgo-est' }, t.usageEst);
+      const { rows: turns, whole } = turnsOf(latest, table?.enabled ? table : undefined);
+      const whole$ = sum.cost > 0 ? sum.cost : 0;
+      const turnBox = box('turns', t.sessionTurns, null,
+        turns.length ? h('ul', { className: 'mgo-rules' }, turns.slice().reverse().map((row) => h(ShareRow, {
+          key: row.turn, t,
+          mark: h('span', { className: 'mgo-turn-no', 'aria-hidden': true }, String(row.turn)),
+          name: t.sessionTurn(row.turn),
+          note: [row.models.join(' · '), row.unpriced ? t.usageUnpriced(row.unpriced) : null].filter(Boolean).join(' · '),
+          share: whole$ ? Math.min(1, row.cost / whole$) : 0,
+          value: row.priced ? row.cost : undefined,
+          currency,
+        }))) : h('p', { className: 'mgo-note' }, empty ? t.usageNone : t.sessionTurnsWait),
+        turns.length && !whole ? h('p', { className: 'mgo-note' }, t.sessionTurnsLoaded) : null, est);
+      const whole2 = data.shareBy === 'cost' ? sum.cost : sum.tokens;
+      const modelBox = box('models', t.sessionModels, h('span', { className: 'mgo-note' }, t.usageShare(data.shareBy)),
+        data.byModel.length ? h('ul', { className: 'mgo-rules' }, data.byModel.map((row) => h(ShareRow, { key: row.model, t, mark: h(Logo, { family: familyOf(row.model), id: row.model, size: 28 }), name: row.model, note: `${t.usageCallsN(row.calls)} · ${shortTokens(row.tokens)}`, share: whole2 ? (data.shareBy === 'cost' ? row.cost : row.tokens) / whole2 : 0, value: costOf(row), currency }))) : h('p', { className: 'mgo-note' }, t.usageNone), est);
+      return shell(
+        empty ? h('div', { key: 'start', className: 'mgo-start', role: 'status' },
+          h('span', { className: 'mgo-start-mark', 'aria-hidden': true }, glyph(16, 'M2.5 8.2 13.5 3l-3.6 10.5-2.3-4.4-5.1-.9z')),
+          h('div', { className: 'mgo-grow' }, h('strong', null, t.sessionEmpty))) : null,
+        h('div', { key: 'hero', className: 'mgo-hero mgo-usage-hero' },
+          h('div', { className: 'mgo-usage-tiles' },
+            tile(t.sessionCost, h(Amount, { t, value: costOf(sum), currency }), sum.unpriced ? t.usageUnpriced(sum.unpriced) : t.sessionAux, true),
+            tile(t.usageTokens, shortTokens(sum.tokens), t.usageTokensSub(shortTokens(sum.input), shortTokens(sum.output), shortTokens(sum.cacheRead), sum.cacheWrite ? shortTokens(sum.cacheWrite) : '')),
+            tile(t.sessionCalls, sum.calls.toLocaleString(), t.usageFailSub(timing.failed ?? 0, timing.aborted ?? 0)),
+            tile(t.usageHit, percent(empty ? 0 : sum.hitRate), t.usageHitSub),
+            tile(t.sessionFirst, duration(timing.firstAvg), t.sessionTotal(duration(timing.totalAvg))))),
+        h('div', { key: 'grid', className: 'mgo-usage-grid even' }, turnBox, modelBox),
+        h('p', { key: 'note', className: 'mgo-note' }, t.usageNote));
+    }
 
     // ------------------------------------------------------ the peak-hour hint
     /**
@@ -2394,10 +2594,11 @@ window.__ModuleLoader__.load({
     }
 
     /** What the plugin adds under a finished turn: its pictures, then its estimated cost. */
-    function TurnImages({ turn, openFile }) {
+    function TurnImages({ turn, openFile, sessionId }) {
       const t = strings();
       const images = turn?.data?.get(TURN_IMAGES);
       const cost = turn?.data?.get(TURN_COST);
+      useEffect(() => { if (cost?.calls.length) turnLedger.note(sessionId, cost); }, [sessionId, cost]);
       if (!images?.length && !cost?.calls.length) return null;
       return h('div', { className: 'mgo-tool' },
         images?.length ? h(Gallery, { t, images, openFile }) : null,
@@ -2437,6 +2638,18 @@ window.__ModuleLoader__.load({
           sessionCalls = (request) => remote.selectModel(request);
           scope.effect(() => () => { sessionCalls = undefined; });
         });
+        // Optional host navigation: "New session" on the empty usage page and the
+        // session tab's "Settings". A host without either simply gets no button.
+        ctx.inject(['uiWorkspace'], (scope) => {
+          if (typeof scope.uiWorkspace?.startSession !== 'function') return;
+          hostNav.workspace = scope.uiWorkspace;
+          scope.effect(() => () => { hostNav.workspace = undefined; });
+        });
+        ctx.inject(['layout'], (scope) => {
+          if (typeof scope.layout?.selectPanel !== 'function') return;
+          hostNav.layout = scope.layout;
+          scope.effect(() => () => { hostNav.layout = undefined; });
+        });
         // Not required: without it the page still has the key field.
         let connection;
         ctx.inject(['connection'], (scope) => {
@@ -2460,6 +2673,25 @@ window.__ModuleLoader__.load({
               label: () => strings().usageEntry,
             }, UsageIcon)),
           ].filter((off) => typeof off === 'function');
+          // "ModelGo" among the session's views (next to Chat), while cost
+          // estimates are on: it shows only this session's costs. A host
+          // without that list never declares it, and there is no tab.
+          let sessionTab;
+          const syncSessionTab = () => {
+            const on = prices.value?.enabled === true;
+            if (on && !sessionTab) {
+              sessionTab = scope.slots.inject('conversation.view', () => scope.slots.register({
+                name: 'conversation.view',
+                id: SESSION_VIEW,
+                order: 40,
+                label: () => strings().sessionTab,
+                inject: () => ({ modelgo: { call: connection && caller(connection), openPage: hostNav.openPage } }),
+              }, SessionUsageView)) ?? null;
+            } else if (!on && sessionTab) {
+              sessionTab();
+              sessionTab = undefined;
+            }
+          };
           // The peak-hour hint above the message box, on hosts that have that row.
           const off = scope.slots.inject('conversation.input.dock', () => scope.slots.register({
             name: 'conversation.input.dock',
@@ -2471,9 +2703,14 @@ window.__ModuleLoader__.load({
             } }),
           }, PeakHint));
           if (typeof off === 'function') scope.effect(() => off);
+          prices.listeners.add(syncSessionTab);
           loadPrices();
+          syncSessionTab();
           scope.effect(() => () => {
+            prices.listeners.delete(syncSessionTab);
             for (const off of entry) off();
+            if (typeof sessionTab === 'function') sessionTab();
+            sessionTab = undefined;
           });
         });
         // Keyed by package name; a host without the Plugins page simply never asks for it.

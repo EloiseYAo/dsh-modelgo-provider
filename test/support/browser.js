@@ -29,6 +29,8 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   const slots = new Map();
   const definitions = [];
   const calls = [];
+  // What the plugin asked of the host's navigation (layout, uiWorkspace), when a test offers them.
+  const nav = [];
   const ctx = {
     // A slot this host does not declare never runs its inject, as in DSH.
     slots: {
@@ -47,6 +49,8 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     },
     connection: { rpc: { call: async (_channel, method, payload) => { calls.push({ method, payload: structuredClone(payload) }); return answer(method.replace('modelgo.', ''), payload); } } },
     uiConversation: { events: { register: (definition) => definitions.push(definition) } },
+    layout: { selectPanel: (id) => nav.push(['selectPanel', id]) },
+    uiWorkspace: { startSession: (...args) => nav.push(['startSession', ...args]) },
     // The host's public session list, with the titles a test gives.
     sessions: { list: { getSnapshot: () => ({ ids: Object.keys(titles ?? {}), byId: Object.fromEntries(Object.entries(titles ?? {}).map(([id, row]) => [id, { id, ...(typeof row === 'string' ? { title: row } : row) }])) }), subscribe: () => () => {} } },
     effect: (run) => run(),
@@ -81,5 +85,5 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
       find: (test) => { const found = []; walk(tree, (node) => { if (test(node, text(node).trim())) found.push(node); }); return found; },
     };
   };
-  return { slots, definitions, calls, mount };
+  return { slots, definitions, calls, nav, mount };
 }
