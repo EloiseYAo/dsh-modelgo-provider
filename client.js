@@ -43,6 +43,17 @@ window.__ModuleLoader__.load({
     const USAGE_PANEL = 'modelgo-usage';
     const TURN_IMAGES = 'modelgo-images';
     const TURN_COST = 'modelgo-cost';
+    // Peak-hour days as lib/pricing.js resolves them, and their names.
+    const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+    const ZH_DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    const EN_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    /** Days in words: all seven as `all`, a run of three or more as first–last, else listed. */
+    const dayNames = (names, days = WEEKDAYS, all, sep, to) => {
+      const at = WEEKDAYS.map((d, i) => (days.includes(d) ? i : -1)).filter((i) => i >= 0);
+      if (at.length === 7 || !at.length) return all;
+      const run = at.length >= 3 && at.at(-1) - at[0] === at.length - 1;
+      return run ? `${names[at[0]]}${to}${names[at.at(-1)]}` : at.map((i) => names[i]).join(sep);
+    };
     // Tagged so visits from the plugin's "Get a key" link can be told apart on the site.
     const CONSOLE_URL = 'https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin';
 
@@ -211,11 +222,11 @@ window.__ModuleLoader__.load({
       download: '下载',
       imageMissing: '图片文件已不在这台电脑上。',
 
-      costNote: '费用按官网标价估算，不含专属折扣，实际以账单为准。',
+      costNote: '金额按官网标价估算，不是实际账单；实际以 ModelGo 账单为准。',
       usageEntry: 'ModelGo 用量',
       usageTitle: 'ModelGo 用量',
       usageIntro: '本机经 ModelGo 发出的每次调用：用了多少 token，按官网标价估算花了多少。',
-      usageNote: '金额按官网标价估算，不含专属折扣，不是实际账单；实际以 ModelGo 账单为准。',
+      usageNote: '金额按官网标价估算，不是实际账单；实际以 ModelGo 账单为准。',
       usageEst: '按官网标价估算，不是实际账单',
       rangeToday: '今天',
       range7d: '近 7 天',
@@ -261,6 +272,7 @@ window.__ModuleLoader__.load({
       usageSessions: '按会话',
       usageSessionsOf: (shown, all) => `最近 ${shown} 个，共 ${all} 个`,
       usageNoSession: '会话以外的调用',
+      usageUntitled: '未命名会话',
       usageRecent: '最近调用',
       usageColTime: '时间',
       usageColModel: '模型',
@@ -279,11 +291,14 @@ window.__ModuleLoader__.load({
       usageFile: '保存在',
       costTitle: '每次调用的估算费用',
       costIntro: 'ModelGo 回答的每一轮下方会显示本轮和会话累计的估算费用，点“明细”能看到每次调用的用量和费用。DSH 自带的用量统计只显示 token 数，不显示金额。',
-      costHow: '算法：接口返回的用量 × 官网标价（每百万 token），输入、缓存读、缓存写、输出分别计价。按上下文长度分档的模型，整次调用按提示词长度所在的档计价；有高峰时段的模型，按调用开始时刻所在时段计价；高峰时段每天都算，周末和节假日也一样。',
+      costHow: '算法：接口返回的用量 × 官网标价（每百万 token），输入、缓存读、缓存写、输出分别计价。按上下文长度分档的模型，整次调用按提示词长度所在的档计价；有高峰时段的模型，按调用开始时刻所在时段计价，高峰价按目录的倍率乘基础价（缓存读、缓存写也一样）；目录没写星期的高峰时段只在周一到周五生效，法定节假日不单独处理。',
       costSaving: '用 ModelGo 最高省 70%（相对厂商官方价）。价格有疑问，请写信到 feedback@modelgo.com。',
       costOff: '费用估算已关闭（配置项 pricing.enabled）。',
       costCurrency: '币种',
       costSource: '价格来源',
+      costSourceOfficial: 'ModelGo 官网价格目录',
+      costSourceCustom: '自定义目录',
+      costSourceOpen: '在浏览器打开 ModelGo 官网的模型与价格页',
       costUpdated: '更新时间',
       costCovered: '有价格的模型',
       costCoveredOf: (a, b) => `${a} / ${b}`,
@@ -292,7 +307,12 @@ window.__ModuleLoader__.load({
       costTier: '按上下文分档',
       colon: '：',
       costPeak: '高峰时段',
-      costPeakZone: (z) => `（每天，${z} 时间）`,
+      costPeakZone: (z, days) => `（${dayNames(ZH_DAYS, days, '每天', '、', '至')}，${z}）`,
+      zoneBeijing: '北京时间',
+      zoneNamed: (z) => `${z} 时间`,
+      costReadFailed: '读不到官网价格目录，请检查网络后重试。',
+      costReadFailedCustom: (host) => `读不到价格目录（${host}），请检查网络和 pricing.catalogURL 后重试。`,
+      costFailDetail: (code, status, host) => ['详情', code, status ? `HTTP ${status}` : '', host].filter(Boolean).join(' · '),
       costUnpriced: '没有价格、不估算的模型',
       costReason: { per_call: '按次计费', non_text: '图片 / 视频 / 语音等，不按 token 计费', no_price: '官网未标价', bad: '价格数据不完整', unlisted: '官网目录里没有这个模型' },
       costAllPriced: '服务的模型都有价格。',
@@ -310,7 +330,7 @@ window.__ModuleLoader__.load({
       priceTitle: (i, o, c) => `每百万 token：输入 ${i}，输出 ${o}，缓存读 ${c}`,
       priceTiered: '分档',
       pricePeak: '峰时',
-      priceNote: '价格为每百万 token 的输入 / 输出官网标价。费用按官网标价估算，不含专属折扣，实际以账单为准。',
+      priceNote: '价格为每百万 token 的输入 / 输出官网标价。金额按官网标价估算，不是实际账单；实际以 ModelGo 账单为准。',
     };
     const EN = {
       ready: (n) => `Configured — ${n} models available.`,
@@ -433,12 +453,12 @@ window.__ModuleLoader__.load({
       download: 'Download',
       imageMissing: 'The image file is no longer on this computer.',
 
-      costNote: 'Costs are estimated at the list prices on the ModelGo website and leave out any account-specific discount. Your bill is what counts.',
+      costNote: 'Estimated at list prices, not your actual bill. Your ModelGo bill is what counts.',
       usageEntry: 'ModelGo usage',
       usageTitle: 'ModelGo usage',
       usageIntro: 'Every call this computer made through ModelGo: the tokens it used, and what it cost at list prices.',
-      usageNote: 'Amounts are estimates at the list prices on the ModelGo website, without any account-specific discount. They are not your bill; your ModelGo bill is what counts.',
-      usageEst: 'Estimated at list prices; not your bill',
+      usageNote: 'Estimated at list prices, not your actual bill. Your ModelGo bill is what counts.',
+      usageEst: 'Estimated at list prices, not your actual bill',
       rangeToday: 'Today',
       range7d: 'Last 7 days',
       range30d: 'Last 30 days',
@@ -483,6 +503,7 @@ window.__ModuleLoader__.load({
       usageSessions: 'By session',
       usageSessionsOf: (shown, all) => `latest ${shown} of ${all}`,
       usageNoSession: 'Calls outside a session',
+      usageUntitled: 'Untitled session',
       usageRecent: 'Latest calls',
       usageColTime: 'Time',
       usageColModel: 'Model',
@@ -501,11 +522,14 @@ window.__ModuleLoader__.load({
       usageFile: 'Kept in',
       costTitle: 'Estimated cost of each call',
       costIntro: 'Under each turn answered by ModelGo you see what that turn and the conversation so far cost, estimated. “Details” lists the usage and cost of each call. The usage DSH shows by itself counts tokens only, with no amount.',
-      costHow: 'How: the usage the API returns × the list price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt falls in; a model with peak hours bills at the window the call started in. Peak hours apply every day, weekends and holidays included.',
+      costHow: 'How: the usage the API returns × the list price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt falls in; a model with peak hours bills at the window the call started in, at the base prices × the catalog’s multiplier (cache reads and writes too). Peak hours the catalog gives no weekdays for apply Monday to Friday; public holidays are not treated apart.',
       costSaving: 'Save up to 70% with ModelGo (compared with the vendors’ official prices). Questions about a price: feedback@modelgo.com.',
       costOff: 'Cost estimates are switched off (setting pricing.enabled).',
       costCurrency: 'Currency',
       costSource: 'Prices from',
+      costSourceOfficial: 'ModelGo price catalog',
+      costSourceCustom: 'Custom catalog',
+      costSourceOpen: 'Open the models and prices page on the ModelGo website',
       costUpdated: 'Updated',
       costCovered: 'Models with a price',
       costCoveredOf: (a, b) => `${a} of ${b}`,
@@ -514,7 +538,12 @@ window.__ModuleLoader__.load({
       costTier: 'By context length',
       colon: ': ',
       costPeak: 'Peak hours',
-      costPeakZone: (z) => ` (every day, ${z} time)`,
+      costPeakZone: (z, days) => ` (${dayNames(EN_DAYS, days, 'every day', ', ', '–')}, ${z})`,
+      zoneBeijing: 'Beijing time, UTC+8',
+      zoneNamed: (z) => `${z} time`,
+      costReadFailed: 'The ModelGo price catalog cannot be read. Check your network and try again.',
+      costReadFailedCustom: (host) => `The price catalog at ${host} cannot be read. Check your network and pricing.catalogURL, then try again.`,
+      costFailDetail: (code, status, host) => ['Details', code, status ? `HTTP ${status}` : '', host].filter(Boolean).join(' · '),
       costUnpriced: 'Models without a price, not estimated',
       costReason: { per_call: 'Billed per call', non_text: 'Images, video, speech and the like; not billed by tokens', no_price: 'No list price published', bad: 'Incomplete price data', unlisted: 'Not in the website catalog' },
       costAllPriced: 'Every model served has a price.',
@@ -532,7 +561,7 @@ window.__ModuleLoader__.load({
       priceTitle: (i, o, c) => `Per million tokens: input ${i}, output ${o}, cache read ${c}`,
       priceTiered: 'Banded',
       pricePeak: 'Peak',
-      priceNote: 'Prices are list input / output prices per million tokens. Costs are estimated at list prices and leave out any account-specific discount. Your bill is what counts.',
+      priceNote: 'Prices are list input / output prices per million tokens. Estimated at list prices, not your actual bill. Your ModelGo bill is what counts.',
     };
 
     /**
@@ -792,6 +821,7 @@ window.__ModuleLoader__.load({
       .mgo-cost-facts .mgo-glass{border-color:var(--mgo-line);background:var(--mgo-card)}
       .mgo-fact{min-height:24px;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
       .mgo-fact .mgo-id{display:block;font-size:12px;font-weight:400}
+      .mgo-fact .mgo-link{font-size:inherit;white-space:normal}
       .mgo-cost-section{display:flex;flex-direction:column;gap:8px}
       .mgo-rules{display:flex;flex-direction:column;border:1px solid var(--mgo-line);border-radius:14px;overflow:hidden;background:var(--mgo-card)}
       .mgo-rule{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--mgo-hair)}
@@ -1111,16 +1141,27 @@ window.__ModuleLoader__.load({
     // Host sends: the page prices each call from the conversation's own record.
     // test/client.test.js checks both give the same figures.
     const zoneClock = new Map();
-    const wallMinutes = (time, timeZone) => {
+    /** Minutes past midnight and the weekday at `time` on the wall clock of `timeZone`. */
+    const wallClock = (time, timeZone) => {
       if (!zoneClock.has(timeZone)) {
-        try { zoneClock.set(timeZone, new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })); } catch { zoneClock.set(timeZone, null); }
+        try { zoneClock.set(timeZone, new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })); } catch { zoneClock.set(timeZone, null); }
       }
       const clock = zoneClock.get(timeZone);
       if (!clock) return undefined;
       const parts = clock.formatToParts(new Date(time));
-      return Number(parts.find((p) => p.type === 'hour')?.value) * 60 + Number(parts.find((p) => p.type === 'minute')?.value);
+      return {
+        at: Number(parts.find((p) => p.type === 'hour')?.value) * 60 + Number(parts.find((p) => p.type === 'minute')?.value),
+        day: parts.find((p) => p.type === 'weekday')?.value.slice(0, 3).toLowerCase(),
+      };
     };
-    const inWindow = (at, { start, end }) => (start < end ? at >= start && at < end : at >= start || at < end);
+    // The Host resolves each window's days (lib/pricing.js PEAK_DAYS_DEFAULT when the rule names none).
+    const inPeak = (time, { start, end, timeZone, days = WEEKDAYS.slice(0, 5) }) => {
+      const clock = wallClock(time, timeZone);
+      if (!clock) return false;
+      const yesterday = WEEKDAYS[(WEEKDAYS.indexOf(clock.day) + 6) % 7];
+      if (start < end) return clock.at >= start && clock.at < end && days.includes(clock.day);
+      return (clock.at >= start && days.includes(clock.day)) || (clock.at < end && days.includes(yesterday));
+    };
     function estimateCall(price, usage, time) {
       const input = usage?.inputTokens ?? 0;
       const cacheRead = usage?.cacheReadTokens ?? 0;
@@ -1130,8 +1171,8 @@ window.__ModuleLoader__.load({
       let rates = price;
       let tier;
       for (const band of price.tiers ?? []) if (prompt >= band.min && (band.max === undefined || prompt <= band.max)) { rates = band; tier = band; }
-      const peak = Number.isFinite(time) ? (price.peaks ?? []).find((window) => inWindow(wallMinutes(time, window.timeZone), window)) : undefined;
-      if (peak) rates = peak;
+      const peak = Number.isFinite(time) ? (price.peaks ?? []).find((window) => inPeak(time, window)) : undefined;
+      if (peak) rates = peak.rate === undefined ? peak : { input: rates.input * peak.rate, output: rates.output * peak.rate, cacheRead: rates.cacheRead * peak.rate, cacheWrite: rates.cacheWrite * peak.rate };
       const cost = (input * rates.input + cacheRead * rates.cacheRead + cacheWrite * rates.cacheWrite + output * rates.output) / 1_000_000;
       return { cost, currency: price.currency, ...(tier && tier !== price.tiers[0] ? { tier } : {}), ...(peak ? { peak } : {}) };
     }
@@ -1145,6 +1186,18 @@ window.__ModuleLoader__.load({
     };
     /** A unit price as the catalog writes it, without trailing zeros. */
     const unit = (n, currency) => { const sym = SYMBOLS[currency]; const text = String(+n.toFixed(4)); return sym ? `${sym}${text}` : `${text} ${currency}`; };
+    /**
+     * A time zone in words: Shanghai time as Beijing time; a zone with one
+     * offset all year as that offset (UTC+9); any other by its own name.
+     */
+    const zoneName = (t, timeZone) => {
+      if (timeZone === 'Asia/Shanghai') return t.zoneBeijing;
+      const offset = (month) => {
+        try { return new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'shortOffset' }).formatToParts(new Date(Date.UTC(2026, month, 1))).find((p) => p.type === 'timeZoneName')?.value; } catch { return undefined; }
+      };
+      const jan = offset(0);
+      return jan && jan === offset(6) ? t.zoneNamed(/^GMT([+-]0)?$/.test(jan) ? 'UTC' : jan.replace(/^GMT/, 'UTC')) : t.zoneNamed(timeZone);
+    };
     const ruleLabel = (t, rule) => (t === ZH ? rule.label : rule.labelEn) || rule.label || '';
 
     const glyph = (size, d) => h('svg', { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d }));
@@ -1353,6 +1406,21 @@ window.__ModuleLoader__.load({
     }
 
     // ------------------------------------------------------------------- costs
+    // The public models-and-prices page on the website, per page language.
+    const PRICES_PAGE = { zh: 'https://modelgo.ai/zh/models', en: 'https://modelgo.ai/models' };
+
+    /**
+     * Where the prices come from, in words: the website's catalog links to its
+     * price page; any other catalog is named by its host, the full address in the hint.
+     */
+    function CatalogSource({ t, source, url }) {
+      if (source?.kind === 'official') {
+        return h('a', { className: 'mgo-link', href: t === ZH ? PRICES_PAGE.zh : PRICES_PAGE.en, target: '_blank', rel: 'noreferrer', title: t.costSourceOpen }, t.costSourceOfficial);
+      }
+      const host = source?.host;
+      return h('span', { title: url }, host ? `${t.costSourceCustom} · ${host}` : t.costSourceCustom);
+    }
+
     function CostPanel({ t, call, version }) {
       const [refresh, setRefresh] = useState(0);
       const state = useLoad(call, 'pricing', `${version}|${refresh}`);
@@ -1367,7 +1435,13 @@ window.__ModuleLoader__.load({
       ];
       if (!data) return [...head, h(Pending, { key: 'wait', t, state }), ...foot];
       if (!data.enabled) return [...head, h('p', { key: 'off', className: 'mgo-notice' }, t.costOff), ...foot];
-      if (data.problem) return [...head, h(Pending, { key: 'problem', t, state: { error: data.problem, load: () => setRefresh((n) => n + 1) } }), ...foot];
+      if (data.problem) {
+        const { code, status, source } = data.problem;
+        const host = source?.kind === 'custom' && source.host ? source.host : undefined;
+        return [...head, h('div', { key: 'problem', className: 'mgo-notice bad' },
+          h('span', { className: 'mgo-grow', role: 'alert', title: t.costFailDetail(code, status, source?.host) }, host ? t.costReadFailedCustom(host) : t.costReadFailed),
+          h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy, onClick: () => setRefresh((n) => n + 1) }, t.retry)), ...foot];
+      }
       const ids = Object.keys(data.prices);
       const total = ids.length + data.unpriced.length;
       const fact = (label, value) => h('div', { className: 'mgo-glass' }, h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-fact' }, value));
@@ -1376,7 +1450,7 @@ window.__ModuleLoader__.load({
         const price = data.prices[id];
         const lines = [
           ...(price.tiers ?? []).map((r) => `${t.costTier} ${ruleLabel(t, r)}${t.colon}${t.priceCell(unit(r.input, price.currency), unit(r.output, price.currency))}`),
-          ...(price.peaks ?? []).map((r) => `${t.costPeak} ${ruleLabel(t, r)}${t.costPeakZone(r.timeZone)}${t.colon}${t.priceCell(unit(r.input, price.currency), unit(r.output, price.currency))}`),
+          ...(price.peaks ?? []).map((r) => `${t.costPeak} ${ruleLabel(t, r)}${t.costPeakZone(zoneName(t, r.timeZone), r.days)}${t.colon}${t.priceCell(unit(r.input, price.currency), unit(r.output, price.currency))}`),
         ];
         return h('li', { key: id, className: 'mgo-rule' }, h(Logo, { family: familyOf(id), id, size: 24 }),
           h('div', { className: 'mgo-grow' }, h('strong', null, id), lines.map((line, i) => h('p', { key: i, className: 'mgo-note' }, line))),
@@ -1388,7 +1462,7 @@ window.__ModuleLoader__.load({
           fact(t.costCurrency, data.currency ?? '—'),
           fact(t.costCovered, t.costCoveredOf(ids.length, total)),
           fact(t.costUpdated, data.fetchedAt ? new Date(data.fetchedAt).toLocaleString(t === ZH ? 'zh-CN' : 'en') : '—'),
-          fact(t.costSource, h('span', { className: 'mgo-id', title: data.url }, data.url))),
+          fact(t.costSource, h(CatalogSource, { t, source: data.source, url: data.url }))),
         h('div', { key: 'refresh', className: 'mgo-row' },
           h('span', { className: 'mgo-grow mgo-note' }, data.keyed ? '' : data.listFailed ? t.costListFailed : t.costKeyless),
           h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy, onClick: () => setRefresh((n) => n + 1) }, state.busy ? t.loading : t.costRefresh)),
@@ -1711,7 +1785,7 @@ window.__ModuleLoader__.load({
     const ShareRow = ({ t, mark, name, note, share, value, currency }) => h('li', { className: 'mgo-rule' },
       mark,
       h('div', { className: 'mgo-grow' },
-        h('div', { className: 'mgo-row' }, h('strong', { className: 'mgo-ellipsis' }, name), h('span', { className: 'mgo-note' }, note)),
+        h('div', { className: 'mgo-row' }, h('strong', { className: 'mgo-ellipsis', title: name }, name), h('span', { className: 'mgo-note' }, note)),
         h('div', { className: 'mgo-share', role: 'presentation' }, h('span', { style: { width: `${Math.max(1, share * 100)}%` } }))),
       h('div', { className: 'mgo-right' }, h(Amount, { t, value, currency }), h('div', { className: 'mgo-note' }, percent(share))));
 
@@ -1826,7 +1900,8 @@ window.__ModuleLoader__.load({
             const known = row.sessionId ? sessionOf(row.sessionId) : undefined;
             return h('li', { key: row.sessionId ?? '-', className: 'mgo-rule' },
               h('div', { className: 'mgo-grow' },
-                h('strong', { className: 'mgo-ellipsis', title: row.sessionId }, row.sessionId ? (known?.title ?? `#${row.sessionId.replace(/^session-/, '').slice(0, 8)}`) : t.usageNoSession),
+                // A session without a title (or one since deleted) is named as such; the line below gives its time.
+                ((name) => h('strong', { className: 'mgo-ellipsis', title: name }, name))(row.sessionId ? (known?.title ?? t.usageUntitled) : t.usageNoSession),
                 h('div', { className: 'mgo-note' }, [when(t, row.last), known?.cwd ? folderName(known.cwd) : null, t.usageCallsN(row.calls), `${shortTokens(row.tokens)} ${t.usageTokens}`].filter(Boolean).join(' · '))),
               h('div', { className: 'mgo-right' }, h(Amount, { t, value: costOf(row), currency })));
           })) : nothing, est),

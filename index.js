@@ -77,7 +77,7 @@ export const Config = z.object({
     model: z.string().description('Image model id. The tool is offered only once one is set.'),
   }).description('Image generation from a conversation.'),
   pricing: z.object({
-    enabled: z.boolean().default(true).description('Read list prices from the site\'s public catalog (no key is sent) to estimate what each call costs. Estimates only: account discounts are not included and the bill is what counts.'),
+    enabled: z.boolean().default(true).description('Read list prices from the site\'s public catalog (no key is sent) to estimate what each call costs. Estimated at list prices, not your actual bill. Your ModelGo bill is what counts.'),
     catalogURL: z.string().description('Catalog address; empty picks the one that matches the site address.'),
   }).description('Cost estimates at list price.'),
   catalogTtlMs: z.number().min(10_000).default(DEFAULT_TTL_MS).description('How long a fetched model list is reused before the site is asked again.'),
@@ -361,7 +361,12 @@ export function apply(ctx, config) {
     pricing: async (site, { signal, force } = {}) => {
       const url = pricesUrl(site);
       if (!url) return { enabled: false };
-      return { enabled: true, url, table: await pricing.get(site.id, url, { signal, force }) };
+      try {
+        return { enabled: true, url, table: await pricing.get(site.id, url, { signal, force }) };
+      } catch (error) {
+        // For the panel to say which catalog failed; it sends the page the host only, never this address.
+        throw Object.assign(error ?? new Error('FAILED'), { catalogUrl: url });
+      }
     },
     usage: {
       enabled: () => pricingConfig().enabled,
