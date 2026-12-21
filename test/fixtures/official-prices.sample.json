@@ -1,0 +1,11 @@
+{
+  "_comment": "TEST FIXTURE ONLY. Made-up official prices for the mock gateway's demo models, for unit tests and local screenshots. Not real vendor data; the real list is data/official-prices.json.",
+  "updated": "2026-12-21",
+  "currency": "USD",
+  "models": {
+    "gpt-5": { "input": 2.5, "output": 20, "cache_read": 0.25, "vendor": "Example vendor A", "vendor_model": "example-a", "source": "https://example.invalid/a" },
+    "claude-sonnet-5": { "input": 3.6, "output": 18, "cache_read": 0.36, "cache_write": 4.5, "vendor": "Example vendor B", "vendor_model": "example-b", "source": "https://example.invalid/b" },
+    "long-context-demo": { "input": 6.5, "output": 26, "vendor": "Example vendor C", "vendor_model": "example-c", "source": "https://example.invalid/c" },
+    "peak-demo": { "input": 3, "output": 12, "cache_read": 0.3, "vendor": "Example vendor D", "vendor_model": "example-d", "source": "https://example.invalid/d" }
+  }
+}

@@ -28,12 +28,14 @@ import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
 import { generateImages, imageProtocol, imageRequest, saveImages } from './lib/images.js';
 import { createPanel, panelRoutes } from './lib/panel.js';
 import { normalizePicker, presentModels } from './lib/picker.js';
+import { loadOfficial, officialCost, officialFor } from './lib/official.js';
 import { Pricing, catalogUrlFor, estimateCall, priceRow } from './lib/pricing.js';
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
 import { SITES, resolveSites } from './lib/sites.js';
 import { UsageLog, summarize, usageRow } from './lib/usage.js';
 import { redact, siteRoot } from './lib/util.js';
 
+const OFFICIAL_PRICES = new URL('./data/official-prices.json', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
 export const name = 'modelgo';
@@ -348,6 +350,9 @@ export function apply(ctx, config) {
   });
 
   // ------------------------------------------------------------ settings page
+  // Vendors' own list prices, shipped with the plugin; read once. No list, no discounts.
+  let officialList;
+  const officialPrices = () => (officialList ??= loadOfficial(OFFICIAL_PRICES));
   const panel = createPanel({
     site: () => structuredClone(sites()[0]),
     picker: () => pickerFor(sites()[0].id),
@@ -372,6 +377,7 @@ export function apply(ctx, config) {
       }
     },
     peakHint: { enabled: () => pricingConfig().enabled && current().peakHint?.enabled !== false, now: () => Date.now() },
+    official: officialPrices,
     usage: {
       enabled: () => pricingConfig().enabled,
       summary: async (options) => {
@@ -385,7 +391,9 @@ export function apply(ctx, config) {
           const listed = table?.prices[row.m];
           return listed ? priceRow(listed, row) : undefined;
         };
-        return summarize(rows, { ...options, price });
+        const vendors = officialPrices();
+        const official = (row) => (table?.prices[row.m] ? officialCost(officialFor(row.m, table.prices[row.m], vendors), row) : undefined);
+        return summarize(rows, { ...options, price, official });
       },
       clear: () => usageLog.clear(),
       file: usageLog.file,

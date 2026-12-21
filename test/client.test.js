@@ -689,3 +689,82 @@ test('the peak hint shows once per session and period: closing hides it here, "n
   await later.settle();
   assert.match(later.text(), /高峰时段/, 'the next period is told again');
 });
+
+// ------------------------------------------------------------------ official prices and discounts
+const { loadOfficial, officialCost, officialFor, discountFor } = await import('../lib/official.js');
+const OFFICIAL_LIST = loadOfficial(new URL('./fixtures/official-prices.sample.json', import.meta.url));
+const CALM = Date.parse('2026-12-21T13:00:00+08:00');
+const WITH_OFFICIAL = {
+  ...TABLE,
+  official: {
+    currency: 'USD', updated: '2026-12-21',
+    models: Object.fromEntries(Object.keys(TABLE.prices).map((id) => {
+      const entry = officialFor(id, TABLE.prices[id], id === 'claude-sonnet-5' ? { models: {} } : OFFICIAL_LIST);
+      if (!entry) return undefined;
+      const discount = discountFor(TABLE.prices[id], entry, { time: CALM });
+      return [id, { ...entry, ...(discount ? { discount } : {}) }];
+    }).filter(Boolean)),
+  },
+};
+const rowOf = (page, id) => page.find((n) => n.props.className === 'mgo-prow' && within(n, (m) => m.type === 'strong' && m.children.join('') === id).length)[0];
+const textOf = (node) => (Array.isArray(node) ? node.map(textOf).join(' ') : node && typeof node === 'object' ? textOf(node.children) : typeof node === 'string' || typeof node === 'number' ? String(node) : '').replace(/\s+/g, ' ').trim();
+
+test('the price list: official price struck out, ModelGo price, a badge in its tier, none without a cheaper official price', async () => {
+  const { page } = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }) });
+  const badge = (id) => within(rowOf(page, id), (n) => /mgo-disc /.test(n.props.className ?? ''))[0];
+  assert.match(badge('gpt-5').props.className, /\bblue\b/);
+  assert.match(textOf(badge('gpt-5')), /5 折 省 50%/);
+  assert.match(textOf(rowOf(page, 'gpt-5')), /官方 \$2\.5 \/ \$20/);
+  assert.match(badge('long-context-demo').props.className, /\bteal\b/);
+  assert.match(badge('peak-demo').props.className, /\bband\b/);
+  assert.equal(badge('claude-sonnet-5'), undefined, 'no list entry and no promotion: no badge');
+  assert.doesNotMatch(textOf(rowOf(page, 'claude-sonnet-5')), /官方/, 'and no struck-out price');
+  assert.match(page.text(), /官方价更新于 2026-12-21/);
+  assert.doesNotMatch(page.text(), /专属折扣/);
+  const en = await open({ lang: 'en', answer: host({ pricing: WITH_OFFICIAL }) });
+  assert.match(textOf(rowOf(en.page, 'gpt-5')), /50% off/);
+  assert.match(textOf(rowOf(en.page, 'gpt-5')), /Official \$2\.5 \/ \$20/);
+});
+
+test('"New chat" shows only with the host\'s New Session and model choice; it opens a conversation and sets the model there', async () => {
+  const plain = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }) });
+  assert.equal(button(plain.page, /^用它开会话$/), undefined, 'no host calls: no button');
+  const halfway = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }), session: { selectModel: async () => ({ ok: true }) } });
+  assert.equal(button(halfway.page, /^用它开会话$/), undefined, 'no New Session: no button');
+
+  const started = [];
+  const picked = [];
+  const client = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }), session: { selectModel: async (request) => { picked.push(request); return { ok: true }; } }, workspace: { startSession: (...args) => started.push(args) } });
+  const go = within(rowOf(client.page, 'gpt-5'), (n) => n.type === 'button')[0];
+  assert.equal(go.props['aria-label'], '用 gpt-5 开一个新会话');
+  go.props.onClick();
+  assert.equal(started.length, 1);
+  const dock = client.mount('conversation.input.dock#@model-go/dsh-modelgo-provider/start-model', { sessionId: 'new-1' });
+  await dock.settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(picked)), [{ sessionId: 'new-1', provider: 'modelgo', model: 'gpt-5' }]);
+  assert.equal(dock.text(), '');
+  const other = client.mount('conversation.input.dock#@model-go/dsh-modelgo-provider/start-model', { sessionId: 'other' });
+  await other.settle();
+  assert.equal(picked.length, 1, 'applied once, to the conversation just opened');
+
+  const refused = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }), session: { selectModel: async () => ({ ok: false, error: { code: 'session/model-unavailable' } }) }, workspace: { startSession() {} } });
+  within(rowOf(refused.page, 'peak-demo'), (n) => n.type === 'button')[0].props.onClick();
+  const said = refused.mount('conversation.input.dock#@model-go/dsh-modelgo-provider/start-model', { sessionId: 'new-2' });
+  await said.settle();
+  assert.match(said.text(), /没能把新会话切换到 peak-demo，请在模型选择器里手动选择。/);
+});
+
+test('the usage totals say how much was saved against official prices, and how many calls were left out', async () => {
+  const official = (row) => officialCost(OFFICIAL_LIST.models[row.m], row);
+  for (const [lang, line] of [['zh', /比官方价省 \$0\.0220 按 2 次有官方价的调用计；2 次没有官方价，未计入/], ['en', /Saved vs\. official prices \$0\.0220 Over 2 calls with an official price; 2 without one not counted/]]) {
+    const { page } = await openUsage({ lang, answer: usageHost({ usage: USAGE('7d', { official }) }) });
+    assert.match(page.text(), line, lang);
+  }
+});
+
+test('the glass strings exist in both languages', () => {
+  const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  const keys = (name) => [...source.match(new RegExp(`Object\\.assign\\(${name}, \\{\\n([\\s\\S]*?)\\n    \\}\\);`))[1].matchAll(/^ {6}(\w+):/gm)].map((m) => m[1]);
+  assert.ok(keys('ZH').length >= 10);
+  assert.deepEqual(keys('ZH'), keys('EN'));
+});
