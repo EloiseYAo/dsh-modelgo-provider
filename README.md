@@ -12,7 +12,7 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-Current version **0.5.0** · Works with **DSH 0.2.1 – 0.3.x** · New in this release: a redesigned plugin page, with models grouped by vendor under their logos and the connection status at a glance
+Current version **0.6.0** · Works with **DSH 0.2.1 – 0.3.x** · New in this release: an estimated cost under each turn, and list prices on the plugin page (estimated from the public catalog prices, not your actual bill)
 
 [中文](README.zh.md) | **English**
 
@@ -27,7 +27,7 @@ Desktop app: **Plugins → Add plugin**, enter `@model-go/dsh-modelgo-provider`.
 Command line:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.5.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.6.0
 ```
 
 Use `--profile tui` or `--profile headless` for those profiles.
@@ -125,10 +125,17 @@ An image can take from several seconds to several minutes, depending on the mode
 
 ### Cost estimates
 
+> [!NOTE]
+> These are estimates at the public catalog prices, not your actual bill. They leave out any account-specific discount; your ModelGo bill is what counts.
+
+<img alt="Two turns answered by claude-opus-5.5. Under each: ModelGo estimate, this turn $0.0494, conversation $0.0494 and then $0.0988; the second turn's Details are open, listing input 6,200, cache read 18,400, output 1,350 and $0.0494, with the note that costs are estimated at list prices" src="docs/images/screenshot-cost-turn-en.png" width="100%">
+
+<img alt="The Costs tab: the list-price notice, currency USD, 10 of 10 models priced, when prices were read and from where; bands by context length for gpt-6.3-astra and qwen3.6-plus, peak hours every day in Asia/Shanghai time for deepseek-flash; how the cost is worked out" src="docs/images/screenshot-cost-tab-en.png" width="100%">
+
 The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has no cost field), so the plugin works out the cost itself:
 
 - **Prices** are read from the site's public model catalog, without your key, cached for 6 hours and kept on disk. If they cannot be read, the last prices are used; a model never priced shows no estimate. Chats are never held up.
-- **The formula** is the usage the API returns × the list price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt (input + cache reads + cache writes) falls in; a model with peak hours is priced by when the call started, in the time zone the catalog gives.
+- **The formula** is the usage the API returns × the list price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt (input + cache reads + cache writes) falls in; a model with peak hours is priced by when the call started, in the time zone the catalog gives. The catalog names no weekdays, so **peak hours apply every day**, weekends and holidays included.
 - **Not estimated:** models billed per call, and models that are not billed by tokens such as image, video and speech models, the image tool included.
 - Estimates appear under each turn in the conversation and on the **Costs** tab of the plugin page; the **Models** tab shows each model's input / output price.
 

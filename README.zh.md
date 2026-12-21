@@ -12,7 +12,7 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-当前版本 **0.5.0** · 适配 **DSH 0.2.1 – 0.3.x** · 本版新增：插件页改版，模型按厂商分组、带标志，连接状态一眼可见
+当前版本 **0.6.0** · 适配 **DSH 0.2.1 – 0.3.x** · 本版新增：每轮对话下方显示估算费用，插件页显示模型单价（按公开目录价估算，不是实际账单）
 
 **中文** | [English](README.md)
 
@@ -27,7 +27,7 @@
 命令行：
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.5.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.6.0
 ```
 
 其他 profile 把 `web` 换成 `tui` 或 `headless`。
@@ -125,10 +125,17 @@ export MODELGO_API_KEY=mgk_...
 
 ### 估算费用
 
+> [!NOTE]
+> 这里的费用按公开目录价估算，不是实际账单。不含专属折扣，实际以 ModelGo 账单为准。
+
+<img alt="claude-opus-5.5 回答的两轮对话。每轮下方显示 ModelGo 估算：本轮 $0.0494，会话累计先是 $0.0494、再是 $0.0988；第二轮展开了明细：输入 6,200、缓存读 18,400、输出 1,350、$0.0494，下面注明费用按官网标价估算" src="docs/images/screenshot-cost-turn-zh.png" width="100%">
+
+<img alt="费用页签：标价估算的提示，币种 USD，有价格的模型 10 / 10，价格的读取时间和来源；gpt-6.3-astra、qwen3.6-plus 按上下文分档，deepseek-flash 的高峰时段每天按 Asia/Shanghai 时间计算；以及算法说明" src="docs/images/screenshot-cost-tab-zh.png" width="100%">
+
 DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没有费用字段），所以费用由插件自己算：
 
 - **价格**从站点的公开模型目录读取，不带 Key，缓存 6 小时并保存在本地；读不到时沿用上次的价格，从没读到过的模型不显示估算，不影响对话。
-- **算法**是接口返回的用量 × 官网标价（每百万 token），输入、缓存读、缓存写、输出分别计价。按上下文长度分档的模型，整次调用按提示词（输入 + 缓存读 + 缓存写）所在的档计价；有高峰时段的模型，按调用开始的时刻、以目录给出的时区判断。
+- **算法**是接口返回的用量 × 官网标价（每百万 token），输入、缓存读、缓存写、输出分别计价。按上下文长度分档的模型，整次调用按提示词（输入 + 缓存读 + 缓存写）所在的档计价；有高峰时段的模型，按调用开始的时刻、以目录给出的时区判断。目录没有标明星期，所以**高峰时段每天都算**，周末和节假日也一样。
 - **不估算**按次计费的模型和图片、视频、语音等不按 token 计费的模型，包括生图工具。
 - 估算显示在对话里每轮的下方，以及插件页的**费用**页签；模型页签里每个模型旁显示输入 / 输出单价。
 

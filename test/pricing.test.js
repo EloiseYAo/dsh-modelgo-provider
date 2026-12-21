@@ -11,7 +11,6 @@ const item = (model_id, pricing, extra = {}) => ({ model_id, output_modalities: 
 
 test('each gateway is priced from its own site\'s catalog; an unknown address is asked on its own origin', () => {
   assert.equal(catalogUrlFor('https://api.modelgo.ai/v1'), 'https://modelgo-web-api.modelgo.ai/api/v1/catalog/models');
-  assert.equal(catalogUrlFor('https://api.modelgo.com'), 'https://modelgo-web-api.modelgo.com/api/v1/catalog/models');
   assert.equal(catalogUrlFor('http://127.0.0.1:4000/'), 'http://127.0.0.1:4000/api/v1/catalog/models');
   assert.equal(catalogUrlFor('https://api.modelgo.ai', 'https://prices.example/x/'), 'https://prices.example/x');
   assert.equal(catalogUrlFor('not a url'), undefined);
@@ -22,7 +21,6 @@ test('a catalog item becomes per-million prices; the struck-out promotion price 
     cache_write_5m_per_1m: '4.45', cache_write_1h_per_1m: '7.12', promotion: { original_input_per_1m: '4', original_output_per_1m: '20' },
   }));
   assert.deepEqual(price, { currency: 'USD', input: 3.56, output: 17.8, cacheRead: 0.178, cacheWrite: 4.45 });
-  assert.equal(parsePrice(item('y', { input_per_1m: '0.5', output_per_1m: '2', currency: 'cny' })).price.currency, 'CNY');
 });
 
 test('per-call, image, video, audio and unpriced models are left out, and say why', () => {

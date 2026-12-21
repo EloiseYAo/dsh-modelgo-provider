@@ -212,7 +212,7 @@ window.__ModuleLoader__.load({
       costNote: '费用按官网标价估算，不含专属折扣，实际以账单为准。',
       costTitle: '每次调用的估算费用',
       costIntro: 'ModelGo 回答的每一轮下方会显示本轮和会话累计的估算费用，点“明细”能看到每次调用的用量和费用。DSH 自带的用量统计只显示 token 数，不显示金额。',
-      costHow: '算法：接口返回的用量 × 官网标价（每百万 token），输入、缓存读、缓存写、输出分别计价。按上下文长度分档的模型，整次调用按提示词长度所在的档计价；有高峰时段的模型，按调用开始时刻所在时段计价。',
+      costHow: '算法：接口返回的用量 × 官网标价（每百万 token），输入、缓存读、缓存写、输出分别计价。按上下文长度分档的模型，整次调用按提示词长度所在的档计价；有高峰时段的模型，按调用开始时刻所在时段计价；高峰时段每天都算，周末和节假日也一样。',
       costSaving: '用 ModelGo 最高省 70%（相对厂商官方价）。价格有疑问，请写信到 feedback@modelgo.com。',
       costOff: '费用估算已关闭（配置项 pricing.enabled）。',
       costCurrency: '币种',
@@ -225,7 +225,7 @@ window.__ModuleLoader__.load({
       costTier: '按上下文分档',
       colon: '：',
       costPeak: '高峰时段',
-      costPeakZone: (z) => `（${z} 时间）`,
+      costPeakZone: (z) => `（每天，${z} 时间）`,
       costUnpriced: '没有价格、不估算的模型',
       costReason: { per_call: '按次计费', non_text: '图片 / 视频 / 语音等，不按 token 计费', no_price: '官网未标价', bad: '价格数据不完整', unlisted: '官网目录里没有这个模型' },
       costAllPriced: '服务的模型都有价格。',
@@ -369,7 +369,7 @@ window.__ModuleLoader__.load({
       costNote: 'Costs are estimated at the list prices on the ModelGo website and leave out any account-specific discount. Your bill is what counts.',
       costTitle: 'Estimated cost of each call',
       costIntro: 'Under each turn answered by ModelGo you see what that turn and the conversation so far cost, estimated. “Details” lists the usage and cost of each call. The usage DSH shows by itself counts tokens only, with no amount.',
-      costHow: 'How: the usage the API returns × the list price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt falls in; a model with peak hours bills at the window the call started in.',
+      costHow: 'How: the usage the API returns × the list price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt falls in; a model with peak hours bills at the window the call started in. Peak hours apply every day, weekends and holidays included.',
       costSaving: 'Save up to 70% with ModelGo (compared with the vendors’ official prices). Questions about a price: feedback@modelgo.com.',
       costOff: 'Cost estimates are switched off (setting pricing.enabled).',
       costCurrency: 'Currency',
@@ -382,7 +382,7 @@ window.__ModuleLoader__.load({
       costTier: 'By context length',
       colon: ': ',
       costPeak: 'Peak hours',
-      costPeakZone: (z) => ` (${z} time)`,
+      costPeakZone: (z) => ` (every day, ${z} time)`,
       costUnpriced: 'Models without a price, not estimated',
       costReason: { per_call: 'Billed per call', non_text: 'Images, video, speech and the like; not billed by tokens', no_price: 'No list price published', bad: 'Incomplete price data', unlisted: 'Not in the website catalog' },
       costAllPriced: 'Every model served has a price.',
@@ -949,7 +949,7 @@ window.__ModuleLoader__.load({
       const cost = (input * rates.input + cacheRead * rates.cacheRead + cacheWrite * rates.cacheWrite + output * rates.output) / 1_000_000;
       return { cost, currency: price.currency, ...(tier && tier !== price.tiers[0] ? { tier } : {}), ...(peak ? { peak } : {}) };
     }
-    const SYMBOLS = { USD: '$', CNY: '¥' };
+    const SYMBOLS = { USD: '$' };
     /** An amount, with enough digits that a small call is not shown as nothing. */
     const money = (n, currency) => {
       const sym = SYMBOLS[currency];

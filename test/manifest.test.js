@@ -59,7 +59,7 @@ test('the plugin ships an icon', () => {
 });
 
 test('nothing shipped still points at the retired modelgo.com site', () => {
-  for (const name of ['README.md', 'README.zh.md', 'client.js', 'index.js', 'lib/sites.js', 'cordis.patch.yml', 'docs/quickstart.zh.md', 'docs/quickstart.en.md', 'locale/zh.json', 'locale/en.json']) {
+  for (const name of ['README.md', 'README.zh.md', 'client.js', 'index.js', 'lib/sites.js', 'lib/pricing.js', 'cordis.patch.yml', 'docs/quickstart.zh.md', 'docs/quickstart.en.md', 'locale/zh.json', 'locale/en.json']) {
     // The feedback mailbox is an address, not a link to the old site.
     assert.doesNotMatch(read(name).replaceAll('feedback@modelgo.com', ''), /modelgo\.com/, name);
   }
