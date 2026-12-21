@@ -361,7 +361,12 @@ export function apply(ctx, config) {
     pricing: async (site, { signal, force } = {}) => {
       const url = pricesUrl(site);
       if (!url) return { enabled: false };
-      return { enabled: true, url, table: await pricing.get(site.id, url, { signal, force }) };
+      try {
+        return { enabled: true, url, table: await pricing.get(site.id, url, { signal, force }) };
+      } catch (error) {
+        // For the panel to say which catalog failed; it sends the page the host only, never this address.
+        throw Object.assign(error ?? new Error('FAILED'), { catalogUrl: url });
+      }
     },
     usage: {
       enabled: () => pricingConfig().enabled,

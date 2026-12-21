@@ -21,4 +21,4 @@ body:
     id: versions
     attributes:
       label: Plugin and DSH versions · 插件和 DSH 版本
-      placeholder: "plugin 0.6.0, DSH 0.3.0"
+      placeholder: "plugin 0.6.1, DSH 0.3.0"

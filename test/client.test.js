@@ -281,12 +281,40 @@ test('the Costs tab says the figures are list-price estimates, in both languages
     assert.match(text, /70%/, lang);
     assert.match(text, /feedback@modelgo\.com/, lang);
     assert.match(text, /long-context-demo/, `${lang}: banded models are listed`);
-    assert.match(text, /Asia\/Shanghai/, `${lang}: the time zone of peak hours is named`);
-    assert.match(text, lang === 'zh' ? /周一至周五，Asia\/Shanghai 时间/ : /Mon–Fri, Asia\/Shanghai time/, `${lang}: the days of peak hours are named`);
+    assert.match(text, lang === 'zh' ? /周一至周五，北京时间）/ : /Mon–Fri, Beijing time, UTC\+8\)/, `${lang}: the days and time zone of peak hours are named in words`);
+    assert.doesNotMatch(text, /Asia\/Shanghai/, `${lang}: not the zone's internal name`);
     assert.match(text, lang === 'zh' ? /法定节假日不单独处理/ : /public holidays are not treated apart/, lang);
   }
   const off = await open({ answer: host({ pricing: { enabled: false } }) });
   assert.match(off.page.text(), /switched off/);
+});
+
+test('a catalog that cannot be read is explained in words; the hint has the code, status and host, never the address', async () => {
+  for (const [lang, words, custom] of [['zh', /读不到官网价格目录，请检查网络后重试/, /读不到价格目录（prices\.example\.com）/], ['en', /The ModelGo price catalog cannot be read\. Check your network and try again/, /The price catalog at prices\.example\.com cannot be read/]]) {
+    const official = await open({ lang, answer: host({ pricing: { enabled: true, problem: { code: 'SERVER', status: 503, source: { kind: 'official', host: 'modelgo-web-api.modelgo.ai' } } } }) });
+    const text = official.page.text();
+    assert.match(text, words, lang);
+    assert.doesNotMatch(text, /api\/v1|https?:/, `${lang}: no address on the page`);
+    const alert = official.page.find((n) => n.props.role === 'alert')[0];
+    assert.match(alert.props.title, /SERVER · HTTP 503 · modelgo-web-api\.modelgo\.ai$/, lang);
+    assert.ok(button(official.page, lang === 'zh' ? /重试/ : /Try again|Retry/), `${lang}: one click to try again`);
+    const other = await open({ lang, answer: host({ pricing: { enabled: true, problem: { code: 'UNREACHABLE', source: { kind: 'custom', host: 'prices.example.com' } } } }) });
+    assert.match(other.page.text(), custom, lang);
+  }
+});
+
+test('a peak time zone is named in words: Beijing time, a fixed offset, or the zone itself', async () => {
+  const zones = { ...TABLE, prices: { a: { currency: 'USD', input: 1, output: 1, cacheRead: 0, cacheWrite: 0, peaks: [
+    { start: 540, end: 720, timeZone: 'Asia/Tokyo', days: ['mon'], input: 2, output: 2, cacheRead: 0, cacheWrite: 0, label: 'tokyo' },
+    { start: 540, end: 720, timeZone: 'UTC', days: ['mon'], input: 2, output: 2, cacheRead: 0, cacheWrite: 0, label: 'utc' },
+    { start: 540, end: 720, timeZone: 'America/New_York', days: ['sat', 'sun'], input: 2, output: 2, cacheRead: 0, cacheWrite: 0, label: 'ny' },
+  ] } }, unpriced: [] };
+  const zh = (await open({ lang: 'zh', answer: host({ pricing: zones }) })).page.text();
+  assert.match(zh, /tokyo（周一，UTC\+9 时间）/);
+  assert.match(zh, /utc（周一，UTC 时间）/);
+  assert.match(zh, /ny（周六、周日，America\/New_York 时间）/, 'a zone with summer time keeps its name');
+  const en = (await open({ lang: 'en', answer: host({ pricing: zones }) })).page.text();
+  assert.match(en, /tokyo \(Mon, UTC\+9 time\)/);
 });
 
 test('the price source is named, not shown as an address', async () => {
@@ -422,7 +450,12 @@ test('the usage page: totals, a chart and activity, vendors and models with logo
   assert.deepEqual(names('rules'), ['按长上下文档计价的调用', '在高峰时段的调用']);
   assert.ok(page.find((n) => n.props.className?.startsWith?.('mgo-logo')).length >= 8, 'vendor marks');
   assert.match(text, /重构支付回调/, 'a session shows by its title');
-  assert.match(text, /#sess-a/, 'one without a title by a short id');
+  assert.match(text, /未命名会话 12\/\d\d \d\d:\d\d/, 'one without a title is named as such, with its time');
+  assert.doesNotMatch(text, /#sess|sess-a/, 'never by its internal id');
+  const untitled = page.find((n) => n.type === 'strong' && n.children.join('') === '未命名会话');
+  assert.equal(untitled[0].props.title, '未命名会话', 'no internal id in the hover hint either');
+  const clipped = page.find((n) => n.type === 'strong' && /mgo-ellipsis/.test(n.props.className ?? ''));
+  assert.ok(clipped.length >= 8 && clipped.every((n) => n.props.title === n.children.join('')), 'a vendor, model, project or session name that may be cut off shows in full on hover');
   assert.match(text, /会话以外的调用/);
   assert.match(text, /20 万以上/);
   assert.match(text, /· 缓存写 1,200/, 'cache writes are named in the token tile when there are any');

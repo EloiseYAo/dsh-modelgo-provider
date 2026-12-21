@@ -329,6 +329,8 @@ test('an unreachable catalog costs nothing but the estimate', withMock({ catalog
   const answer = await plugin.call('pricing');
   assert.equal(answer.ok, true);
   assert.equal(answer.value.problem.code, 'SERVER');
+  assert.deepEqual(answer.value.problem, { code: 'SERVER', status: 503, source: { kind: 'custom', host: new URL(mock.origin).host } });
+  assert.doesNotMatch(answer.raw, /api\/v1\/catalog/, 'the catalog address never reaches the page');
   assert.deepEqual(await costOf(plugin, 'gpt-5'), { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
 }));
 

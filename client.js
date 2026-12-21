@@ -272,6 +272,7 @@ window.__ModuleLoader__.load({
       usageSessions: '按会话',
       usageSessionsOf: (shown, all) => `最近 ${shown} 个，共 ${all} 个`,
       usageNoSession: '会话以外的调用',
+      usageUntitled: '未命名会话',
       usageRecent: '最近调用',
       usageColTime: '时间',
       usageColModel: '模型',
@@ -306,7 +307,12 @@ window.__ModuleLoader__.load({
       costTier: '按上下文分档',
       colon: '：',
       costPeak: '高峰时段',
-      costPeakZone: (z, days) => `（${dayNames(ZH_DAYS, days, '每天', '、', '至')}，${z} 时间）`,
+      costPeakZone: (z, days) => `（${dayNames(ZH_DAYS, days, '每天', '、', '至')}，${z}）`,
+      zoneBeijing: '北京时间',
+      zoneNamed: (z) => `${z} 时间`,
+      costReadFailed: '读不到官网价格目录，请检查网络后重试。',
+      costReadFailedCustom: (host) => `读不到价格目录（${host}），请检查网络和 pricing.catalogURL 后重试。`,
+      costFailDetail: (code, status, host) => ['详情', code, status ? `HTTP ${status}` : '', host].filter(Boolean).join(' · '),
       costUnpriced: '没有价格、不估算的模型',
       costReason: { per_call: '按次计费', non_text: '图片 / 视频 / 语音等，不按 token 计费', no_price: '官网未标价', bad: '价格数据不完整', unlisted: '官网目录里没有这个模型' },
       costAllPriced: '服务的模型都有价格。',
@@ -497,6 +503,7 @@ window.__ModuleLoader__.load({
       usageSessions: 'By session',
       usageSessionsOf: (shown, all) => `latest ${shown} of ${all}`,
       usageNoSession: 'Calls outside a session',
+      usageUntitled: 'Untitled session',
       usageRecent: 'Latest calls',
       usageColTime: 'Time',
       usageColModel: 'Model',
@@ -531,7 +538,12 @@ window.__ModuleLoader__.load({
       costTier: 'By context length',
       colon: ': ',
       costPeak: 'Peak hours',
-      costPeakZone: (z, days) => ` (${dayNames(EN_DAYS, days, 'every day', ', ', '–')}, ${z} time)`,
+      costPeakZone: (z, days) => ` (${dayNames(EN_DAYS, days, 'every day', ', ', '–')}, ${z})`,
+      zoneBeijing: 'Beijing time, UTC+8',
+      zoneNamed: (z) => `${z} time`,
+      costReadFailed: 'The ModelGo price catalog cannot be read. Check your network and try again.',
+      costReadFailedCustom: (host) => `The price catalog at ${host} cannot be read. Check your network and pricing.catalogURL, then try again.`,
+      costFailDetail: (code, status, host) => ['Details', code, status ? `HTTP ${status}` : '', host].filter(Boolean).join(' · '),
       costUnpriced: 'Models without a price, not estimated',
       costReason: { per_call: 'Billed per call', non_text: 'Images, video, speech and the like; not billed by tokens', no_price: 'No list price published', bad: 'Incomplete price data', unlisted: 'Not in the website catalog' },
       costAllPriced: 'Every model served has a price.',
@@ -1174,6 +1186,18 @@ window.__ModuleLoader__.load({
     };
     /** A unit price as the catalog writes it, without trailing zeros. */
     const unit = (n, currency) => { const sym = SYMBOLS[currency]; const text = String(+n.toFixed(4)); return sym ? `${sym}${text}` : `${text} ${currency}`; };
+    /**
+     * A time zone in words: Shanghai time as Beijing time; a zone with one
+     * offset all year as that offset (UTC+9); any other by its own name.
+     */
+    const zoneName = (t, timeZone) => {
+      if (timeZone === 'Asia/Shanghai') return t.zoneBeijing;
+      const offset = (month) => {
+        try { return new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'shortOffset' }).formatToParts(new Date(Date.UTC(2026, month, 1))).find((p) => p.type === 'timeZoneName')?.value; } catch { return undefined; }
+      };
+      const jan = offset(0);
+      return jan && jan === offset(6) ? t.zoneNamed(/^GMT([+-]0)?$/.test(jan) ? 'UTC' : jan.replace(/^GMT/, 'UTC')) : t.zoneNamed(timeZone);
+    };
     const ruleLabel = (t, rule) => (t === ZH ? rule.label : rule.labelEn) || rule.label || '';
 
     const glyph = (size, d) => h('svg', { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d }));
@@ -1411,7 +1435,13 @@ window.__ModuleLoader__.load({
       ];
       if (!data) return [...head, h(Pending, { key: 'wait', t, state }), ...foot];
       if (!data.enabled) return [...head, h('p', { key: 'off', className: 'mgo-notice' }, t.costOff), ...foot];
-      if (data.problem) return [...head, h(Pending, { key: 'problem', t, state: { error: data.problem, load: () => setRefresh((n) => n + 1) } }), ...foot];
+      if (data.problem) {
+        const { code, status, source } = data.problem;
+        const host = source?.kind === 'custom' && source.host ? source.host : undefined;
+        return [...head, h('div', { key: 'problem', className: 'mgo-notice bad' },
+          h('span', { className: 'mgo-grow', role: 'alert', title: t.costFailDetail(code, status, source?.host) }, host ? t.costReadFailedCustom(host) : t.costReadFailed),
+          h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy, onClick: () => setRefresh((n) => n + 1) }, t.retry)), ...foot];
+      }
       const ids = Object.keys(data.prices);
       const total = ids.length + data.unpriced.length;
       const fact = (label, value) => h('div', { className: 'mgo-glass' }, h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-fact' }, value));
@@ -1420,7 +1450,7 @@ window.__ModuleLoader__.load({
         const price = data.prices[id];
         const lines = [
           ...(price.tiers ?? []).map((r) => `${t.costTier} ${ruleLabel(t, r)}${t.colon}${t.priceCell(unit(r.input, price.currency), unit(r.output, price.currency))}`),
-          ...(price.peaks ?? []).map((r) => `${t.costPeak} ${ruleLabel(t, r)}${t.costPeakZone(r.timeZone, r.days)}${t.colon}${t.priceCell(unit(r.input, price.currency), unit(r.output, price.currency))}`),
+          ...(price.peaks ?? []).map((r) => `${t.costPeak} ${ruleLabel(t, r)}${t.costPeakZone(zoneName(t, r.timeZone), r.days)}${t.colon}${t.priceCell(unit(r.input, price.currency), unit(r.output, price.currency))}`),
         ];
         return h('li', { key: id, className: 'mgo-rule' }, h(Logo, { family: familyOf(id), id, size: 24 }),
           h('div', { className: 'mgo-grow' }, h('strong', null, id), lines.map((line, i) => h('p', { key: i, className: 'mgo-note' }, line))),
@@ -1755,7 +1785,7 @@ window.__ModuleLoader__.load({
     const ShareRow = ({ t, mark, name, note, share, value, currency }) => h('li', { className: 'mgo-rule' },
       mark,
       h('div', { className: 'mgo-grow' },
-        h('div', { className: 'mgo-row' }, h('strong', { className: 'mgo-ellipsis' }, name), h('span', { className: 'mgo-note' }, note)),
+        h('div', { className: 'mgo-row' }, h('strong', { className: 'mgo-ellipsis', title: name }, name), h('span', { className: 'mgo-note' }, note)),
         h('div', { className: 'mgo-share', role: 'presentation' }, h('span', { style: { width: `${Math.max(1, share * 100)}%` } }))),
       h('div', { className: 'mgo-right' }, h(Amount, { t, value, currency }), h('div', { className: 'mgo-note' }, percent(share))));
 
@@ -1870,7 +1900,8 @@ window.__ModuleLoader__.load({
             const known = row.sessionId ? sessionOf(row.sessionId) : undefined;
             return h('li', { key: row.sessionId ?? '-', className: 'mgo-rule' },
               h('div', { className: 'mgo-grow' },
-                h('strong', { className: 'mgo-ellipsis', title: row.sessionId }, row.sessionId ? (known?.title ?? `#${row.sessionId.replace(/^session-/, '').slice(0, 8)}`) : t.usageNoSession),
+                // A session without a title (or one since deleted) is named as such; the line below gives its time.
+                ((name) => h('strong', { className: 'mgo-ellipsis', title: name }, name))(row.sessionId ? (known?.title ?? t.usageUntitled) : t.usageNoSession),
                 h('div', { className: 'mgo-note' }, [when(t, row.last), known?.cwd ? folderName(known.cwd) : null, t.usageCallsN(row.calls), `${shortTokens(row.tokens)} ${t.usageTokens}`].filter(Boolean).join(' · '))),
               h('div', { className: 'mgo-right' }, h(Amount, { t, value: costOf(row), currency })));
           })) : nothing, est),

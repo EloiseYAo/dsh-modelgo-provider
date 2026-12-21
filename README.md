@@ -12,7 +12,7 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-Current version **0.6.0** · Works with **DSH 0.2.1 – 0.3.x** · New in this release: an estimated cost under each turn, the **ModelGo usage** dashboard in the left sidebar, and list prices on the plugin page (estimated from the public catalog prices, not your actual bill)
+Current version **0.6.1** · Works with **DSH 0.2.1 – 0.3.x** · New in this release: peak-hour prices corrected to the base price × the catalog's multiplier, Monday to Friday; the Costs tab names where prices come from instead of showing an address
 
 [中文](README.zh.md) | **English**
 
@@ -27,7 +27,7 @@ Desktop app: **Plugins → Add plugin**, enter `@model-go/dsh-modelgo-provider`.
 Command line:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.6.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.6.1
 ```
 
 Use `--profile tui` or `--profile headless` for those profiles.
@@ -130,7 +130,7 @@ An image can take from several seconds to several minutes, depending on the mode
 
 <img alt="Two turns answered by claude-opus-5.5. Under each: ModelGo estimate, this turn $0.0494, conversation $0.0494 and then $0.0988; the second turn's Details are open, listing input 6,200, cache read 18,400, output 1,350 and $0.0494, with the note: estimated at list prices, not your actual bill" src="docs/images/screenshot-cost-turn-en.png" width="100%">
 
-<img alt="The Costs tab: the list-price notice, currency USD, 10 of 10 models priced, when prices were read, and prices from the ModelGo price catalog (a link to the website's price page); bands by context length for gpt-6.3-astra and qwen3.6-plus, and peak hours Monday to Friday in Asia/Shanghai time for deepseek-flash at $0.1492 / $0.597, twice the base price; how the cost is worked out" src="docs/images/screenshot-cost-tab-en.png" width="100%">
+<img alt="The Costs tab: the list-price notice, currency USD, 10 of 10 models priced, when prices were read, and prices from the ModelGo price catalog (a link to the website's price page); bands by context length for gpt-6.3-astra and qwen3.6-plus, and peak hours Monday to Friday in Beijing time for deepseek-flash at $0.1492 / $0.597, twice the base price; how the cost is worked out" src="docs/images/screenshot-cost-tab-en.png" width="100%">
 
 The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has no cost field), so the plugin works out the cost itself:
 
@@ -150,7 +150,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 - **Usage in range** as a bar chart (tokens or estimated cost) and 13 weeks of **activity** squares.
 - **By vendor** and **by model:** calls, tokens and share of the cost.
 - **Long-context and peak prices:** calls billed at a long-context band or in peak hours, and how much more they cost than the base price.
-- **By project** and **by session:** sessions show their DSH title and projects the folder the session works in; a deleted session shows a short ID.
+- **By project** and **by session:** sessions show their DSH title and projects the folder the session works in; a session without a title, or one since deleted, shows as “Untitled session” with its time.
 - **Latest calls:** time, model, each kind of token, estimated cost, and any band or peak hours that applied.
 - **Price list** at the top right opens the Costs tab with every model's prices and rules.
 

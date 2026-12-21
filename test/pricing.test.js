@@ -17,8 +17,8 @@ test('each gateway is priced from its own site\'s catalog; an unknown address is
 });
 
 test('the website\'s catalog is named as such; any other is named by its host only', () => {
-  assert.deepEqual(catalogSource(catalogUrlFor('https://api.modelgo.ai')), { kind: 'official' });
-  assert.deepEqual(catalogSource('https://modelgo-web-api.modelgo.ai/api/v1/catalog/models/'), { kind: 'official' }, 'set by hand to the same address');
+  assert.deepEqual(catalogSource(catalogUrlFor('https://api.modelgo.ai')), { kind: 'official', host: 'modelgo-web-api.modelgo.ai' });
+  assert.deepEqual(catalogSource('https://modelgo-web-api.modelgo.ai/api/v1/catalog/models/'), { kind: 'official', host: 'modelgo-web-api.modelgo.ai' }, 'set by hand to the same address');
   assert.deepEqual(catalogSource('https://prices.example:8443/team/catalog?x=1'), { kind: 'custom', host: 'prices.example:8443' });
   assert.deepEqual(catalogSource('https://modelgo-web-api.modelgo.ai/other'), { kind: 'custom', host: 'modelgo-web-api.modelgo.ai' }, 'another path on the same host is not the website catalog');
   assert.deepEqual(catalogSource('not a url'), { kind: 'custom', host: '' });
