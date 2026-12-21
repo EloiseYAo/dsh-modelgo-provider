@@ -1,0 +1,95 @@
+<!doctype html>
+<!--
+  Market promo image, first in the gallery. Source of docs/images/promo-zh.png and promo-en.png.
+  Render: node scripts/render-promo.mjs   (headless Chrome, 1600×1000, ?lang=zh / ?lang=en)
+  Wording: edit TEXT below. SAVE_PCT is the "save up to N%" figure; it stays null (headline
+  without a number) until the figure is backed by data — set it to a number to switch the
+  headline to "最高省 N%（相对厂商官方价）" / "Save up to N% vs. official vendor prices".
+  Colours: the logo band only (#0532FF #244BFF #2E7CE1 #2593CC #1AB49F #19D07A #0FCC6B).
+-->
+<html><head><meta charset="utf-8"><title>ModelGo promo</title>
+<style>
+:root{--w:1600px;--h:1000px}
+*{box-sizing:border-box}
+html,body{margin:0;width:var(--w);height:var(--h);overflow:hidden;background:#070b18}
+body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",-apple-system,"Segoe UI",system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+.stage{position:relative;width:var(--w);height:var(--h);overflow:hidden;background:radial-gradient(1200px 700px at 20% 0%,#0b1430 0%,#070b18 60%)}
+.bg{position:absolute;inset:0;pointer-events:none}
+.blob{position:absolute;border-radius:50%;filter:blur(90px)}
+.b1{width:760px;height:760px;left:-220px;top:-300px;background:#0532ff;opacity:.85}
+.b2{width:640px;height:640px;right:-160px;top:-60px;background:#1ab49f;opacity:.75}
+.b3{width:820px;height:820px;left:36%;bottom:-560px;background:#2e7ce1;opacity:.8}
+.b4{width:480px;height:480px;right:16%;bottom:-200px;background:#19d07a;opacity:.55}
+.b5{width:380px;height:380px;left:8%;bottom:-120px;background:#244bff;opacity:.5}
+.lines{position:absolute;inset:-60px;background:repeating-linear-gradient(115deg,rgba(255,255,255,.10) 0 2px,transparent 2px 46px)}
+.wm{position:absolute;left:40px;bottom:-30px;font-size:220px;font-weight:900;letter-spacing:-8px;color:rgba(255,255,255,.05);white-space:nowrap}
+.content{position:relative;height:100%;padding:84px 96px 0}
+
+/* glass: blur + saturate behind, bright rim, soft inner edge, coloured floor glow */
+.glass{position:relative;isolation:isolate}
+.glass>.g{position:absolute;inset:0;border-radius:inherit;z-index:-1;overflow:hidden;
+  -webkit-backdrop-filter:blur(18px) saturate(170%) brightness(1.08);backdrop-filter:blur(18px) saturate(170%) brightness(1.08);
+  background:var(--tint,rgba(255,255,255,.06));
+  box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.22),inset 2px 3px 0 rgba(255,255,255,.75),inset -2px -3px 0 rgba(255,255,255,.28),
+    inset 0 -22px 34px -18px var(--edge,rgba(255,255,255,.25)),inset 0 18px 30px -22px rgba(255,255,255,.7)}
+.glass>.g:after{content:"";position:absolute;inset:0;background:radial-gradient(240px 70px at 28% -30%,rgba(255,255,255,.7),rgba(255,255,255,.1) 55%,transparent 72%);mix-blend-mode:screen}
+.glass:after{content:"";position:absolute;left:10%;right:10%;bottom:-16px;height:26px;border-radius:50%;z-index:-2;background:var(--glow,rgba(0,0,0,.5));filter:blur(18px);opacity:.7}
+
+.brand{display:flex;align-items:center;gap:26px}
+.mark{width:132px;height:132px;border-radius:36px;display:grid;place-items:center;--tint:linear-gradient(160deg,rgba(255,255,255,.94),rgba(235,243,255,.86));--edge:rgba(160,200,255,.9);--glow:rgba(36,75,255,.7)}
+.mark img{width:104px;height:104px;display:block}
+.word{font-size:64px;font-weight:800;letter-spacing:-1.5px;line-height:1}
+.word small{display:block;font-size:24px;font-weight:600;letter-spacing:.2px;opacity:.72;margin-top:12px}
+
+h1{margin:92px 0 0;font-size:118px;line-height:1.08;font-weight:900;letter-spacing:-2px;max-width:1400px}
+html[lang=en] h1{font-size:100px;letter-spacing:-1.5px;white-space:nowrap}
+h1 .hl{background:linear-gradient(90deg,#ffffff 0%,#d9e6ff 30%,#9fe9d8 70%,#8ff0bd 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+h1 .note{display:block;font-size:40px;font-weight:700;letter-spacing:0;margin-top:18px;opacity:.86}
+.band{height:10px;width:560px;border-radius:5px;margin:42px 0 0;background:linear-gradient(90deg,#0532ff,#244bff 14%,#2e7ce1 30%,#2593cc 44%,#1ab49f 60%,#19d07a 78%,#0fcc6b);box-shadow:0 0 24px rgba(25,208,122,.45)}
+.sub{margin-top:40px;font-size:60px;font-weight:800;letter-spacing:-.5px}
+.sub b{font-weight:900}
+
+.tiles{position:absolute;left:96px;right:96px;bottom:84px;display:flex;gap:28px}
+.tile{flex:1;padding:30px 34px;border-radius:30px;--tint:rgba(255,255,255,.07)}
+.tile .k{font-size:46px;font-weight:900;letter-spacing:-.5px;line-height:1.05}
+.tile .v{font-size:22px;white-space:nowrap;font-weight:600;opacity:.8;margin-top:10px}
+.t1{--tint:linear-gradient(100deg,rgba(5,50,255,.42),rgba(46,124,225,.36));--edge:rgba(120,170,255,.9);--glow:rgba(36,75,255,.8)}
+.t2{--tint:linear-gradient(100deg,rgba(46,124,225,.38),rgba(26,180,159,.38));--edge:rgba(110,225,210,.9);--glow:rgba(30,160,190,.8)}
+.t3{--tint:linear-gradient(100deg,rgba(37,147,204,.34),rgba(26,180,159,.40) 50%,rgba(25,208,122,.44));--edge:rgba(150,255,200,.9);--glow:rgba(25,208,122,.8)}
+</style></head>
+<body><div class="stage">
+  <div class="bg"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i><i class="blob b4"></i><i class="blob b5"></i><i class="lines"></i><span class="wm">ModelGo ModelGo</span></div>
+  <div class="content">
+    <div class="brand"><span class="mark glass"><img src="../../../icon.png" alt=""></span><span class="word">ModelGo<small id="for"></small></span></div>
+    <h1 id="title"></h1>
+    <div class="band"></div>
+    <div class="sub" id="sub"></div>
+  </div>
+  <div class="tiles" id="tiles"></div>
+</div>
+<script>
+// null = no figure in the headline (decided 2026-12-21 until "save up to N%" is backed by data).
+const SAVE_PCT = null;
+const TEXT = {
+  zh: {
+    for: 'DeepSeek Harness 模型插件',
+    title: (n) => n == null ? '<span class="hl">比厂商官方价更低</span>' : `<span class="hl">最高省 ${n}%</span><span class="note">（相对厂商官方价）</span>`,
+    sub: '一个 Key 用 <b>100+</b> 模型',
+    tiles: [['100+ 模型', 'Claude · GPT · Gemini · DeepSeek'], ['SLA 99.5%', '服务可用性承诺'], ['兼容两种协议', 'OpenAI 与 Anthropic']],
+  },
+  en: {
+    for: 'Model provider for DeepSeek Harness',
+    title: (n) => n == null ? '<span class="hl">Below official vendor prices</span>' : `<span class="hl">Save up to ${n}%</span><span class="note">vs. official vendor prices</span>`,
+    sub: 'One key, <b>100+</b> models',
+    tiles: [['100+ models', 'Claude · GPT · Gemini · DeepSeek'], ['99.5% SLA', 'Availability commitment'], ['Two protocols', 'OpenAI & Anthropic compatible']],
+  },
+};
+const lang = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'zh';
+const t = TEXT[lang];
+document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+document.getElementById('for').textContent = t.for;
+document.getElementById('title').innerHTML = t.title(SAVE_PCT);
+document.getElementById('sub').innerHTML = t.sub;
+document.getElementById('tiles').innerHTML = t.tiles.map(([k, v], i) => `<div class="tile glass t${i + 1}"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+document.querySelectorAll('.glass').forEach((el) => { const g = document.createElement('i'); g.className = 'g'; el.insertBefore(g, el.firstChild); });
+</script></body></html>
