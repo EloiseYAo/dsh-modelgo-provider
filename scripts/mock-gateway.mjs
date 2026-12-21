@@ -99,9 +99,10 @@ const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits']
  * @param options.models - chat model ids to list; the array may be changed while running.
  * @param options.imageDelayMs - how long an image takes.
  * @param options.catalog - web catalog items; the array may be changed while running. `null` answers the catalog with 503.
+ * @param options.usage - tokens each chat reports: `{ input, cached, output }` (input excludes cached).
  * @returns the origin, every request seen so far, and a close function.
  */
-export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG } = {}) {
+export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, usage = { input: 5, cached: 0, output: 3 } } = {}) {
   const seen = [];
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://mock');
@@ -169,18 +170,18 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
         chunk({ role: 'assistant', content: '' }),
         chunk({ content: answered ? 'image-done' : 'pong-chat' }),
         chunk({}, 'stop'),
-        `data: ${JSON.stringify({ id: 'chatcmpl-smoke', object: 'chat.completion.chunk', created: 1, model: 'gpt-5', choices: [], usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 } })}\n\n`,
+        `data: ${JSON.stringify({ id: 'chatcmpl-smoke', object: 'chat.completion.chunk', created: 1, model: 'gpt-5', choices: [], usage: { prompt_tokens: usage.input + usage.cached, completion_tokens: usage.output, total_tokens: usage.input + usage.cached + usage.output, ...(usage.cached ? { prompt_tokens_details: { cached_tokens: usage.cached } } : {}) } })}\n\n`,
         'data: [DONE]\n\n',
       ]);
     }
     if (req.method === 'POST' && route === '/v1/messages') {
       const event = (type, data) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
       return sse(res, [
-        event('message_start', { message: { id: 'msg_smoke', type: 'message', role: 'assistant', model: 'claude-sonnet-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 5, output_tokens: 1 } } }),
+        event('message_start', { message: { id: 'msg_smoke', type: 'message', role: 'assistant', model: 'claude-sonnet-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: usage.input, ...(usage.cached ? { cache_read_input_tokens: usage.cached } : {}), output_tokens: 1 } } }),
         event('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }),
         event('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'pong-messages' } }),
         event('content_block_stop', { index: 0 }),
-        event('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 3 } }),
+        event('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: usage.output } }),
         event('message_stop', {}),
       ]);
     }
