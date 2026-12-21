@@ -1,60 +1,7 @@
 {
   "updated": "2026-12-21",
   "currency": "USD",
-  "models": {
-    "gemini-4-carbon": {
-      "input": 4,
-      "output": 20,
-      "cache_read": 0.2,
-      "vendor": "Google",
-      "vendor_model": "gemini-4-carbon",
-      "source": "https://ai.google.dev/gemini-api/docs/models",
-      "via": "https://models.dev/api.json",
-      "catalog_list": {
-        "input": 2,
-        "output": 10
-      }
-    },
-    "gemini-4-hydrogen": {
-      "input": 1.5,
-      "output": 7.5,
-      "cache_read": 0.075,
-      "vendor": "Google",
-      "vendor_model": "gemini-4-hydrogen",
-      "source": "https://ai.google.dev/gemini-api/docs/models",
-      "via": "https://models.dev/api.json",
-      "catalog_list": {
-        "input": 0.75,
-        "output": 3.75
-      }
-    },
-    "gemini-4-neon": {
-      "input": 3,
-      "output": 15,
-      "cache_read": 0.15,
-      "vendor": "Google",
-      "vendor_model": "gemini-4-neon",
-      "source": "https://ai.google.dev/gemini-api/docs/models",
-      "via": "https://models.dev/api.json",
-      "catalog_list": {
-        "input": 1.5,
-        "output": 7.5
-      }
-    },
-    "gpt-5.6-sol": {
-      "input": 5,
-      "output": 30,
-      "cache_read": 0.5,
-      "vendor": "OpenAI",
-      "vendor_model": "gpt-5.6-sol",
-      "source": "https://platform.openai.com/docs/models",
-      "via": "https://models.dev/api.json",
-      "catalog_list": {
-        "input": 4,
-        "output": 20
-      }
-    }
-  },
+  "models": {},
   "catalog_verified": [
     "amazon.ergo-1.0",
     "claude-fable-5",

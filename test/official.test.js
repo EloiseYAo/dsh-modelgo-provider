@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CATALOG } from '../scripts/mock-gateway.mjs';
 import { discountFor, loadOfficial, officialCost, officialFor, parseOfficial, tierOf } from '../lib/official.js';
@@ -108,4 +109,13 @@ test('the official price is the list\'s entry, else the catalog\'s struck-out pr
   assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], undefined), { input: 2.5, output: 20, from: 'catalog' });
   assert.equal(officialFor('claude-sonnet-5', prices['claude-sonnet-5'], { models: {} }), undefined, 'no promotion, no list: nothing');
   assert.equal(officialFor('gpt-5', { ...prices['gpt-5'], currency: 'CNY' }, list).from, 'catalog', 'a list in another currency is not used');
+});
+
+test('the shipped list holds no supplement that is still waiting to be confirmed; those stay in a file the plugin never reads', () => {
+  const shipped = loadOfficial(fileURLToPath(new URL('../data/official-prices.json', import.meta.url)));
+  assert.deepEqual(shipped.models, {});
+  const pending = JSON.parse(readFileSync(new URL('../scripts/official-prices-pending.json', import.meta.url), 'utf8'));
+  assert.deepEqual(Object.keys(pending.models).sort(), ['gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon', 'gpt-5.6-sol']);
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.ok(!pkg.files.some((f) => f.startsWith('scripts')), 'and it is not in the package');
 });

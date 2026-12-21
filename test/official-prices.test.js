@@ -182,7 +182,7 @@ test('the script checks offline, writes, and keeps the old file when the guard o
   delete map.models.lost;
   const run = (extra, { md = MODELS_DEV, ll = LITELLM } = {}) => spawnSync(process.execPath, [
     script, '--catalog', put('catalog.json', { data: { items: CATALOG } }), '--models-dev', put('md.json', md), '--litellm', put('ll.json', ll),
-    '--map', put('map.json', map), '--out', path.join(dir, 'out.json'), '--date', '2026-12-21', ...extra,
+    '--map', put('map.json', map), '--out', path.join(dir, 'out.json'), '--pending', path.join(dir, 'pending.json'), '--date', '2026-12-21', ...extra,
   ], { encoding: 'utf8' });
 
   const check = run([]);
@@ -194,7 +194,9 @@ test('the script checks offline, writes, and keeps the old file when the guard o
   const first = run(['--write']);
   assert.equal(first.status, 0, first.stderr);
   const written = fs.readFileSync(path.join(dir, 'out.json'), 'utf8');
-  assert.deepEqual(Object.keys(JSON.parse(written).models), ['gem-half']);
+  assert.deepEqual(JSON.parse(written).models, {}, 'the shipped list holds no unconfirmed supplement');
+  const pendingFile = () => JSON.parse(fs.readFileSync(path.join(dir, 'pending.json'), 'utf8'));
+  assert.deepEqual(Object.keys(pendingFile().models), ['gem-half'], 'it waits in the pending file');
 
   // Google's price doubles in both sources: held, file untouched, exit 1.
   const md = structuredClone(MODELS_DEV);
@@ -207,7 +209,10 @@ test('the script checks offline, writes, and keeps the old file when the guard o
 
   const forced = run(['--write', '--force'], { md, ll });
   assert.equal(forced.status, 0, forced.stderr);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'out.json'), 'utf8')).models['gem-half'].input, 8);
+  assert.equal(pendingFile().models['gem-half'].input, 8);
+  const confirmed = run(['--write', '--force', '--with-supplements'], { md, ll });
+  assert.equal(confirmed.status, 0, confirmed.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'out.json'), 'utf8')).models['gem-half'].input, 8, 'once confirmed, into the shipped list');
 
   const broken = spawnSync(process.execPath, [script, '--catalog', path.join(dir, 'missing.json')], { encoding: 'utf8' });
   assert.equal(broken.status, 2);
