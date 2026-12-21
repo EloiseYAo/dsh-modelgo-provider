@@ -50,7 +50,7 @@ dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.8.0
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-key-zh-dark.png">
-  <img alt="插件 → ModelGo 页面顶部：「粘贴密钥，开始使用」，API 密钥输入框还是空的，右边是「验证并保存」按钮；下面是模型、生图、自检三个页签" src="docs/images/screenshot-key-zh-light.png" width="100%">
+  <img alt="左侧栏 ModelGo 页面的「开始使用」页签：顶部写着“一个密钥，用上各家模型”，正在用的密钥未设置；下面一行横幅：一个 Key 用 100+ 模型、SLA 99.5%、最高省 70%（相对厂商官方价）；页签依次是开始使用、用量、模型、生图、价格、自检；「粘贴密钥，开始使用」的三步说明、API 密钥输入框和「验证并保存」按钮" src="docs/images/screenshot-key-zh-light.png" width="100%">
 </picture>
 <br><sub>② 在这里粘贴 Key，点「验证并保存」（图为粘贴 Key 之前的界面）</sub>
 </td>
@@ -91,7 +91,7 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-models-zh-dark.png">
-  <img alt="插件页：顶部显示连接正常、选择器里显示 70 / 74 个模型、生图未开启；模型页签里有搜索框和筛选，Claude 一组展开，每个模型一个开关，带「推荐」标记" src="docs/images/screenshot-models-zh-light.png" width="100%">
+  <img alt="ModelGo 页面：顶部显示打码的密钥 mgk_sm…0001、连接正常、选择器里显示 2 / 2 个模型、生图未开启；模型页签有搜索框和全部、可看图、已隐藏三个筛选，Claude 一组展开，每个模型一个开关，旁边是单价和上下文长度；下面选择站点新上的模型自动显示还是先不显示" src="docs/images/screenshot-models-zh-light.png" width="100%">
 </picture>
 <br><sub>按厂商分组，选择要显示的模型，也可以改名</sub>
 </td>
@@ -131,7 +131,7 @@ export MODELGO_API_KEY=mgk_...
 
 <img alt="claude-opus-5.5 回答的两轮对话。每轮下方显示 ModelGo 估算：本轮 $0.0494，会话累计先是 $0.0494、再是 $0.0988；第二轮展开了明细：输入 6,200、缓存读 18,400、输出 1,350、$0.0494，下面注明金额按官网标价估算，不是实际账单" src="docs/images/screenshot-cost-turn-zh.png" width="100%">
 
-<img alt="费用页签：标价估算的提示，币种 USD，有价格的模型 10 / 10，价格的读取时间，价格来源为 ModelGo 官网价格目录（链接到官网价格页）；gpt-6.3-astra、qwen3.6-plus 按上下文分档，deepseek-flash 的高峰时段按北京时间周一至周五生效，高峰价 $0.1492 / $0.597，是基础价的 2 倍；以及算法说明" src="docs/images/screenshot-cost-tab-zh.png" width="100%">
+<img alt="价格页签：标价估算的提示，币种 USD、有价格的模型 2 / 2、更新时间和价格来源；各模型价格列出划线的官方价和 ModelGo 价，gpt-5 旁是「5 折 省 50%」的折扣标识，每个模型带「用它开会话」按钮；下面是算法说明" src="docs/images/screenshot-cost-tab-zh.png" width="100%">
 
 DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没有费用字段），所以费用由插件自己算：
 
@@ -146,7 +146,9 @@ DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没
 
 点左侧栏的 **ModelGo**，已经填好密钥时默认打开**用量**页签，是本机经 ModelGo 发出的全部调用的汇总。还没有记录时，看板照样显示、数字都是 0，顶部有一行说明和**新建会话**按钮：
 
-<img alt="ModelGo 用量看板（近 7 天）：顶部是估算费用、Token、会话数、缓存命中和缓存省下的钱；下面是按天的用量柱状图和近 13 周的活跃度方格；耗时区块列出首字延迟、总耗时、输出速度、失败率和按模型比较；按厂商和按模型的费用占比，每项带厂商图标；分档与高峰价；按项目和按会话的汇总；最近调用表列出时间、模型、各类 token、首字延迟和总耗时、估算费用以及命中的分档或高峰时段" src="docs/images/screenshot-usage-zh.png" width="100%">
+<img alt="还没有记录时的用量页签：一行“发一条消息试试”的说明和「新建会话」按钮，下面的看板数字都是 0" src="docs/images/screenshot-usage-empty-zh.png" width="100%">
+
+<img alt="ModelGo 页面的用量页签（近 7 天）：顶部是估算费用、Token、会话、缓存命中、缓存省下和比官方价省；下面是按天的用量柱状图、近 13 周的活跃度方格，以及耗时区块" src="docs/images/screenshot-usage-zh.png" width="100%">
 
 - **范围**：今天、近 7 天、近 30 天、全部，或**自选**起止日期（两头都算；只选一天时按小时显示）。只能选近 90 天，因为更早的记录已经删除，日期下方会写明。所有区块都按所选范围算。
 - **总览**：估算费用、Token（输入 / 输出 / 缓存读 / 缓存写）、会话数和调用次数、缓存命中率，以及缓存省下的钱（缓存读按缓存价而不是输入价计费的差额）。
@@ -158,13 +160,15 @@ DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没
 - **最近调用**：时间、模型、各类 token、首字延迟 / 总耗时（以及“出错”或“中断”）、估算费用，以及命中的分档或高峰时段。
 - 每个模型的单价和规则在旁边的**价格**页签。
 
+<img alt="ModelGo 用量看板的自选范围：选中“自选”，有开始日期和结束日期两个输入框，下方说明只能选近 90 天、更早的记录已经删除；汇总和柱状图按所选日期计算" src="docs/images/screenshot-usage-range-zh.png" width="100%">
+
+<img alt="耗时区块：首字延迟（平均、P50、P95）、平均总耗时、输出速度和失败率；下面按模型比较首字 P50、平均首字、输出速度、失败率和调用次数，最快的在前；右上角说明耗时是端到端时间、包含网络" src="docs/images/screenshot-usage-timing-zh.png" width="100%">
+
 #### 会话顶部的 ModelGo 页签
 
 每个会话顶部、“对话”旁边有一个 **ModelGo** 页签，只看这个会话：估算费用、Token、调用次数、缓存命中、首字延迟和总耗时，每一轮的费用（按“对话”页签已加载的轮次），以及用到的模型。右上角的**设置**打开左侧栏的 ModelGo 页面。只在费用估算打开时出现。
 
-<img alt="ModelGo 用量看板的自选范围：选中“自选”，有开始日期和结束日期两个输入框，下方说明只能选近 90 天、更早的记录已经删除；汇总和柱状图按所选日期计算" src="docs/images/screenshot-usage-range-zh.png" width="100%">
-
-<img alt="耗时区块：首字延迟（平均、P50、P95）、平均总耗时、输出速度和失败率；下面按模型比较首字 P50、平均首字、输出速度、失败率和调用次数，最快的在前；右上角说明耗时是端到端时间、包含网络" src="docs/images/screenshot-usage-timing-zh.png" width="100%">
+<img alt="会话顶部「对话」「轨迹」旁边的 ModelGo 页签：本会话估算花费、Token、调用、缓存命中和平均首字；下面是每轮花费和用到的模型" src="docs/images/screenshot-session-zh.png" width="100%">
 
 记录只保存在本机的 `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`（文件权限 `600`），每次调用一行，只有时间、会话 ID、模型、各类 token 数、估算费用，以及 0.7.0 起的耗时：到首个输出的毫秒数、到结束的毫秒数、是否出错或中断，出错只记类别（如 `RATE_LIMIT`）。**不记对话内容、不记报错原文，也不记密钥**。出错的调用即使没有返回 token 数也会记一条，失败率才算得准。保留最近 90 天、最多 5 万条，超出的自动删除；看板底部的**清空记录**会删除整个文件。`pricing.enabled` 关闭时不记录：左侧栏的 ModelGo 页面照常显示（密钥、模型、生图、自检都在），用量页签会说明估算已关闭，会话顶部的 ModelGo 页签不出现；不支持插件侧栏入口的 DSH 版本上不会出现。
 

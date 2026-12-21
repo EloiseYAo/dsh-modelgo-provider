@@ -50,7 +50,7 @@ This is the only step after installing:
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-key-en-dark.png">
-  <img alt="The top of the Plugins → ModelGo page: Paste your key to get started, an empty API key field with the Verify and save button beside it; below it the Models, Images and Self-check tabs" src="docs/images/screenshot-key-en-light.png" width="100%">
+  <img alt="The Get started tab of the ModelGo page in the left sidebar: the top block reads One key for every model family, with Key in use: Not set; a banner below it: 100+ models with one key, 99.5% SLA, save up to 70% (vs. vendors' official prices); the tabs Get started, Usage, Models, Images, Prices and Self-check; three steps to paste a key, the API key field and the Verify and save button" src="docs/images/screenshot-key-en-light.png" width="100%">
 </picture>
 <br><sub>② Paste the key here, then Verify and save (shown before a key is pasted)</sub>
 </td>
@@ -91,7 +91,7 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-models-en-dark.png">
-  <img alt="The plugin page: the top shows the connection working, 70 of 74 models shown in the picker and images off; the Models tab has a search box and filters, with the Claude group open, a switch for each model and Recommended marks" src="docs/images/screenshot-models-en-light.png" width="100%">
+  <img alt="The ModelGo page: the top shows the masked key mgk_sm…0001, the connection working, 2 of 2 models shown in the picker and images off; the Models tab has a search box and the All, Image input and Hidden filters, with the Claude group open, a switch for each model and its price and context length beside it; below, whether new models on the site show automatically" src="docs/images/screenshot-models-en-light.png" width="100%">
 </picture>
 <br><sub>Models grouped by vendor: choose which appear, and rename them</sub>
 </td>
@@ -131,7 +131,7 @@ An image can take from several seconds to several minutes, depending on the mode
 
 <img alt="Two turns answered by claude-opus-5.5. Under each: ModelGo estimate, this turn $0.0494, conversation $0.0494 and then $0.0988; the second turn's Details are open, listing input 6,200, cache read 18,400, output 1,350 and $0.0494, with the note: estimated at list prices, not your actual bill" src="docs/images/screenshot-cost-turn-en.png" width="100%">
 
-<img alt="The Costs tab: the list-price notice, currency USD, 10 of 10 models priced, when prices were read, and prices from the ModelGo price catalog (a link to the website's price page); bands by context length for gpt-6.3-astra and qwen3.6-plus, and peak hours Monday to Friday in Beijing time for deepseek-flash at $0.1492 / $0.597, twice the base price; how the cost is worked out" src="docs/images/screenshot-cost-tab-en.png" width="100%">
+<img alt="The Prices tab: the list-price notice, currency USD, 2 of 2 models priced, when prices were updated and where they come from; each model's official price struck out next to the ModelGo price, a 50% off badge beside gpt-5, and a New chat button on each model; how the cost is worked out" src="docs/images/screenshot-cost-tab-en.png" width="100%">
 
 The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has no cost field), so the plugin works out the cost itself:
 
@@ -146,7 +146,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 
 **ModelGo** in the left sidebar opens on the **Usage** tab once a key is set. It adds up every call this computer made through ModelGo. With nothing recorded yet, the board still shows, every figure 0, with a line on how to start and a **New session** button:
 
-<img alt="The ModelGo usage dashboard, last 7 days: estimated cost, tokens, sessions, cache hits and what the cache saved at the top; a bar chart of usage by day and 13 weeks of activity squares; the Timing section with time to first output, duration, output speed, failure rate and a per-model comparison; share of estimated cost by vendor and by model, each with its vendor mark; long-context and peak prices; totals by project and by session; the latest calls with time, model, tokens, time to first output and duration, estimated cost and any band or peak hours" src="docs/images/screenshot-usage-en.png" width="100%">
+<img alt="The Usage tab of the ModelGo page, last 7 days: estimated cost, tokens, sessions, cache hits, what the cache saved and the saving against official prices at the top; a bar chart of usage by day, 13 weeks of activity squares and the Timing section" src="docs/images/screenshot-usage-en.png" width="100%">
 
 - **Range:** today, last 7 days, last 30 days, all, or **Custom** with a start and an end date (both included; a single day shows by the hour). Only the last 90 days can be picked, because older records have been deleted; the page says so under the dates. Every section follows the range.
 - **Totals:** estimated cost, tokens (input / output / cache read / cache write), sessions and calls, cache hit rate, and what the cache saved (cache reads billed at the cache price instead of the input price).
@@ -158,13 +158,15 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 - **Latest calls:** time, model, each kind of token, time to first output / duration (and “failed” or “stopped”), estimated cost, and any band or peak hours that applied.
 - Every model's prices and rules are on the **Prices** tab next to it.
 
+<img alt="A custom range on the ModelGo usage dashboard: Custom is selected, with From and To date fields; under them, only the last 90 days can be chosen because older records are deleted; the totals and the chart cover the chosen days" src="docs/images/screenshot-usage-range-en.png" width="100%">
+
+<img alt="The Timing section: time to first output (average, P50, P95), average duration, output speed and failure rate, then a table comparing each model\'s first-output P50 and average, output speed, failure rate and calls, fastest first; the note says timing is end to end, network included" src="docs/images/screenshot-usage-timing-en.png" width="100%">
+
 #### The session's ModelGo tab
 
 At the top of each session, next to Chat, a **ModelGo** tab shows that session only: estimated cost, tokens, calls, cache hits, time to first output and duration, the cost of each turn (as far as the Chat tab has loaded), and the models used. **Settings** at the top right opens the ModelGo page in the left sidebar. It shows while cost estimates are on.
 
-<img alt="A custom range on the ModelGo usage dashboard: Custom is selected, with From and To date fields; under them, only the last 90 days can be chosen because older records are deleted; the totals and the chart cover the chosen days" src="docs/images/screenshot-usage-range-en.png" width="100%">
-
-<img alt="The Timing section: time to first output (average, P50, P95), average duration, output speed and failure rate, then a table comparing each model\'s first-output P50 and average, output speed, failure rate and calls, fastest first; the note says timing is end to end, network included" src="docs/images/screenshot-usage-timing-en.png" width="100%">
+<img alt="The ModelGo tab at the top of a session, next to Chat and Trajectory: the session's estimated cost, tokens, calls, cache hits and average time to first output; Cost per turn, which fills in once the session has been open in the Chat tab, and the models used" src="docs/images/screenshot-session-en.png" width="100%">
 
 Records stay on this computer in `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl` (mode `600`), one line per call with only the time, session ID, model, token counts, estimated cost and, from 0.7.0, its timing: milliseconds to the first output, milliseconds to the end, and whether it failed or was stopped, with the failure's category only (such as `RATE_LIMIT`). **No conversation text, no error message text and no key.** A call that fails is recorded even when it reported no tokens, so the failure rate counts it. The last 90 days and at most 50,000 calls are kept; older ones are removed automatically, and **Clear records** at the bottom of the dashboard deletes the file. While `pricing.enabled` is off nothing is recorded: the ModelGo page in the sidebar still shows (key, models, images and self-check are there), the Usage tab says estimates are off, and the session's ModelGo tab does not appear. DSH builds without plugin sidebar entries do not show the page in the sidebar.
 
