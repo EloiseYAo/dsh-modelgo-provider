@@ -128,9 +128,9 @@ An image can take from several seconds to several minutes, depending on the mode
 > [!NOTE]
 > Estimated at list prices, not your actual bill. Your ModelGo bill is what counts.
 
-<img alt="Two turns answered by claude-opus-5.5. Under each: ModelGo estimate, this turn $0.0494, conversation $0.0494 and then $0.0988; the second turn's Details are open, listing input 6,200, cache read 18,400, output 1,350 and $0.0494, with the note that costs are estimated at list prices" src="docs/images/screenshot-cost-turn-en.png" width="100%">
+<img alt="Two turns answered by claude-opus-5.5. Under each: ModelGo estimate, this turn $0.0494, conversation $0.0494 and then $0.0988; the second turn's Details are open, listing input 6,200, cache read 18,400, output 1,350 and $0.0494, with the note: estimated at list prices, not your actual bill" src="docs/images/screenshot-cost-turn-en.png" width="100%">
 
-<img alt="The Costs tab: the list-price notice, currency USD, 10 of 10 models priced, when prices were read and from where; bands by context length for gpt-6.3-astra and qwen3.6-plus, peak hours every day in Asia/Shanghai time for deepseek-flash; how the cost is worked out" src="docs/images/screenshot-cost-tab-en.png" width="100%">
+<img alt="The Costs tab: the list-price notice, currency USD, 10 of 10 models priced, when prices were read, and prices from the ModelGo price catalog (a link to the website's price page); bands by context length for gpt-6.3-astra and qwen3.6-plus, and peak hours Monday to Friday in Asia/Shanghai time for deepseek-flash at $0.1492 / $0.597, twice the base price; how the cost is worked out" src="docs/images/screenshot-cost-tab-en.png" width="100%">
 
 The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has no cost field), so the plugin works out the cost itself:
 
@@ -143,7 +143,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 
 **ModelGo usage** in the left sidebar adds up every call this computer made through ModelGo:
 
-<img alt="The ModelGo usage dashboard, last 7 days: at the top, estimated cost $5.00, 2.54M tokens, 4 sessions, 70% cache hits and $6.30 saved by the cache; below, a bar chart of usage by day and 13 weeks of activity squares; share of estimated cost by vendor and by model, each with its vendor mark; calls billed at a long-context band or in peak hours and what they cost over the base price; totals by project and by session, sessions shown by title; a table of the latest calls with time, model, tokens and estimated cost" src="docs/images/screenshot-usage-en.png" width="100%">
+<img alt="The ModelGo usage dashboard, last 7 days: at the top, estimated cost $5.64, 2.83M tokens, 4 sessions, 66% cache hits and $7.09 saved by the cache; below, a bar chart of usage by day and 13 weeks of activity squares; share of estimated cost by vendor and by model, each with its vendor mark; calls billed at a long-context band or in peak hours and what they cost over the base price; totals by project and by session; a table of the latest calls with time, model, tokens, estimated cost and any band or peak hours" src="docs/images/screenshot-usage-en.png" width="100%">
 
 - **Range:** today, last 7 days, last 30 days, or all.
 - **Totals:** estimated cost, tokens (input / output / cache read / cache write), sessions and calls, cache hit rate, and what the cache saved (cache reads billed at the cache price instead of the input price).

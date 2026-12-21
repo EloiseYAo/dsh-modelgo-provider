@@ -128,9 +128,9 @@ export MODELGO_API_KEY=mgk_...
 > [!NOTE]
 > 金额按官网标价估算，不是实际账单；实际以 ModelGo 账单为准。
 
-<img alt="claude-opus-5.5 回答的两轮对话。每轮下方显示 ModelGo 估算：本轮 $0.0494，会话累计先是 $0.0494、再是 $0.0988；第二轮展开了明细：输入 6,200、缓存读 18,400、输出 1,350、$0.0494，下面注明费用按官网标价估算" src="docs/images/screenshot-cost-turn-zh.png" width="100%">
+<img alt="claude-opus-5.5 回答的两轮对话。每轮下方显示 ModelGo 估算：本轮 $0.0494，会话累计先是 $0.0494、再是 $0.0988；第二轮展开了明细：输入 6,200、缓存读 18,400、输出 1,350、$0.0494，下面注明金额按官网标价估算，不是实际账单" src="docs/images/screenshot-cost-turn-zh.png" width="100%">
 
-<img alt="费用页签：标价估算的提示，币种 USD，有价格的模型 10 / 10，价格的读取时间和来源；gpt-6.3-astra、qwen3.6-plus 按上下文分档，deepseek-flash 的高峰时段每天按 Asia/Shanghai 时间计算；以及算法说明" src="docs/images/screenshot-cost-tab-zh.png" width="100%">
+<img alt="费用页签：标价估算的提示，币种 USD，有价格的模型 10 / 10，价格的读取时间，价格来源为 ModelGo 官网价格目录（链接到官网价格页）；gpt-6.3-astra、qwen3.6-plus 按上下文分档，deepseek-flash 的高峰时段按 Asia/Shanghai 时间周一至周五生效，高峰价 $0.1492 / $0.597，是基础价的 2 倍；以及算法说明" src="docs/images/screenshot-cost-tab-zh.png" width="100%">
 
 DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没有费用字段），所以费用由插件自己算：
 
@@ -143,7 +143,7 @@ DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没
 
 点左侧栏的 **ModelGo 用量**，打开本机经 ModelGo 发出的全部调用的汇总：
 
-<img alt="ModelGo 用量看板（近 7 天）：顶部是估算费用 $5.00、Token 2.54M、4 个会话、缓存命中 70%、缓存省下 $6.30；下面是按天的用量柱状图和近 13 周的活跃度方格；按厂商和按模型的费用占比，每项带厂商图标；按长上下文档和高峰时段计价的调用及多出的费用；按项目和按会话的汇总，会话显示标题；最近调用表列出时间、模型、各类 token 和估算费用" src="docs/images/screenshot-usage-zh.png" width="100%">
+<img alt="ModelGo 用量看板（近 7 天）：顶部是估算费用 $5.64、Token 2.83M、4 个会话、缓存命中 66%、缓存省下 $7.09；下面是按天的用量柱状图和近 13 周的活跃度方格；按厂商和按模型的费用占比，每项带厂商图标；按长上下文档和高峰时段计价的调用及多出的费用；按项目和按会话的汇总；最近调用表列出时间、模型、各类 token、估算费用以及命中的分档或高峰时段" src="docs/images/screenshot-usage-zh.png" width="100%">
 
 - **范围**：今天、近 7 天、近 30 天、全部。
 - **总览**：估算费用、Token（输入 / 输出 / 缓存读 / 缓存写）、会话数和调用次数、缓存命中率，以及缓存省下的钱（缓存读按缓存价而不是输入价计费的差额）。
