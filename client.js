@@ -152,7 +152,7 @@ window.__ModuleLoader__.load({
       keyFromEnv: '来自环境变量',
       enterKey: '填写密钥',
       setupSteps: ['在 ModelGo 控制台创建一个 API 密钥（以 mgk_ 开头）。', '粘贴到下面，点“验证并保存”。', '回到对话，在模型选择器里选 ModelGo 的模型。'],
-      promo: ['一个 Key 用 100+ 模型', 'SLA 99.5%', '最高省 70%（相对厂商官方价）'],
+      promo: ['一个 Key 用 100+ 模型', 'SLA 99.5%', '价格低于厂商官方价'],
       promoLabel: 'ModelGo 的优势',
       promoClose: '关闭，14 天内不再显示',
       loading: '正在读取…',
@@ -227,7 +227,6 @@ window.__ModuleLoader__.load({
 
       costNote: '金额按官网标价估算，不是实际账单；实际以 ModelGo 账单为准。',
       usageEntry: 'ModelGo',
-      usageTitle: 'ModelGo 用量',
       usageIntro: '本机经 ModelGo 发出的每次调用：用了多少 token，按官网标价估算花了多少。',
       usageNote: '金额按官网标价估算，不是实际账单；实际以 ModelGo 账单为准。',
       usageEst: '按官网标价估算，不是实际账单',
@@ -440,7 +439,7 @@ window.__ModuleLoader__.load({
       keyFromEnv: 'from the environment',
       enterKey: 'Enter key',
       setupSteps: ['Create an API key in the ModelGo console (it starts with mgk_).', 'Paste it below and choose “Verify and save”.', 'Back in a conversation, pick a ModelGo model in the model picker.'],
-      promo: ['100+ models with one key', '99.5% SLA', 'Save up to 70% (vs. vendors\' official prices)'],
+      promo: ['100+ models with one key', '99.5% SLA', 'Priced below vendors\' official prices'],
       promoLabel: 'Why ModelGo',
       promoClose: 'Close; hidden for 14 days',
       loading: 'Loading…',
@@ -515,7 +514,6 @@ window.__ModuleLoader__.load({
 
       costNote: 'Estimated at list prices, not your actual bill. Your ModelGo bill is what counts.',
       usageEntry: 'ModelGo',
-      usageTitle: 'ModelGo usage',
       usageIntro: 'Every call this computer made through ModelGo: the tokens it used, and what it cost at list prices.',
       usageNote: 'Estimated at list prices, not your actual bill. Your ModelGo bill is what counts.',
       usageEst: 'Estimated at list prices, not your actual bill',
@@ -696,6 +694,7 @@ window.__ModuleLoader__.load({
       startWith: '用它开会话',
       startWithLabel: (id) => `用 ${id} 开一个新会话`,
       startFailed: (id) => `没能把新会话切换到 ${id}，请在模型选择器里手动选择。`,
+      startDone: (id) => `新会话已切换到 ${id}。之后的新会话也会用这个模型，可以在模型选择器里换回。`,
       usageVsOfficial: '比官方价省',
       usageVsOfficialSub: (calls, left) => (calls ? `按 ${calls} 次有官方价的调用计` : '还没有可对比的调用') + (left ? `；${left} 次没有官方价，未计入` : ''),
     });
@@ -713,6 +712,7 @@ window.__ModuleLoader__.load({
       startWith: 'New chat',
       startWithLabel: (id) => `Start a new conversation with ${id}`,
       startFailed: (id) => `Could not switch the new conversation to ${id}. Choose it in the model picker.`,
+      startDone: (id) => `This conversation now uses ${id}. New sessions will use this model too; you can switch back in the model picker.`,
       usageVsOfficial: 'Saved vs. official prices',
       usageVsOfficialSub: (calls, left) => (calls ? `Over ${calls} calls with an official price` : 'No calls to compare yet') + (left ? `; ${left} without one not counted` : ''),
     });
@@ -2382,7 +2382,8 @@ window.__ModuleLoader__.load({
         h('p', { className: outside ? 'mgo-msg bad' : 'mgo-note', role: outside ? 'alert' : undefined }, outside ? t.usageCustomOut(retention) : t.usageCustomNote(retention, bounds.min))) : null;
 
       const head = h('header', { key: 'head', className: 'mgo-usage-head' },
-        h('div', { className: 'mgo-grow' }, h('h2', { className: 'mgo-hero-title' }, t.usageTitle), h('p', { className: 'mgo-note' }, t.usageIntro)),
+        // The tab is named 用量 / Usage, and the sidebar entry ModelGo: no title of its own.
+        h('div', { className: 'mgo-grow' }, h('p', { className: 'mgo-note' }, t.usageIntro)),
         h('div', { className: 'mgo-row' },
           h('div', { className: 'mgo-row', role: 'group', 'aria-label': t.usageRange }, ranges.map(([id, name]) => h('button', { key: id, type: 'button', className: 'mgo-pill', 'aria-pressed': range === id, onClick: () => setRange(id) }, name))),
           h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy, onClick: () => setVersion((n) => n + 1) }, state.busy ? t.loading : t.usageRefresh)));
@@ -2796,20 +2797,22 @@ window.__ModuleLoader__.load({
     /** Sits in the input row; applies a model chosen on the price list to the conversation just opened for it. */
     function StartModel({ sessionId }) {
       const t = strings();
-      const [failed, setFailed] = useState(undefined);
+      // What happened to the switch: the host also keeps the model as the default
+      // for new sessions, so a success says so, as the peak hint does.
+      const [outcome, setOutcome] = useState(undefined);
       useEffect(() => {
         const want = pendingStart;
         if (!sessionId || !want || Date.now() - want.at > START_WINDOW_MS || !selectModelCall) return;
         pendingStart = undefined;
         Promise.resolve().then(() => selectModelCall({ sessionId, provider: ROUTE, model: want.model })).then(
-          (result) => { if (result?.ok === false) setFailed(want.model); },
-          () => setFailed(want.model),
+          (result) => setOutcome({ ok: result?.ok !== false, model: want.model }),
+          () => setOutcome({ ok: false, model: want.model }),
         );
       }, [sessionId]);
-      if (!failed) return null;
-      return h('div', { className: 'mgo-peak', role: 'alert' },
-        h('p', { className: 'mgo-grow mgo-msg bad' }, t.startFailed(failed)),
-        h('div', { className: 'mgo-peak-actions' }, h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => setFailed(undefined) }, '×')));
+      if (!outcome) return null;
+      return h('div', { className: 'mgo-peak mgo-lq', role: outcome.ok ? 'status' : 'alert' },
+        h('p', { className: `mgo-grow mgo-msg ${outcome.ok ? 'ok' : 'bad'}` }, outcome.ok ? t.startDone(outcome.model) : t.startFailed(outcome.model)),
+        h('div', { className: 'mgo-peak-actions' }, h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => setOutcome(undefined) }, '×')));
     }
 
     /** Line icon in the sidebar's style: a receipt with a coin. */

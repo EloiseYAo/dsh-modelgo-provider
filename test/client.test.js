@@ -146,7 +146,8 @@ test('the advantages banner says the long-standing points, and once closed stays
   const { page } = await open({ lang: 'zh', answer: host(), localStorage });
   const banner = () => page.find((n) => n.props.className === 'mgo-promo')[0];
   const said = within(banner(), (n) => n.type === 'li').map((n) => n.children.join(''));
-  assert.deepEqual(said, ['一个 Key 用 100+ 模型', 'SLA 99.5%', '最高省 70%（相对厂商官方价）']);
+  assert.deepEqual(said, ['一个 Key 用 100+ 模型', 'SLA 99.5%', '价格低于厂商官方价']);
+  assert.doesNotMatch(said.join(' '), /省|70/, 'no saving figure until its basis is confirmed');
   assert.doesNotMatch(page.text(), /专属折扣/);
   within(banner(), (n) => n.type === 'button')[0].props.onClick();
   await page.settle();
@@ -160,7 +161,7 @@ test('the advantages banner says the long-standing points, and once closed stays
   const after = await open({ lang: 'zh', answer: host(), localStorage });
   assert.equal(after.page.find((n) => n.props.className === 'mgo-promo').length, 1, 'back after 14 days');
   const en = await open({ lang: 'en', answer: host() });
-  assert.match(en.page.text(), /100\+ models with one key 99\.5% SLA Save up to 70% \(vs\. vendors' official prices\)/);
+  assert.match(en.page.text(), /100\+ models with one key 99\.5% SLA Priced below vendors' official prices/);
 });
 
 test('vendor marks at the top sit on the same tile, each in its own colour', async () => {
@@ -615,10 +616,10 @@ const openUsage = async (options) => {
 };
 
 test('the sidebar entry is "ModelGo" and opens the whole page on usage', async () => {
-  for (const [lang, title] of [['zh', /ModelGo 用量/], ['en', /ModelGo usage/]]) {
+  for (const lang of ['zh', 'en']) {
     const { slots, page } = await openUsage({ lang, answer: usageHost() });
     assert.equal(slots.get(ENTRY).options.label(), 'ModelGo');
-    assert.match(page.text(), title);
+    assert.doesNotMatch(page.text(), /ModelGo 用量|ModelGo usage/, 'the tab is the title');
     assert.equal(page.find((n) => n.props.role === 'tab').length, 5, lang);
     assert.equal(page.find((n) => n.props['aria-selected'] === true)[0].props.id, 'mgo-tab-usage');
     assert.equal(page.find((n) => n.props.className === 'mgo-hero').length, 1, 'the top block is there');
@@ -1049,7 +1050,7 @@ test('"New chat" shows only with the host\'s New Session and model choice; it op
   const dock = client.mount('conversation.input.dock#@model-go/dsh-modelgo-provider/start-model', { sessionId: 'new-1' });
   await dock.settle();
   assert.deepEqual(JSON.parse(JSON.stringify(picked)), [{ sessionId: 'new-1', provider: 'modelgo', model: 'gpt-5' }]);
-  assert.equal(dock.text(), '');
+  assert.match(dock.text(), /新会话已切换到 gpt-5。之后的新会话也会用这个模型，可以在模型选择器里换回。/, 'the default changes too, and it says so');
   const other = client.mount('conversation.input.dock#@model-go/dsh-modelgo-provider/start-model', { sessionId: 'other' });
   await other.settle();
   assert.equal(picked.length, 1, 'applied once, to the conversation just opened');
