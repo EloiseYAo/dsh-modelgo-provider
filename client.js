@@ -2168,6 +2168,12 @@ window.__ModuleLoader__.load({
           () => { setSwitching(undefined); setMessage({ kind: 'bad', text: t.peakSwitchFailed }); },
         );
       };
+      // Switched: the peak line no longer applies; only the confirmation stays until closed.
+      if (message?.kind === 'ok') {
+        return h('div', { className: 'mgo-peak', role: 'status', 'aria-live': 'polite' },
+          h('p', { className: 'mgo-grow mgo-msg ok' }, message.text),
+          h('div', { className: 'mgo-peak-actions' }, h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => close(false) }, '×')));
+      }
       return h('div', { className: 'mgo-peak', role: 'status', 'aria-live': 'polite' },
         h('span', { className: 'mgo-peak-mark', 'aria-hidden': true }, h('svg', { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' }, h('circle', { cx: 12, cy: 12, r: 9 }), h('path', { d: 'M12 7v5l3 2' }))),
         h('div', { className: 'mgo-grow mgo-peak-body' },
@@ -2358,6 +2364,15 @@ window.__ModuleLoader__.load({
           key: NS,
           inject: () => ({ modelgo: { remote: ctx.remote } }),
         }, ModelGoCard));
+        // Optional: the host's public Session calls, for the peak hint's one-click switch.
+        // Read only through an inject; a host without them gets a hint that only informs.
+        let sessionCalls;
+        ctx.inject(['remote.session'], (scope) => {
+          const remote = scope.remote?.session;
+          if (typeof remote?.selectModel !== 'function') return;
+          sessionCalls = (request) => remote.selectModel(request);
+          scope.effect(() => () => { sessionCalls = undefined; });
+        });
         // Not required: without it the page still has the key field.
         let connection;
         ctx.inject(['connection'], (scope) => {
@@ -2397,7 +2412,7 @@ window.__ModuleLoader__.load({
             inject: () => ({ modelgo: {
               call: connection && caller(connection),
               // One-click switching uses the host's public Session call; without it the hint only informs.
-              selectModel: typeof ctx.remote?.session?.selectModel === 'function' ? (request) => ctx.remote.session.selectModel(request) : undefined,
+              selectModel: sessionCalls,
             } }),
           }, PeakHint));
           if (typeof off === 'function') scope.effect(() => off);

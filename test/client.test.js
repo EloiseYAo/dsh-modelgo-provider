@@ -616,6 +616,7 @@ test('the peak hint sits above the message box: the multiplier, the end, two che
   await dock.settle();
   assert.deepEqual(JSON.parse(JSON.stringify(picked)), [{ sessionId: 'sess-1', provider: 'modelgo', model: 'deepseek-flash' }]);
   assert.match(dock.text(), /已切换到 DeepSeek Flash/);
+  assert.doesNotMatch(dock.text(), /高峰时段/, 'the peak line goes once switched');
 });
 
 test('the peak hint in English; without cheaper models it names the window only; without the host call it does not offer to switch', async () => {

@@ -48,7 +48,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     // The host's public session list, with the titles a test gives.
     sessions: { list: { getSnapshot: () => ({ ids: Object.keys(titles ?? {}), byId: Object.fromEntries(Object.entries(titles ?? {}).map(([id, row]) => [id, { id, ...(typeof row === 'string' ? { title: row } : row) }])) }), subscribe: () => () => {} } },
     effect: (run) => run(),
-    inject: (names, run) => { if (names.every((name) => services.includes(name))) run(ctx); },
+    inject: (names, run) => { if (names.every((name) => services.includes(name) || (name === 'remote.session' && session))) run(ctx); },
   };
   client.apply(ctx);
 

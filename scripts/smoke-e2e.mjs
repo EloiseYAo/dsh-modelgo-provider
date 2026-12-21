@@ -97,7 +97,11 @@ try {
   for (const c of cases) assert.ok(usage.some((row) => row.m === c.model && row.i > 0 && row.o > 0), `${c.model}: no usage record`);
   assert.ok(usage.every((row) => typeof row.s === 'string' && row.s), 'a usage record has no session id');
   assert.doesNotMatch(usageText, /pong|ping|mgk_/, 'a usage record holds conversation text or the key');
-  console.log(`ok: ${usage.length} calls recorded for the usage page (models, tokens, session ids; no text)`);
+  // Timing (0.7.0): measured around the real host's stream; a normal end records no failure kind.
+  assert.ok(usage.every((row) => Number.isInteger(row.d) && row.d >= 0 && (row.ft === undefined || row.ft <= row.d)), `a usage record has no timing: ${usageText}`);
+  assert.ok(usage.some((row) => Number.isInteger(row.ft)), 'no record has a first-output time');
+  assert.ok(usage.every((row) => row.x === undefined), 'a call that ended normally is recorded as failed');
+  console.log(`ok: ${usage.length} calls recorded for the usage page (models, tokens, session ids, timing; no text)`);
 
   await configure('gpt-5', { picker: { showNew: true, hidden: ['gpt-5'] } });
   const hidden = await task('hidden model', 'Reply with the single word ping.');
