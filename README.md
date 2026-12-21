@@ -137,7 +137,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 - **Prices** are read from the site's public model catalog, without your key, cached for 6 hours and kept on disk. If they cannot be read, the last prices are used; a model never priced shows no estimate. Chats are never held up.
 - **The formula** is the usage the API returns × the list price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt (input + cache reads + cache writes) falls in; a model with peak hours is priced by when the call started, in the time zone the catalog gives. The catalog names no weekdays, so **peak hours apply every day**, weekends and holidays included.
 - **Not estimated:** models billed per call, and models that are not billed by tokens such as image, video and speech models, the image tool included.
-- Estimates appear under each turn in the conversation and on the **Costs** tab of the plugin page; the **Models** tab shows each model's input / output price.
+- Estimates appear under each turn in the conversation and on the **Costs** tab of the plugin page; the **Models** tab shows each model's input / output price. **ModelGo usage** in the left sidebar opens the same page on its Costs tab; it is hidden while `pricing.enabled` is off, and DSH builds without plugin sidebar entries simply do not show it.
 
 Costs are estimated at list prices and leave out any account-specific discount. Your bill is what counts. Save up to 70% with ModelGo (compared with the vendors' official prices). Questions about a price: feedback@modelgo.com.
 

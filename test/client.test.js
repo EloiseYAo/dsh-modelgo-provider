@@ -349,3 +349,45 @@ test('under each turn: its estimated cost and the conversation\'s so far, priced
   await cut.settle();
   assert.match(cut.text(), /Loaded part/);
 });
+
+const ENTRY = 'sidebar.panellist#modelgo-usage';
+const USAGE = 'main#modelgo-usage';
+const ticks = async (n = 5) => { for (let i = 0; i < n; i += 1) await new Promise((done) => setImmediate(done)); };
+
+test('the sidebar has a "ModelGo usage" entry that opens the Costs tab in the main column', async () => {
+  for (const [lang, label, tab] of [['zh', 'ModelGo 用量', '费用'], ['en', 'ModelGo usage', 'Costs']]) {
+    const client = loadClient({ lang, answer: host({ pricing: TABLE }) });
+    await ticks();
+    const entry = client.slots.get(ENTRY);
+    assert.ok(entry, `${lang}: the entry is registered`);
+    assert.equal(entry.options.label(), label);
+    assert.ok(client.slots.has(USAGE), `${lang}: so is the panel it opens`);
+    const page = client.mount(USAGE);
+    await page.settle();
+    assert.equal(page.find((n) => n.props['aria-selected'] === true)[0].children.join(''), tab);
+    assert.equal(panel(page, 'cost').props.hidden, false);
+    assert.match(page.text(), lang === 'zh' ? /费用按官网标价估算/ : /Your bill is what counts/);
+  }
+});
+
+test('no sidebar entry while cost estimates are off, without the plugin\'s own calls, or on a host without the panel list', async () => {
+  const off = loadClient({ answer: host({ pricing: { enabled: false } }) });
+  await ticks();
+  assert.equal(off.slots.has(ENTRY), false);
+  assert.equal(off.slots.has(USAGE), false);
+
+  const bare = loadClient({ answer: host({ pricing: TABLE }), services: [] });
+  await ticks();
+  assert.equal(bare.slots.has(ENTRY), false);
+
+  // DSH builds that do not declare these slots: nothing is registered and nothing throws.
+  const old = loadClient({ answer: host({ pricing: TABLE }), undeclared: ['sidebar.panellist', 'main'] });
+  await ticks();
+  assert.equal(old.slots.has(ENTRY), false);
+  assert.equal(old.slots.has(USAGE), false);
+  assert.ok(old.slots.has(PAGE), 'the plugin page is still there');
+
+  const failing = loadClient({ answer: async () => ({ ok: false, error: { code: 'boom', message: 'down' } }) });
+  await ticks();
+  assert.equal(failing.slots.has(ENTRY), false, 'a host that cannot answer gets no entry');
+});

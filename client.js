@@ -39,6 +39,8 @@ window.__ModuleLoader__.load({
     const KEY_REF = 'MODELGO_API_KEY';
     /** The image tool's wire name. Mirrors lib/image-tool.js. */
     const IMAGE_TOOL = 'modelgo_generate_image';
+    // The sidebar entry and the main panel it opens share this id.
+    const USAGE_PANEL = 'modelgo-usage';
     const TURN_IMAGES = 'modelgo-images';
     const TURN_COST = 'modelgo-cost';
     // Tagged so visits from the plugin's "Get a key" link can be told apart on the site.
@@ -210,6 +212,7 @@ window.__ModuleLoader__.load({
       imageMissing: '图片文件已不在这台电脑上。',
 
       costNote: '费用按官网标价估算，不含专属折扣，实际以账单为准。',
+      usageEntry: 'ModelGo 用量',
       costTitle: '每次调用的估算费用',
       costIntro: 'ModelGo 回答的每一轮下方会显示本轮和会话累计的估算费用，点“明细”能看到每次调用的用量和费用。DSH 自带的用量统计只显示 token 数，不显示金额。',
       costHow: '算法：接口返回的用量 × 官网标价（每百万 token），输入、缓存读、缓存写、输出分别计价。按上下文长度分档的模型，整次调用按提示词长度所在的档计价；有高峰时段的模型，按调用开始时刻所在时段计价；高峰时段每天都算，周末和节假日也一样。',
@@ -367,6 +370,7 @@ window.__ModuleLoader__.load({
       imageMissing: 'The image file is no longer on this computer.',
 
       costNote: 'Costs are estimated at the list prices on the ModelGo website and leave out any account-specific discount. Your bill is what counts.',
+      usageEntry: 'ModelGo usage',
       costTitle: 'Estimated cost of each call',
       costIntro: 'Under each turn answered by ModelGo you see what that turn and the conversation so far cost, estimated. “Details” lists the usage and cost of each call. The usage DSH shows by itself counts tokens only, with no amount.',
       costHow: 'How: the usage the API returns × the list price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt falls in; a model with peak hours bills at the window the call started in. Peak hours apply every day, weekends and holidays included.',
@@ -510,6 +514,8 @@ window.__ModuleLoader__.load({
         --mgo-hero:radial-gradient(60% 130% at 8% 0,#3b5bff80,transparent),radial-gradient(55% 130% at 62% 110%,#14b8d455,transparent),radial-gradient(50% 120% at 100% 0,#22d36a66,transparent),#1b1d24}
       .mgo-card,.mgo-page,.mgo-tool{font-size:13px;line-height:1.5}
       .mgo-card{display:flex;flex-direction:column;gap:8px;margin-top:8px;color:var(--mgo-ink)}
+      .mgo-main{height:100%;overflow:auto;box-sizing:border-box;padding:32px clamp(20px,5vw,64px) 48px}
+      .mgo-main>.mgo-page{max-width:960px;margin:0 auto}
       .mgo-page{display:flex;flex-direction:column;gap:18px;color:var(--mgo-ink);container:mgo / inline-size}
       .mgo-page *,.mgo-card *{box-sizing:border-box}
       .mgo-page :where(h3,p,ul,fieldset){margin:0;padding:0;border:0;list-style:none}
@@ -1405,10 +1411,10 @@ window.__ModuleLoader__.load({
     }
 
     /** The plugin's own page under Plugins: the key first, so setup finishes where install ended. */
-    function ModelGoPage({ modelgo }) {
+    function ModelGoPage({ modelgo, initialTab = 'models' }) {
       const t = strings();
       const [version, setVersion] = useState(0);
-      const [tab, setTab] = useState('models');
+      const [tab, setTab] = useState(initialTab);
       const connection = modelgo.connection();
       const call = connection && caller(connection);
       const k = useKey({ remote: modelgo.remote, t, onChange: () => setVersion((n) => n + 1) });
@@ -1444,6 +1450,15 @@ window.__ModuleLoader__.load({
     }
 
     const ModelGoConfigPage = (props) => (props.view === 'summary' ? strings().summary : h(ModelGoPage, { modelgo: props.modelgo }));
+
+    // ------------------------------------------------------ the sidebar entry
+    /** The plugin page in the main column, opened on its Costs tab. */
+    const UsagePage = ({ modelgo }) => h('div', { className: 'mgo-main' }, h(ModelGoPage, { modelgo, initialTab: 'cost' }));
+
+    /** Line icon in the sidebar's style: a receipt with a coin. */
+    const UsageIcon = ({ size = 18 }) => h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+      h('path', { d: 'M6 3h12v18l-3-2-3 2-3-2-3 2z' }),
+      h('path', { d: 'M9.5 8.5h5M9.5 12h5M9.5 15.5h3' }));
 
     // ------------------------------------------------- images in the conversation
     const SAVED_FILE = /^- (.*?(modelgo-\d{8}-\d{6}-[0-9a-f]{6}-\d\.(?:png|jpg|webp|gif))) \((.*)\)$/gm;
@@ -1617,6 +1632,39 @@ window.__ModuleLoader__.load({
           connection = scope.connection;
           pageConnection = connection;
           scope.effect(() => () => { connection = undefined; pageConnection = undefined; });
+          // "ModelGo usage" in the sidebar, while cost estimates are on. A host
+          // without the sidebar's panel list or the keyed main column never
+          // declares them, and the entry simply does not appear.
+          let entry;
+          const syncEntry = () => {
+            const on = prices.value?.enabled === true;
+            if (on && !entry) {
+              entry = [
+                scope.slots.inject('main', () => scope.slots.register({
+                  name: 'main',
+                  key: USAGE_PANEL,
+                  inject: () => ({ modelgo: { remote: ctx.remote, connection: () => connection } }),
+                }, UsagePage)),
+                scope.slots.inject('sidebar.panellist', () => scope.slots.register({
+                  name: 'sidebar.panellist',
+                  id: USAGE_PANEL,
+                  order: 30,
+                  label: () => strings().usageEntry,
+                }, UsageIcon)),
+              ].filter((off) => typeof off === 'function');
+            } else if (!on && entry) {
+              for (const off of entry) off();
+              entry = undefined;
+            }
+          };
+          prices.listeners.add(syncEntry);
+          loadPrices();
+          syncEntry();
+          scope.effect(() => () => {
+            prices.listeners.delete(syncEntry);
+            for (const off of entry ?? []) off();
+            entry = undefined;
+          });
         });
         // Keyed by package name; a host without the Plugins page simply never asks for it.
         ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({

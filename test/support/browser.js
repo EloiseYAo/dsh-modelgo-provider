@@ -8,7 +8,7 @@ import vm from 'node:vm';
 
 const same = (a, b) => a && b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }) } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [] } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -28,7 +28,15 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   const definitions = [];
   const calls = [];
   const ctx = {
-    slots: { inject: (_name, run) => run(), register: (options, component) => slots.set(`${options.name}#${options.key ?? options.id}`, { options, component }) },
+    // A slot this host does not declare never runs its inject, as in DSH.
+    slots: {
+      inject: (name, run) => (undeclared.includes(name) ? undefined : run()),
+      register: (options, component) => {
+        const id = `${options.name}#${options.key ?? options.id}`;
+        slots.set(id, { options, component });
+        return () => slots.delete(id);
+      },
+    },
     remote: {
       credentials: { status: async () => ({ ok: true, value: {} }) },
       llm: { discoverModels: discover },
