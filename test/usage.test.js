@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { UsageLog, dayOf, summarize, usageRow } from '../lib/usage.js';
+import { UsageLog, customRange, dayOf, rangeBounds, summarize, timingOf, usageRow } from '../lib/usage.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-usage-'));
@@ -116,4 +116,77 @@ test('the summary: one range at a time, by model and session, a chart, activity,
   assert.equal(all.since, rows[0].t);
   assert.equal(summarize(rows, { now, range: 'nonsense' }).range, '7d');
   assert.equal(summarize([], { now }).series.points.every((d) => d.calls === 0), true);
+});
+
+test('a stored row keeps timing and the kind of failure, never a message', () => {
+  const ok = usageRow({ time: 1, model: 'm', usage: {}, timing: { firstMs: 812.4, totalMs: 4100.6 } });
+  assert.deepEqual([ok.ft, ok.d, ok.x, ok.xc], [812, 4101, undefined, undefined]);
+  const failed = usageRow({ time: 1, model: 'm', usage: {}, timing: { totalMs: 300, outcome: 'error', code: 'RATE_LIMIT', message: 'secret' } });
+  assert.deepEqual([failed.ft, failed.d, failed.x, failed.xc, failed.message], [undefined, 300, 'error', 'RATE_LIMIT', undefined]);
+  assert.equal(usageRow({ time: 1, model: 'm', usage: {}, timing: { totalMs: 3, outcome: 'error', code: 'upstream said no' } }).xc, undefined, 'a code that is not a category is dropped');
+  assert.equal(usageRow({ time: 1, model: 'm', usage: {}, timing: { totalMs: 3, outcome: 'weird' } }).x, undefined);
+  assert.equal(usageRow({ time: 1, model: 'm', usage: {}, timing: { firstMs: 9, totalMs: 5 } }).ft, undefined, 'a first output after the end is not believed');
+  assert.equal(usageRow({ time: 1, model: 'm', usage: {}, timing: { firstMs: 1 } }).d, undefined, 'no duration, no timing');
+});
+
+test('timing: latency quantiles, duration, speed and failures; rows without timing are skipped', () => {
+  const rows = [
+    ...Array.from({ length: 20 }, (_, i) => ({ t: i, m: 'a', i: 0, o: 100, cr: 0, cw: 0, ft: (i + 1) * 100, d: (i + 1) * 100 + 1000 })),
+    { t: 30, m: 'a', i: 0, o: 0, cr: 0, cw: 0, d: 50, x: 'error', xc: 'AUTH' },
+    { t: 31, m: 'a', i: 0, o: 5, cr: 0, cw: 0, ft: 10, d: 60, x: 'aborted' },
+    { t: 32, m: 'a', i: 0, o: 500, cr: 0, cw: 0, ft: 10, d: 20 },
+    { t: 33, m: 'a', i: 1, o: 1, cr: 0, cw: 0 },
+  ];
+  const s = timingOf(rows);
+  assert.equal(s.calls, 23, 'the old row has no timing');
+  assert.equal(s.ok, 21);
+  assert.deepEqual([s.failed, s.aborted], [1, 1]);
+  assert.equal(s.failRate, 1 / 23, 'stopping a call is not a failure');
+  assert.equal(s.firstP50, 1000);
+  assert.equal(s.firstP95, 1900);
+  assert.equal(s.firstAvg, (21000 + 10) / 21);
+  assert.equal(s.speed, 100, '2000 tokens over 20 streaming seconds; a reply in one piece has no rate');
+  assert.deepEqual(timingOf([{ t: 1, m: 'a', i: 0, o: 0, cr: 0, cw: 0 }]), { calls: 0, ok: 0, failed: 0, aborted: 0, failRate: undefined, firstAvg: undefined, firstP50: undefined, firstP95: undefined, totalAvg: undefined, speed: undefined });
+});
+
+test('the summary has timing overall and per model, fastest first, and in the latest calls', () => {
+  const now = new Date(2026, 11, 21, 15, 0).getTime();
+  const t = new Date(2026, 11, 21, 10).getTime();
+  const rows = [
+    row(t - 1, 'old-model'),
+    row(t, 'slow', { ft: 3000, d: 9000 }),
+    row(t + 1, 'fast', { ft: 400, d: 1400 }),
+    row(t + 2, 'fast', { ft: 600, d: 2600, x: 'error', xc: 'TRANSPORT' }),
+  ];
+  const s = summarize(rows, { now, range: 'today' });
+  assert.equal(s.timing.calls, 3);
+  assert.equal(s.timing.untimed, 1);
+  assert.deepEqual(s.timingByModel.map((m) => [m.model, m.firstP50, m.failRate]), [['fast', 400, 0.5], ['slow', 3000, 0]]);
+  assert.deepEqual([s.recent[0].firstMs, s.recent[0].durationMs, s.recent[0].outcome, s.recent[0].code], [600, 2600, 'error', 'TRANSPORT']);
+  assert.equal(s.recent.at(-1).durationMs, undefined);
+});
+
+test('a custom range: both days included, inside retention, oldest first', () => {
+  const now = new Date(2026, 11, 21, 15, 0).getTime();
+  assert.deepEqual(rangeBounds(now), { min: '2026-09-23', max: '2026-12-21' });
+  assert.deepEqual([customRange('2026-12-01', '2026-12-03', now).from, customRange('2026-12-01', '2026-12-03', now).to], ['2026-12-01', '2026-12-03']);
+  assert.deepEqual([customRange('2026-12-03', '2026-12-01', now).from, customRange('2026-12-03', '2026-12-01', now).to], ['2026-12-01', '2026-12-03'], 'swapped');
+  assert.equal(customRange('2026-01-01', '2026-12-01', now).from, '2026-09-23', 'not before the first kept day');
+  assert.equal(customRange('2026-12-01', '2027-03-01', now).to, '2026-12-21', 'not after today');
+  assert.deepEqual([customRange(undefined, undefined, now).from, customRange(undefined, undefined, now).to], ['2026-12-15', '2026-12-21'], 'last 7 days by default');
+  assert.equal(customRange('2026-02-30', '2026-12-05', now).from, '2026-12-05', 'not a real day');
+
+  const at = (y, m, d, h = 10) => new Date(y, m - 1, d, h).getTime();
+  const rows = [row(at(2026, 11, 30)), row(at(2026, 12, 1, 0)), row(at(2026, 12, 3, 23)), row(at(2026, 12, 4, 0)), row(at(2026, 12, 20))];
+  const s = summarize(rows, { now, range: 'custom', from: '2026-12-01', to: '2026-12-03' });
+  assert.deepEqual([s.range, s.from, s.to], ['custom', '2026-12-01', '2026-12-03']);
+  assert.equal(s.total.calls, 2, 'from the start of the first day to the end of the last');
+  assert.deepEqual(s.series.points.map((p) => p.day), ['2026-12-01', '2026-12-02', '2026-12-03']);
+  assert.deepEqual(s.recent.map((r) => r.time), [at(2026, 12, 3, 23), at(2026, 12, 1, 0)]);
+  assert.equal(s.byModel[0].calls, 2);
+  const one = summarize(rows, { now, range: 'custom', from: '2026-12-20', to: '2026-12-20' });
+  assert.equal(one.series.unit, 'hour');
+  assert.equal(one.series.points.length, 24);
+  assert.equal(one.series.points.find((p) => p.calls).calls, 1);
+  assert.equal(one.activity.length, 13 * 7, 'activity still shows its weeks');
 });

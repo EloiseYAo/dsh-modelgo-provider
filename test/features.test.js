@@ -357,15 +357,23 @@ test('a model list that cannot be read is told apart from a missing key', withMo
 
 // ------------------------------------------------------------------ usage records
 /** One finished call through the plugin's adapter, with the inner adapter reporting `usage`. */
-const chatOnce = async (plugin, { model = 'gpt-5', sessionId = 'sess-1', usage, purpose } = {}) => {
+const chatOnce = async (plugin, { model = 'gpt-5', sessionId = 'sess-1', usage, purpose, wait = 0, fail, finish = { kind: 'stop' }, stopAfter } = {}) => {
   const { inner } = await plugin.adapter.bind('modelgo');
   inner.stream = async function* () {
+    if (wait) await new Promise((done) => setTimeout(done, wait));
     yield { type: 'text-delta', index: 0, text: 'pong' };
+    if (wait) await new Promise((done) => setTimeout(done, wait));
+    if (fail) throw fail;
     if (usage) yield { type: 'usage', usage };
-    yield { type: 'finish', reason: 'stop' };
+    yield { type: 'finish', reason: finish };
   };
   const chunks = [];
-  for await (const chunk of plugin.adapter.stream({ provider: 'modelgo', model, sessionId, purpose, reasoningEffort: 'high', signal })) chunks.push(chunk);
+  try {
+    for await (const chunk of plugin.adapter.stream({ provider: 'modelgo', model, sessionId, purpose, reasoningEffort: 'high', signal })) {
+      chunks.push(chunk);
+      if (chunks.length === stopAfter) break;
+    }
+  } catch (error) { if (!fail) throw error; }
   return chunks;
 };
 const usageFile = () => path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'usage-modelgo.jsonl');
@@ -381,7 +389,8 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   await settle();
   const lines = fs.readFileSync(usageFile(), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.equal(lines.length, 2, 'a call that reports no usage is not counted');
-  assert.deepEqual(Object.keys(lines[0]).sort(), ['c', 'cr', 'cw', 'i', 'm', 'o', 's', 't']);
+  assert.deepEqual(Object.keys(lines[0]).sort(), ['c', 'cr', 'cw', 'd', 'ft', 'i', 'm', 'o', 's', 't'], 'counts, estimate and timing only');
+  assert.ok(lines[0].ft <= lines[0].d);
   assert.equal(lines[0].c, (1000 * 1.25 + 4000 * 0.125 + 200 * 10) / 1e6);
   assert.equal(lines[1].p, 'title');
   assert.doesNotMatch(fs.readFileSync(usageFile(), 'utf8'), /pong|mgk_/);
@@ -403,6 +412,51 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   assert.deepEqual((await again.call('usageClear')).value, { cleared: true });
   assert.equal(fs.existsSync(usageFile()), false);
   assert.equal((await again.call('usage')).value.kept, 0);
+}));
+
+test('each call keeps its timing; a failed or stopped one is recorded with its kind, never its message', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await plugin.call('pricing');
+  await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 50 }, wait: 120 });
+  const secret = Object.assign(new Error('upstream said: Bearer mgk_live_secret and the prompt "hello world"'), { code: 'RATE_LIMIT' });
+  await chatOnce(plugin, { model: 'claude-sonnet-5', fail: secret });
+  await chatOnce(plugin, { model: 'claude-sonnet-5', finish: { kind: 'error', failure: { code: 'TRANSPORT', message: 'socket hang up at 10.0.0.1' } } });
+  await chatOnce(plugin, { model: 'claude-sonnet-5', finish: { kind: 'error', failure: { code: 'a message, not a code', message: 'x' } } });
+  await chatOnce(plugin, { model: 'gpt-5', stopAfter: 1 });
+  await settle();
+  const text = fs.readFileSync(usageFile(), 'utf8');
+  const lines = text.trim().split('\n').map((l) => JSON.parse(l));
+  assert.equal(lines.length, 5, 'failed and stopped calls count, with or without usage');
+  const [ok, thrown, finished, odd, stopped] = lines;
+  assert.ok(ok.ft >= 100 && ok.d >= ok.ft + 100, `first output and end are measured: ${ok.ft}/${ok.d}`);
+  assert.equal(ok.x, undefined);
+  assert.deepEqual([thrown.x, thrown.xc, thrown.i, thrown.o], ['error', 'RATE_LIMIT', 0, 0]);
+  assert.deepEqual([finished.x, finished.xc], ['error', 'TRANSPORT']);
+  assert.deepEqual([odd.x, odd.xc], ['error', undefined], 'only a code-shaped category is kept');
+  assert.equal(stopped.x, 'aborted');
+  assert.doesNotMatch(text, /upstream|mgk_|hello world|socket|10\.0\.0\.1|pong/);
+
+  const { value } = await plugin.call('usage', { range: 'today' });
+  assert.equal(value.timing.calls, 5);
+  assert.equal(value.timing.failed, 3);
+  assert.equal(value.timing.aborted, 1);
+  assert.equal(value.timing.failRate, 3 / 5);
+  assert.ok(value.timing.firstAvg >= 100);
+  assert.deepEqual(value.timingByModel.map((m) => m.model), ['gpt-5', 'claude-sonnet-5']);
+  assert.equal(value.recent[0].outcome, 'aborted');
+  assert.equal(value.recent[1].code, undefined);
+}));
+
+test('a custom range reaches the summary', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 5 } });
+  await settle();
+  const today = new Date();
+  const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const { value } = await plugin.call('usage', { range: 'custom', from: day, to: day });
+  assert.deepEqual([value.range, value.from, value.to, value.total.calls, value.series.unit], ['custom', day, day, 1, 'hour']);
+  const before = (await plugin.call('usage', { range: 'custom', from: '2000-01-01', to: '2000-01-02' })).value;
+  assert.equal(before.from, value.bounds.min, 'a day past retention is moved to the first kept day');
 }));
 
 test('a call made before prices were read is priced when the page asks', withMock({}, async (mock) => {

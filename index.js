@@ -163,11 +163,11 @@ export function apply(ctx, config) {
     const price = pricesFor(site)?.prices[model];
     return price ? estimateCall(price, usage, time) : undefined;
   };
-  const onUsage = ({ provider, model, sessionId, purpose, usage, time }) => {
+  const onUsage = ({ provider, model, sessionId, purpose, usage, time, timing }) => {
     if (!pricingConfig().enabled) return;
     let site;
     try { site = siteFor(provider); } catch { return; }
-    usageLog.record(usageRow({ time, sessionId, model, purpose, usage, estimate: estimateFor(site, model, usage, time) }));
+    usageLog.record(usageRow({ time, sessionId, model, purpose, usage, timing, estimate: estimateFor(site, model, usage, time) }));
   };
 
   const listFor = async (site, apiKey, opts) => {

@@ -411,11 +411,11 @@ const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.now();
 const usageRows = [
   { t: NOW - 3 * DAY, m: 'gpt-5', s: 'sess-a', i: 2000, o: 400, cr: 8000, cw: 0, c: 0.0075 },
-  { t: NOW - 60_000, m: 'claude-sonnet-5', s: 'sess-b', i: 6200, o: 1350, cr: 18400, cw: 1200, c: 0.0441, tier: '20 万以上', tierEn: 'over 200K' },
-  { t: NOW - 30_000, m: 'deepseek-flash', s: 'sess-b', i: 900, o: 300, cr: 0, cw: 0, c: 0.0002, peak: '09:00–12:00', pv: 2 },
-  { t: NOW - 10_000, m: 'odd-one', i: 50, o: 5, cr: 0, cw: 0 },
+  { t: NOW - 60_000, m: 'claude-sonnet-5', s: 'sess-b', i: 6200, o: 1350, cr: 18400, cw: 1200, c: 0.0441, tier: '20 万以上', tierEn: 'over 200K', ft: 1850, d: 21850 },
+  { t: NOW - 30_000, m: 'deepseek-flash', s: 'sess-b', i: 900, o: 300, cr: 0, cw: 0, c: 0.0002, peak: '09:00–12:00', pv: 2, ft: 420, d: 3420 },
+  { t: NOW - 10_000, m: 'odd-one', i: 50, o: 5, cr: 0, cw: 0, d: 640, x: 'error', xc: 'RATE_LIMIT' },
 ];
-const USAGE = (range = '7d') => ({ enabled: true, currency: 'USD', file: '/home/me/.dsh/plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl', ...summarize(usageRows, { now: NOW, range }) });
+const USAGE = (range = '7d', more = {}) => ({ enabled: true, currency: 'USD', file: '/home/me/.dsh/plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl', ...summarize(usageRows, { now: NOW, range, ...more }) });
 const usageHost = (over = {}) => host({ pricing: TABLE, usage: USAGE(), ...over });
 const openUsage = async (options) => {
   const client = loadClient(options);
@@ -529,4 +529,57 @@ test('no sidebar entry while cost estimates are off, without the plugin\'s own c
   const failing = loadClient({ answer: async () => ({ ok: false, error: { code: 'boom', message: 'down' } }) });
   await ticks();
   assert.equal(failing.slots.has(ENTRY), false, 'a host that cannot answer gets no entry');
+});
+
+const dayText = (time) => { const d = new Date(time); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+test('a custom range: two dates inside retention, the reason said, every section asked for that range', async () => {
+  const base = host({ pricing: TABLE });
+  const answer = async (method, payload) => (method === 'usage' ? { ok: true, value: USAGE(payload?.range, payload) } : base(method, payload));
+  const { page, calls } = await openUsage({ lang: 'zh', answer });
+  button(page, /^自选$/).props.onClick();
+  await page.settle();
+  const asked = () => calls.filter((c) => c.method === 'modelgo.usage').map((c) => c.payload);
+  assert.deepEqual(asked().at(-1), { range: 'custom', from: dayText(NOW - 6 * DAY), to: dayText(NOW) }, 'the last 7 days to start with');
+  const dates = page.find((n) => n.type === 'input' && n.props.type === 'date');
+  assert.equal(dates.length, 2);
+  const min = dayText(new Date(new Date(NOW).setHours(0, 0, 0, 0)).setDate(new Date(NOW).getDate() - 89));
+  assert.ok(dates.every((n) => n.props.min === min && n.props.max === dayText(NOW)), 'days past retention cannot be picked');
+  assert.deepEqual(dates.map((n) => n.props['aria-label']), ['开始日期', '结束日期']);
+  assert.match(page.text(), /只能选近 90 天/);
+  assert.match(page.text(), /更早的已经删除/);
+
+  dates[0].props.onChange({ target: { value: dayText(NOW - DAY) } });
+  await page.settle();
+  assert.deepEqual(asked().at(-1), { range: 'custom', from: dayText(NOW - DAY), to: dayText(NOW) });
+  assert.match(page.text(), /估算费用 \$0\.0443/, 'the totals follow the range');
+
+  const before = asked().length;
+  dates[0].props.onChange({ target: { value: '2001-01-01' } });
+  await page.settle();
+  assert.equal(asked().length, before, 'a day past retention typed in is not asked for');
+  assert.match(page.text(), /超出 90 天保留期的日期不能选/);
+
+  page.find((n) => n.type === 'input' && n.props.type === 'date')[1].props.onChange({ target: { value: dayText(NOW - 3 * DAY) } });
+  await page.settle();
+  assert.deepEqual(asked().at(-1), { range: 'custom', from: dayText(NOW - 3 * DAY), to: dayText(NOW - 3 * DAY) }, 'an end before the start moves both');
+});
+
+test('the timing section: latency, duration, speed, failures, per model, and a time column', async () => {
+  for (const [lang, words] of [
+    ['zh', [/耗时 耗时是本机到 ModelGo 的端到端时间，包含网络。/, /首字延迟 1\.14 s P50 420 ms · P95 1\.85 s/, /平均总耗时 12\.6 s/, /输出速度/, /失败率 33% 1 次出错/, /按模型比较/, /首字 P50/, /1 次调用是 0\.7\.0 之前记的，没有耗时，未计入/, /出错/]],
+    ['en', [/Timing Timing is end to end, from this computer to ModelGo and back, network included\./, /Time to first output 1\.14 s P50 420 ms · P95 1\.85 s/, /Average duration 12\.6 s/, /Output speed/, /Failure rate 33% 1 failed/, /First output P50/, /recorded before 0\.7\.0 without timing/, /failed/]],
+  ]) {
+    const { page } = await openUsage({ lang, answer: usageHost() });
+    const text = page.text();
+    for (const w of words) assert.match(text, w, `${lang}: ${w}`);
+    const timing = page.find((n) => n.props.className === 'mgo-box mgo-box-timing')[0];
+    const models = within(timing, (n) => n.type === 'span' && !n.props.className && /^[a-z]/.test(n.children.join(''))).map((n) => n.children.join(''));
+    assert.deepEqual(models, ['deepseek-flash', 'claude-sonnet-5', 'odd-one'], `${lang}: fastest first output first; one with no output last`);
+    assert.ok(within(timing, (n) => n.props.className?.startsWith?.('mgo-logo')).length >= 3, 'vendor marks');
+    const head = page.find((n) => n.props.className === 'mgo-box mgo-box-recent')[0];
+    assert.ok(within(head, (n) => n.type === 'th').some((n) => n.children.join('') === (lang === 'zh' ? '耗时' : 'Time')));
+    assert.match(text, /420 ms \/ 3\.42 s/);
+    assert.doesNotMatch(text, /专属折扣|exclusive discount/i);
+  }
 });
