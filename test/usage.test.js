@@ -61,6 +61,47 @@ test('a record made while the file is still being read is written once', async (
   assert.equal(fs.readFileSync(file, 'utf8').trim().split('\n').length, 2);
 });
 
+test('records another DSH process adds to the same file are seen without a restart', async () => {
+  const file = fileFor();
+  const now = Date.now();
+  const page = new UsageLog({ file });
+  const other = new UsageLog({ file });
+  page.record(row(now - 3000, 'gpt-5', { s: 'mine' }));
+  await page.rows();
+  await page.settled();
+  // The other process starts after this one read the file, and adds its own calls.
+  other.record(row(now - 2000, 'deepseek-v4.1-flash', { s: 'theirs' }));
+  await other.rows();
+  await other.settled();
+  assert.deepEqual((await page.rows()).map((r) => r.s), ['mine', 'theirs'], 'the page process sees the other\'s call');
+  // Both keep writing; neither loses or doubles a row.
+  page.record(row(now - 1000, 'gpt-5', { s: 'mine' }));
+  other.record(row(now - 500, 'deepseek-v4.1-flash', { s: 'theirs' }));
+  await page.rows();
+  await page.settled();
+  await other.rows();
+  await other.settled();
+  assert.deepEqual((await page.rows()).map((r) => r.t), [now - 3000, now - 2000, now - 1000, now - 500]);
+  assert.deepEqual((await other.rows()).map((r) => r.t), [now - 3000, now - 2000, now - 1000, now - 500]);
+  assert.equal(fs.readFileSync(file, 'utf8').trim().split('\n').length, 4);
+  // Cleared by the other process: gone here too.
+  await other.clear();
+  assert.deepEqual(await page.rows(), []);
+});
+
+test('a record not yet on disk survives a reread of a file another process changed', async () => {
+  const file = fileFor();
+  const now = Date.now();
+  const page = new UsageLog({ file });
+  await page.rows();
+  fs.appendFileSync(file, `${JSON.stringify(row(now - 2000, 'gpt-5', { s: 'theirs' }))}\n`);
+  page.record(row(now - 1000, 'gpt-5', { s: 'mine' }));
+  const seen = await page.rows();
+  assert.deepEqual(seen.map((r) => r.s).sort(), ['mine', 'theirs']);
+  await page.settled();
+  assert.equal(fs.readFileSync(file, 'utf8').trim().split('\n').length, 2, 'written once');
+});
+
 test('clearing forgets everything, on disk too', async () => {
   const file = fileFor();
   const log = new UsageLog({ file });
