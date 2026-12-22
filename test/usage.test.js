@@ -275,7 +275,8 @@ test('while another process holds the file, a trim waits for another time and a 
   const file = fileFor();
   const now = Date.parse('2026-12-21T12:00:00Z');
   fs.writeFileSync(file, [now - 200 * DAY, now - 2000].map((t) => `${JSON.stringify(row(t))}\n`).join(''));
-  fs.writeFileSync(`${file}.lock`, 'held by someone else');
+  // Held by a process that is alive (this one stands in for it).
+  fs.writeFileSync(`${file}.lock`, String(process.pid));
   const log = new UsageLog({ file, now: () => now, lockWaitMs: 30, retryMs: 20 });
   assert.deepEqual((await log.rows()).map((r) => r.t), [now - 2000], 'the old row is left out of what is shown');
   await log.settled();
@@ -294,9 +295,10 @@ test('while another process holds the file, a trim waits for another time and a 
 
 test('a lock left behind by a process that died is taken over', async () => {
   const file = fileFor();
-  fs.writeFileSync(`${file}.lock`, 'old');
-  const old = (Date.now() - 60_000) / 1000;
-  fs.utimesSync(`${file}.lock`, old, old);
+  // A pid no process has: the one that wrote the lock is gone.
+  let gone = 999_999;
+  for (;; gone -= 1) { try { process.kill(gone, 0); } catch (error) { if (error.code === 'ESRCH') break; } }
+  fs.writeFileSync(`${file}.lock`, String(gone));
   const log = new UsageLog({ file, lockWaitMs: 30 });
   log.record(row(Date.now()));
   await log.settled();

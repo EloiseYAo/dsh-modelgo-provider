@@ -1821,8 +1821,9 @@ test('session tab: a model this key is no longer served is still priced from the
 test('usage chart by cost: a day whose calls all lack a price says so, not $0; a mixed day says how many were left out', async () => {
   const rows = [
     { t: NOW - DAY, m: UNLISTED, s: 's1', i: 100, o: 10, cr: 0, cw: 0 },
-    { t: NOW - 60_000, m: 'gpt-5', s: 's2', i: 2000, o: 100, cr: 0, cw: 0, c: 0.0035 },
-    { t: NOW - 50_000, m: UNLISTED, s: 's2', i: 100, o: 10, cr: 0, cw: 0 },
+    // A second or two before now: the same day whatever the clock says (test:clock runs at 00:00:05 too).
+    { t: NOW - 2000, m: 'gpt-5', s: 's2', i: 2000, o: 100, cr: 0, cw: 0, c: 0.0035 },
+    { t: NOW - 1000, m: UNLISTED, s: 's2', i: 100, o: 10, cr: 0, cw: 0 },
   ];
   const usage = { enabled: true, currency: 'USD', file: '/x', catalog: 'ok', ...summarize(rows, { now: NOW, range: '7d' }) };
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage }) });
