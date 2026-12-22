@@ -1071,6 +1071,9 @@ window.__ModuleLoader__.load({
       .mgo-fresh-setting{margin-top:6px}
       .mgo-update{padding:6px 6px 6px 14px;font-size:13px}
       .mgo-update .mgo-btn{height:28px}
+      .mgo-update-close{flex:none;width:24px;height:24px;border:0;border-radius:6px;background:none;color:var(--mgo-ink3);font:inherit;font-size:16px;line-height:1;cursor:pointer}
+      .mgo-update-close:hover{background:var(--mgo-hover);color:var(--mgo-ink)}
+      .mgo-update-close:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:1px}
       .mgo-updates{display:grid;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid var(--mgo-line)}
       .mgo-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
       .mgo-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
@@ -3523,7 +3526,7 @@ window.__ModuleLoader__.load({
     function UpdateNotice({ t, allowed }) {
       const { value, run } = useUpdates();
       const [confirming, setConfirming] = useState(false);
-      const close = (onClose) => h('button', { type: 'button', className: 'mgo-promo-close', 'aria-label': t.updClose, title: t.updClose, onClick: onClose }, '×');
+      const close = (onClose) => h('button', { type: 'button', className: 'mgo-update-close', 'aria-label': t.updClose, title: t.updClose, onClick: onClose }, '×');
       const line = (text, { tone = '', role = 'status', actions = [] } = {}) => h('div', { className: `mgo-notice mgo-update ${tone}`.trim(), 'aria-label': t.updLabel },
         h('span', { className: 'mgo-grow', role }, text), ...actions);
       if (run) {

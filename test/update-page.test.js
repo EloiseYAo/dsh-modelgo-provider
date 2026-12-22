@@ -185,3 +185,16 @@ test('the update wording promises nothing it does not do', async () => {
     assert.doesNotMatch(page.text(), /专属|exclusive/i);
   }
 });
+
+test('the update line sits under the promo strip, which stays as it is; closing the line touches nothing else', async () => {
+  const { page } = await open({ answer: host(offer({ latest: undefined, done: { from: '0.9.0', to: '0.9.1', auto: true, at: 1 } })) });
+  const classes = [];
+  page.find((n) => { const c = n.props.className ?? ''; if (/(^|\s)(mgo-promo|mgo-update)(\s|$)/.test(c)) classes.push(c.split(' ').find((x) => x === 'mgo-promo' || x === 'mgo-update')); return false; });
+  assert.deepEqual(classes, ['mgo-promo', 'mgo-update'], 'promo first, then the update line');
+  const promo = page.find((n) => /(^|\s)mgo-promo(\s|$)/.test(n.props.className ?? ''))[0];
+  const buttons = (node) => (Array.isArray(node) ? node.flatMap(buttons) : node && typeof node === 'object' ? [...(node.type === 'button' ? [node] : []), ...buttons(node.children)] : []);
+  assert.equal(buttons(promo).length, 0, 'the promo strip has no close button');
+  await click(page, /^×$/);
+  assert.equal(notice(page), undefined);
+  assert.ok(page.find((n) => /(^|\s)mgo-promo(\s|$)/.test(n.props.className ?? ''))[0], 'the promo strip is still there');
+});
