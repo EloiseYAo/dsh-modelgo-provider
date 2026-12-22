@@ -18,6 +18,11 @@
 
 </div>
 
+<a href="https://modelgo.ai/?utm_source=dsh-market&amp;utm_medium=sponsorship&amp;utm_content=market_first_plugin&amp;campaign_id=dsh-market&amp;ad_group_id=market_first_plugin"><picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/sponsors/modelgo-zh.webp" />
+  <img src="docs/images/sponsors/modelgo-zh-motion.webp" width="100%" alt="ModelGo 企业级大模型 API 服务 · DeepSeek V4.1 Flash (12.14) 5 折" />
+</picture></a>
+
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）的 [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 模型提供商插件：把 ModelGo 的模型接入 DSH 的模型选择器。装好、填 Key，就能在对话里选用。ModelGo 兼容 OpenAI、Anthropic、Google Gemini 等多种协议，见[支持的协议](#modelgo-支持的协议)。
 
 ## 安装
@@ -339,3 +344,5 @@ node scripts/official-prices.mjs   # 手动核对价格目录的折前标价和�
 ## 许可证
 
 MIT
+
+顶部横幅图片来自 [d-dev0101/open-sea-skin](https://github.com/d-dev0101/open-sea-skin) 的 `docs/sponsors/`（MIT），原样使用。
