@@ -18,7 +18,7 @@ Current version **0.8.0** · Works with **DSH 0.2.1 – 0.3.x** · New in this r
 
 </div>
 
-[ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) model provider for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh): adds ModelGo models to the DSH model picker. Install it, paste a key, and pick a model in any conversation.
+[ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) model provider for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh): adds ModelGo models to the DSH model picker. Install it, paste a key, and pick a model in any conversation. ModelGo speaks OpenAI, Anthropic, Google Gemini and more protocols; see [Protocols ModelGo supports](#protocols-modelgo-supports).
 
 ## Install
 
@@ -188,12 +188,44 @@ Estimated at list prices, not your actual bill. Your ModelGo bill is what counts
 </picture>
 
 - **Models come from the site.** The list is read from `GET /v1/models` with your key, so by default you see every chat model your key may use. It is cached for 10 minutes and kept on disk, so it is available at once after a restart.
-- **Each model uses the protocol the site offers for it.** Claude models go to `/v1/messages`; other chat models go to `/v1/chat/completions`, as the site's `GET /v1/models/{model}/endpoints` says. The image tool uses the image protocol the site offers for the image model you picked.
+- **Each model uses the protocol the site offers for it.** Claude models go to `/v1/messages`; other chat models go to `/v1/chat/completions`, and a model offered on Responses only goes to `/v1/responses`, as the site's `GET /v1/models/{model}/endpoints` says. The image tool uses the image protocol the site offers for the image model you picked.
 - **Context window and image input** come from what the site publishes for each model.
 - **Reasoning levels** follow [`data/model-profiles.json`](data/model-profiles.json), each level checked with a real tool call. When you pick no level, the model runs on its vendor's default: the plugin sends no reasoning switch of its own.
 - **Streaming, tool calls and reasoning replay** are handled by the pi-ai adapter that DSH itself ships, so behaviour matches the built-in providers.
 
 Embedding, video and audio models are not listed. Image models do not appear in the picker; only the image tool uses them.
+
+### Protocols ModelGo supports
+
+The ModelGo gateway speaks several protocols, all with the same key. The table lists what the international site `https://api.modelgo.ai` offers today; which of them a model is offered on is given by `GET /v1/models/{model}/endpoints` or the model's page on the website.
+
+| Protocol | Endpoint | Models |
+|---|---|---|
+| **OpenAI Chat Completions** | `POST /v1/chat/completions` | Chat models |
+| **OpenAI Responses** | `POST /v1/responses` | Chat models |
+| **Anthropic Messages** | `POST /v1/messages`; token counting: `POST /v1/messages/count_tokens` | Chat models |
+| **Google Gemini API** (generateContent / streamGenerateContent) | `POST /v1beta/models/{model}:generateContent`, `POST /v1beta/models/{model}:streamGenerateContent`; `POST /v1beta/interactions` | Gemini family |
+| OpenAI Embeddings | `POST /v1/embeddings` | Embedding models |
+| OpenAI Images (generation and edits) | `POST /v1/images/generations`, `POST /v1/images/edits` | Image models |
+| OpenAI speech | `POST /v1/audio/speech` | Speech models |
+| Rerank | `POST /v1/rerank` | Rerank models |
+| OpenAI-style video tasks | create `POST /v1/video/generations`, query `GET /v1/videos/{task_id}` | Video models |
+| Model list | `GET /v1/models` | — |
+
+Vendors' own APIs:
+
+| Protocol | Endpoint | Models |
+|---|---|---|
+| Volcengine Ark video generation tasks | `POST /v1/content_generation/tasks` (Ark's own `POST /api/v3/contents/generations/tasks` works too) | Seedance and other video models |
+| Volcengine Ark Seedream image generation | `POST /api/v3/images/generations` | Seedream image models |
+| Alibaba Cloud Model Studio (DashScope) Wan video generation | `POST /api/v1/services/aigc/video-generation/video-synthesis` | Wan video models |
+| Model Studio Qwen-Omni-Realtime (WebSocket) | `/api-ws/v1/realtime` | Realtime speech models |
+| MiniMax speech synthesis T2A v2 | `POST /minimax/v1/t2a_v2` | MiniMax speech models |
+| TypeSafe System One | `POST /v1/systemone` | Specific models |
+
+The key goes in `Authorization: Bearer`, `x-api-key` or `x-goog-api-key`. The Gemini API offers the endpoints in the table only.
+
+In DSH conversations the plugin uses the first three chat protocols, and the image tool the OpenAI Images generation endpoint; the others are there for your own SDK or code.
 
 ## Design principles
 
@@ -201,7 +233,7 @@ Embedding, video and audio models are not listed. Image models do not appear in 
 |---|---|
 | **Content is not rewritten** | Prompts, tool calls and answers go through the pi-ai adapter that DSH ships. The plugin does not edit them and never swaps the model you picked. Only when you turn on the image tool does DSH also offer that tool to the model. |
 | **The key lives only in the DSH credential store** | A key saved in the UI goes to the DSH credential store only: never to a config file, never shown again. Error messages show it as `mgk_<redacted>`, and the self-check's diagnostics leave it out. With `MODELGO_API_KEY`, the key stays in your own environment. |
-| **Protocols are passed through as is** | Each model is called on the protocol the site offers for it: Anthropic Messages for Claude, OpenAI Chat Completions for other chat models, an image protocol for image models. The plugin never translates one into the other. |
+| **Protocols are passed through as is** | Each model is called on the protocol the site offers for it: Anthropic Messages for Claude, OpenAI Chat Completions for other chat models, OpenAI Responses for a model offered on nothing else, an image protocol for image models. The plugin never translates one into the other. |
 
 ## Known limits
 

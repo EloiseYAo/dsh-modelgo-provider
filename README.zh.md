@@ -18,7 +18,7 @@
 
 </div>
 
-[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）的 [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 模型提供商插件：把 ModelGo 的模型接入 DSH 的模型选择器。装好、填 Key，就能在对话里选用。
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）的 [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 模型提供商插件：把 ModelGo 的模型接入 DSH 的模型选择器。装好、填 Key，就能在对话里选用。ModelGo 兼容 OpenAI、Anthropic、Google Gemini 等多种协议，见[支持的协议](#modelgo-支持的协议)。
 
 ## 安装
 
@@ -190,12 +190,44 @@ DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没
 </picture>
 
 - **模型列表来自站点。** 用你的密钥读取 `GET /v1/models`，默认显示这把密钥能用的全部对话模型。列表缓存 10 分钟，并保存在本地，重启后立刻可用。
-- **每个模型走站点为它开放的协议。** Claude 模型走 `/v1/messages`，其他对话模型走 `/v1/chat/completions`，以站点的 `GET /v1/models/{model}/endpoints` 为准。生图工具使用站点为所选生图模型开放的图片协议。
+- **每个模型走站点为它开放的协议。** Claude 模型走 `/v1/messages`，其他对话模型走 `/v1/chat/completions`，只开放 Responses 的模型走 `/v1/responses`，以站点的 `GET /v1/models/{model}/endpoints` 为准。生图工具使用站点为所选生图模型开放的图片协议。
 - **上下文窗口和图片输入**取自站点为每个模型发布的信息。
 - **思考档位**按 [`data/model-profiles.json`](data/model-profiles.json) 提供，每个档位都用真实的工具调用验证过。不选档位时按模型厂商的默认行为运行，插件不会自己加思考开关。
 - **流式输出、工具调用和思考回放**由 DSH 自带的 pi-ai 适配器处理，行为与内置提供商一致。
 
 向量、视频、音频模型不会列出。图片模型不出现在选择器里，只供生图工具使用。
+
+### ModelGo 支持的协议
+
+ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 `https://api.modelgo.ai` 目前开放的接口，每个模型开放哪几种，以 `GET /v1/models/{model}/endpoints` 或官网模型页为准。
+
+| 协议 | 接口路径 | 适用模型 |
+|---|---|---|
+| **OpenAI Chat Completions** | `POST /v1/chat/completions` | 对话模型 |
+| **OpenAI Responses** | `POST /v1/responses` | 对话模型 |
+| **Anthropic Messages** | `POST /v1/messages`；计 token：`POST /v1/messages/count_tokens` | 对话模型 |
+| **Google Gemini API**（generateContent / streamGenerateContent） | `POST /v1beta/models/{model}:generateContent`、`POST /v1beta/models/{model}:streamGenerateContent`；`POST /v1beta/interactions` | Gemini 系列 |
+| OpenAI Embeddings | `POST /v1/embeddings` | 向量模型 |
+| OpenAI Images（生成、编辑） | `POST /v1/images/generations`、`POST /v1/images/edits` | 生图模型 |
+| OpenAI 语音合成 | `POST /v1/audio/speech` | 语音模型 |
+| Rerank | `POST /v1/rerank` | 重排模型 |
+| OpenAI 风格视频任务接口 | 创建 `POST /v1/video/generations`，查询 `GET /v1/videos/{task_id}` | 视频模型 |
+| 模型列表 | `GET /v1/models` | — |
+
+厂商原生接口：
+
+| 协议 | 接口路径 | 适用模型 |
+|---|---|---|
+| 火山方舟视频生成任务接口 | `POST /v1/content_generation/tasks`（方舟写法 `POST /api/v3/contents/generations/tasks` 也可以） | Seedance 等视频模型 |
+| 火山方舟 Seedream 图片生成 | `POST /api/v3/images/generations` | Seedream 图片模型 |
+| 阿里云百炼（DashScope）万相视频生成 | `POST /api/v1/services/aigc/video-generation/video-synthesis` | 万相视频模型 |
+| 百炼 Qwen-Omni-Realtime（WebSocket） | `/api-ws/v1/realtime` | 实时语音模型 |
+| MiniMax 语音合成 T2A v2 | `POST /minimax/v1/t2a_v2` | MiniMax 语音模型 |
+| TypeSafe System One | `POST /v1/systemone` | 特定模型 |
+
+鉴权头 `Authorization: Bearer`、`x-api-key`、`x-goog-api-key` 都可以。Gemini API 只提供表里列出的接口。
+
+插件在 DSH 对话里用前三种对话协议，生图工具用 OpenAI Images 生成接口；其余接口可以用你自己的 SDK 或代码直接调用。
 
 ## 设计原则
 
@@ -203,7 +235,7 @@ DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没
 |---|---|
 | **不改写内容** | 提示词、工具调用和回答原样交给 DSH 自带的 pi-ai 适配器，插件不修改它们，也不会换掉你选的模型。只有打开生图工具后，DSH 才会把这个工具一并提供给模型。 |
 | **Key 只存在 DSH 凭据库** | 界面里保存的 Key 只写进 DSH 凭据库，不写配置文件、不再显示；报错信息里的 Key 会被替换成 `mgk_<redacted>`，自检的诊断信息里也没有 Key。用环境变量 `MODELGO_API_KEY` 时，Key 留在你自己的环境里。 |
-| **协议原样转发** | 站点为模型开放什么协议就用什么：Claude 走 Anthropic Messages，其他对话模型走 OpenAI Chat Completions，生图模型走图片协议。插件不在协议之间互相转换。 |
+| **协议原样转发** | 站点为模型开放什么协议就用什么：Claude 走 Anthropic Messages，其他对话模型走 OpenAI Chat Completions，只开放 Responses 的走 OpenAI Responses，生图模型走图片协议。插件不在协议之间互相转换。 |
 
 ## 已知边界
 

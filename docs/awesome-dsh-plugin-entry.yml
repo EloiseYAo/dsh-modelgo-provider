@@ -5,6 +5,6 @@ url: https://github.com/modelgo/dsh-modelgo-provider
 name: modelgo/dsh-modelgo-provider
 category: model
 description:
-  en: 'ModelGo model provider: ModelGo models appear as a group in the model picker, with the key pasted and verified on the plugin page or in Settings → Models, chat models read from the site''s /v1/models and sent on the protocol the site advertises for each model (Chat Completions or Anthropic Messages).'
-  zh: 'ModelGo 模型提供商：ModelGo 的模型在模型选择器里成组出现，密钥在插件页或「设置 → 模型」里粘贴并当场验证，对话模型取自站点的 /v1/models，并按站点为每个模型声明的协议（Chat Completions 或 Anthropic Messages）发送。'
+  en: 'ModelGo model provider: ModelGo models appear as a group in the model picker, with the key pasted and verified on the plugin page or in Settings → Models, chat models read from the site''s /v1/models and sent on the protocol the site advertises for each model (Chat Completions, Anthropic Messages or Responses).'
+  zh: 'ModelGo 模型提供商：ModelGo 的模型在模型选择器里成组出现，密钥在插件页或「设置 → 模型」里粘贴并当场验证，对话模型取自站点的 /v1/models，并按站点为每个模型声明的协议（Chat Completions、Anthropic Messages 或 Responses）发送。'
 icon: https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/main/icon.png
