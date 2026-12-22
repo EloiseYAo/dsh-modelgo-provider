@@ -1859,3 +1859,15 @@ test('under a turn: the conversation so far says when earlier turns had calls wi
   await tail.settle();
   assert.match(tail.text(), /This turn \$0\.0035 · Conversation \$0\.0035 \(1 earlier call without a price not counted\)/);
 });
+
+test('when the plugin cannot say where the console is (no connection, or the call failed), Get a key still opens the API keys page', async () => {
+  for (const [label, options] of [['no connection', { services: [] }], ['the call failed', { answer: async (name) => (name === 'links' ? { ok: false, error: { message: 'boom' } } : host()(name)) }]]) {
+    const client = loadClient({ lang: 'zh', ...options });
+    await ticks();
+    const card = client.mount('settings.models.provider-card#modelgo', {});
+    await card.settle();
+    const link = card.find((n) => n.type === 'a')[0];
+    assert.equal(link?.props.href, 'https://console.modelgo.ai/api-keys?lang=zh', label);
+    assert.equal(link?.props['aria-disabled'], undefined, label);
+  }
+});

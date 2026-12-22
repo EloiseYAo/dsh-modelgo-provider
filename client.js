@@ -3539,13 +3539,15 @@ window.__ModuleLoader__.load({
         () => { /* no estimate this time; the next look asks again */ },
       ).finally(() => { prices.at = Date.now(); prices.inflight = undefined; for (const listener of prices.listeners) listener(); });
     };
-    // Where the console links go (lib/sites.js); read once per page life.
-    const links = { value: undefined, inflight: undefined, listeners: new Set() };
+    // Where the console links go (lib/sites.js); read once per page life. A failed read is asked
+    // again when a link is drawn after LINKS_RETRY_MS; until then the links use CONSOLE_FALLBACK.
+    const LINKS_RETRY_MS = 30_000;
+    const links = { value: undefined, inflight: undefined, failedAt: undefined, listeners: new Set() };
     const loadLinks = () => {
-      if (!pageConnection || links.value || links.inflight) return;
+      if (!pageConnection || links.value || links.inflight || (links.failedAt !== undefined && Date.now() - links.failedAt < LINKS_RETRY_MS)) return;
       links.inflight = caller(pageConnection)('links').then(
-        (value) => { if (value && typeof value === 'object' && value.zh && value.en) links.value = value; },
-        () => { /* asked again the next time a link is drawn */ },
+        (value) => { if (value && typeof value === 'object' && value.zh && value.en) { links.value = value; links.failedAt = undefined; } else links.failedAt = Date.now(); },
+        () => { links.failedAt = Date.now(); },
       ).finally(() => { links.inflight = undefined; for (const listener of links.listeners) listener(); });
     };
     /**
@@ -3561,9 +3563,10 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         const listener = () => setTick((n) => n + 1);
         links.listeners.add(listener);
-        loadLinks();
         return () => links.listeners.delete(listener);
       }, []);
+      // On every draw, not once: a read that failed is tried again later.
+      loadLinks();
       return links.value;
     }
 
