@@ -381,6 +381,47 @@ test('a model list that cannot be read is told apart from a missing key', withMo
   assert.deepEqual([keyless.keyed, keyless.listFailed], [false, undefined]);
 }));
 
+const HIDDEN_FLASH = {
+  ...CATALOG[0], id: 'cat-deepseek-v4.1-flash', model_id: 'deepseek-v4.1-flash', name: 'deepseek-v4.1-flash', display_name: 'DeepSeek V4.1 Flash',
+  pricing: { input_per_1m: '0.0672', output_per_1m: '0.2687', cache_read_per_1m: '0.0013', currency: 'USD', mode: 'token', per_call_price: '0' },
+  promotion: { original_input_per_1m: '0.1493', original_output_per_1m: '0.597', discount_label: '限时45折', discount_label_en: '55% OFF' },
+  is_new: true, released_at: '2026-12-20', coding_tools: ['claude-code', 'codex'],
+};
+
+test('a model the website keeps off its list but serves to coding tools gets its price, and is not announced or compared', withMock({ models: ['gpt-5', 'deepseek-v4.1-flash'], hidden: [HIDDEN_FLASH] }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const { value } = await plugin.call('pricing');
+  assert.deepEqual(value.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0 });
+  assert.equal(value.official.models['deepseek-v4.1-flash'], undefined, 'no official price to compare it with');
+  assert.equal(value.official.models['gpt-5'].from, 'catalog', 'a listed model keeps its own');
+  assert.deepEqual(await costOf(plugin, 'deepseek-v4.1-flash'), { input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0 });
+  const rows = (await plugin.call('models')).value.models;
+  assert.equal(rows.find((m) => m.id === 'deepseek-v4.1-flash').price.input, 0.0672, 'listed with its price where it can be picked');
+  const news = (await plugin.call('newModels')).value;
+  assert.ok(!news.models.some((m) => m.id === 'deepseek-v4.1-flash') && !news.recent.some((m) => m.id === 'deepseek-v4.1-flash'), 'never shown as new');
+  assert.ok(mock.seen.filter((s) => s.catalog).every((s) => s.authorization === undefined));
+  assert.ok(mock.seen.some((s) => s.hidden), 'the coding-tool read was made');
+  // Without a key the plugin lists the catalog's own models, not the hidden ones.
+  const keyless = (await startPlugin({ config: at(mock) }).call('pricing')).value;
+  assert.equal(keyless.prices['deepseek-v4.1-flash'], undefined);
+  // A call with it is priced on the usage page, and not counted against official prices.
+  await plugin.call('pricing');
+  await chatOnce(plugin, { model: 'deepseek-v4.1-flash', sessionId: 'sess-h', usage: { inputTokens: 3400, outputTokens: 260, cacheReadTokens: 40000, cacheWriteTokens: 0 } });
+  await settle();
+  const usage = (await plugin.call('usage', { range: 'today' })).value;
+  assert.equal(usage.total.unpriced, 0);
+  assert.ok(Math.abs(usage.total.cost - (3400 * 0.0672 + 40000 * 0.0013 + 260 * 0.2687) / 1e6) < 1e-9, 'priced at its own rate');
+  assert.deepEqual([usage.vsOfficial.calls, usage.vsOfficial.uncounted], [0, 1]);
+}));
+
+test('a failed read for hidden models leaves the public list working', withMock({ models: ['gpt-5', 'deepseek-v4.1-flash'], hidden: null }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const { value } = await plugin.call('pricing');
+  assert.equal(value.problem, undefined);
+  assert.equal(value.prices['gpt-5'].input, 1.25);
+  assert.deepEqual(value.unpriced, [{ id: 'deepseek-v4.1-flash', reason: 'unlisted' }]);
+}));
+
 // ------------------------------------------------------------------ usage records
 /** One finished call through the plugin's adapter, with the inner adapter reporting `usage`. */
 const chatOnce = async (plugin, { model = 'gpt-5', sessionId = 'sess-1', usage, purpose, wait = 0, fail, finish = { kind: 'stop' }, stopAfter } = {}) => {

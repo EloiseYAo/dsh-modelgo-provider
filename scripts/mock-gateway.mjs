@@ -99,10 +99,12 @@ const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits']
  * @param options.models - chat model ids to list; the array may be changed while running.
  * @param options.imageDelayMs - how long an image takes.
  * @param options.catalog - web catalog items; the array may be changed while running. `null` answers the catalog with 503.
+ * @param options.hidden - items the catalog lists only to a coding tool that asks for hidden ones
+ *   (`coding_tool` and `include_hidden=true`), as the website does; `null` answers that read with 503.
  * @param options.usage - tokens each chat reports: `{ input, cached, output }` (input excludes cached).
  * @returns the origin, every request seen so far, and a close function.
  */
-export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, usage = { input: 5, cached: 0, output: 3 } } = {}) {
+export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, hidden = [], usage = { input: 5, cached: 0, output: 3 } } = {}) {
   const seen = [];
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://mock');
@@ -110,12 +112,15 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
     if (req.method === 'GET' && route === '/files/seedream.png') { seen.push({ method: 'GET', route, download: true, authorization: req.headers.authorization }); res.writeHead(200, { 'content-type': 'image/png' }); return res.end(samplePng()); }
     if (req.method === 'GET' && route === '/api/v1/catalog/models') {
       // Public, like the real one: a key sent here would be a leak, so it is recorded.
-      seen.push({ method: 'GET', route, catalog: true, authorization: req.headers.authorization, cursor: url.searchParams.get('cursor') });
-      if (catalog === null) return json(res, 503, { code: 503, msg: 'catalog unavailable' });
+      const withHidden = Boolean(url.searchParams.get('coding_tool')) && url.searchParams.get('include_hidden') === 'true';
+      seen.push({ method: 'GET', route, catalog: true, ...(withHidden ? { hidden: true } : {}), authorization: req.headers.authorization, cursor: url.searchParams.get('cursor') });
+      if (catalog === null || (withHidden && hidden === null)) return json(res, 503, { code: 503, msg: 'catalog unavailable' });
+      // The website answers that read with the coding tools' models only, hidden ones among them.
+      const list = withHidden ? [...catalog, ...hidden] : catalog;
       const size = Math.max(1, Number(url.searchParams.get('page_size') ?? 20));
       const from = Number(url.searchParams.get('cursor') ?? 0);
-      const items = catalog.slice(from, from + size);
-      const more = from + size < catalog.length;
+      const items = list.slice(from, from + size);
+      const more = from + size < list.length;
       return json(res, 200, { code: 0, msg: null, data: { items, page_size: size, has_more: more, next_cursor: more ? String(from + size) : null }, request_id: 'mock', trace_id: 'mock' });
     }
     const key = (req.headers.authorization ?? '').replace(/^Bearer /, '') || req.headers['x-api-key'];

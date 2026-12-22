@@ -1287,6 +1287,13 @@ test('the Images tab shows a picture model\'s official price and badge when the 
   }
 });
 
+test('priced calls with no checked official price: "nothing to compare", never $0', async () => {
+  for (const [lang, line] of [['zh', /比官方价省 — 暂无对照：这些调用的模型还没有核对过的官方价/], ['en', /Saved vs\. official — Nothing to compare: no checked official price for these calls' models yet/]]) {
+    const { page } = await openUsage({ lang, answer: usageHost({ usage: { ...USAGE('7d'), vsOfficial: { calls: 0, uncounted: 4, official: 0, cost: 0, saved: 0 } } }) });
+    assert.match(page.text(), line, lang);
+  }
+});
+
 test('the usage totals say how much was saved against official prices, and how many calls were left out', async () => {
   const official = (row) => officialCost(OFFICIAL_LIST.models[row.m], row);
   for (const [lang, line] of [['zh', /比官方价省 \$0\.0220 按 2 次有官方价的调用计；2 次没有官方价，未计入/], ['en', /Saved vs\. official \$0\.0220 Over 2 calls with an official price; 2 without one not counted/]]) {

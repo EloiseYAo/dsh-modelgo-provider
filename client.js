@@ -834,7 +834,7 @@ window.__ModuleLoader__.load({
       startFailed: (id) => `没能把新会话切换到 ${id}，请在模型选择器里手动选择。`,
       startDone: (id) => `新会话已切换到 ${id}。之后的新会话也会用这个模型，可以在模型选择器里换回。`,
       usageVsOfficial: '比官方价省',
-      usageVsOfficialSub: (calls, left) => (calls ? `按 ${calls} 次有官方价的调用计` : '还没有可对比的调用') + (left ? `；${left} 次没有官方价，未计入` : ''),
+      usageVsOfficialSub: (calls, left) => (!calls && left ? '暂无对照：这些调用的模型还没有核对过的官方价' : (calls ? `按 ${calls} 次有官方价的调用计` : '还没有可对比的调用') + (left ? `；${left} 次没有官方价，未计入` : '')),
     });
     Object.assign(EN, {
       discText: (d) => `${d.off}% off`,
@@ -855,7 +855,7 @@ window.__ModuleLoader__.load({
       startFailed: (id) => `Could not switch the new conversation to ${id}. Choose it in the model picker.`,
       startDone: (id) => `This conversation now uses ${id}. New sessions will use this model too; you can switch back in the model picker.`,
       usageVsOfficial: 'Saved vs. official',
-      usageVsOfficialSub: (calls, left) => (calls ? `Over ${calls} calls with an official price` : 'No calls to compare yet') + (left ? `; ${left} without one not counted` : ''),
+      usageVsOfficialSub: (calls, left) => (!calls && left ? 'Nothing to compare: no checked official price for these calls\' models yet' : (calls ? `Over ${calls} calls with an official price` : 'No calls to compare yet') + (left ? `; ${left} without one not counted` : '')),
     });
 
     /**

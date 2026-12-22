@@ -177,6 +177,8 @@ test('every page is read, without a key, and the table survives a restart', asyn
   const seen = [];
   const fetchImpl = async (url, init) => {
     seen.push({ url: String(url), auth: init.headers.authorization });
+    // This site keeps no model off its list (see the tests on hidden models below).
+    if (hiddenRead(url)) return page([], false, null);
     const cursor = new URL(url).searchParams.get('cursor');
     return cursor === '2' ? page(CATALOG.slice(2), false, null) : page(CATALOG.slice(0, 2), true, '2');
   };
@@ -186,7 +188,7 @@ test('every page is read, without a key, and the table survives a restart', asyn
     assert.equal(pricing.peek('modelgo', url), undefined, 'peeking never waits');
     const table = await pricing.get('modelgo', url);
     assert.equal(Object.keys(table.prices).length, 4);
-    assert.deepEqual(seen.map((s) => new URL(s.url).search), ['?page_size=100', '?page_size=100&cursor=2'], 'the read peeking started is the one waited on');
+    assert.deepEqual(seen.filter((s) => !hiddenRead(s.url)).map((s) => new URL(s.url).search), ['?page_size=100', '?page_size=100&cursor=2'], 'the read peeking started is the one waited on');
     assert.ok(seen.every((s) => s.auth === undefined), 'the public catalog never gets a key');
 
     const offline = new Pricing({ cacheDir, wait: async () => {}, fetchImpl: async () => { throw new Error('offline'); } });
@@ -208,7 +210,8 @@ test('a failed read keeps what was there and is tried again soon; a cursor that 
   let clock = 0;
   let mode = 'ok';
   let calls = 0;
-  const fetchImpl = async () => {
+  const fetchImpl = async (url) => {
+    if (hiddenRead(url)) return page([], false, null);
     calls += 1;
     if (mode === 'down') return new Response('{"code":503}', { status: 503 });
     if (mode === 'loop') return page(CATALOG.slice(0, 1), true, '0');
@@ -239,7 +242,7 @@ test('a first read that fails on the way is tried twice more, after a pause, bef
   // Down once, then up: the caller gets the table and never sees the failure.
   let answers = [() => { throw new TypeError('fetch failed'); }, () => page(CATALOG, false, null)];
   let calls = 0;
-  const fetchImpl = async () => { calls += 1; return answers.shift()(); };
+  const fetchImpl = async (url) => { if (hiddenRead(url)) return page([], false, null); calls += 1; return answers.shift()(); };
   const errors = [];
   const pricing = new Pricing({ fetchImpl, wait, onError: (_site, error) => errors.push(error.code) });
   const table = await pricing.get('modelgo', url);
@@ -281,4 +284,65 @@ test('a recorded call priced again: its estimate, the base price without band or
   const peak = prices['peak-demo'];
   const atPeak = priceRow(peak, { t: Date.parse('2026-12-21T02:00:00Z'), i: 1_000_000, cr: 0, cw: 0, o: 0 });
   assert.deepEqual([atPeak.cost, atPeak.base, atPeak.saved], [1, 0.5, 0]);
+});
+
+// ------------------------------------------------- models the website keeps hidden
+// deepseek-v4.1-flash and deepseek-v4-flash are served to coding tools but hidden from the
+// public list; the catalog gives them only with `coding_tool` and `include_hidden=true`.
+const HIDDEN_FLASH = item('deepseek-v4.1-flash', { input_per_1m: '0.0672', output_per_1m: '0.2687', cache_read_per_1m: '0.0013' }, {
+  is_new: true, released_at: '2026-12-20', coding_tools: ['claude-code', 'codex'],
+  promotion: { original_input_per_1m: '0.1493', original_output_per_1m: '0.597', discount_label_en: '55% OFF' },
+});
+const hiddenRead = (url) => new URL(url).searchParams.get('include_hidden') === 'true';
+
+test('models the website hides from its list but serves to coding tools are priced from their own entry, and from nothing else', async () => {
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-prices-'));
+  const seen = [];
+  // The coding-tool read lists fewer models, and here a different price for one the public list has: the public one stands.
+  const cheaper = { ...CATALOG[0], pricing: { ...CATALOG[0].pricing, input_per_1m: '0.01' } };
+  const fetchImpl = async (url, init) => {
+    seen.push({ url: String(url), auth: init.headers.authorization });
+    return hiddenRead(url) ? page([cheaper, HIDDEN_FLASH], false, null) : page(CATALOG, false, null);
+  };
+  try {
+    const url = 'https://modelgo-web-api.modelgo.ai/api/v1/catalog/models';
+    const table = await new Pricing({ cacheDir, fetchImpl }).get('modelgo', url);
+    assert.deepEqual(seen.map((s) => new URL(s.url).search), ['?page_size=100', '?page_size=100&coding_tool=claude-code&include_hidden=true']);
+    assert.ok(seen.every((s) => s.auth === undefined), 'neither read carries a key');
+    assert.deepEqual(table.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0 }, 'its own price, with no struck-out price to compare against');
+    assert.equal(table.prices['gpt-5'].input, 1.25, 'a model the public list has keeps its public price');
+    assert.equal(table.prices['deepseek-v4-flash'], undefined, 'never priced by a look-alike name');
+    assert.deepEqual(table.hidden, ['deepseek-v4.1-flash']);
+    assert.equal(Object.hasOwn(table.fresh, 'deepseek-v4.1-flash'), false, 'not news: it is not announced as a new model');
+    // Kept across a restart, like the rest of the table.
+    const offline = new Pricing({ cacheDir, wait: async () => {}, fetchImpl: async () => { throw new Error('offline'); } });
+    assert.equal(offline.peek('modelgo', url).prices['deepseek-v4.1-flash'].input, 0.0672);
+    assert.deepEqual(offline.peek('modelgo', url).hidden, ['deepseek-v4.1-flash']);
+  } finally {
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  }
+});
+
+test('when the read for hidden models fails, the public list is used as ever and the last hidden prices stay', async () => {
+  let clock = 0;
+  let hiddenUp = false;
+  const errors = [];
+  const fetchImpl = async (url) => {
+    if (!hiddenRead(url)) return page(CATALOG, false, null);
+    return hiddenUp ? page([HIDDEN_FLASH], false, null) : new Response('{"code":503}', { status: 503 });
+  };
+  const pricing = new Pricing({ now: () => clock, fetchImpl, wait: async () => {}, onError: (_site, error) => errors.push(error.code) });
+  const url = 'http://mock/api/v1/catalog/models';
+  const first = await pricing.get('modelgo', url);
+  assert.ok(first.prices['gpt-5'], 'the public list is there');
+  assert.equal(first.prices['deepseek-v4.1-flash'], undefined, 'no price for the hidden model yet');
+  assert.deepEqual(errors, ['SERVER'], 'the failure is reported');
+  hiddenUp = true;
+  clock += 7 * 60 * 60 * 1000;
+  assert.equal((await pricing.get('modelgo', url, { force: true })).prices['deepseek-v4.1-flash'].input, 0.0672);
+  hiddenUp = false;
+  clock += 7 * 60 * 60 * 1000;
+  const later = await pricing.get('modelgo', url, { force: true });
+  assert.equal(later.prices['deepseek-v4.1-flash'].input, 0.0672, 'a failed read keeps the last hidden prices, as the public list keeps its own');
+  assert.ok(later.prices['gpt-5']);
 });

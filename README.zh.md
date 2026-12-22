@@ -12,7 +12,7 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-当前版本 **0.9.1** · 适配 **DSH 0.2.1 – 0.3.x** · 本版：会话页签按对话里记下的调用算，不再出现“有花费却说没有调用”；价格目录里没有标价的模型显示“未定价”，只按 token 统计，并可从这里打开控制台账单页；另一个 DSH 进程新增的调用，用量页刷新就能看到；**控制台**和**获取密钥**分别打开 ModelGo 控制台的总览页和 API 密钥页
+当前版本 **0.9.1** · 适配 **DSH 0.2.1 – 0.3.x** · 本版：会话页签按对话里记下的调用算，不再出现“有花费却说没有调用”；价格目录里没有标价的模型显示“未定价”，只按 token 统计，并可从这里打开控制台账单页；能调用但不在官网公开列表里的模型（如 `deepseek-v4.1-flash`）也按它自己的标价估算；另一个 DSH 进程新增的调用，用量页刷新就能看到；**控制台**和**获取密钥**分别打开 ModelGo 控制台的总览页和 API 密钥页
 
 **中文** | [English](README.md)
 
@@ -292,7 +292,7 @@ ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 
 
 ## 网络与隐私
 
-- **连哪些地址。** 请求都发往 `sites.modelgo.baseURL`（默认 `https://api.modelgo.ai`），没有统计上报。另外两处：估算费用时读取站点的公开价格目录（默认 `https://modelgo-web-api.modelgo.ai`，不带 Key，可用 `pricing.enabled: false` 关掉）；生图时如果站点返回的是图片链接，插件会从这个链接下载图片，下载时不带 Key。检查插件新版本交给 DSH 的插件管理器去问 npm 源；只有 DSH 0.2.1（没有版本列表接口）时，插件自己读一次 `https://registry.npmjs.org`（读不到再读 `https://registry.npmmirror.com`）上本插件的公开版本信息（每天一次，没读到时一小时后再读），不带 Key 和任何个人信息；不是从 npm 装的不读。
+- **连哪些地址。** 请求都发往 `sites.modelgo.baseURL`（默认 `https://api.modelgo.ai`），没有统计上报。另外两处：估算费用时读取站点的公开价格目录（默认 `https://modelgo-web-api.modelgo.ai/api/v1/catalog/models`，不带 Key，可用 `pricing.enabled: false` 关掉）。同一个地址会再读一次，多带 `coding_tool=claude-code&include_hidden=true` 两个参数，同样不带 Key：有些模型（如 `deepseek-v4.1-flash`、`deepseek-v4-flash`）能调用，但不在官网的公开列表里，这一次读到的价格只用来给它们估算费用，不会当成新模型提示，也不和官方价对比；读不到时其余模型照常估算，这些模型显示“未定价”。生图时如果站点返回的是图片链接，插件会从这个链接下载图片，下载时不带 Key。检查插件新版本交给 DSH 的插件管理器去问 npm 源；只有 DSH 0.2.1（没有版本列表接口）时，插件自己读一次 `https://registry.npmjs.org`（读不到再读 `https://registry.npmmirror.com`）上本插件的公开版本信息（每天一次，没读到时一小时后再读），不带 Key 和任何个人信息；不是从 npm 装的不读。
   - `GET /v1/models`：读取模型列表，也用来在保存前验证 Key；
   - `GET /v1/models/{model}/endpoints`：查询某个模型开放的协议；
   - `POST /v1/messages` 或 `POST /v1/chat/completions`：你的对话请求；
