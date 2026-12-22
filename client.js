@@ -857,8 +857,13 @@ window.__ModuleLoader__.load({
       .mgo-usage-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
       .mgo-tile{display:flex;flex-direction:column;gap:2px;min-width:0}
       .mgo-tile .mgo-note{overflow-wrap:anywhere}
-      /* One line per label, so every tile's figure sits on the same line; the full label is the tooltip. */
-      .mgo-usage-tiles .mgo-tile>.mgo-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      /* Label, figure, note: each tile spans three rows of the row it sits in, so a label that wraps
+         lowers every figure of that row alike and the figures stay on one line. */
+      @supports (grid-template-rows:subgrid){
+        .mgo-usage-tiles{grid-auto-rows:auto;row-gap:0}
+        .mgo-usage-tiles>.mgo-tile{display:grid;grid-row:span 3;grid-template-rows:subgrid;align-content:start;row-gap:2px;margin-bottom:12px}
+        .mgo-usage-tiles.six>.mgo-tile{margin-bottom:10px}
+      }
       /* six totals: one row of six, three and three when narrower, never five and one */
       .mgo-usage-tiles.six{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
       .mgo-usage-tiles.six .mgo-big{font-size:20px}
