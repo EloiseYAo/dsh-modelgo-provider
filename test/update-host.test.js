@@ -25,10 +25,13 @@ const idle = { list: () => [{ status: 'idle' }] };
 /** DSH's live reload, as far as the plugin looks at it: a transaction it can leave. */
 const hmr = () => ({ executing: new AsyncLocalStorage() });
 
-test('the page reads the offer from the host\'s list, and says why an automatic update waits', async () => {
+test('the page reads the offer from the host\'s list, and says why an automatic update waits', async (t) => {
   fresh();
   const pm = manager();
   const plugin = startPlugin({ extra: { pluginManager: pm, agents: { list: () => [{ status: 'running' }] }, hmr: hmr() } });
+  const realNow = Date.now;
+  Date.now = () => realNow() + 11 * 60 * 1000; // loaded more than the quiet time ago
+  t.after(() => { Date.now = realNow; });
   const { value } = await plugin.call('updates');
   assert.equal(value.installed, installed);
   assert.equal(value.mode, 'host');
@@ -43,11 +46,14 @@ test('the page reads the offer from the host\'s list, and says why an automatic 
   assert.equal(JSON.parse(fs.readFileSync(record(), 'utf8')).latest.version, '99.0.0');
 });
 
-test('a ModelGo call in flight, and the two minutes after it, hold the automatic update', async () => {
+test('a ModelGo call in flight, and the quiet time after it, hold the automatic update', async (t) => {
   fresh();
   const mock = await startMockGateway({});
   try {
     const plugin = startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: mock.origin } } }, extra: { pluginManager: manager(), agents: idle, hmr: hmr() } });
+    const realNow = Date.now;
+    Date.now = () => realNow() + 11 * 60 * 1000; // loaded more than the quiet time ago
+    t.after(() => { Date.now = realNow; });
     assert.equal((await plugin.call('updates')).value.waiting, 'ready');
     const { inner } = await plugin.adapter.bind('modelgo');
     let release;
@@ -104,6 +110,12 @@ test('a host without a plugin manager reads the public registry for the hint alo
     assert.equal((await startPlugin({}).call('updates')).value.latest, undefined);
     assert.equal(seen.length, 1);
   } finally { delete globalThis.mockDshProfile; fs.rmSync(path.join(home, 'profiles'), { recursive: true, force: true }); }
+});
+
+test('1. a freshly loaded plugin waits the quiet time too: a reload forgets the calls before it, so it counts its own start as one', async () => {
+  fresh();
+  const plugin = startPlugin({ extra: { pluginManager: manager(), agents: idle, hmr: hmr() } });
+  assert.equal((await plugin.call('updates')).value.waiting, 'busy:recent');
 });
 
 test('3. each profile keeps its own update record', async () => {

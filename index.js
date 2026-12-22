@@ -233,7 +233,8 @@ export function apply(ctx, config) {
   };
 
   // ModelGo calls in flight: an automatic update waits until there are none (lib/updates.js).
-  const activity = new Activity();
+  // Counts from the load: what ran before a reload is not known here (see Activity).
+  const activity = new Activity(undefined, { since: Date.now() });
   const adapter = new ModelGoAdapter({
     beginCall: () => activity.begin(),
     site: siteFor,
