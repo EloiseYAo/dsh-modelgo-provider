@@ -119,9 +119,10 @@ test('3. a record made under another DSH version or another kind of host is look
 });
 
 test('3. the page may hand over only an offer the host listed', async () => {
-  const { updater } = rig({ manager: null, registry: async () => ({ versions: { '0.9.1': { version: '0.9.1', dsh: { bundle: {} }, engines: { dsh: '>=0.3.0-0' } } } }), npm: true });
-  await updater.check();
-  await assert.rejects(updater.begin('0.9.1', { auto: false }), /STALE|not offered/);
+  const { updater } = rig({ manager: null, registry: async () => ({ versions: { '0.9.1': { version: '0.9.1', dsh: { bundle: { patch: './cordis.patch.yml' } }, engines: { dsh: '>=0.3.0-0' } } } }), npm: true });
+  const look = await updater.check({ force: true });
+  assert.equal(look.ok, true);
+  await assert.rejects(updater.begin('0.9.1', { auto: false, look }), /STALE|not offered/);
 });
 
 // -------------------------------------------------- 4. confirmed before install
@@ -168,14 +169,13 @@ test('5. the page is told what a failure left: kept, stopped mid-way, or unknown
 
 test('6. switched off, an update the page began and never reported is cleared after half an hour, and the page can try again', async () => {
   const { updater, clock } = rig({ auto: false });
-  await updater.check();
-  await updater.begin('0.9.1', { auto: false });
+  await updater.begin('0.9.1', { auto: false, look: await updater.check({ force: true }) });
   assert.deepEqual((await updater.view()).pending, { to: '0.9.1', auto: false });
   clock.now += PENDING_STALE_MS + MIN;
   const view = await updater.view();
   assert.equal(view.pending, undefined);
   assert.deepEqual(view.lastFailure, { version: '0.9.1', outcome: 'unknown', auto: false });
-  await updater.begin('0.9.1', { auto: false });
+  await updater.begin('0.9.1', { auto: false, look: await updater.check({ force: true }) });
 });
 
 // ---------------------------------------------------------- 7. restart first
@@ -241,9 +241,9 @@ test('9. an offer is newer than both the running version and the one on disk, an
 
 test('11. DSH 0.2.1: only versions that declare a DSH range it fits, a real bundle, and only for a copy from npm', async () => {
   const doc = { versions: {
-    '1.0.0': { version: '1.0.0', dsh: { bundle: {} }, peerDependencies: { '@deepseek-ai/dsh-llm': '>=0.3.0' } },
+    '1.0.0': { version: '1.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } }, peerDependencies: { '@deepseek-ai/dsh-llm': '>=0.3.0' } },
     '0.9.3': { version: '0.9.3', dsh: { bundle: null }, engines: { dsh: '>=0.2.1-0' } },
-    '0.9.2': { version: '0.9.2', dsh: { bundle: {} }, engines: { dsh: '>=0.2.1-0 <0.3.0-0' } },
+    '0.9.2': { version: '0.9.2', dsh: { bundle: { patch: './cordis.patch.yml' } }, engines: { dsh: '>=0.2.1-0 <0.3.0-0' } },
   } };
   assert.deepEqual(pickRegistryUpdate(doc, '0.9.0', '0.2.1-rc.5'), { version: '0.9.2' });
   const { updater } = rig({ manager: null, registry: async () => doc, npm: false, dsh: '0.2.1-rc.5' });

@@ -13,8 +13,7 @@
  * the settings page's calls (`connection`), the choice of models shown in the
  * picker, and an image tool the user can switch on (`tools`).
  */
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,7 +36,7 @@ import { Pricing, catalogUrlFor, estimateCall, priceRow } from './lib/pricing.js
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
 import { SITES, resolveSites } from './lib/sites.js';
 import { UsageLog, summarize, usageRow } from './lib/usage.js';
-import { Activity, PACKAGE, UpdateStore, Updater, profileOf } from './lib/updates.js';
+import { Activity, DEFAULT_AUTO, PACKAGE, QUIET_MS, UpdateStore, Updater, profileKeyOf, profileOf } from './lib/updates.js';
 import { redact, siteRoot } from './lib/util.js';
 
 /** Read in turn for the update hint on a host without a version list; the second answers where the first is slow to reach. */
@@ -99,7 +98,7 @@ export const Config = z.object({
     enabled: z.boolean().default(true).description('Beside the plugin\'s sidebar entry, count the models ModelGo has launched since you last opened the Models tab. The "New" tags and filter stay either way. Read from the site\'s public catalog; needs cost estimates on.'),
   }).description('New-model count in the sidebar.'),
   autoUpdate: z.object({
-    enabled: z.boolean().default(true).description('Install a new version of this plugin by itself, through DSH\'s plugin manager, once nothing is running: no ModelGo call for two minutes and no session busy. Off, the plugin page only offers the update.'),
+    enabled: z.boolean().default(DEFAULT_AUTO).description(`Install a new version of this plugin by itself, through DSH's plugin manager, once nothing is running: no ModelGo call for ${QUIET_MS / 60_000} minutes and no session busy. Off, the plugin page only offers the update.`),
   }).description('Plugin updates.'),
   catalogTtlMs: z.number().min(10_000).default(DEFAULT_TTL_MS).description('How long a fetched model list is reused before the site is asked again.'),
   streamIdleTimeoutMs: z.number().min(1000).max(2147483647).default(300_000).description('Abort a model stream that stays silent this long.'),
@@ -380,11 +379,12 @@ export function apply(ctx, config) {
   // The host's plugin manager does the installing; this only decides when (lib/updates.js).
   const dshVersion = () => /deepseek-harness\/([\w.+-]+)/.exec(attributionHeaders()['user-agent'] ?? '')?.[1];
   // Each profile installs its own copy from its own registry, so each keeps its own update record.
-  // DSH's launcher names the profile in its User-Agent (`dsh-profile/<name>`), DSH 0.2.1 only by where
-  // the plugin is installed (see profileOf); a name that is not a plain file name is hashed, and it
-  // never leaves this computer.
-  const profileName = profileOf({ userAgent: attributionHeaders()['user-agent'], file: fileURLToPath(import.meta.url) });
-  const profileKey = !profileName ? 'default' : /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(profileName) ? profileName : createHash('sha256').update(profileName).digest('hex').slice(0, 16);
+  // DSH's launcher names the profile in its User-Agent (`dsh-profile/<name>`, percent-encoded), DSH 0.2.1
+  // only by where the plugin is installed under this DSH home (see profileOf). A name that is not a plain
+  // file name is hashed, an unknown one gets a record of its own (profileKeyOf); it never leaves this computer.
+  const realHome = (() => { try { return realpathSync(dshHome); } catch { return dshHome; } })();
+  const profileName = profileOf({ userAgent: attributionHeaders()['user-agent'], file: fileURLToPath(import.meta.url), home: realHome });
+  const profileKey = profileKeyOf(profileName);
   // Where the host has no version list: whether this profile depends on the plugin by an npm version,
   // not a folder, a tarball or a Git address (`file:`, `link:`, a URL), which "uninstall and install again" does not fit.
   const installedFromNpm = () => {
@@ -415,7 +415,7 @@ export function apply(ctx, config) {
       return true;
     },
     activity,
-    auto: () => current().autoUpdate?.enabled !== false,
+    auto: () => current().autoUpdate?.enabled ?? DEFAULT_AUTO,
     dsh: dshVersion,
     // Only where the host has no version list (DSH 0.2.1): the public registry document, for the hint alone.
     registry: async (signal) => {

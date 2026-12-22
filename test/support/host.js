@@ -47,6 +47,8 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
   const routes = new Map();
   const writes = [];
   let adapter;
+  // What the plugin set up and how to undo it, as DSH runs it when it unloads the plugin.
+  const disposers = [];
   const available = {
     credentials: { resolve: async () => (key ? { value: key } : undefined) },
     ...(services.includes('tools') ? { tools: { register: (tool) => { tools.set(tool.name, tool); return () => tools.delete(tool.name); } } } : {}),
@@ -64,7 +66,7 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
       registerModelDiscovery: () => () => {},
     },
     get: (name) => available[name],
-    effect: (run) => run(),
+    effect: (run) => { const undo = run(); if (typeof undo === 'function') disposers.push(undo); },
     on: (event, listener) => listeners.set(event, listener),
     emit: (...args) => emitted.push(args),
     inject: (names, run) => { if (names.every((name) => available[name])) run({ ...ctx, ...available }); },
@@ -72,6 +74,8 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
   apply(ctx, { get: () => stored });
   return {
     adapter, tools, routes, writes, emitted, warnings,
+    /** DSH unloads the plugin (a live update removes it): everything it set up is undone, newest first. */
+    dispose() { for (const undo of disposers.splice(0).reverse()) undo(); },
     configure(next) { stored = next; listeners.get('loader/volatile-update')(); },
     /** Call one settings-page endpoint the way the browser does. */
     async call(name, payload = {}) {

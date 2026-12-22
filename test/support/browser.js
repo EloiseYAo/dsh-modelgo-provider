@@ -53,7 +53,13 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     useRef: (value) => hook(() => ({ current: value })),
     useEffect(run, deps) { const cell = hook(() => ({})); if (!same(cell.deps, deps)) { cell.deps = deps; current.effects.push(() => { cell.undo?.(); cell.undo = run(); }); } },
   };
-  const document = { documentElement: { lang }, baseURI: 'http://dsh.local/', head: { appendChild() {} }, getElementById: () => null, createElement: () => ({}) };
+  const docListeners = {};
+  const document = {
+    documentElement: { lang }, baseURI: 'http://dsh.local/', head: { appendChild() {} }, getElementById: () => null, createElement: () => ({}),
+    visibilityState: 'visible',
+    addEventListener: (name, listener) => { (docListeners[name] ??= new Set()).add(listener); },
+    removeEventListener: (name, listener) => { docListeners[name]?.delete(listener); },
+  };
   let client;
   vm.runInNewContext(fs.readFileSync(new URL('../../client.js', import.meta.url), 'utf8'), {
     window: { __ModuleLoader__: { load: ({ factory }) => { client = factory(() => React); } } },
@@ -130,5 +136,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   };
   /** A host event, as `ctx.remote.$on` delivers it. */
   const emit = (name, payload) => { for (const listener of remoteListeners[name] ?? []) listener(payload); };
-  return { slots, definitions, calls, nav, mount, emit };
+  /** The tab comes back into view (`visibilitychange`). */
+  const visible = () => { document.visibilityState = 'visible'; for (const listener of docListeners.visibilitychange ?? []) listener(); };
+  return { slots, definitions, calls, nav, mount, emit, visible };
 }

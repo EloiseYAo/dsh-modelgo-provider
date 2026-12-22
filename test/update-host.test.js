@@ -14,7 +14,8 @@ test.after(() => fs.rmSync(home, { recursive: true, force: true }));
 
 const PACKAGE = '@model-go/dsh-modelgo-provider';
 const { version: installed } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-const record = () => path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'updates-default.json');
+// No profile name here (no dsh-profile in the User-Agent, not under profiles/): a record of its own, never a profile called "default".
+const record = () => path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'updates-_unknown.json');
 const fresh = () => fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
 const manager = (calls = []) => ({
   calls,
@@ -83,9 +84,10 @@ test('the page\'s update: begun, then the host\'s answer; a bad version is refus
   const plugin = startPlugin({ extra: { pluginManager: manager(), agents: idle, hmr: hmr() } });
   await plugin.call('updates');
   assert.equal((await plugin.call('updateBegin', { to: '../../x' })).error.code, 'modelgo/BAD_REQUEST');
-  assert.equal((await plugin.call('updateBegin', { to: '99.0.0' })).ok, true);
+  const begun = await plugin.call('updateBegin', { to: '99.0.0' });
+  assert.equal(begun.ok, true);
   assert.equal((await plugin.call('updateBegin', { to: '99.0.0' })).error.code, 'modelgo/BUSY');
-  const finished = await plugin.call('updateFinish', { to: '99.0.0', application: 'failed', code: 'invalid-spec' });
+  const finished = await plugin.call('updateFinish', { id: begun.value.id, to: '99.0.0', application: 'failed', changed: false, code: 'invalid-spec' });
   assert.equal(finished.value.failed, '99.0.0');
   assert.equal(finished.value.waiting, 'failed');
 });
@@ -93,7 +95,7 @@ test('the page\'s update: begun, then the host\'s answer; a bad version is refus
 test('a host without a plugin manager reads the public registry for the hint alone', async (t) => {
   fresh();
   const seen = [];
-  t.mock.method(globalThis, 'fetch', async (url) => { seen.push(String(url)); return Response.json({ versions: { '99.0.0': { version: '99.0.0', dsh: { bundle: {} }, engines: { dsh: '>=0.3.0-0 <0.4.0-0' } } } }); });
+  t.mock.method(globalThis, 'fetch', async (url) => { seen.push(String(url)); return Response.json({ versions: { '99.0.0': { version: '99.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } }, engines: { dsh: '>=0.3.0-0 <0.4.0-0' } } } }); });
   const profile = path.join(home, 'profiles', 'web');
   fs.mkdirSync(profile, { recursive: true });
   try {
@@ -139,7 +141,8 @@ test('10. the page\'s confirmation is checked against a fresh answer from the ho
   versions = [{ version: '99.0.1', bundle: true, prerelease: false }];
   assert.equal((await plugin.call('updateBegin', { to: '99.0.0' })).error.code, 'modelgo/STALE');
   const ok = await plugin.call('updateBegin', { to: '99.0.1' });
-  assert.deepEqual(ok.value, { to: '99.0.1', registry: 'https://registry.example/' });
+  assert.deepEqual({ ...ok.value, id: undefined }, { id: undefined, to: '99.0.1', registry: 'https://registry.example/' });
+  assert.match(ok.value.id, /^[a-f0-9]{16}$/, 'the update\'s id, sent back with the host\'s answer');
   assert.equal((await plugin.call('updateBegin', { to: '99.0.1+build.7' })).error.code, 'modelgo/BUSY', 'build metadata is a version too');
 });
 
@@ -175,4 +178,83 @@ test('12. DSH\'s live-reload field is not what the plugin expects: it starts, sa
     assert.equal(value.autoBroken, true);
     assert.ok(plugin.warnings.some((line) => /automatic update is off/.test(String(line))), plugin.warnings.join('\n'));
   }
+});
+
+// ---------------------------------------------------------------- review round 2
+
+/** Let the plugin's own async work (file writes included) run until `done()` or for a while. */
+const until = async (done, rounds = 400) => { for (let i = 0; i < rounds && !done(); i += 1) await new Promise((r) => setImmediate(r)); };
+
+test('M1. the page\'s update is refused when the host cannot be asked now, instead of handing over the old offer', async () => {
+  fresh();
+  let answer = { status: 'listed', installed, registry: 'https://registry.example/', attempts: [], versions: [{ version: '99.0.0', bundle: true, prerelease: false }] };
+  const pm = { ...manager(), listVersions: async () => answer };
+  const plugin = startPlugin({ extra: { pluginManager: pm, agents: idle, hmr: hmr() } });
+  assert.equal((await plugin.call('updates')).value.latest, '99.0.0');
+  answer = { status: 'refused', problem: 'network', reason: 'offline' };
+  assert.equal((await plugin.call('updateBegin', { to: '99.0.0' })).error.code, 'modelgo/UNCHECKED');
+});
+
+test('M3. live reload: DSH stops the running copy (its disposers run) before it answers, and the next copy says what the answer was', async (t) => {
+  fresh();
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  const offered = { status: 'listed', installed, registry: 'https://registry.example/', attempts: [], versions: [{ version: '99.0.0', bundle: true, prerelease: false }] };
+  let plugin;
+  let handed = 0;
+  const pm = {
+    listVersions: async () => offered,
+    // As DSH 0.3: the plugin is switched off and unloaded first, then removing it fails.
+    updateBundle: async () => { handed += 1; plugin.dispose(); return { step: 'remove', result: { changed: true, application: 'failed', error: { code: 'operation-error' } } }; },
+  };
+  plugin = startPlugin({ extra: { pluginManager: pm, agents: idle, hmr: hmr() } });
+  // The first round after a minute, then every five; the quiet time from the load is ten minutes.
+  for (const ms of [60_000, 5 * 60_000, 5 * 60_000]) {
+    t.mock.timers.tick(ms);
+    await until(() => handed > 0);
+  }
+  assert.equal(handed, 1, 'handed over once, after the quiet time');
+  assert.equal(plugin.routes.size, 0, 'the old copy is unloaded');
+  const dir = path.join(home, 'plugin-data', 'dsh-modelgo-provider');
+  await until(() => fs.readdirSync(dir).some((f) => f.endsWith('.receipt.json')), 2000);
+  const next = startPlugin({ extra: { pluginManager: { ...pm, updateBundle: async () => assert.fail('not again') }, agents: idle, hmr: hmr() } });
+  const { value } = await next.call('updates');
+  assert.deepEqual(value.lastFailure, { version: '99.0.0', outcome: 'stopped', auto: true });
+  assert.equal(fs.readdirSync(dir).some((f) => f.endsWith('.receipt.json')), false, 'read once');
+});
+
+test('M3. the page\'s answer, sent to the copy DSH loaded meanwhile, is matched by the update\'s id', async () => {
+  fresh();
+  const pm = manager();
+  const old = startPlugin({ extra: { pluginManager: pm, agents: idle, hmr: hmr() } });
+  await old.call('updates');
+  const begun = (await old.call('updateBegin', { to: '99.0.0' })).value;
+  assert.match(begun.id, /^[a-f0-9]{16}$/);
+  old.dispose();
+  const next = startPlugin({ extra: { pluginManager: pm, agents: idle, hmr: hmr() } });
+  assert.equal((await next.call('updates')).value.lastFailure, undefined, 'nothing claimed before the answer');
+  await next.call('updateFinish', { id: 'ffffffffffffffff', to: '99.0.0', step: 'remove', application: 'failed', changed: true });
+  assert.equal((await next.call('updates')).value.lastFailure, undefined, 'another update\'s answer');
+  await next.call('updateFinish', { id: begun.id, to: '99.0.0', step: 'remove', application: 'failed', changed: true });
+  assert.deepEqual((await next.call('updates')).value.lastFailure, { version: '99.0.0', outcome: 'stopped', auto: false });
+});
+
+test('S6. a stream that cannot even be created still ends its count', async () => {
+  fresh();
+  const mock = await startMockGateway({});
+  try {
+    const plugin = startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: mock.origin } } }, extra: { pluginManager: manager(), agents: idle, hmr: hmr() } });
+    const { inner } = await plugin.adapter.bind('modelgo');
+    inner.stream = () => { throw new Error('cannot start'); };
+    const models = await plugin.adapter.listModels('modelgo');
+    const stream = plugin.adapter.stream({ provider: 'modelgo', model: models[0].id, signal: new AbortController().signal });
+    await assert.rejects(stream.next(), /cannot start/);
+    assert.notEqual((await plugin.call('updates')).value.waiting, 'busy:call');
+  } finally { mock.close(); }
+});
+
+test('12. automatic updates unavailable here: the page is told why, the switch is not offered as working', async () => {
+  fresh();
+  const plugin = startPlugin({ extra: { pluginManager: manager(), agents: idle, hmr: {} } });
+  const { value } = await plugin.call('updates');
+  assert.equal(value.autoBroken, true);
 });

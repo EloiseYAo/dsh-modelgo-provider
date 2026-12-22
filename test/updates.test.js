@@ -50,12 +50,12 @@ test('the version offered is the host\'s own pick: newest that declares a bundle
 
 test('without a host list, the registry document is read by the same rules, against the running DSH', () => {
   const doc = { versions: {
-    '0.8.0': { version: '0.8.0', dsh: { bundle: {} } },
-    '0.9.1': { version: '0.9.1', dsh: { bundle: {} }, engines: { dsh: '>=0.2.1-rc.1 <0.2.2-0 || >=0.3.0-0 <0.4.0-0' } },
-    '0.9.2': { version: '0.9.2', dsh: { bundle: {} }, engines: { dsh: '>=0.3.0-0 <0.4.0-0' } },
-    '0.9.3': { version: '0.9.3', dsh: { bundle: {} }, deprecated: 'do not use' },
+    '0.8.0': { version: '0.8.0', dsh: { bundle: { patch: './cordis.patch.yml' } } },
+    '0.9.1': { version: '0.9.1', dsh: { bundle: { patch: './cordis.patch.yml' } }, engines: { dsh: '>=0.2.1-rc.1 <0.2.2-0 || >=0.3.0-0 <0.4.0-0' } },
+    '0.9.2': { version: '0.9.2', dsh: { bundle: { patch: './cordis.patch.yml' } }, engines: { dsh: '>=0.3.0-0 <0.4.0-0' } },
+    '0.9.3': { version: '0.9.3', dsh: { bundle: { patch: './cordis.patch.yml' } }, deprecated: 'do not use' },
     '0.9.4': { version: '0.9.4' },
-    '1.0.0-rc.1': { version: '1.0.0-rc.1', dsh: { bundle: {} } },
+    '1.0.0-rc.1': { version: '1.0.0-rc.1', dsh: { bundle: { patch: './cordis.patch.yml' } } },
   } };
   assert.deepEqual(pickRegistryUpdate(doc, '0.9.0', '0.2.1-rc.4'), { version: '0.9.1' });
   assert.deepEqual(pickRegistryUpdate(doc, '0.9.0', '0.3.0-rc.4'), { version: '0.9.2' });
@@ -195,20 +195,22 @@ test('a host call that throws counts as a failure of that version', async () => 
   assert.equal(await updater.tick(), 'failed');
 });
 
-test('the version that starts next settles the update: the target records it done, the old version records it failed', async () => {
-  const pending = { pending: { from: '0.9.0', to: '0.9.1', at: T0, auto: true }, seen: '0.9.0', latest: { version: '0.9.1', via: 'host', registry: 'https://registry.example/' }, context: { dsh: '0.2.1-rc.4', mode: 'host' }, nextCheckAt: T0 + HOUR };
+test('the version that starts next does not guess from version numbers: an update left under way, without the host\'s answer, is unknown in the end', async () => {
+  const pending = { pending: { id: '00aa11bb22cc33dd', from: '0.9.0', to: '0.9.1', at: T0, auto: true }, seen: '0.9.0', latest: { version: '0.9.1', via: 'host', registry: 'https://registry.example/' }, context: { dsh: '0.2.1-rc.4', mode: 'host' }, nextCheckAt: T0 + HOUR };
   const updated = rig({ installed: '0.9.1', state: pending });
-  const view = await updated.updater.view();
-  assert.deepEqual(view.done, { from: '0.9.0', to: '0.9.1', auto: true });
-  assert.equal(view.latest, undefined, 'the version just installed is no longer offered');
-  assert.equal(view.pending, undefined);
-  await updated.updater.dismissDone();
-  assert.equal((await updated.updater.view()).done, undefined);
+  let view = await updated.updater.view();
+  assert.equal(view.done, undefined, 'not "updated automatically" without the host saying so');
+  assert.equal(view.latest, undefined, 'the version running is no longer offered');
+  assert.equal(view.pending, undefined, 'not shown as under way');
+  updated.clock.now += PENDING_STALE_MS + 1;
+  view = await updated.updater.view();
+  assert.deepEqual(view.lastFailure, { version: '0.9.1', outcome: 'unknown', auto: true });
 
-  const restored = rig({ installed: '0.9.0', state: pending });
-  assert.equal((await restored.updater.view()).failed, '0.9.1');
-  assert.equal(await restored.updater.tick(), 'failed');
-  assert.equal(restored.calls.update.length, 0);
+  const back = rig({ installed: '0.9.0', state: pending });
+  view = await back.updater.view();
+  assert.equal(view.lastFailure, undefined, 'not "kept" either');
+  assert.equal(await back.updater.tick(), 'running', 'nothing else until it is settled');
+  assert.equal(back.calls.update.length, 0);
 });
 
 test('an update made elsewhere (Plugins page, dsh plugin) is still said once, as not automatic', async () => {
@@ -218,19 +220,17 @@ test('an update made elsewhere (Plugins page, dsh plugin) is still said once, as
 
 test('the page\'s own update: begun, then refused before anything changed, is recorded as failed and not retried', async () => {
   const { updater } = rig();
-  await updater.check();
-  await updater.begin('0.9.1', { auto: false });
+  const { id } = await updater.begin('0.9.1', { auto: false, look: await updater.check({ force: true }) });
   assert.equal(await updater.tick(), 'running', 'no automatic update beside the page\'s');
-  await assert.rejects(updater.begin('0.9.1', { auto: false }), { code: 'BUSY' });
-  await updater.finish('0.9.1', { result: { application: 'failed', error: { code: 'invalid-spec' } } });
+  await assert.rejects(updater.begin('0.9.1', { auto: false, look: await updater.check({ force: true }) }), { code: 'BUSY' });
+  await updater.finish('0.9.1', { result: { application: 'failed', changed: false, error: { code: 'invalid-spec' } } }, { id });
   assert.equal((await updater.view()).failed, '0.9.1');
   assert.equal(await updater.tick(), 'failed');
 });
 
 test('an update begun and never reported holds nothing up for long', async () => {
   const { updater, clock, calls } = rig();
-  await updater.check();
-  await updater.begin('0.9.1', { auto: false });
+  await updater.begin('0.9.1', { auto: false, look: await updater.check({ force: true }) });
   clock.now += PENDING_STALE_MS + 1;
   assert.equal(await updater.tick(), 'failed', 'it counts as failed, so not retried at once either');
   clock.now += RETRY_AFTER_MS;
@@ -239,7 +239,7 @@ test('an update begun and never reported holds nothing up for long', async () =>
 });
 
 test('DSH 0.2.1 (no version list): the registry answers, the page only hints, nothing is updated', async () => {
-  const doc = { versions: { '0.9.1': { version: '0.9.1', dsh: { bundle: {} }, engines: { dsh: '>=0.2.1-rc.1 <0.2.2-0' } } } };
+  const doc = { versions: { '0.9.1': { version: '0.9.1', dsh: { bundle: { patch: './cordis.patch.yml' } }, engines: { dsh: '>=0.2.1-rc.1 <0.2.2-0' } } } };
   let reads = 0;
   const { updater, calls } = rig({ manager: null, registry: async () => { reads += 1; return doc; } });
   assert.equal(updater.mode(), 'registry');
