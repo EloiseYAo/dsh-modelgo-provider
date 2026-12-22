@@ -1235,9 +1235,9 @@ window.__ModuleLoader__.load({
 
       /* prices in the model rows: columns line up from row to row */
       .mgo-item-main{display:flex;flex:1 1 0;align-items:center;gap:10px;min-width:0}
-      .mgo-facts{display:grid;grid-auto-flow:column;grid-template-columns:52px 150px 92px 40px 36px;align-items:center;justify-items:end;gap:10px;margin-left:auto}
-      .mgo-facts.go{grid-template-columns:52px 150px 92px 40px max-content 36px}
-      .mgo-facts>.mgo-vis{justify-self:start}
+      .mgo-facts{display:grid;grid-auto-flow:column;grid-template-columns:76px 150px 92px 40px 36px;align-items:center;justify-items:end;gap:10px;margin-left:auto}
+      .mgo-facts.go{grid-template-columns:76px 150px 92px 40px max-content 36px}
+      .mgo-facts>.mgo-vis{justify-self:start;white-space:nowrap}
       .mgo-facts>.mgo-disc-cell{justify-self:center}
       .mgo-pcell{display:flex;flex-direction:column;align-items:flex-end;min-width:0;line-height:1.3}
       .mgo-was{font-size:11px;color:var(--mgo-ink3);text-decoration:line-through;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -1246,8 +1246,16 @@ window.__ModuleLoader__.load({
       .mgo-peak-now{padding:0 6px;border-radius:5px;background:var(--mgo-warn-soft);color:var(--mgo-warn);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
       .mgo-disc-cell{display:flex;justify-content:center}
       .mgo-facts .mgo-disc{padding:1px 8px;font-size:11.5px}
+      /* Dozens of badges in one scrolling list: no backdrop filter each, the glass is drawn by the gradient and edges alone. */
+      .mgo-disc.lite{-webkit-backdrop-filter:none;backdrop-filter:none}
+      .mgo-disc.lite.clear{background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(236,243,255,.9))}
+      body[data-ds-dark-theme] .mgo-disc.lite.clear{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.08))}
+      .mgo-disc.lite.band::before{animation:none;display:none}
       .mgo-facts .mgo-disc small{font-size:10px}
       .mgo-item .mgo-go{height:26px;padding:0 9px;font-size:12px}
+      /* A long list holds one row per model: a backdrop blur per row (button, tile) makes Chrome drop
+         paint tiles while scrolling, so rows keep the glass gradients without sampling the backdrop. */
+      .mgo-item :is(.mgo-btn,.mgo-glass-tile,.mgo-disc,.mgo-tag-btn){-webkit-backdrop-filter:none;backdrop-filter:none}
       .mgo-tag-btn{display:inline-flex;align-items:center;gap:3px;border:0;font:inherit;font-size:11px;cursor:pointer}
       .mgo-tag-btn:hover{color:var(--mgo-ink)}
       .mgo-item-sub{display:flex;flex-basis:100%;flex-wrap:wrap;gap:4px 10px;margin:-6px 0 6px 36px;font-size:12px;color:var(--mgo-ink3);font-variant-numeric:tabular-nums}
@@ -1264,13 +1272,13 @@ window.__ModuleLoader__.load({
       /* Narrower: the struck-out official price goes first, then the context; badge and switch stay. */
       @container mgo (max-width:760px){
         .mgo-facts .mgo-was{display:none}
-        .mgo-facts{grid-template-columns:52px 104px 92px 40px 36px}
-        .mgo-facts.go{grid-template-columns:52px 104px 92px 40px max-content 36px}
+        .mgo-facts{grid-template-columns:76px 104px 92px 40px 36px}
+        .mgo-facts.go{grid-template-columns:76px 104px 92px 40px max-content 36px}
       }
       @container mgo (max-width:660px){
         .mgo-facts>.mgo-context{display:none}
-        .mgo-facts{grid-template-columns:52px 104px 92px 36px}
-        .mgo-facts.go{grid-template-columns:52px 104px 92px max-content 36px}
+        .mgo-facts{grid-template-columns:76px 104px 92px 36px}
+        .mgo-facts.go{grid-template-columns:76px 104px 92px max-content 36px}
       }
 
       /* discount badges: four tiers from the logo band */
@@ -1424,9 +1432,10 @@ window.__ModuleLoader__.load({
     const GlassLens = () => h('span', { className: 'mgo-lens mgo-lq', 'aria-hidden': true });
 
     /** A discount against the official price, in the tier's colours; nothing when there is none. */
-    function DiscountBadge({ t, discount, title }) {
+    function DiscountBadge({ t, discount, title, lite }) {
       if (!discount) return null;
-      return h('span', { className: `mgo-disc mgo-lq ${discount.tier}`, title, 'aria-label': t.discLabel(discount) },
+      // `lite` in long lists: the same tiers and glass, without the refracting lens, which costs a filter per badge.
+      return h('span', { className: `mgo-disc${lite ? ' lite' : ' mgo-lq'} ${discount.tier}`, title, 'aria-label': t.discLabel(discount) },
         t.discText(discount), t.discSub(discount) ? h('small', null, t.discSub(discount)) : null);
     }
 
@@ -1906,7 +1915,7 @@ window.__ModuleLoader__.load({
         h('span', { className: `mgo-facts${start ? ' go' : ''}` },
           h('span', { className: 'mgo-vis' }, m.image ? h('span', { className: 'mgo-tag plain' }, t.vision) : null),
           h(PriceCell, { t, facts }),
-          h('span', { className: 'mgo-disc-cell' }, h(DiscountBadge, { t, discount, title: source })),
+          h('span', { className: 'mgo-disc-cell' }, h(DiscountBadge, { t, discount, title: source, lite: true })),
           h('span', { className: 'mgo-context', title: t.context(tokens(m.contextWindow)) }, tokens(m.contextWindow)),
           start ? h('button', { type: 'button', className: 'mgo-btn mgo-go', 'aria-label': t.startWithLabel(m.id), onClick: () => onStart(m.id) }, t.startWith) : null,
           h('input', { id: switchId, type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.modelSwitch(m.id), checked: shown, disabled: locked, onChange: toggle })),
@@ -2130,7 +2139,7 @@ window.__ModuleLoader__.load({
         return h('label', { key: id, className: 'mgo-pick' },
           h(Logo, { family: familyOf(id), id, size: 28 }), h('span', { className: 'mgo-grow' }, label,
             discount ? h('small', { className: 'mgo-pick-price' }, h('span', { className: 'mgo-was', title: source }, t.priceCell(unit(off.input, cur), unit(off.output, cur))), ' ', t.priceCell(unit(discount.input, cur), unit(discount.output, cur))) : null),
-          discount ? h(DiscountBadge, { t, discount, title: source }) : null,
+          discount ? h(DiscountBadge, { t, discount, title: source, lite: true }) : null,
           h('input', { type: 'radio', name: 'mgo-image-model', value: id, checked: model === id, onChange: () => image.pick(id) }));
       };
       return [
