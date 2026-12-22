@@ -24,6 +24,23 @@ const withMock = (options, run) => async () => {
   fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
   try { await run(mock); } finally { mock.close(); }
 };
+const usageFile = () => path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'usage-modelgo.jsonl');
+const settle = () => new Promise((done) => setTimeout(done, 30));
+/**
+ * Wait until the usage file holds `n` whole lines and no write holds its lock: the plugin
+ * writes in the background, and a fixed pause was too short on a slow CI runner (Node 22).
+ */
+const written = async (n) => {
+  const until = Date.now() + 5000;
+  for (;;) {
+    let text = '';
+    try { text = fs.readFileSync(usageFile(), 'utf8'); } catch { /* not yet */ }
+    if (text.split('\n').length - 1 >= n && !fs.existsSync(`${usageFile()}.lock`)) return;
+    if (Date.now() > until) throw new Error(`the usage file did not reach ${n} line(s): ${JSON.stringify(text)}`);
+    await new Promise((done) => setTimeout(done, 5));
+  }
+};
+
 const at = (mock, extra = {}, rest = {}) => ({ sites: { modelgo: { baseURL: mock.origin, ...extra } }, ...rest });
 const pickerOf = async (plugin) => (await plugin.adapter.listModels('modelgo')).map((m) => `${m.id}|${m.name}`);
 
@@ -354,7 +371,7 @@ test('models carry the site\'s list price once the catalog is read, and the cata
 test('with the catalog out of reach, the usage page and the session tab say so, not that a model has no price', withMock({ catalog: null }, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 5 } });
-  await settle();
+  await written(1);
   assert.equal((await plugin.call('usage', { range: 'today' })).value.catalog, 'unavailable');
   assert.equal((await plugin.call('sessionUsage', { sessionId: 'sess-1' })).value.catalog, 'unavailable');
 }));
@@ -417,7 +434,7 @@ test('a model the website keeps off its list but serves to coding tools gets its
   // A call with it is priced on the usage page, and not counted against official prices.
   await plugin.call('pricing');
   await chatOnce(plugin, { model: 'deepseek-v4.1-flash', sessionId: 'sess-h', usage: { inputTokens: 3400, outputTokens: 260, cacheReadTokens: 40000, cacheWriteTokens: 0 } });
-  await settle();
+  await written(1);
   const usage = (await plugin.call('usage', { range: 'today' })).value;
   assert.equal(usage.total.unpriced, 0);
   assert.ok(Math.abs(usage.total.cost - (3400 * 0.0672 + 40000 * 0.0013 + 260 * 0.2687) / 1e6) < 1e-9, 'priced at its own rate');
@@ -453,8 +470,6 @@ const chatOnce = async (plugin, { model = 'gpt-5', sessionId = 'sess-1', usage, 
   } catch (error) { if (!fail) throw error; }
   return chunks;
 };
-const usageFile = () => path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'usage-modelgo.jsonl');
-const settle = () => new Promise((done) => setTimeout(done, 30));
 
 test('each finished call is recorded with its estimate; nothing of the conversation is kept', withMock({}, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
@@ -463,7 +478,7 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   assert.deepEqual(chunks.map((c) => c.type), ['text-delta', 'usage', 'finish'], 'the stream passes through untouched');
   await chatOnce(plugin, { model: 'claude-sonnet-5', sessionId: 'sess-2', usage: { inputTokens: 10, outputTokens: 5 }, purpose: 'title' });
   await chatOnce(plugin, { model: 'gpt-5', usage: undefined });
-  await settle();
+  await written(2);
   const lines = fs.readFileSync(usageFile(), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.equal(lines.length, 2, 'a call that reports no usage is not counted');
   assert.deepEqual(Object.keys(lines[0]).sort(), ['c', 'cr', 'cw', 'd', 'ft', 'i', 'm', 'o', 's', 't'], 'counts, estimate and timing only');
@@ -516,7 +531,7 @@ test('each call keeps its timing; a failed or stopped one is recorded with its k
   await chatOnce(plugin, { model: 'claude-sonnet-5', finish: { kind: 'error', failure: { code: 'TRANSPORT', message: 'socket hang up at 10.0.0.1' } } });
   await chatOnce(plugin, { model: 'claude-sonnet-5', finish: { kind: 'error', failure: { code: 'a message, not a code', message: 'x' } } });
   await chatOnce(plugin, { model: 'gpt-5', stopAfter: 1 });
-  await settle();
+  await written(5);
   const text = fs.readFileSync(usageFile(), 'utf8');
   const lines = text.trim().split('\n').map((l) => JSON.parse(l));
   assert.equal(lines.length, 5, 'failed and stopped calls count, with or without usage');
@@ -543,7 +558,7 @@ test('each call keeps its timing; a failed or stopped one is recorded with its k
 test('a custom range reaches the summary', withMock({}, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 5 } });
-  await settle();
+  await written(1);
   const today = new Date();
   const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const { value } = await plugin.call('usage', { range: 'custom', from: day, to: day });
@@ -555,7 +570,7 @@ test('a custom range reaches the summary', withMock({}, async (mock) => {
 test('a call made before prices were read is priced when the page asks', withMock({}, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   await chatOnce(plugin, { usage: { inputTokens: 1_000_000, outputTokens: 0 } });
-  await settle();
+  await written(1);
   assert.equal(JSON.parse(fs.readFileSync(usageFile(), 'utf8')).c, undefined);
   assert.equal((await plugin.call('usage')).value.total.cost, 1.25);
 }));
