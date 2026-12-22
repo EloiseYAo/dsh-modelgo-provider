@@ -57,12 +57,13 @@ test('both languages say the same things', () => {
   assert.deepEqual(keys('ZH'), keys('EN'));
 });
 
-test('the page is the top block and five tabs, opening on usage; without the plugin\'s own calls it is the top block alone', async () => {
-  for (const [lang, labels] of [['zh', ['用量', '模型', '生图', '价格', '自检']], ['en', ['Usage', 'Models', 'Images', 'Prices', 'Self-check']]]) {
+test('the page is the top block and four tabs, opening on usage; without the plugin\'s own calls it is the top block alone', async () => {
+  for (const [lang, labels] of [['zh', ['用量', '模型', '生图', '自检']], ['en', ['Usage', 'Models', 'Images', 'Self-check']]]) {
     const { page } = await open({ lang, answer: host() });
     const tabs = page.find((n) => n.props.role === 'tab');
     assert.deepEqual(tabs.map((n) => n.children.join('')), labels);
-    assert.deepEqual(tabs.map((n) => n.props.tabIndex), [0, -1, -1, -1, -1]);
+    assert.deepEqual(tabs.map((n) => n.props.tabIndex), [0, -1, -1, -1]);
+    assert.equal(panel(page, 'cost'), undefined, 'prices live on the Models tab now');
     assert.equal(panel(page, 'usage').props.hidden, false, lang);
     assert.equal(button(page, /^(价格表|Price list)$/), undefined, 'no price-list button');
     assert.doesNotMatch(page.text(), /返回用量|Back to usage/);
@@ -81,7 +82,7 @@ test('tabs follow the arrow keys', async () => {
   assert.equal(selected(), 'Models');
   await press('ArrowRight');
   assert.equal(selected(), 'Images');
-  assert.deepEqual(['usage', 'models', 'image', 'cost', 'check'].map((id) => panel(page, id).props.hidden), [true, true, false, true, true]);
+  assert.deepEqual(['usage', 'models', 'image', 'check'].map((id) => panel(page, id).props.hidden), [true, true, false, true]);
   await press('End');
   await press('ArrowRight');
   assert.equal(selected(), 'Usage');
@@ -127,7 +128,7 @@ test('without a key the page opens on setting one; the top block says it is not 
   const none = async () => ({ ok: false, error: { message: 'MISSING_CREDENTIAL' } });
   const { page } = await open({ lang: 'zh', answer: host({ account: { key: { set: false } } }), discover: none });
   const tabs = page.find((n) => n.props.role === 'tab');
-  assert.deepEqual(tabs.map((n) => n.children.join('')), ['开始使用', '用量', '模型', '生图', '价格', '自检']);
+  assert.deepEqual(tabs.map((n) => n.children.join('')), ['开始使用', '用量', '模型', '生图', '自检']);
   assert.equal(panel(page, 'setup').props.hidden, false);
   assert.equal(within(panel(page, 'setup'), (n) => n.props.id === 'mgo-key').length, 1, 'the field is in the setup tab');
   assert.equal(page.find((n) => n.props.id === 'mgo-key').length, 1, 'and only there');
@@ -175,8 +176,21 @@ test('vendor marks at the top sit on the same tile, each in its own colour', asy
     assert.equal(mark.props.style.width, marks[0].props.style.width);
   }
   const svgs = marks.map((mark) => decodeURIComponent(within(mark, (n) => n.type === 'img')[0].props.src));
-  assert.ok(svgs.some((svg) => svg.includes('fill="#10a37f"')), 'a white mark takes its vendor colour');
+  assert.ok(svgs.some((svg) => svg.includes('fill="#000"')), 'OpenAI\'s mark is black, as OpenAI draws it');
   assert.ok(svgs.every((svg) => !svg.includes('fill="#fff"')), 'no white mark on the light tile');
+});
+
+test('every vendor mark sits on the same white square: none on a block of colour, GPT\'s black, in the rows and series heads too', async () => {
+  const ids = ['claude-a', 'gpt-a', 'mimo-a', 'grok-a', 'deepseek-a', 'unknown-model'];
+  const { page } = await open({ lang: 'zh', answer: host({ models: { models: ids.map((id) => model(id)), showNew: true, untouched: true, pinned: 0, writable: true } }) });
+  // Searching unfolds every series that has a match.
+  page.find((n) => n.type === 'input' && n.props.type === 'search')[0].props.onChange({ target: { value: '-' } });
+  await page.settle();
+  const logos = page.find((n) => /^mgo-logo/.test(n.props.className ?? ''));
+  assert.ok(logos.length > ids.length);
+  for (const logo of logos) assert.equal(logo.props.style.background, undefined, logo.props.className);
+  const gpt = logos.map((logo) => within(logo, (n) => n.type === 'img')[0]).filter(Boolean).map((img) => decodeURIComponent(img.props.src)).filter((svg) => svg.includes('M9.205 8.658'));
+  assert.ok(gpt.length >= 2 && gpt.every((svg) => svg.includes('fill="#000"')), 'GPT in black everywhere it appears');
 });
 
 test('every model has a mark, and one nobody here knows is still listed', async () => {
@@ -460,19 +474,54 @@ test('pictures of a finished turn stay under its reply', async () => {
 const { CATALOG } = await import('../scripts/mock-gateway.mjs');
 const { parseCatalog, estimateCall } = await import('../lib/pricing.js');
 const TABLE = (() => { const { prices } = parseCatalog(CATALOG); return { enabled: true, url: 'http://mock/api/v1/catalog/models', fetchedAt: 1_766_000_000_000, currency: 'USD', prices, unpriced: [{ id: 'gpt-image-2', reason: 'per_call' }, { id: 'odd-one', reason: 'unlisted' }], keyed: true }; })();
+/** A Host serving every model the price table knows, with that table as its price list. */
+const pricedHost = (pricing, more = {}) => host({ pricing, models: { models: Object.keys(pricing.prices).map((id) => model(id, { price: pricing.prices[id] })), showNew: true, untouched: true, pinned: 0, writable: true }, ...more });
+/** The Models tab with every series unfolded: "By discount" lists them all in one list. */
+const openModels = async (options) => {
+  const opened = await open(options);
+  const sort = opened.page.find((n) => n.type === 'button' && /mgo-sort/.test(n.props.className ?? ''))[0];
+  if (sort) sort.props.onClick();
+  // Without discounts there is no sort; a search unfolds every series with a match.
+  else opened.page.find((n) => n.type === 'input' && n.props.type === 'search')[0].props.onChange({ target: { value: '-' } });
+  await opened.page.settle();
+  return opened;
+};
+const rowOf = (page, id) => page.find((n) => /^mgo-item\b/.test(n.props.className ?? '') && n.type === 'li' && within(n, (m) => m.props.className === 'mgo-name' && m.props.title === id).length)[0];
+const textOf = (node) => (Array.isArray(node) ? node.map(textOf).join(' ') : node && typeof node === 'object' ? textOf(node.children) : typeof node === 'string' || typeof node === 'number' ? String(node) : '').replace(/\s+/g, ' ').trim();
 
-test('the Costs tab says the figures are list-price estimates, in both languages', async () => {
-  for (const [lang, note, reason] of [['zh', /金额按官网标价估算，不是实际账单；实际以 ModelGo 账单为准/, /按次计费/], ['en', /Estimated at list prices, not your actual bill\. Your ModelGo bill is what counts/, /Billed per call/]]) {
-    const { page } = await open({ lang, answer: host({ pricing: TABLE }) });
-    const text = within(panel(page, 'cost'), () => true).length && page.text();
+test('the Models tab says where prices come from in one line, with the explanation folded away; nothing is lost from the old Prices tab', async () => {
+  const served = { ...TABLE, prices: { ...TABLE.prices }, unpriced: TABLE.unpriced };
+  const answer = host({ pricing: served, models: { models: [...Object.keys(TABLE.prices).map((id) => model(id, { price: TABLE.prices[id] })), model('gpt-image-2'), model('odd-one')], showNew: true, untouched: true, pinned: 0, writable: true } });
+  for (const [lang, note, reason, count] of [['zh', /金额按官网标价估算，不是实际账单；实际以 ModelGo 账单为准/, /按次计费/, /USD · 4 \/ 6 个模型有价格 · 读取于 /], ['en', /Estimated at list prices, not your actual bill\. Your ModelGo bill is what counts/, /Billed per call/, /USD · 4 of 6 models priced · read /]]) {
+    const { page } = await open({ lang, answer });
+    page.find((n) => n.type === 'input' && n.props.type === 'search')[0].props.onChange({ target: { value: '-' } });
+    await page.settle();
+    const models = panel(page, 'models');
+    const bar = within(models, (n) => n.props.className === 'mgo-pricebar')[0];
+    assert.ok(bar, `${lang}: the price line is on the Models tab`);
+    assert.match(textOf(bar), count, lang);
+    assert.ok(within(bar, (n) => n.type === 'button' && /重新读取价格|Read prices again/.test(textOf(n))).length, `${lang}: read the prices again from here`);
+    const about = within(bar, (n) => n.type === 'details')[0];
+    assert.ok(about && !about.props.open, `${lang}: the explanation is folded`);
+    const text = textOf(about);
     assert.match(text, note, lang);
-    assert.match(text, reason, lang);
     assert.match(text, /70%/, lang);
     assert.match(text, /feedback@modelgo\.com/, lang);
-    assert.match(text, /long-context-demo/, `${lang}: banded models are listed`);
-    assert.match(text, lang === 'zh' ? /周一至周五，北京时间）/ : /Mon–Fri, Beijing time, UTC\+8\)/, `${lang}: the days and time zone of peak hours are named in words`);
-    assert.doesNotMatch(text, /Asia\/Shanghai/, `${lang}: not the zone's internal name`);
     assert.match(text, lang === 'zh' ? /法定节假日不单独处理/ : /public holidays are not treated apart/, lang);
+    // A model without a price says so in its row; why is in the hover hint.
+    const none = within(models, (n) => /mgo-nop/.test(n.props.className ?? ''));
+    assert.equal(none.length, 2, lang);
+    assert.ok(none.some((n) => reason.test(n.props.title)), `${lang}: the reason is the hint`);
+    // Banded and peak prices are still there: the peak line under the row, the bands behind "Banded".
+    const opened = await openModels({ lang, answer });
+    const long = rowOf(opened.page, 'long-context-demo');
+    const toggle = within(long, (n) => n.type === 'button' && n.props['aria-expanded'] === false)[0];
+    toggle.props.onClick();
+    await opened.page.settle();
+    const bands = textOf(within(rowOf(opened.page, 'long-context-demo'), (n) => n.props.className === 'mgo-item-rules')[0]);
+    assert.match(bands, lang === 'zh' ? /按上下文分档 0–128K：\$2 \/ \$8 按上下文分档 128K以上：\$4 \/ \$16/ : /0–128K: \$2 \/ \$8 .*128K\+: \$4 \/ \$16/, lang);
+    assert.match(textOf(within(rowOf(opened.page, 'peak-demo'), (n) => n.props.className === 'mgo-item-sub')[0]), lang === 'zh' ? /周一至周五|工作日/ : /weekdays/, lang);
+    assert.doesNotMatch(opened.page.text(), /Asia\/Shanghai/, `${lang}: not the zone's internal name`);
   }
   const off = await open({ answer: host({ pricing: { enabled: false } }) });
   assert.match(off.page.text(), /switched off/);
@@ -493,17 +542,17 @@ test('a catalog that cannot be read is explained in words; the hint has the code
 });
 
 test('a peak time zone is named in words: Beijing time, a fixed offset, or the zone itself', async () => {
-  const zones = { ...TABLE, prices: { a: { currency: 'USD', input: 1, output: 1, cacheRead: 0, cacheWrite: 0, peaks: [
+  const zones = { ...TABLE, prices: { 'zone-a': { currency: 'USD', input: 1, output: 1, cacheRead: 0, cacheWrite: 0, peaks: [
     { start: 540, end: 720, timeZone: 'Asia/Tokyo', days: ['mon'], input: 2, output: 2, cacheRead: 0, cacheWrite: 0, label: 'tokyo' },
     { start: 540, end: 720, timeZone: 'UTC', days: ['mon'], input: 2, output: 2, cacheRead: 0, cacheWrite: 0, label: 'utc' },
     { start: 540, end: 720, timeZone: 'America/New_York', days: ['sat', 'sun'], input: 2, output: 2, cacheRead: 0, cacheWrite: 0, label: 'ny' },
   ] } }, unpriced: [] };
-  const zh = (await open({ lang: 'zh', answer: host({ pricing: zones }) })).page.text();
-  assert.match(zh, /tokyo（周一，UTC\+9 时间）/);
-  assert.match(zh, /utc（周一，UTC 时间）/);
-  assert.match(zh, /ny（周六、周日，America\/New_York 时间）/, 'a zone with summer time keeps its name');
-  const en = (await open({ lang: 'en', answer: host({ pricing: zones }) })).page.text();
-  assert.match(en, /tokyo \(Mon, UTC\+9 time\)/);
+  const zh = (await openModels({ lang: 'zh', answer: pricedHost(zones) })).page.text();
+  assert.match(zh, /周一 09:00–12:00 高峰 \$2 \/ \$2（UTC\+9 时间）/);
+  assert.match(zh, /周一 09:00–12:00 高峰 \$2 \/ \$2（UTC 时间）/);
+  assert.match(zh, /周六、周日 09:00–12:00 高峰 \$2 \/ \$2（America\/New_York 时间）/, 'a zone with summer time keeps its name');
+  const en = (await openModels({ lang: 'en', answer: pricedHost(zones) })).page.text();
+  assert.match(en, /Peak hours Mon 09:00–12:00: \$2 \/ \$2 \(UTC\+9 time\)/);
 });
 
 test('the price source is named, not shown as an address', async () => {
@@ -528,8 +577,8 @@ test('the price source is named, not shown as an address', async () => {
 
 test('a model row shows its list price per million tokens', async () => {
   const { page } = await open({ answer: host({ models: { models: [model('gpt-5', { price: TABLE.prices['gpt-5'] }), model('b')], showNew: true, untouched: true, pinned: 0, writable: true } }) });
-  const cells = page.find((n) => n.props.className === 'mgo-price');
-  assert.deepEqual(cells.map((n) => n.children.join('')), ['$1.25 / $10']);
+  const cells = page.find((n) => n.props.className === 'mgo-pcell' && within(n, (m) => m.props.className === 'mgo-now').length);
+  assert.deepEqual(cells.map((n) => textOf(n)), ['$1.25 / $10'], 'from the model list, before or without the price list');
   assert.match(cells[0].props.title, /cache read \$0\.125/);
 });
 
@@ -619,7 +668,7 @@ test('the sidebar entry is "ModelGo" and opens the whole page on usage', async (
     const { slots, page } = await openUsage({ lang, answer: usageHost() });
     assert.equal(slots.get(ENTRY).options.label(), 'ModelGo');
     assert.doesNotMatch(page.text(), /ModelGo 用量|ModelGo usage/, 'the tab is the title');
-    assert.equal(page.find((n) => n.props.role === 'tab').length, 5, lang);
+    assert.equal(page.find((n) => n.props.role === 'tab').length, 4, lang);
     assert.equal(page.find((n) => n.props['aria-selected'] === true)[0].props.id, 'mgo-tab-usage');
     assert.equal(page.find((n) => n.props.className === 'mgo-hero').length, 1, 'the top block is there');
   }
@@ -1060,16 +1109,13 @@ const WITH_OFFICIAL = {
     }).filter(Boolean)),
   },
 };
-const rowOf = (page, id) => page.find((n) => n.props.className === 'mgo-prow' && within(n, (m) => m.type === 'strong' && m.children.join('') === id).length)[0];
-const textOf = (node) => (Array.isArray(node) ? node.map(textOf).join(' ') : node && typeof node === 'object' ? textOf(node.children) : typeof node === 'string' || typeof node === 'number' ? String(node) : '').replace(/\s+/g, ' ').trim();
 
-test('the price list shows the peak price, marked, for a model in its peak window without a discount', async () => {
-  const { page } = await open({ lang: 'zh', answer: host({ pricing: { ...WITH_OFFICIAL, peakNow: { 'claude-sonnet-5': { input: 6, output: 30 } } } }) });
+test('a model row shows the peak price, marked, for a model in its peak window without a discount', async () => {
+  const { page } = await openModels({ lang: 'zh', answer: pricedHost({ ...WITH_OFFICIAL, peakNow: { 'claude-sonnet-5': { input: 6, output: 30 } } }) });
   const row = textOf(rowOf(page, 'claude-sonnet-5'));
-  assert.match(row, /\$6 \/ \$30/);
-  assert.match(row, /高峰价/);
-  assert.doesNotMatch(row, /官方/, 'still no struck-out price or badge');
-  assert.doesNotMatch(textOf(rowOf(page, 'gpt-5')), /高峰价/, 'other rows unchanged');
+  assert.match(row, /高峰 \$6 \/ \$30/);
+  assert.equal(within(rowOf(page, 'claude-sonnet-5'), (n) => /mgo-was|mgo-disc /.test(n.props.className ?? '')).length, 0, 'still no struck-out price or badge');
+  assert.doesNotMatch(textOf(rowOf(page, 'gpt-5')), /高峰/, 'other rows unchanged');
 });
 
 const NO_PEAK_DEMO_OFFICIAL = { ...WITH_OFFICIAL, official: { ...WITH_OFFICIAL.official, models: Object.fromEntries(Object.entries(WITH_OFFICIAL.official.models).filter(([id]) => id !== 'peak-demo')) } };
@@ -1078,71 +1124,72 @@ const PEAK_RULE_ZH = '工作日 09:00–12:00、14:00–18:00 高峰 ×2（北�
 const PEAK_RULE_EN = 'Peak hours weekdays 09:00–12:00, 14:00–18:00: ×2 (Beijing time, UTC+8)';
 
 test('a discounted model in its peak window keeps the usual price, the struck-out price and the badge, and says what it costs now', async () => {
-  const { page } = await open({ lang: 'zh', answer: host({ pricing: { ...WITH_OFFICIAL, peakNow: PEAK_DEMO_NOW } }) });
+  const { page } = await openModels({ lang: 'zh', answer: pricedHost({ ...WITH_OFFICIAL, peakNow: PEAK_DEMO_NOW }) });
   const row = rowOf(page, 'peak-demo');
-  assert.match(textOf(row), /官方 /);
+  assert.ok(within(row, (n) => n.props.className === 'mgo-was').length, 'the struck-out official price stays');
   assert.ok(within(row, (n) => /mgo-disc /.test(n.props.className ?? '')).length, 'the badge stays');
-  assert.match(textOf(within(row, (n) => n.props.className === 'mgo-now')[0]), /^\$0\.5 \/ \$2$/, 'the usual price stays the main price');
+  assert.match(textOf(within(row, (n) => n.props.className === 'mgo-now')[0]), /^高峰 ×2 \$0\.5 \/ \$2$/, 'the usual price stays the main price, marked as peak now');
   assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-peak-now')[0]), '现在是高峰时段：$1 / $4');
-  assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-prow-peak')[0]), PEAK_RULE_ZH);
-  const en = await open({ lang: 'en', answer: host({ pricing: { ...WITH_OFFICIAL, peakNow: PEAK_DEMO_NOW } }) });
+  assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-item-sub')[0]), `${PEAK_RULE_ZH} 现在是高峰时段：$1 / $4`);
+  const en = await openModels({ lang: 'en', answer: pricedHost({ ...WITH_OFFICIAL, peakNow: PEAK_DEMO_NOW }) });
   assert.equal(textOf(within(rowOf(en.page, 'peak-demo'), (n) => n.props.className === 'mgo-peak-now')[0]), 'Peak hours now: $1 / $4');
-  assert.equal(textOf(within(rowOf(en.page, 'peak-demo'), (n) => n.props.className === 'mgo-prow-peak')[0]), PEAK_RULE_EN);
+  assert.equal(textOf(within(rowOf(en.page, 'peak-demo'), (n) => n.props.className === 'mgo-item-sub')[0]), `${PEAK_RULE_EN} Peak hours now: $1 / $4`);
+  assert.match(textOf(within(rowOf(en.page, 'peak-demo'), (n) => n.props.className === 'mgo-now')[0]), /^peak ×2 /);
 });
 
 test('a discounted model outside its peak window shows the discount and its peak hours in a small line', async () => {
   for (const [lang, rule] of [['zh', PEAK_RULE_ZH], ['en', PEAK_RULE_EN]]) {
-    const { page } = await open({ lang, answer: host({ pricing: WITH_OFFICIAL }) });
+    const { page } = await openModels({ lang, answer: pricedHost(WITH_OFFICIAL) });
     const row = rowOf(page, 'peak-demo');
     assert.ok(within(row, (n) => /mgo-disc /.test(n.props.className ?? '')).length);
-    assert.match(textOf(row), lang === 'zh' ? /官方 / : /Official /);
-    assert.equal(within(row, (n) => n.props.className === 'mgo-peak-now').length, 0, 'nothing about now');
-    assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-prow-peak')[0]), rule);
-    assert.equal(within(rowOf(page, 'gpt-5'), (n) => n.props.className === 'mgo-prow-peak').length, 0, 'no line for a model without peak hours');
+    assert.ok(within(row, (n) => n.props.className === 'mgo-was').length);
+    assert.equal(within(row, (n) => /mgo-peak-now|mgo-peak-chip/.test(n.props.className ?? '')).length, 0, 'nothing about now');
+    assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-item-sub')[0]), rule);
+    assert.equal(within(rowOf(page, 'gpt-5'), (n) => n.props.className === 'mgo-item-sub').length, 0, 'no line for a model without peak hours');
   }
 });
 
 test('a model with peak hours and no discount: the peak price, marked, in its window; the usual price and the peak line outside', async () => {
-  for (const [lang, rule, mark] of [['zh', PEAK_RULE_ZH, '高峰价'], ['en', PEAK_RULE_EN, 'peak']]) {
-    const inPeak = await open({ lang, answer: host({ pricing: { ...NO_PEAK_DEMO_OFFICIAL, peakNow: PEAK_DEMO_NOW } }) });
+  for (const [lang, rule, mark, now] of [['zh', PEAK_RULE_ZH, '高峰 ×2', '现在是高峰时段：$1 / $4'], ['en', PEAK_RULE_EN, 'peak ×2', 'Peak hours now: $1 / $4']]) {
+    const inPeak = await openModels({ lang, answer: pricedHost({ ...NO_PEAK_DEMO_OFFICIAL, peakNow: PEAK_DEMO_NOW }) });
     const row = rowOf(inPeak.page, 'peak-demo');
-    assert.match(textOf(within(row, (n) => n.props.className === 'mgo-now')[0]), new RegExp(`^\\$1 / \\$4 ${mark}$`));
-    assert.equal(within(row, (n) => /mgo-disc |mgo-was|mgo-peak-now/.test(n.props.className ?? '')).length, 0);
-    assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-prow-peak')[0]), rule);
-    const calm = await open({ lang, answer: host({ pricing: NO_PEAK_DEMO_OFFICIAL }) });
+    assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-now')[0]), `${mark} $1 / $4`);
+    assert.equal(within(row, (n) => /mgo-disc |mgo-was/.test(n.props.className ?? '')).length, 0);
+    assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-item-sub')[0]), `${rule} ${now}`);
+    const calm = await openModels({ lang, answer: pricedHost(NO_PEAK_DEMO_OFFICIAL) });
     const quiet = rowOf(calm.page, 'peak-demo');
     assert.match(textOf(within(quiet, (n) => n.props.className === 'mgo-now')[0]), /^\$0\.5 \/ \$2$/);
-    assert.equal(textOf(within(quiet, (n) => n.props.className === 'mgo-prow-peak')[0]), rule);
+    assert.equal(textOf(within(quiet, (n) => n.props.className === 'mgo-item-sub')[0]), rule);
   }
 });
 
-test('the price list: official price struck out, ModelGo price, a badge in its tier, none without a cheaper official price', async () => {
-  const { page } = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }) });
+test('a model row: official price struck out, ModelGo price, a badge in its tier, none without a cheaper official price', async () => {
+  const { page } = await openModels({ lang: 'zh', answer: pricedHost(WITH_OFFICIAL) });
   const badge = (id) => within(rowOf(page, id), (n) => /mgo-disc /.test(n.props.className ?? ''))[0];
   assert.match(badge('gpt-5').props.className, /\bblue\b/);
   assert.match(textOf(badge('gpt-5')), /5 折 省 50%/);
-  assert.match(textOf(rowOf(page, 'gpt-5')), /官方 \$2\.5 \/ \$20/);
+  assert.equal(textOf(within(rowOf(page, 'gpt-5'), (n) => n.props.className === 'mgo-was')[0]), '$2.5 / $20');
   assert.match(badge('long-context-demo').props.className, /\bteal\b/);
   assert.match(badge('peak-demo').props.className, /\bband\b/);
   assert.equal(badge('claude-sonnet-5'), undefined, 'no list entry and no promotion: no badge');
-  assert.doesNotMatch(textOf(rowOf(page, 'claude-sonnet-5')), /官方/, 'and no struck-out price');
+  assert.equal(within(rowOf(page, 'claude-sonnet-5'), (n) => n.props.className === 'mgo-was').length, 0, 'and no struck-out price');
   assert.match(page.text(), /官方价更新于 2026-12-21/);
   assert.doesNotMatch(page.text(), /专属折扣/);
-  const en = await open({ lang: 'en', answer: host({ pricing: WITH_OFFICIAL }) });
+  const en = await openModels({ lang: 'en', answer: pricedHost(WITH_OFFICIAL) });
   assert.match(textOf(rowOf(en.page, 'gpt-5')), /50% off/);
-  assert.match(textOf(rowOf(en.page, 'gpt-5')), /Official \$2\.5 \/ \$20/);
+  assert.match(within(rowOf(en.page, 'gpt-5'), (n) => n.props.className === 'mgo-was')[0].props.title, /official price · source: https:\/\/example\.invalid\/a/);
 });
 
 test('"New chat" shows only with the host\'s New Session and model choice; it opens a conversation and sets the model there', async () => {
-  const plain = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }) });
+  const plain = await openModels({ lang: 'zh', answer: pricedHost(WITH_OFFICIAL) });
   assert.equal(button(plain.page, /^用它开会话$/), undefined, 'no host calls: no button');
-  const halfway = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }), session: { selectModel: async () => ({ ok: true }) } });
+  const halfway = await openModels({ lang: 'zh', answer: pricedHost(WITH_OFFICIAL), session: { selectModel: async () => ({ ok: true }) } });
   assert.equal(button(halfway.page, /^用它开会话$/), undefined, 'no New Session: no button');
 
   const started = [];
   const picked = [];
-  const client = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }), session: { selectModel: async (request) => { picked.push(request); return { ok: true }; } }, workspace: { startSession: (...args) => started.push(args) } });
-  const go = within(rowOf(client.page, 'gpt-5'), (n) => n.type === 'button')[0];
+  const client = await openModels({ lang: 'zh', answer: pricedHost(WITH_OFFICIAL), session: { selectModel: async (request) => { picked.push(request); return { ok: true }; } }, workspace: { startSession: (...args) => started.push(args) } });
+  const go = within(rowOf(client.page, 'gpt-5'), (n) => n.type === 'button' && /mgo-go/.test(n.props.className))[0];
   assert.equal(go.props['aria-label'], '用 gpt-5 开一个新会话');
   go.props.onClick();
   assert.equal(started.length, 1);
@@ -1154,11 +1201,67 @@ test('"New chat" shows only with the host\'s New Session and model choice; it op
   await other.settle();
   assert.equal(picked.length, 1, 'applied once, to the conversation just opened');
 
-  const refused = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }), session: { selectModel: async () => ({ ok: false, error: { code: 'session/model-unavailable' } }) }, workspace: { startSession() {} } });
-  within(rowOf(refused.page, 'peak-demo'), (n) => n.type === 'button')[0].props.onClick();
+  const refused = await openModels({ lang: 'zh', answer: pricedHost(WITH_OFFICIAL), session: { selectModel: async () => ({ ok: false, error: { code: 'session/model-unavailable' } }) }, workspace: { startSession() {} } });
+  within(rowOf(refused.page, 'peak-demo'), (n) => n.type === 'button' && /mgo-go/.test(n.props.className))[0].props.onClick();
   const said = refused.mount('conversation.input.dock#@model-go/dsh-modelgo-provider/start-model', { sessionId: 'new-2' });
   await said.settle();
   assert.match(said.text(), /没能把新会话切换到 peak-demo，请在模型选择器里手动选择。/);
+});
+
+test('the badge in a model row is the discount lib/official.js works out for that model, from the Host\'s own price list', async () => {
+  const { createPanel } = await import('../lib/panel.js');
+  const table = { fetchedAt: 1, ...parseCatalog(CATALOG) };
+  const hostPanel = createPanel({
+    site: () => ({ id: 'modelgo', models: [] }),
+    requireKey: async () => { throw Object.assign(new Error('no key'), { code: 'MISSING_CREDENTIAL' }); },
+    pricing: async () => ({ enabled: true, url: 'http://127.0.0.1:1/api/v1/catalog/models', table }),
+    peakHint: { enabled: () => true, now: () => CALM },
+    official: () => OFFICIAL_LIST,
+  });
+  const pricing = await hostPanel.pricing({});
+  for (const lang of ['zh', 'en']) {
+    const { page } = await openModels({ lang, answer: pricedHost(pricing) });
+    for (const id of Object.keys(table.prices)) {
+      const expected = discountFor(table.prices[id], officialFor(id, table.prices[id], OFFICIAL_LIST), { currency: table.prices[id].currency });
+      const badge = within(rowOf(page, id), (n) => /mgo-disc /.test(n.props.className ?? ''))[0];
+      if (!expected) { assert.equal(badge, undefined, `${lang} ${id}`); continue; }
+      assert.equal(badge.props['aria-label'], lang === 'zh' ? `${expected.tenths} 折，比官方价省 ${expected.off}%` : `${expected.off}% below the official price`, `${lang} ${id}`);
+      assert.match(badge.props.className, new RegExp(`\\b${expected.tier}\\b`));
+    }
+  }
+});
+
+test('"Discounted" keeps the models with a badge; "By discount" lists every match in one list, biggest saving first', async () => {
+  for (const [lang, pillName, sortName] of [['zh', '有折扣', '按折扣排序'], ['en', 'Discounted', 'By discount']]) {
+    const { page } = await open({ lang, answer: pricedHost(WITH_OFFICIAL) });
+    const names = () => page.find((n) => n.props.className === 'mgo-name').map((n) => n.props.title);
+    const pill = page.find((n) => n.type === 'button' && n.props.className === 'mgo-pill' && textOf(n) === pillName)[0];
+    pill.props.onClick();
+    await page.settle();
+    const discounted = Object.keys(WITH_OFFICIAL.official.models).filter((id) => WITH_OFFICIAL.official.models[id].discount);
+    assert.deepEqual(names().sort(), discounted.sort(), lang);
+    const sort = page.find((n) => n.type === 'button' && /mgo-sort/.test(n.props.className ?? ''))[0];
+    assert.equal(textOf(sort), sortName);
+    assert.equal(sort.props['aria-pressed'], false);
+    sort.props.onClick();
+    await page.settle();
+    const tenths = names().map((id) => WITH_OFFICIAL.official.models[id].discount.tenths);
+    assert.deepEqual(tenths, [...tenths].sort((a, b) => a - b), `${lang}: biggest discount (fewest tenths) first`);
+    assert.equal(page.find((n) => n.props.className === 'mgo-group-head').length, 0, `${lang}: one list, no series heads`);
+  }
+  // No model with a discount: neither the filter nor the sort is offered.
+  const plain = await open({ lang: 'en', answer: pricedHost(TABLE) });
+  assert.equal(plain.page.find((n) => n.type === 'button' && /Discounted|By discount/.test(textOf(n))).length, 0);
+});
+
+test('the Images tab shows a picture model\'s official price and badge when the catalog has them, and nothing made up otherwise', async () => {
+  const pricing = { ...WITH_OFFICIAL, official: { ...WITH_OFFICIAL.official, models: { ...WITH_OFFICIAL.official.models, 'gpt-image-2': { input: 5, output: 30, from: 'catalog', discount: { ratio: 0.84, tenths: 8.4, off: 16, tier: 'clear', input: 4.2, output: 25.2 } } } } };
+  const { page } = await open({ lang: 'zh', answer: host({ pricing, image: { available: true, enabled: false, model: '', dir: '/images', models: ['gpt-image-2', 'doubao-seedream-5.0-pro'], unread: 0 } }) });
+  const cards = within(panel(page, 'image'), (n) => n.props.className === 'mgo-pick');
+  const card = (id) => cards.find((n) => within(n, (m) => m.type === 'input' && m.props.value === id).length);
+  assert.equal(within(card('gpt-image-2'), (n) => /mgo-disc /.test(n.props.className ?? ''))[0].props['aria-label'], '8.4 折，比官方价省 16%');
+  assert.match(textOf(card('gpt-image-2')), /\$5 \/ \$30 \$4\.2 \/ \$25\.2/);
+  assert.equal(within(card('doubao-seedream-5.0-pro'), (n) => /mgo-disc |mgo-was/.test(n.props.className ?? '')).length, 0, 'no official price: no badge, no struck price');
 });
 
 test('the usage totals say how much was saved against official prices, and how many calls were left out', async () => {
