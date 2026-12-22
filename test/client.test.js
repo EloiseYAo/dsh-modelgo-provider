@@ -1016,6 +1016,15 @@ const WITH_OFFICIAL = {
 const rowOf = (page, id) => page.find((n) => n.props.className === 'mgo-prow' && within(n, (m) => m.type === 'strong' && m.children.join('') === id).length)[0];
 const textOf = (node) => (Array.isArray(node) ? node.map(textOf).join(' ') : node && typeof node === 'object' ? textOf(node.children) : typeof node === 'string' || typeof node === 'number' ? String(node) : '').replace(/\s+/g, ' ').trim();
 
+test('the price list shows the peak price, marked, for a model in its peak window without a discount', async () => {
+  const { page } = await open({ lang: 'zh', answer: host({ pricing: { ...WITH_OFFICIAL, peakNow: { 'claude-sonnet-5': { input: 6, output: 30 } } } }) });
+  const row = textOf(rowOf(page, 'claude-sonnet-5'));
+  assert.match(row, /\$6 \/ \$30/);
+  assert.match(row, /高峰价/);
+  assert.doesNotMatch(row, /官方/, 'still no struck-out price or badge');
+  assert.doesNotMatch(textOf(rowOf(page, 'gpt-5')), /高峰价/, 'other rows unchanged');
+});
+
 test('the price list: official price struck out, ModelGo price, a badge in its tier, none without a cheaper official price', async () => {
   const { page } = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }) });
   const badge = (id) => within(rowOf(page, id), (n) => /mgo-disc /.test(n.props.className ?? ''))[0];

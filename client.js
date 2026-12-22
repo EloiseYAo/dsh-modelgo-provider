@@ -1925,6 +1925,9 @@ window.__ModuleLoader__.load({
           const price = data.prices[id];
           const off = official[id];
           const d = off?.discount;
+          // In a peak window: the discount's own rates, else the peak price the host worked out.
+          const now = d ?? data.peakNow?.[id];
+          const peak = d ? d.peak : Boolean(now);
           const cur = price.currency;
           const source = off?.from === 'catalog' ? t.priceFromCatalog : off ? t.priceFromList(off) : undefined;
           return h('li', { key: id, className: 'mgo-prow' },
@@ -1932,7 +1935,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'mgo-prow-name' }, h('strong', null, id), h('small', null, off?.vendor ? [off.vendor, off.vendorModel].filter(Boolean).join(' · ') : familyName(t, familyOf(id)))),
             h('div', { className: 'mgo-prow-price' },
               d ? h('span', { className: 'mgo-was', title: source }, t.priceOfficial(unit(off.input, cur), unit(off.output, cur))) : null,
-              h('span', { className: 'mgo-now' }, t.priceCell(unit(d ? d.input : price.input, cur), unit(d ? d.output : price.output, cur)), d?.peak ? h('small', null, t.pricePeakNow) : null)),
+              h('span', { className: 'mgo-now' }, t.priceCell(unit(now ? now.input : price.input, cur), unit(now ? now.output : price.output, cur)), peak ? h('small', null, t.pricePeakNow) : null)),
             h('div', { className: 'mgo-disc-cell' }, h(DiscountBadge, { t, discount: d, title: source })),
             start ? h('button', {
               type: 'button', className: 'mgo-btn mgo-go', 'aria-label': t.startWithLabel(id), title: failed === id ? t.startFailed(id) : undefined,

@@ -105,6 +105,8 @@ test('the price list the page reads carries the official price and discount of e
   const none = await createPanel({ ...panel, site: () => ({ id: 'modelgo', models: [] }), requireKey: async () => { throw Object.assign(new Error('x'), { code: 'MISSING_CREDENTIAL' }); }, pricing: async () => ({ enabled: true, url: 'http://x/', table }) }).pricing({});
   assert.deepEqual(Object.keys(none.official.models), ['gpt-5'], 'without a list, only the catalog\'s struck-out price is left');
   assert.deepEqual([none.official.models['gpt-5'].from, none.official.models['gpt-5'].discount.tenths], ['catalog', 5]);
+  assert.deepEqual(none.peakNow, { 'peak-demo': { input: 1, output: 4 } }, 'in its peak window with no discount, the list gets the peak price');
+  assert.deepEqual(value.peakNow, {}, 'a model whose discount already carries the peak price is not repeated');
 });
 
 test('the official price is the list\'s entry, else the catalog\'s struck-out price when higher, else none', () => {
