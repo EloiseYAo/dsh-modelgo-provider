@@ -1629,7 +1629,8 @@ test('session tab: only later turns loaded — the totals say they cover the loa
   const view = client.mount(VIEW, { sessionId: 'sess-c' });
   await view.settle();
   const hero = view.find((n) => n.props.className === 'mgo-hero mgo-usage-hero')[0];
-  assert.match(textIn(hero), /对话只加载了后面几轮；更早的调用按用量文件计入/);
+  assert.match(textIn(hero), /用量文件里没有这个会话的记录：以上按对话里记下的调用、现价统计/, 'where the totals come from');
+  assert.match(boxText(view, 'turns'), /只列出对话里已加载的轮次/);
 });
 
 test('session tab: calls made outside the conversation (titles, compaction) still come from the usage file, on top', async () => {
@@ -1748,7 +1749,7 @@ test('session tab: a call only the usage file has (a stream cut off after it rep
   const tiles = tileTexts(view);
   assert.match(tiles.find((s) => /^调用/.test(s)), /^调用 3 0 次出错 · 2 次中断|^调用 3 .*2 次中断/);
   assert.match(tiles.find((s) => /本会话估算花费/.test(s)), /\$0\.0105/);
-  assert.match(text(), /对话事件里 1 次 · 只在用量文件里 2 次/);
+  assert.doesNotMatch(text(), /另有/, 'the interrupted calls are the file\'s own: nothing is left out');
 });
 
 test('session tab: the estimate saved with a call is used, as on the usage page', async () => {
@@ -1765,7 +1766,8 @@ test('session tab: with the catalog out of reach it says so, never that the mode
     const { view, text } = await openTab({ lang, pricing: { enabled: true, problem: { code: 'TIMEOUT' } }, events: [turnStart(1), g5Event(1, at), turnStart(2), g5Event(2, at + 30_000, { ...G5, outputTokens: 7 })], rows: [g5Row(at)], more: { catalog: 'unavailable' } });
     const cost = tileTexts(view).find((s) => /本会话估算花费|Estimated cost/.test(s));
     assert.match(cost, /\$0\.0035/, `${lang}: the saved estimate`);
-    assert.match(cost, lang === 'zh' ? /价格目录暂时读不到/ : /price catalog cannot be read right now/, lang);
+    assert.match(boxText(view, 'turns'), lang === 'zh' ? /价格目录暂时读不到，1 次调用未计入/ : /price catalog cannot be read right now; 1 call is not counted/, `${lang}: the turn priced now says why it has no amount`);
+    assert.match(text(), lang === 'zh' ? /对话里另有 1 次调用不在用量文件里/ : /1 more call in the conversation is not in the usage file/, lang);
     assert.doesNotMatch(text(), /没有标价|no list price/, lang);
   }
 });
@@ -1793,9 +1795,9 @@ test('session tab: only later turns loaded — earlier calls come from the usage
   const at = NOW - 60_000;
   const rows = [g5Row(at - 600_000, { c: 1 }), g5Row(at - 500_000, { p: 'session-title', c: 0.02 }), g5Row(at)];
   const { view, text } = await openTab({ events: [turnStart(4), g5Event(4, at)], rows });
-  assert.match(tileTexts(view).find((s) => /本会话估算花费/.test(s)), /\$1\.02/);
-  assert.match(text(), /对话只加载了后面几轮；更早的调用按用量文件计入/);
-  assert.match(text(), /对话事件里 1 次 · 只在用量文件里 2 次/);
+  assert.match(tileTexts(view).find((s) => /本会话估算花费/.test(s)), /\$1\.02/, 'the whole session, as the usage file has it');
+  assert.match(boxText(view, 'turns'), /只列出对话里已加载的轮次/);
+  assert.doesNotMatch(text(), /另有/);
 });
 
 test('usage page: with the catalog out of reach it says so, never that a model has no price', async () => {
@@ -1889,4 +1891,56 @@ test('usage page: a clear that failed says so; calls not yet written to the usag
   assert.match(en.page.text(), /2 calls are not in the usage file yet/);
   const tab = await openTab({ more: { unwritten: 1 } });
   assert.match(tab.text(), /有 1 次调用还没写入用量文件/);
+});
+
+// ------------------------------------------- second review of PR #16: the session tab's totals and turns
+test('session tab: the totals are the usage file\'s whole summary, even past the calls the page is sent one by one', async () => {
+  const at = NOW - 60_000;
+  const rows = [g5Row(at - 9_000_000, { c: 1, x: 'error' }), ...Array.from({ length: 5000 }, (_, i) => g5Row(at - 5000 + i))];
+  const answer = answerOf(rows, 'sess-r');
+  const { view } = await openTab({ events: [turnStart(10), g5Event(10, at)], rows, more: { calls: answer.calls.slice(-5000) } });
+  const tiles = tileTexts(view);
+  assert.match(tiles.find((s) => /^调用/.test(s)), /^调用 5,001 1 次出错/);
+  assert.match(tiles.find((s) => /本会话估算花费/.test(s)), /\$18\.50/);
+});
+
+test('session tab: answers with the same model and tokens are never given another turn\'s saved price, and what the file lacks is listed apart', async () => {
+  // Two answers 10 s apart; the file has only the second, saved at $0.0070 (the price now is $0.0035).
+  const one = await openTab({ events: [turnStart(1), g5Event(1, NOW - 10_000), turnStart(2), g5Event(2, NOW)], rows: [g5Row(NOW, { c: 0.007 })] });
+  assert.match(tileTexts(one.view).find((s) => /本会话估算花费/.test(s)), /\$0\.0070/, 'the total is the file\'s');
+  const turns = boxText(one.view, 'turns');
+  assert.doesNotMatch(turns, /\$0\.0070/, 'no turn takes the saved price it cannot be sure is its own');
+  assert.match(turns, /第 2 轮 gpt-5 · 按现价（没能和用量记录逐笔对应） \$0\.0035/);
+  assert.match(one.text(), /对话里另有 1 次调用不在用量文件里（多半是没写进去），未计入以上合计；按现价约 \$0\.0035/);
+  // An interrupted call only in the file, then a normal answer with the same tokens only in the conversation: two calls, not one.
+  const two = await openTab({ events: [turnStart(2), g5Event(2, NOW)], rows: [g5Row(NOW - 20_000, { x: 'aborted' })] });
+  assert.match(tileTexts(two.view).find((s) => /^调用/.test(s)), /^调用 1 0 次出错 · 1 次中断/);
+  assert.match(two.text(), /对话里另有 1 次调用不在用量文件里/);
+  // As many answers as lines, each pair ending together: paired in time order as a group, whatever order they arrive in.
+  const three = await openTab({ events: [turnStart(2), g5Event(2, NOW), turnStart(1), g5Event(1, NOW - 29 * 60_000)], rows: [g5Row(NOW, { c: 2 }), g5Row(NOW - 29 * 60_000, { c: 1 })] });
+  assert.match(tileTexts(three.view).find((s) => /^调用/.test(s)), /^调用 2 /);
+  assert.match(tileTexts(three.view).find((s) => /本会话估算花费/.test(s)), /\$3\.00/);
+  assert.match(boxText(three.view, 'turns'), /第 2 轮 gpt-5 \$2\.00 .* 第 1 轮 gpt-5 \$1\.00/);
+  assert.doesNotMatch(three.text(), /另有|没能和用量记录逐笔对上/);
+  // As many, but ending far apart (the review's greedy case): not paired; the totals stay the file's and say so.
+  const four = await openTab({ events: [turnStart(1), g5Event(1, NOW - 29 * 60_000), turnStart(2), g5Event(2, NOW)], rows: [g5Row(NOW - 59 * 60_000, { c: 1 }), g5Row(NOW - 28 * 60_000, { c: 2 })] });
+  assert.match(tileTexts(four.view).find((s) => /本会话估算花费/.test(s)), /\$3\.00/);
+  assert.doesNotMatch(boxText(four.view, 'turns'), /\$[12]\.00/);
+  assert.match(four.text(), /对话里有 2 次调用没能和用量记录逐笔对上/);
+  // One earlier call only in the file, a later answer with the same tokens only in the conversation: not paired.
+  const five = await openTab({ events: [turnStart(5), g5Event(5, NOW)], rows: [g5Row(NOW - 100_000, { c: 1 })] });
+  assert.doesNotMatch(boxText(five.view, 'turns'), /\$1\.00/);
+  assert.match(five.text(), /对话里有 1 次调用没能和用量记录逐笔对上/);
+  // A session the file has nothing of is counted from the conversation, and nothing is listed as left out.
+  const six = await openTab({ events: [turnStart(1), g5Event(1, NOW)], rows: [] });
+  assert.match(six.text(), /用量文件里没有这个会话的记录/);
+  assert.doesNotMatch(six.text(), /另有|没能和用量记录逐笔对上/);
+});
+
+test('a hidden model\'s price is not used past its expiry, on the session tab and under each turn', async () => {
+  const hidden = (expiresAt) => ({ ...TABLE, prices: { ...TABLE.prices, [UNLISTED]: { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0 } }, hidden: { ids: [UNLISTED], at: NOW - 23 * 3600_000, expiresAt } });
+  const fresh = await openTab({ pricing: hidden(Date.now() + 60_000), events: [turnStart(1), flashCall(1)] });
+  assert.match(tileTexts(fresh.view).find((s) => /本会话估算花费/.test(s)), /\$0\.000/);
+  const stale = await openTab({ pricing: hidden(Date.now() - 1), events: [turnStart(1), flashCall(1)] });
+  assert.match(tileTexts(stale.view).find((s) => /本会话估算花费/.test(s)), /未定价/);
 });

@@ -421,6 +421,9 @@ test('a model the website keeps off its list but serves to coding tools gets its
   const { value } = await plugin.call('pricing');
   assert.deepEqual(value.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0 });
   assert.equal(value.official.models['deepseek-v4.1-flash'], undefined, 'no official price to compare it with');
+  // When it was read and until when the page may use it.
+  assert.deepEqual(value.hidden.ids, ['deepseek-v4.1-flash']);
+  assert.ok(Number.isFinite(value.hidden.at) && value.hidden.expiresAt === value.hidden.at + 24 * 3600_000);
   assert.equal(value.official.models['gpt-5'].from, 'catalog', 'a listed model keeps its own');
   assert.deepEqual(await costOf(plugin, 'deepseek-v4.1-flash'), { input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0 });
   const rows = (await plugin.call('models')).value.models;
