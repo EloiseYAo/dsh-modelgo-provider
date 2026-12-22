@@ -198,3 +198,9 @@ test('the update line sits under the promo strip, which stays as it is; closing 
   assert.equal(notice(page), undefined);
   assert.ok(page.find((n) => /(^|\s)mgo-promo(\s|$)/.test(n.props.className ?? ''))[0], 'the promo strip is still there');
 });
+
+test('a version newer than the one just installed is offered, instead of "updated to"', async () => {
+  const { page } = await open({ answer: host(offer({ installed: '0.9.1', latest: '0.9.2', done: { from: '0.9.0', to: '0.9.1', auto: true, at: 1 } })), pluginManager: managerWith(() => ({})) }, { useRemoteAccess: () => true });
+  assert.match(page.text(), /ModelGo plugin v0\.9\.2 is available/);
+  assert.doesNotMatch(page.text(), /Updated automatically/);
+});

@@ -3545,7 +3545,8 @@ window.__ModuleLoader__.load({
       if (!value || value.mode === 'none') return null;
       if (value.pending) return line(t.updRunningAuto(value.pending));
       if (value.restart) return line(t.updRestart(value.restart), { tone: 'ok' });
-      if (value.done) {
+      // A newer version on offer says more than how the last update went.
+      if (value.done && !value.latest) {
         const dismiss = () => {
           upd.value = { ...upd.value, done: undefined };
           updChanged();

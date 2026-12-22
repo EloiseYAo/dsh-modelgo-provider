@@ -287,3 +287,13 @@ test('a turn that starts while the record is being saved stops the automatic upd
   assert.equal(store.value.pending, undefined, 'nothing is left marked as under way');
   end();
 });
+
+test('a failure keeps the host\'s own diagnostic, cut short, and is not tried again that day', async () => {
+  const { updater, store, calls, clock } = rig({ update: () => ({ step: 'check', result: { changed: false, application: 'failed', error: { code: 'operation-error', diagnostic: 'x'.repeat(500) } } }) });
+  assert.equal(await updater.tick(), 'started');
+  assert.equal(store.value.failed.reason, 'operation-error');
+  assert.equal(store.value.failed.detail.length, 300);
+  clock.now += 60 * 60 * 1000;
+  assert.equal(await updater.tick(), 'failed');
+  assert.equal(calls.update.length, 1);
+});
