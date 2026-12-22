@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   Activity, PENDING_STALE_MS, QUIET_MS, RETRY_AFTER_MS, TICK_MS,
-  UpdateStore, Updater, idleNow, outcomeOf, pickHostUpdate, pickRegistryUpdate,
+  UpdateStore, Updater, idleNow, outcomeOf, pickHostUpdate, pickRegistryUpdate, profileOf,
 } from '../lib/updates.js';
 import { compare, parse } from '../lib/semver.js';
 
@@ -289,4 +289,15 @@ test('3. a record made while another version ran (reinstalled, downgraded, updat
   await updater.check();
   assert.equal(calls.list, 1);
   assert.equal((await updater.view()).latest, '0.9.1');
+});
+
+test('11. the profile is read from the User-Agent, or, where DSH 0.2.1 leaves it out, from where the plugin is installed', () => {
+  const ua = (tail = '') => `deepseek-harness/0.2.2 (+https://example) ${tail}`.trim();
+  const file = '/Users/me/.dsh/profiles/desktop/node_modules/@model-go/dsh-modelgo-provider/index.js';
+  assert.equal(profileOf({ userAgent: ua('dsh-profile/web'), file }), 'web', 'the User-Agent wins');
+  assert.equal(profileOf({ userAgent: ua(), file }), 'desktop', 'DSH 0.2.1: no dsh-profile in the User-Agent');
+  assert.equal(profileOf({ userAgent: ua(), file: '/x/.dsh/profiles/web/node_modules/.pnpm/@model-go+dsh-modelgo-provider@0.10.9/node_modules/@model-go/dsh-modelgo-provider/index.js' }), 'web', "pnpm's own store inside the profile");
+  assert.equal(profileOf({ userAgent: ua(), file: 'C:\\Users\\me\\.dsh\\profiles\\work\\node_modules\\@model-go\\dsh-modelgo-provider\\index.js' }), 'work', 'Windows paths');
+  assert.equal(profileOf({ userAgent: ua(), file: '/Users/me/dev/dsh-modelgo-provider/index.js' }), undefined, 'a folder linked in from elsewhere names no profile');
+  assert.equal(profileOf({ userAgent: undefined, file: undefined }), undefined);
 });

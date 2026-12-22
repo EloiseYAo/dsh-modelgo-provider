@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import z from '@deepseek-ai/schemastery';
 import {
   LlmError, RetryPolicySchema, attributionHeaders, resolveImageAttachmentAccess, resolveRetryPolicy,
@@ -36,7 +37,7 @@ import { Pricing, catalogUrlFor, estimateCall, priceRow } from './lib/pricing.js
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
 import { SITES, resolveSites } from './lib/sites.js';
 import { UsageLog, summarize, usageRow } from './lib/usage.js';
-import { Activity, PACKAGE, UpdateStore, Updater } from './lib/updates.js';
+import { Activity, PACKAGE, UpdateStore, Updater, profileOf } from './lib/updates.js';
 import { redact, siteRoot } from './lib/util.js';
 
 /** Read in turn for the update hint on a host without a version list; the second answers where the first is slow to reach. */
@@ -379,9 +380,10 @@ export function apply(ctx, config) {
   // The host's plugin manager does the installing; this only decides when (lib/updates.js).
   const dshVersion = () => /deepseek-harness\/([\w.+-]+)/.exec(attributionHeaders()['user-agent'] ?? '')?.[1];
   // Each profile installs its own copy from its own registry, so each keeps its own update record.
-  // DSH's launcher names the profile in its User-Agent (`dsh-profile/<name>`); a name that is not a
-  // plain file name is hashed, and it never leaves this computer.
-  const profileName = /(?:^|\s)dsh-profile\/(\S+)$/.exec(attributionHeaders()['user-agent'] ?? '')?.[1];
+  // DSH's launcher names the profile in its User-Agent (`dsh-profile/<name>`), DSH 0.2.1 only by where
+  // the plugin is installed (see profileOf); a name that is not a plain file name is hashed, and it
+  // never leaves this computer.
+  const profileName = profileOf({ userAgent: attributionHeaders()['user-agent'], file: fileURLToPath(import.meta.url) });
   const profileKey = !profileName ? 'default' : /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(profileName) ? profileName : createHash('sha256').update(profileName).digest('hex').slice(0, 16);
   // Where the host has no version list: whether this profile depends on the plugin by an npm version,
   // not a folder, a tarball or a Git address (`file:`, `link:`, a URL), which "uninstall and install again" does not fit.
