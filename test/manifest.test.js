@@ -65,13 +65,25 @@ test('nothing shipped still points at the retired modelgo.com site', () => {
   }
 });
 
-test('links to modelgo.ai from the plugin carry the campaign tags', () => {
+test('links to modelgo.ai from the docs carry the campaign tags', () => {
   const tagged = 'https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin';
-  for (const name of ['client.js', 'docs/quickstart.zh.md', 'docs/quickstart.en.md']) {
+  for (const name of ['docs/quickstart.zh.md', 'docs/quickstart.en.md']) {
     const text = readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
     assert.ok(text.includes(tagged), name);
     assert.doesNotMatch(text, /https:\/\/modelgo\.ai(?![\/?]?\?utm_source)[)'"]/, name);
   }
+});
+
+test('the plugin\'s console links live in the site facts, not in the page', () => {
+  assert.doesNotMatch(read('client.js'), /https:\/\/(console\.)?modelgo\.ai\/?\?utm_source/, 'no address for the console or home page in client.js');
+  assert.match(read('lib/sites.js'), /console: 'https:\/\/console\.modelgo\.ai'/);
+});
+
+test('the page\'s fallback console address, for when the plugin cannot be asked, is the one in the site facts', async () => {
+  const { SITES } = await import('../lib/sites.js');
+  const fallback = /const CONSOLE_FALLBACK = Object\.freeze\(\{ origin: '([^']+)', pages: Object\.freeze\(\{ console: '([^']+)', keys: '([^']+)', billing: '([^']+)' \}\) \}\);/.exec(read('client.js'));
+  assert.ok(fallback, 'client.js has the fallback');
+  assert.deepEqual(fallback.slice(1), [SITES[0].console, SITES[0].consolePages.console, SITES[0].consolePages.keys, SITES[0].consolePages.billing]);
 });
 
 test('the vendor marks ship with their licence', () => {

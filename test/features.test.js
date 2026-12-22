@@ -120,6 +120,18 @@ test('each failure is told apart', withMock({ models: ['a'] }, async (mock) => {
   try { assert.equal((await check({ key: MOCK_KEY, config: at(mock) })).dsh, 'fail UNSUPPORTED'); } finally { delete globalThis.mockDshVersion; }
 }));
 
+test('the page is told where the console is: overview, API keys and bill, by language', async () => {
+  const { value } = await startPlugin({ config: at({ origin: 'http://127.0.0.1:9' }) }).call('links');
+  assert.match(value.zh.console, /^https:\/\/console\.modelgo\.ai\/dashboard\?lang=zh&utm_source=dsh-market&utm_medium=sponsorship&utm_content=plugin_console/);
+  assert.match(value.en.heroKey, /^https:\/\/console\.modelgo\.ai\/api-keys\?lang=en&/);
+  assert.match(value.zh.billing, /^https:\/\/console\.modelgo\.ai\/billing\?lang=zh&/);
+});
+
+test('without a key the error says where to create one: the API keys page of the console', async () => {
+  const plugin = startPlugin({ config: at({ origin: 'http://127.0.0.1:9' }) });
+  await assert.rejects(() => plugin.adapter.bind('modelgo'), /create one at https:\/\/console\.modelgo\.ai\/api-keys\?/);
+});
+
 test('the top of the page sees the key in use masked, or that there is none', async () => {
   const set = await startPlugin({ key: MOCK_KEY, config: at({ origin: 'http://127.0.0.1:9' }) }).call('account');
   assert.deepEqual(set.value, { key: { set: true, masked: 'mgk_sm…0001', source: 'dsh' } });

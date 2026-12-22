@@ -189,3 +189,44 @@ test('the shipped list holds no supplement that is still waiting to be confirmed
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.ok(!pkg.files.some((f) => f.startsWith('scripts')), 'and it is not in the package');
 });
+
+// ------------------------------------------- struck-out prices above every vendor's (issue #17)
+test('a model whose struck-out catalog price is above every vendor listing gets no official price, unless the list has its own entry', () => {
+  const over = parseOfficial({ models: { 'gpt-5': { input: 2.5, output: 20 } }, catalog_overstated: ['claude-sonnet-5', 'gpt-5', 'peak-demo', 7, ''] });
+  assert.deepEqual([...over.overstated].sort(), ['claude-sonnet-5', 'gpt-5', 'peak-demo'], 'ids only');
+  const struck = { ...prices['claude-sonnet-5'], original: { input: 6, output: 30 } };
+  assert.equal(officialFor('claude-sonnet-5', struck, over), undefined, 'no fallback to its struck-out price');
+  assert.equal(officialFor('gpt-5', prices['gpt-5'], over).from, 'list', 'the list\'s own entry still counts');
+  assert.equal(officialFor('claude-sonnet-5', struck, parseOfficial({ models: {} })).from, 'catalog', 'not named: as before');
+  for (const odd of [undefined, 'qwen4-max', { 'qwen4-max': true }]) {
+    assert.deepEqual([...parseOfficial({ models: {}, catalog_overstated: odd }).overstated], [], `${JSON.stringify(odd)} reads as none`);
+  }
+});
+
+test('an overstated model: no discount or struck-out price on the page, picture models too, and none of its calls in the saving', async () => {
+  const { createPanel } = await import('../lib/panel.js');
+  const flash = { model_id: 'pic-over', output_modalities: ['image'], free: false,
+    pricing: { input_per_1m: '0.0111', output_per_1m: '0', cache_read_per_1m: '0', currency: 'USD', mode: 'per_call', per_call_price: '0.0111' },
+    promotion: { original_price: '0.0179' } };
+  const table = { fetchedAt: 1, ...parseCatalog([...CATALOG, flash]) };
+  const value = await createPanel({
+    site: () => ({ id: 'modelgo', models: [] }),
+    requireKey: async () => { throw Object.assign(new Error('no key'), { code: 'MISSING_CREDENTIAL' }); },
+    pricing: async () => ({ enabled: true, url: 'http://x/', table }),
+    official: () => parseOfficial({ models: {}, catalog_overstated: ['gpt-5', 'pic-over'] }),
+    peakHint: { enabled: () => true, now: () => CALM },
+  }).pricing({});
+  assert.equal(value.official.models['gpt-5'], undefined);
+  assert.equal(value.official.models['pic-over'], undefined);
+  // The usage page's saving: its calls are not counted against a price nobody lists.
+  const listed = parseOfficial({ models: {}, catalog_overstated: ['gpt-5'] });
+  const rows = [{ t: CALM, m: 'gpt-5', i: 1000, o: 100, cr: 0, cw: 0, c: 0.0025 }];
+  const s = summarize(rows, { now: CALM + 1000, range: 'today', official: (row) => officialCost(officialFor(row.m, prices[row.m], listed), row) });
+  assert.deepEqual([s.vsOfficial.calls, s.vsOfficial.uncounted], [0, 1]);
+});
+
+test('the shipped list names the one model whose struck-out price was checked to be above the vendor\'s', () => {
+  // qwen4-max: the catalog's pre-promotion price is CNY 12 / 36, the vendor's China price 10 / 30.
+  const shipped = loadOfficial(fileURLToPath(new URL('../data/official-prices.json', import.meta.url)));
+  assert.deepEqual([...shipped.overstated], ['qwen4-max']);
+});

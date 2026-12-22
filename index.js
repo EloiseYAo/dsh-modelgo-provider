@@ -34,7 +34,7 @@ import { normalizePicker, presentModels } from './lib/picker.js';
 import { loadOfficial, officialCost, officialFor } from './lib/official.js';
 import { Pricing, catalogUrlFor, estimateCall, priceRow } from './lib/pricing.js';
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
-import { SITES, resolveSites } from './lib/sites.js';
+import { SITES, resolveSites, consoleLink } from './lib/sites.js';
 import { UsageLog, summarize, usageRow } from './lib/usage.js';
 import { Activity, DEFAULT_AUTO, PACKAGE, QUIET_MS, UpdateStore, Updater, profileKeyOf, profileOf } from './lib/updates.js';
 import { redact, siteRoot } from './lib/util.js';
@@ -141,7 +141,7 @@ export function apply(ctx, config) {
     const { value } = await readKey(site);
     if (!value) {
       throw new LlmError(
-        `modelgo: no key set. Open Settings → Models, find ModelGo and paste a key (create one at ${site.console}).`,
+        `modelgo: no key set. Open Settings → Models, find ModelGo and paste a key (create one at ${consoleLink(site, 'settingsKey', 'en')}).`,
         'MISSING_CREDENTIAL',
       );
     }
