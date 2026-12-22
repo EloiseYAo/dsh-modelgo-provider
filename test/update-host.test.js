@@ -202,6 +202,15 @@ test('M1. the page\'s update is refused when the host cannot be asked now, inste
 test('M3. live reload: DSH stops the running copy (its disposers run) before it answers, and the next copy says what the answer was', async (t) => {
   fresh();
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+  // Count the timers the plugin arms: the clock may only move on once the previous round has armed the
+  // next one. A fixed number of event-loop turns was not enough on a slow runner (CI, Node 24): the round's
+  // file writes were still running, the clock jumped past a timer not yet armed, and no update ever ran.
+  const mockedSetTimeout = globalThis.setTimeout;
+  let armed = 0;
+  globalThis.setTimeout = (...args) => { armed += 1; return mockedSetTimeout(...args); };
+  t.after(() => { globalThis.setTimeout = mockedSetTimeout; });
+  /** Until `done()`, by real time (the mocked clock does not move by itself). */
+  const settle = async (done, ms = 10_000) => { const end = performance.now() + ms; while (!done() && performance.now() < end) await new Promise((r) => setImmediate(r)); };
   const offered = { status: 'listed', installed, registry: 'https://registry.example/', attempts: [], versions: [{ version: '99.0.0', bundle: true, prerelease: false }] };
   let plugin;
   let handed = 0;
@@ -211,15 +220,20 @@ test('M3. live reload: DSH stops the running copy (its disposers run) before it 
     updateBundle: async () => { handed += 1; plugin.dispose(); return { step: 'remove', result: { changed: true, application: 'failed', error: { code: 'operation-error' } } }; },
   };
   plugin = startPlugin({ config: AUTO, extra: { pluginManager: pm, agents: idle, hmr: hmr() } });
+  await settle(() => armed >= 1);
+  assert.equal(armed, 1, 'the first round is armed at the start');
   // The first round after a minute, then every five; the quiet time from the load is ten minutes.
   for (const ms of [60_000, 5 * 60_000, 5 * 60_000]) {
+    const before = armed;
     t.mock.timers.tick(ms);
-    await until(() => handed > 0);
+    // Each round ends by arming the next; the one that hands over runs until the host answers.
+    await settle(() => armed > before || handed > 0);
+    if (handed > 0) break;
   }
   assert.equal(handed, 1, 'handed over once, after the quiet time');
   assert.equal(plugin.routes.size, 0, 'the old copy is unloaded');
   const dir = path.join(home, 'plugin-data', 'dsh-modelgo-provider');
-  await until(() => fs.readdirSync(dir).some((f) => f.endsWith('.receipt.json')), 2000);
+  await settle(() => fs.existsSync(dir) && fs.readdirSync(dir).some((f) => f.endsWith('.receipt.json')));
   const next = startPlugin({ extra: { pluginManager: { ...pm, updateBundle: async () => assert.fail('not again') }, agents: idle, hmr: hmr() } });
   const { value } = await next.call('updates');
   assert.deepEqual(value.lastFailure, { version: '99.0.0', outcome: 'stopped', auto: true });
