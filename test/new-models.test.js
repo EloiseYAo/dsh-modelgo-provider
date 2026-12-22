@@ -232,3 +232,19 @@ test('a Host without the notice says so', async () => {
   assert.deepEqual(await panel.newModels(), { available: false });
   assert.deepEqual(await panel.dismissNew({ ids: ['a'] }), {});
 });
+
+test('a first run whose usable models are all new still stores a list, empty, so the next start is not a first run again', async () => {
+  // Every usable model the catalog lists is flagged new: the baseline is empty.
+  const { panel, file, stored, state } = rig({ chat: ['gpt-6.3-astra', 'glm-5.4'], images: ['flux-3-1-image'] });
+  const first = await panel.newModels({});
+  assert.deepEqual(ids(first.models), ['gpt-6.3-astra', 'flux-3-1-image', 'glm-5.4'], 'newest first');
+  assert.equal(first.firstRun, true);
+  assert.deepEqual(stored(), [], 'an empty list is stored');
+  // A model the catalog lists later, not flagged and released long ago, is new by the list alone: not a first run.
+  state.catalog = [...CATALOG, item('older-arrival', { is_new: false, released_at: '2026-01-01' })];
+  state.chat = ['gpt-6.3-astra', 'glm-5.4', 'older-arrival'];
+  const next = await panel.newModels({});
+  assert.equal(next.firstRun, false);
+  assert.deepEqual(ids(next.models).sort(), ['flux-3-1-image', 'glm-5.4', 'gpt-6.3-astra', 'older-arrival'].sort());
+  assert.ok(fs.existsSync(file));
+});

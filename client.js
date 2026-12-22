@@ -389,6 +389,7 @@ window.__ModuleLoader__.load({
       zoneBeijing: '北京时间',
       zoneNamed: (z) => `${z} 时间`,
       costReadFailed: '读不到官网价格目录，请检查网络后重试。',
+      costRefreshFailed: (why) => `重新读取价格失败（${why}），仍按上次读到的价格显示。`,
       costReadFailedCustom: (host) => `读不到价格目录（${host}），请检查网络和 pricing.catalogURL 后重试。`,
       costFailDetail: (code, status, host) => ['详情', code, status ? `HTTP ${status}` : '', host].filter(Boolean).join(' · '),
       costReason: { per_call: '按次计费', non_text: '图片 / 视频 / 语音等，不按 token 计费', no_price: '官网未标价', bad: '价格数据不完整', unlisted: '官网目录里没有这个模型' },
@@ -692,6 +693,7 @@ window.__ModuleLoader__.load({
       zoneBeijing: 'Beijing time, UTC+8',
       zoneNamed: (z) => `${z} time`,
       costReadFailed: 'The ModelGo price catalog cannot be read. Check your network and try again.',
+      costRefreshFailed: (why) => `Reading the prices again failed (${why}); the prices last read are still shown.`,
       costReadFailedCustom: (host) => `The price catalog at ${host} cannot be read. Check your network and pricing.catalogURL, then try again.`,
       costFailDetail: (code, status, host) => ['Details', code, status ? `HTTP ${status}` : '', host].filter(Boolean).join(' · '),
       costReason: { per_call: 'Billed per call', non_text: 'Images, video, speech and the like; not billed by tokens', no_price: 'No list price published', bad: 'Incomplete price data', unlisted: 'Not in the website catalog' },
@@ -1318,7 +1320,7 @@ window.__ModuleLoader__.load({
       .mgo-sort{display:inline-flex;align-items:center;gap:5px}
       .mgo-pick-price{display:block;margin-top:1px;font-size:12px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums}
       .mgo-pick .mgo-disc{flex:none;padding:1px 8px;font-size:11.5px}
-      .mgo-pick .mgo-disc small{font-size:10px}
+      .mgo-pick .mgo-disc small{display:inline;font-size:10px;font-weight:600;color:inherit}
       /* Narrower: the struck-out official price goes first, then the context; badge and switch stay. */
       @container mgo (max-width:760px){
         .mgo-facts .mgo-was{display:none}
@@ -1668,7 +1670,8 @@ window.__ModuleLoader__.load({
      * Read once on mount and again when `version` moves; answers that arrive late
      * are dropped. Without `call` there is nothing to ask.
      */
-    function useLoad(call, name, version, payloadOf) {
+    /** @param keep - on a failed read, keep the value last read (with the error beside it) instead of dropping it. */
+    function useLoad(call, name, version, payloadOf, keep = false) {
       const [state, setState] = useState({ busy: true });
       const turn = useRef(0);
       const load = () => {
@@ -1677,7 +1680,7 @@ window.__ModuleLoader__.load({
         // `payloadOf`, when given, says what this one read asks for (the price list's "read again").
         return call(name, payloadOf?.() ?? {}).then(
           (value) => { if (mine === turn.current) setState({ busy: false, value }); },
-          (error) => { if (mine === turn.current) setState({ busy: false, error }); },
+          (error) => { if (mine === turn.current) setState((was) => ({ busy: false, error, ...(keep && was.value !== undefined ? { value: was.value } : {}) })); },
         );
       };
       useEffect(() => { if (call) void load(); return () => { turn.current += 1; }; }, [version, Boolean(call)]);
@@ -1990,6 +1993,8 @@ window.__ModuleLoader__.load({
       if (!data) return prices.error ? h(Pending, { t, state: prices }) : null;
       if (!data.enabled) return h('p', { className: 'mgo-note' }, t.costOff);
       const again = h('button', { type: 'button', className: 'mgo-btn quiet', disabled: prices.busy, onClick: prices.reload }, prices.busy ? t.loading : t.costRefresh);
+      // A read that failed after one that worked: the table last read stays in use, and the failure is said.
+      const stale = prices.error ? h('p', { className: 'mgo-notice bad', role: 'alert' }, t.costRefreshFailed(describe(t, prices.error))) : null;
       if (data.problem) {
         const { code, status, source } = data.problem;
         const host = source?.kind === 'custom' && source.host ? source.host : undefined;
@@ -2000,6 +2005,7 @@ window.__ModuleLoader__.load({
       const priced = Object.keys(data.prices).length;
       const when = data.fetchedAt ? new Date(data.fetchedAt).toLocaleString(t === ZH ? 'zh-CN' : 'en', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
       return h('div', { className: 'mgo-pricebar' },
+        stale,
         h('div', { className: 'mgo-row' },
           h('p', { className: 'mgo-grow mgo-note' },
             h(CatalogSource, { t, source: data.source, url: data.url }),
@@ -2065,18 +2071,22 @@ window.__ModuleLoader__.load({
       const [unfolded, setUnfolded] = useState(undefined);
       const [folded, setFolded] = useState({});
       const [hiddenAt, setHiddenAt] = useState(undefined);
+      // The image models of the batch live on the Images tab; under "New" they are named here, so the count matches the notice.
+      const freshImages = (Array.isArray(freshValue?.recent) ? freshValue.recent : []).filter((m) => m.image && (!batchIds || batchIds.has(m.id)));
+      const imagesLine = filter === 'fresh' && freshImages.length ? h('p', { key: 'fresh-images', className: 'mgo-notice mgo-fresh-images', role: 'status' },
+        h('span', { className: 'mgo-grow' }, t.freshImagesLine(freshImages.length, freshImages.map((m) => m.id))),
+        onImages ? h('button', { type: 'button', className: 'mgo-btn quiet mgo-fresh-go', onClick: onImages }, t.freshImage) : null) : null;
       if (!data || !draft || !data.models.length) {
         // Without a key, a model list, or any model in it, the public catalog's prices still show, read only.
         const why = !data || !draft ? h(Pending, { key: 'why', t, state }) : h('p', { key: 'why', className: 'mgo-empty' }, t.noModels);
-        if (!data && !state.error) return why;
-        return [why, prices ? h(PriceBar, { key: 'prices', t, prices }) : null, h(CatalogPrices, { key: 'catalog', t, prices: prices?.value })];
+        if (!data && !state.error) return [imagesLine, why];
+        return [imagesLine, why, prices ? h(PriceBar, { key: 'prices', t, prices }) : null, h(CatalogPrices, { key: 'catalog', t, prices: prices?.value })];
       }
 
       const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
       const looking = words.length > 0 || filter !== 'all';
       const discountOf = (m) => priceFacts(prices?.value, m.id, m.price).discount;
       const newIds = freshIds(freshValue);
-      const freshImages = (Array.isArray(freshValue?.recent) ? freshValue.recent : []).filter((m) => m.image && (!batchIds || batchIds.has(m.id)));
       const anyNew = data.models.some((m) => newIds.has(m.id)) || freshImages.length > 0;
       const anyDiscount = data.models.some(discountOf);
       const start = sessionStarter();
@@ -2154,12 +2164,9 @@ window.__ModuleLoader__.load({
           data.untouched ? null : bulk(t.reset, () => edit({ shown: new Set(data.models.map((m) => m.id)), names: {}, showNew: true, reset: !data.untouched }), { disabled: locked })),
         message ? h('p', { key: 'failed', className: 'mgo-notice bad mgo-save-failed', role: 'alert' }, message.text) : null,
         draft.shown.size ? null : h('p', { key: 'none-shown', className: 'mgo-notice warn', role: 'status' }, t.allHidden),
-        // The image models of the batch live on the Images tab; under "New" they are named here, so the count matches the notice.
-        filter === 'fresh' && freshImages.length ? h('p', { key: 'fresh-images', className: 'mgo-notice mgo-fresh-images', role: 'status' },
-          h('span', { className: 'mgo-grow' }, t.freshImagesLine(freshImages.length, freshImages.map((m) => m.id))),
-          onImages ? h('button', { type: 'button', className: 'mgo-btn quiet mgo-fresh-go', onClick: onImages }, t.freshImage) : null) : null,
+        imagesLine,
         failed ? h('p', { key: 'start-failed', className: 'mgo-msg bad', role: 'alert' }, t.startFailed(failed)) : null,
-        flat ?? (groups.length ? h('div', { key: 'groups', className: 'mgo-groups' }, groups.map(group)) : h('p', { key: 'none', className: 'mgo-empty', role: 'status' }, t.none)),
+        flat ?? (groups.length ? h('div', { key: 'groups', className: 'mgo-groups' }, groups.map(group)) : imagesLine ? null : h('p', { key: 'none', className: 'mgo-empty', role: 'status' }, t.none)),
         // With a list in the config file, what the site adds never arrives here by itself.
         data.pinned ? null : h('fieldset', { key: 'new', className: 'mgo-choices' },
           h('legend', null, t.newModels), h('div', { className: 'mgo-cards' }, choice(true, t.newShow, t.newShowHint), choice(false, t.newHide, t.newHideHint))),
@@ -2454,7 +2461,7 @@ window.__ModuleLoader__.load({
         const ask = freshPrices.current;
         freshPrices.current = false;
         return ask ? { refresh: true } : {};
-      });
+      }, true);
       const prices = { ...pricesState, reload: () => { freshPrices.current = true; setPriceVersion((n) => n + 1); } };
       const account = useLoad(call, 'account', version);
       const setup = k.known && !k.configured;

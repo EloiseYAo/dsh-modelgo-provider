@@ -1520,3 +1520,57 @@ test('the Images tab strikes out a per-image model\'s catalog price before the p
     if (badge) assert.equal(mark.props['aria-label'], badge);
   }
 });
+
+// ------------------------------------------------------------ review fixes (0.8.1, round 2)
+test('a discount badge on the Images tab keeps the badge\'s own colours: the card\'s grey small text does not reach its "save N%"', () => {
+  const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  const rule = (selector) => source.match(new RegExp(`^\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{([^}]*)\\}`, 'm'))?.[1] ?? '';
+  // The picture card greys and blocks its own small text...
+  assert.match(rule('.mgo-pick small'), /color:var\(--mgo-ink2\)/);
+  // ...so inside a badge the small text takes the badge's colour (white on blue, teal and band; ink on clear) and stays on its line.
+  const inBadge = rule('.mgo-pick .mgo-disc small');
+  assert.match(inBadge, /color:inherit/);
+  assert.match(inBadge, /display:inline/);
+  assert.match(inBadge, /font-weight:600/, 'the same weight as on the Models tab');
+});
+
+test('"See all" on a batch of image models only names them, with no "no matching models" under it, also with no chat models at all', async () => {
+  for (const [lang, all, line, none] of [['zh', /^查看全部$/, /另有 4 个新上线的生图模型：flux-3-1-image、gemini-image-x、seed-image-y、kling-image-z/, /没有匹配的模型/], ['en', /^See all$/, /Also 4 new image models: flux-3-1-image, gemini-image-x, seed-image-y, kling-image-z/, /No matching models/]]) {
+    for (const chat of [true, false]) {
+      // More than three, so the notice offers "See all".
+      const ids = ['flux-3-1-image', 'gemini-image-x', 'seed-image-y', 'kling-image-z'];
+      const batch = ids.map((id) => freshRow(id, { image: true }));
+      const state = freshHost({ batch, recent: [...batch, freshRow('glm-5.4')], images: ['gpt-image-2', ...ids] });
+      const base = state.answer;
+      const answer = chat ? base : async (name, payload) => (name === 'models' ? { ok: true, value: { models: [], showNew: true, untouched: true, pinned: 0, writable: true } } : base(name, payload));
+      const { page } = await open({ lang, answer });
+      button(page, all).props.onClick();
+      await page.settle();
+      const text = textOf(panel(page, 'models'));
+      assert.match(text, line, `${lang}, chat models ${chat}: the image models are named`);
+      assert.doesNotMatch(text, none, `${lang}, chat models ${chat}: no "no match" line`);
+      if (chat) assert.equal(within(panel(page, 'models'), (n) => n.type === 'li' && /^mgo-item\b/.test(n.props.className ?? '')).length, 0, 'glm-5.4 is tagged new but not in this batch');
+    }
+  }
+});
+
+test('a failed "read prices again" keeps the table last read, says the read failed, and never falls back to the model list\'s older prices', async () => {
+  const id = 'gpt-5';
+  const older = { ...TABLE.prices[id], input: 99, output: 99 };
+  for (const [lang, again, failed] of [['zh', /^重新读取价格$/, /重新读取价格失败.*仍按上次读到的价格显示/], ['en', /^Read prices again$/, /Reading the prices again failed.*prices last read are still shown/]]) {
+    let fail = false;
+    const base = host({ pricing: TABLE, models: { models: Object.keys(TABLE.prices).map((m) => model(m, { price: m === id ? older : TABLE.prices[m] })), showNew: true, untouched: true, pinned: 0, writable: true } });
+    const answer = async (name, payload) => (name === 'pricing' && fail ? { ok: false, error: { code: 'modelgo/TIMEOUT', message: 'timed out' } } : base(name, payload));
+    const { page } = await openModels({ lang, answer });
+    const priceOf = () => textOf(within(rowOf(page, id), (n) => n.props.className === 'mgo-now')[0]);
+    assert.doesNotMatch(priceOf(), /\$99/, `${lang}: the table's price first`);
+    const shown = priceOf();
+    fail = true;
+    button(page, again).props.onClick();
+    await page.settle();
+    assert.equal(priceOf(), shown, `${lang}: the table last read stays`);
+    const bar = page.find((n) => n.props.className === 'mgo-pricebar')[0];
+    assert.ok(bar, `${lang}: the price bar stays`);
+    assert.match(textOf(panel(page, 'models')), failed, `${lang}: the failure is said`);
+  }
+});
