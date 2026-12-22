@@ -472,3 +472,43 @@ test('a process that cannot write does not wait to exit', async () => {
     assert.ok(Date.now() - started < 3000, `exited in ${Date.now() - started} ms`);
   } finally { fs.chmodSync(folder, 0o700); }
 });
+
+// ------------------------------------------- third check of PR #16
+test('a read queued before a clear never writes a call recorded after it (it would be deleted with the rest)', async () => {
+  const file = fileFor();
+  const now = Date.now();
+  const log = new UsageLog({ file });
+  await log.load();
+  log.record(row(now - 3000, 'old-a'));
+  const reading = log.rows();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  const clearing = log.clear();
+  log.record(row(now, 'post'));
+  await reading; await clearing; await log.settled();
+  assert.deepEqual(onDisk(file).map((r) => r.m), ['post']);
+  assert.deepEqual((await log.rows()).map((r) => r.m), ['post']);
+});
+
+test('calls pushed out of the unwritten queue while they are being written: the newest are not dropped, and those written are not counted as lost', async () => {
+  const folder = fs.mkdtempSync(path.join(dir, 'over-'));
+  const file = path.join(folder, 'usage.jsonl');
+  const now = Date.now();
+  const log = new UsageLog({ file, onError: () => {} });
+  await log.load();
+  fs.chmodSync(folder, 0o500);
+  try {
+    for (let k = 0; k < UNWRITTEN_MAX; k += 1) log.record(row(now - 100_000 + k, `f${k}`));
+    await log.settled();
+  } finally { fs.chmodSync(folder, 0o700); }
+  log.record(row(now - 10, 'trigger'));
+  await new Promise((done) => setImmediate(done));
+  for (let k = 0; k < 5; k += 1) log.record(row(now + k, `late${k}`));
+  await log.settled();
+  await log.rows();
+  const names = onDisk(file).map((r) => r.m);
+  for (let k = 0; k < 5; k += 1) assert.ok(names.includes(`late${k}`), `late${k} on disk`);
+  assert.equal(names.length, new Set(names).size, 'none twice');
+  assert.equal(names.includes('f0'), false, 'f0 was pushed out before any write could take it');
+  assert.equal(log.unwritten(), 1, 'only f0 is lost');
+});
+
