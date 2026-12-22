@@ -45,6 +45,21 @@ test('per-call, image, video, audio and unpriced models are left out, and say wh
   assert.deepEqual(parsePrice(item('gift', { input_per_1m: '0', output_per_1m: '0' }, { free: true })).price.input, 0, 'a model marked free is priced at zero');
 });
 
+test('a picture model is never estimated, but keeps its struck-out price for display', () => {
+  const picture = item('gpt-image-2', { input_per_1m: '4.2', output_per_1m: '25.2', cache_read_per_1m: '1.68' }, {
+    output_modalities: ['image'], promotion: { original_input_per_1m: '5', original_output_per_1m: '30', original_cache_read_per_1m: '2' },
+  });
+  const parsed = parsePrice(picture);
+  assert.equal(parsed.price, undefined, 'no price an estimate could use');
+  assert.equal(parsed.reason, 'non_text');
+  assert.deepEqual(parsed.shown, { currency: 'USD', input: 4.2, output: 25.2, original: { input: 5, output: 30, cacheRead: 2 } });
+  assert.equal(parsePrice(item('plain', { input_per_1m: '4', output_per_1m: '0' }, { output_modalities: ['image'] })).shown, undefined, 'nothing to show without a struck-out price');
+  const table = parseCatalog([picture, item('chat', { input_per_1m: '1', output_per_1m: '2' })]);
+  assert.deepEqual(Object.keys(table.prices), ['chat']);
+  assert.deepEqual(Object.keys(table.shown), ['gpt-image-2']);
+  assert.deepEqual(table.unpriced, [{ id: 'gpt-image-2', reason: 'non_text' }]);
+});
+
 const banded = parsePrice(item('long', { input_per_1m: '8', output_per_1m: '40', cache_read_per_1m: '0.4' }, {
   cache_write_5m_per_1m: '10',
   pricing_rules: [

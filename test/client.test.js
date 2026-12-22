@@ -720,7 +720,7 @@ test('the usage page in English, empty, and with estimates off', async () => {
 
   const empty = await openUsage({ lang: 'zh', answer: usageHost({ usage: { enabled: true, currency: 'USD', ...summarize([], { now: NOW }) } }) });
   assert.equal(button(empty.page, /清空记录/), undefined, 'nothing to clear');
-  assert.equal(button(empty.page, /^价格表$/), undefined, 'prices are a tab now');
+  assert.equal(button(empty.page, /^价格表$/), undefined, 'prices live on the Models tab');
 
   const off = await openUsage({ lang: 'zh', answer: host({ pricing: { enabled: false }, usage: { enabled: false } }) });
   assert.match(off.page.text(), /费用估算已关闭/, 'the page stays, and says why there is no usage');

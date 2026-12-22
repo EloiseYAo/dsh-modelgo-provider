@@ -609,7 +609,7 @@ window.__ModuleLoader__.load({
       sessionSettingsTitle: 'Open the ModelGo page in the sidebar',
       sessionCost: 'Estimated cost',
       sessionCalls: 'Calls',
-      sessionFirst: 'Avg. time to first output',
+      sessionFirst: 'Avg. first output',
       sessionTotal: (v) => `avg. duration ${v}`,
       sessionTurns: 'Cost per turn',
       sessionTurn: (n) => `Turn ${n}`,
@@ -1043,9 +1043,10 @@ window.__ModuleLoader__.load({
       .mgo-cost-rows{display:flex;flex-direction:column;gap:2px;margin:0;padding:6px 10px;list-style:none;border-radius:10px;background:var(--mgo-soft)}
       .mgo-cost-rows li{display:flex;align-items:center;gap:8px;min-height:24px;overflow-wrap:anywhere}
       .mgo-cost-rows .mgo-tag{margin-left:6px}
-      .mgo-item .mgo-rename{flex:none;height:26px;padding:0 6px;opacity:0}
-      .mgo-item:hover .mgo-rename,.mgo-rename:focus-visible,.mgo-item:focus-within .mgo-rename{opacity:1}
-      @media (hover:none){.mgo-item .mgo-rename{opacity:1}}
+      /* Hidden until the row is pointed at or focused, and then taking no room, so names are not cut for it. */
+      .mgo-item .mgo-rename{flex:none;height:26px;max-width:0;padding:0;overflow:hidden;opacity:0}
+      .mgo-item:hover .mgo-rename,.mgo-rename:focus-visible,.mgo-item:focus-within .mgo-rename{max-width:120px;padding:0 6px;opacity:1}
+      @media (hover:none){.mgo-item .mgo-rename{max-width:120px;padding:0 6px;opacity:1}}
       .mgo-item .mgo-input{height:30px;min-width:120px;flex:0 1 260px}
 
       .mgo-logo{display:grid;flex:none;place-items:center;overflow:hidden;border-radius:28%;background:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1);color:#fff;font-weight:600;line-height:1}
@@ -2933,7 +2934,7 @@ window.__ModuleLoader__.load({
     }
 
     // ------------------------------------------- a new conversation with a model
-    // "New chat" on the price list opens a new conversation through the host's own
+    // "New chat" on a model row opens a new conversation through the host's own
     // New Session (uiWorkspace.startSession), then sets its model with the public
     // Session call once the conversation's input row appears for it. Without both
     // host calls the button is not shown.
@@ -2946,7 +2947,7 @@ window.__ModuleLoader__.load({
       try { startSessionCall(); return true; } catch { pendingStart = undefined; return false; }
     } : undefined);
 
-    /** Sits in the input row; applies a model chosen on the price list to the conversation just opened for it. */
+    /** Sits in the input row; applies a model chosen on the Models tab to the conversation just opened for it. */
     function StartModel({ sessionId }) {
       const t = strings();
       // What happened to the switch: the host also keeps the model as the default
@@ -3206,7 +3207,7 @@ window.__ModuleLoader__.load({
           scope.effect(() => () => { sessionCalls = undefined; selectModelCall = undefined; });
         });
         // Optional host navigation: "New session" on the empty usage page and the
-        // price list, and the session tab's "Settings". A host without either simply gets no button.
+        // model rows, and the session tab's "Settings". A host without either simply gets no button.
         ctx.inject(['uiWorkspace'], (scope) => {
           const workspace = scope.uiWorkspace;
           if (typeof workspace?.startSession !== 'function') return;

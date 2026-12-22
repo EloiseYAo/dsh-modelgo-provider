@@ -126,6 +126,24 @@ test('the price list the page reads carries the official price and discount of e
   assert.equal(calm.official.models['peak-demo'].discount.tenths, 1.7, 'and the discount is the same as inside it');
 });
 
+test('a picture model\'s struck-out catalog price gives it a discount on the page, never a price for estimates', async () => {
+  const { createPanel } = await import('../lib/panel.js');
+  const picture = { model_id: 'gpt-image-2', output_modalities: ['image'], free: false,
+    pricing: { currency: 'USD', mode: 'token', input_per_1m: '4.2', output_per_1m: '25.2', cache_read_per_1m: '1.68', per_call_price: '0' },
+    promotion: { original_input_per_1m: '5', original_output_per_1m: '30' } };
+  const table = { fetchedAt: 1, ...parseCatalog([...CATALOG, picture]) };
+  const value = await createPanel({
+    site: () => ({ id: 'modelgo', models: [] }),
+    requireKey: async () => { throw Object.assign(new Error('no key'), { code: 'MISSING_CREDENTIAL' }); },
+    pricing: async () => ({ enabled: true, url: 'http://x/', table }),
+    peakHint: { enabled: () => true, now: () => CALM },
+  }).pricing({});
+  const entry = value.official.models['gpt-image-2'];
+  assert.deepEqual([entry.from, entry.input, entry.output], ['catalog', 5, 30]);
+  assert.deepEqual([entry.discount.tenths, entry.discount.off, entry.discount.input, entry.discount.output], [8.4, 16, 4.2, 25.2], 'the website\'s 16% off');
+  assert.equal(value.prices['gpt-image-2'], undefined, 'still not a price the estimates use');
+});
+
 test('the official price is the list\'s entry, else the catalog\'s struck-out price when higher, else none', () => {
   assert.equal(officialFor('gpt-5', prices['gpt-5'], list).from, 'list');
   assert.equal(officialFor('gpt-5', prices['gpt-5'], list).vendor, 'Example vendor A');
