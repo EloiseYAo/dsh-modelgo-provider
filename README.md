@@ -200,6 +200,17 @@ What counts as new: only models your key can use and the website's price catalog
 
 The **New-model count in the sidebar** switch at the bottom of the Models tab, or `newModelNotice.enabled: false`, turns the sidebar count off; the "New" tags and the **New** filter stay. The feature reads the price catalog, so it is also off while `pricing.enabled` is off. Whether a new model appears in the model picker by itself is still up to **Models the site adds later** on the Models tab (shown automatically by default).
 
+### Automatic updates
+
+The plugin updates itself to new versions; this is on by default. DSH's plugin manager does the installing, its checks and the rollback of a failed install (the same as **Update** on the Plugins page). The plugin downloads and replaces no files itself and runs no commands.
+
+- **How often it looks.** At most once a day it asks DSH for a version newer than the running one, picked by the Plugins page's own rule: the newest that declares a DSH bundle, accepts the running DSH, and is neither deprecated nor a prerelease.
+- **When it installs.** Only while idle: no session is running (DSH reports every session idle) and no ModelGo chat or image request has run for two minutes. DSH stops the old version before installing the new one, so nothing is done while you work and no conversation is cut off. If DSH cannot say whether its sessions run, nothing is done either. A DSH without live reload installs the new version beside the running one, to take effect at the next restart, which interrupts nothing, so there it installs right away.
+- **Afterwards.** A line under the promo strip on the plugin page says "Updated automatically to vX"; **×** closes it. Without live reload it says "vX is installed and takes effect when DSH restarts".
+- **If the install fails.** DSH puts the previous version back. The same version is not tried again automatically for 24 hours.
+- **Turning it off.** The **Update automatically** switch on the plugin page's **Self-check** tab, or `autoUpdate.enabled: false`. Off, a new version shows as one line under the promo strip on the plugin page, "ModelGo plugin vX is available", with **Update**; it updates after you confirm, again through DSH.
+- **When it only tells you.** DSH 0.2.1 has no plugin update call, so the page only says a version is available and to uninstall and reinstall ModelGo on the Plugins page. Signed in without the right to manage plugins (a Liveshare guest, for one), it says to update from the Plugins page. A copy installed from a folder, a tarball or a Git address gets no offer.
+
 ### How it works
 
 <picture>
@@ -271,7 +282,7 @@ In DSH conversations the plugin uses the first three chat protocols, and the ima
 
 ## Network and privacy
 
-- **Which addresses.** Requests go to `sites.modelgo.baseURL` (default `https://api.modelgo.ai`). There is no telemetry. Two more: for cost estimates the plugin reads the site's public price catalog (default `https://modelgo-web-api.modelgo.ai`, without your key; turn it off with `pricing.enabled: false`), and when the image tool gets a link instead of the image itself, the plugin downloads the file from that link, without sending your key.
+- **Which addresses.** Requests go to `sites.modelgo.baseURL` (default `https://api.modelgo.ai`). There is no telemetry. Two more: for cost estimates the plugin reads the site's public price catalog (default `https://modelgo-web-api.modelgo.ai`, without your key; turn it off with `pricing.enabled: false`), and when the image tool gets a link instead of the image itself, the plugin downloads the file from that link, without sending your key. Checking for a new plugin version is left to DSH's plugin manager, which asks the npm registry; only on DSH 0.2.1 (which has no version list) does the plugin read this plugin's public version record from `https://registry.npmjs.org` itself (or `https://registry.npmmirror.com` when that fails), at most once a day, with no key and nothing about you.
   - `GET /v1/models` reads the model list, and checks a key before it is saved;
   - `GET /v1/models/{model}/endpoints` asks which protocol a model is offered on;
   - `POST /v1/messages` or `POST /v1/chat/completions` carries your conversation;
@@ -286,6 +297,7 @@ In DSH conversations the plugin uses the first three chat protocols, and the ima
   - `plugin-data/dsh-modelgo-provider/seen-models-modelgo.json`, mode `600`: the ids of the models already seen (the Models tab was opened while they were counted, or they were there on the first run), to tell what is new next time;
   - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`, mode `600`: usage records (time, session ID, model, token counts, estimated cost, timing and failure category; no conversation, error text or key), kept for 90 days and at most 50,000 calls, cleared from the dashboard;
   - `plugin-data/dsh-modelgo-provider/images/`: images made with the image tool, each file mode `600`, kept until you delete them;
+  - `plugin-data/dsh-modelgo-provider/updates.json`: the update record (when it last looked, the version on offer, how the last update went), nothing about you;
   - your profile's `cordis.patch.yml`: the choices you make on the plugin page (models shown, names, image tool). Never the key.
 
 ## Configuration
@@ -317,6 +329,7 @@ Everything is optional. Override the plugin row in your profile's `cordis.patch.
 | `imageTool.model` | none | Image model; without one the tool is not offered |
 | `pricing.enabled` | `true` | Read list prices, estimate what each call costs and record usage (off records no usage and hides the session's ModelGo tab) |
 | `peakHint.enabled` | `true` | Show the peak-hour hint above the message box (also off while `pricing.enabled` is off) |
+| `autoUpdate.enabled` | `true` | Update the plugin by itself while idle (see [Automatic updates](#automatic-updates)); off, a new version is only announced on the plugin page |
 | `newModelNotice.enabled` | `true` | Count newly launched models beside ModelGo in the sidebar until the Models tab is opened; the "New" tags and filter stay either way (also off while `pricing.enabled` is off) |
 | `pricing.catalogURL` | by site | Price catalog address; empty picks the one matching the site address |
 | `catalogTtlMs` | `600000` | How long a fetched model list is reused |

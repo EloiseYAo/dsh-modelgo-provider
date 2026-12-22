@@ -38,7 +38,7 @@ const { apply } = await import('../../index.js');
  * @param options.key - the key the credential service holds.
  * @param options.services - which optional services exist: `tools`, `connection`, `settings`.
  */
-export function startPlugin({ config = {}, key, services = ['tools', 'connection', 'settings'] } = {}) {
+export function startPlugin({ config = {}, key, services = ['tools', 'connection', 'settings'], extra = {} } = {}) {
   let stored = config;
   const listeners = new Map();
   const emitted = [];
@@ -52,6 +52,8 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
     ...(services.includes('tools') ? { tools: { register: (tool) => { tools.set(tool.name, tool); return () => tools.delete(tool.name); } } } : {}),
     ...(services.includes('connection') ? { connection: { fetch: { register: (route) => { routes.set(route.path, route); return () => routes.delete(route.path); } } } } : {}),
     ...(services.includes('settings') ? { settings: { writable: true, mutate: async (ns, ops) => { writes.push({ ns, ops }); } } } : {}),
+    // Host services a test adds as they are (`pluginManager`, `agents`, `hmr`).
+    ...extra,
   };
   const ctx = {
     fiber: { entry: { options: { id: 'modelgo' } } },

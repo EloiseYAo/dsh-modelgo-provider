@@ -202,6 +202,17 @@ ModelGo 上线了新模型时，插件不在页面上弹提示条，页面顶部
 
 用模型页签底部的**侧栏新模型数量**开关，或配置项 `newModelNotice.enabled: false`，可以关掉侧栏数量；“新”标识和**新上线**筛选保留。这项功能要读价格目录，所以 `pricing.enabled` 关闭时也不出现。新模型在模型选择器里是否直接出现，仍由模型页签的**站点新上的模型**决定，默认自动显示。
 
+### 自动更新
+
+插件会自己更新到新版本，默认开启。安装、校验和失败时的回退都由 DSH 的插件管理器完成（和「插件」页的“更新”是同一套），插件不自己下载或替换文件，也不执行命令。
+
+- **多久查一次。** 每天最多一次，问 DSH 有没有比当前更新的版本。挑选规则和「插件」页相同：在声明了 DSH 组合包、兼容当前 DSH、没有被弃用、也不是预发布的版本里，取最新的一个。
+- **什么时候装。** 只在空闲时：没有会话在运行（DSH 报告所有会话都处于空闲），并且两分钟内没有 ModelGo 对话或生图请求。DSH 更新时会先停下旧版本再装新版本，所以忙的时候不动，不会打断对话。DSH 说不清会话状态时也不动。没开实时重载的 DSH 会把新版本装在旁边、重启后才生效，不打断任何东西，所以有新版本就直接装。
+- **装完以后。** 插件页宣传横幅下面留一行“已自动更新到 vX”，点 **×** 关掉。没开实时重载时写“已安装 vX，重启 DSH 后生效”。
+- **装失败了。** DSH 会装回原来的版本。同一个版本 24 小时内不再自动重试。
+- **怎么关。** 插件页**自检**页签里的**自动更新**开关，或者配置项 `autoUpdate.enabled: false`。关掉后，有新版本时插件页宣传横幅下面只出一行“ModelGo 插件有新版本 vX”和**更新**按钮，点了再确认才更新；这一步同样由 DSH 完成。
+- **哪些情况只提示、不更新。** DSH 0.2.1 没有插件更新接口，插件页只提示有新版本，请到「插件」页卸载后重新安装；在 Liveshare 等不能管理插件的身份下，只提示到「插件」页更新。从文件夹、压缩包或 Git 地址装的插件不提示。
+
 ### 工作方式
 
 <picture>
@@ -273,7 +284,7 @@ ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 
 
 ## 网络与隐私
 
-- **连哪些地址。** 请求都发往 `sites.modelgo.baseURL`（默认 `https://api.modelgo.ai`），没有统计上报。另外两处：估算费用时读取站点的公开价格目录（默认 `https://modelgo-web-api.modelgo.ai`，不带 Key，可用 `pricing.enabled: false` 关掉）；生图时如果站点返回的是图片链接，插件会从这个链接下载图片，下载时不带 Key。
+- **连哪些地址。** 请求都发往 `sites.modelgo.baseURL`（默认 `https://api.modelgo.ai`），没有统计上报。另外两处：估算费用时读取站点的公开价格目录（默认 `https://modelgo-web-api.modelgo.ai`，不带 Key，可用 `pricing.enabled: false` 关掉）；生图时如果站点返回的是图片链接，插件会从这个链接下载图片，下载时不带 Key。检查插件新版本交给 DSH 的插件管理器去问 npm 源；只有 DSH 0.2.1（没有版本列表接口）时，插件自己读一次 `https://registry.npmjs.org`（读不到再读 `https://registry.npmmirror.com`）上本插件的公开版本信息，每天最多一次，不带 Key 和任何个人信息。
   - `GET /v1/models`：读取模型列表，也用来在保存前验证 Key；
   - `GET /v1/models/{model}/endpoints`：查询某个模型开放的协议；
   - `POST /v1/messages` 或 `POST /v1/chat/completions`：你的对话请求；
@@ -288,6 +299,7 @@ ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 
   - `plugin-data/dsh-modelgo-provider/seen-models-modelgo.json`，文件权限 `600`：已经看过的模型 ID（计数时打开过模型页签，或第一次运行时已经在的），用来判断下次哪些算新上线；
   - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`，文件权限 `600`：用量记录（时间、会话 ID、模型、token 数、估算费用、耗时和出错类别；不含对话、报错原文和密钥），保留 90 天、最多 5 万条，可在看板里清空；
   - `plugin-data/dsh-modelgo-provider/images/`：生图工具生成的图片，文件权限 `600`，由你自己删除；
+  - `plugin-data/dsh-modelgo-provider/updates.json`：插件更新记录（上次检查时间、可更新的版本、上次更新的结果），没有个人信息；
   - profile 的 `cordis.patch.yml`：你在插件页做的选择（显示哪些模型、显示名称、生图工具），没有 Key。
 
 ## 配置项
@@ -319,6 +331,7 @@ ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 
 | `imageTool.model` | 无 | 生图模型；不填则不提供工具 |
 | `pricing.enabled` | `true` | 是否读取官网价格、估算每次调用的费用并记录用量（关闭后用量页签不记录，会话顶部的 ModelGo 页签不显示） |
 | `peakHint.enabled` | `true` | 是否在输入框上方显示高峰省钱提示（`pricing.enabled` 关闭时也不显示） |
+| `autoUpdate.enabled` | `true` | 是否在空闲时自动更新插件（见[自动更新](#自动更新)）；关掉后只在插件页提示 |
 | `newModelNotice.enabled` | `true` | 是否在侧栏 ModelGo 旁标出新上线模型的数量，打开模型页签后消失；“新”标识和筛选不受影响（`pricing.enabled` 关闭时也不显示） |
 | `pricing.catalogURL` | 按站点 | 价格目录地址；不填时按站点地址选择 |
 | `catalogTtlMs` | `600000` | 模型列表的缓存时长 |
