@@ -40,7 +40,8 @@ test('rows survive a restart; old ones, the overflow and a torn line are dropped
   for (let i = 4; i >= 1; i -= 1) first.record(row(now - i * 1000));
   await first.rows();
   await first.settled();
-  fs.appendFileSync(file, '{"t":1,"m":');
+  // A line whose writer died, after which another call was written on a line of its own.
+  fs.appendFileSync(file, '{"t":1,"m":\n');
   const second = new UsageLog({ file, now: () => now, maxRows: 3 });
   const kept = await second.rows();
   assert.deepEqual(kept.map((r) => now - r.t), [3000, 2000, 1000]);
@@ -244,4 +245,124 @@ test('calls two processes append out of time order are read oldest first', async
   assert.deepEqual((await page.rows()).map((r) => r.t), [now - 3000, now - 2000, now - 1000]);
   // And a fresh start reads them the same way.
   assert.deepEqual((await new UsageLog({ file }).rows()).map((r) => r.t), [now - 3000, now - 2000, now - 1000]);
+});
+
+// ------------------------------------------- several DSH processes on one file (review of PR #16)
+const lines = (file) => fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
+const times = (file) => lines(file).flatMap((l) => { try { return [JSON.parse(l).t]; } catch { return []; } });
+
+test('a trim never drops a call another process wrote since this one last read the file', async () => {
+  const file = fileFor();
+  const now = Date.now();
+  const a = new UsageLog({ file, maxRows: 10 });
+  for (let i = 100; i > 90; i -= 1) a.record(row(now - i * 1000));
+  await a.rows();
+  await a.settled();
+  // B appends; A does not look again before it grows past its cap and trims.
+  const b = new UsageLog({ file, maxRows: 10 });
+  b.record(row(now - 50_000, 'theirs'));
+  await b.settled();
+  a.record(row(now - 10_000));
+  a.record(row(now - 9_000));
+  await a.settled();
+  await a.settled();
+  assert.ok(times(file).includes(now - 50_000), 'the other process\'s call is still on disk');
+  assert.equal(lines(file).length, 10, 'and the file is held to the cap');
+  assert.deepEqual((await new UsageLog({ file, maxRows: 10 }).rows()).map((r) => r.t), times(file).sort((x, y) => x - y));
+});
+
+test('while another process holds the file, a trim waits for another time and a record is written later, not lost', async () => {
+  const file = fileFor();
+  const now = Date.parse('2026-12-21T12:00:00Z');
+  fs.writeFileSync(file, [now - 200 * DAY, now - 2000].map((t) => `${JSON.stringify(row(t))}\n`).join(''));
+  fs.writeFileSync(`${file}.lock`, 'held by someone else');
+  const log = new UsageLog({ file, now: () => now, lockWaitMs: 30, retryMs: 20 });
+  assert.deepEqual((await log.rows()).map((r) => r.t), [now - 2000], 'the old row is left out of what is shown');
+  await log.settled();
+  assert.equal(lines(file).length, 2, 'but the file is not rewritten without the lock');
+  log.record(row(now - 1000));
+  await log.settled();
+  assert.equal(lines(file).length, 2, 'nor appended to');
+  fs.rmSync(`${file}.lock`);
+  await new Promise((done) => setTimeout(done, 80));
+  await log.rows();
+  await log.settled();
+  assert.ok(times(file).includes(now - 1000), 'the record is written once the lock is free');
+  assert.equal(times(file).filter((t) => t === now - 1000).length, 1, 'once');
+  assert.equal(fs.existsSync(`${file}.lock`), false, 'and the lock is given back');
+});
+
+test('a lock left behind by a process that died is taken over', async () => {
+  const file = fileFor();
+  fs.writeFileSync(`${file}.lock`, 'old');
+  const old = (Date.now() - 60_000) / 1000;
+  fs.utimesSync(`${file}.lock`, old, old);
+  const log = new UsageLog({ file, lockWaitMs: 30 });
+  log.record(row(Date.now()));
+  await log.settled();
+  assert.equal(lines(file).length, 1);
+});
+
+test('after clearing, calls read before the clear never come back; calls made after it are kept', async () => {
+  const file = fileFor();
+  const log = new UsageLog({ file });
+  await log.rows();
+  fs.appendFileSync(file, `${JSON.stringify(row(Date.now() - 5000, 'x'))}\n`);
+  await Promise.all([log.rows(), log.clear()]);
+  assert.deepEqual(await log.rows(), []);
+  assert.equal(fs.existsSync(file), false);
+  // A call that ends while the clear is still on its way is after it: kept.
+  const clearing = log.clear();
+  log.record(row(Date.now(), 'y'));
+  await clearing;
+  await log.settled();
+  assert.deepEqual((await log.rows()).map((r) => r.m), ['y']);
+  assert.deepEqual((await new UsageLog({ file }).rows()).map((r) => r.m), ['y']);
+});
+
+test('an unfinished last line: not counted, not rewritten away, and the next call starts on a line of its own', async () => {
+  const file = fileFor();
+  const now = Date.now();
+  const log = new UsageLog({ file, maxRows: 1 });
+  await log.rows();
+  fs.appendFileSync(file, `${JSON.stringify(row(now - 3000))}\n${JSON.stringify(row(now - 2000))}\n{"t":${now - 1500},"m":"gpt`);
+  assert.deepEqual((await log.rows()).map((r) => r.t), [now - 2000], 'over the cap: the newest whole row shown');
+  await log.settled();
+  assert.match(fs.readFileSync(file, 'utf8'), /"m":"gpt$/, 'another process may still be writing that line: the file is not rewritten under it');
+  // That process finishes its line: it is read.
+  fs.appendFileSync(file, '-5","i":1,"o":1,"cr":0,"cw":0}\n');
+  assert.deepEqual((await log.rows()).map((r) => r.m), ['gpt-5'], 'its line, now whole, is the newest');
+  await log.settled();
+  // A line that will never be finished (its writer died): the next call still gets a line of its own.
+  const other = fileFor();
+  const writer = new UsageLog({ file: other });
+  await writer.rows();
+  fs.appendFileSync(other, '{"t":1,"m":');
+  await writer.rows();
+  writer.record(row(now, 'next'));
+  await writer.settled();
+  assert.deepEqual((await new UsageLog({ file: other }).rows()).map((r) => r.m), ['next']);
+});
+
+test('a file rewritten in place to the same length is read again', async () => {
+  const file = fileFor();
+  fs.writeFileSync(file, `${JSON.stringify(row(1000, 'aaaaa'))}\n`);
+  const log = new UsageLog({ file, now: () => 2000 });
+  assert.deepEqual((await log.rows()).map((r) => r.m), ['aaaaa']);
+  const fd = fs.openSync(file, 'r+');
+  fs.writeSync(fd, `${JSON.stringify(row(1000, 'bbbbb'))}\n`, 0);
+  fs.closeSync(fd);
+  const later = (Date.now() + 5000) / 1000;
+  fs.utimesSync(file, later, later);
+  assert.deepEqual((await log.rows()).map((r) => r.m), ['bbbbb']);
+});
+
+test('calls this process finishes out of time order are kept oldest first', async () => {
+  const file = fileFor();
+  const now = Date.now();
+  const log = new UsageLog({ file });
+  await log.rows();
+  log.record(row(now, 'later'));
+  log.record(row(now - 8 * DAY, 'earlier'));
+  assert.deepEqual((await log.rows()).map((r) => r.m), ['earlier', 'later']);
 });
