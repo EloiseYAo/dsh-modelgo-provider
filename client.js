@@ -307,6 +307,8 @@ window.__ModuleLoader__.load({
       usageNoPriceSub: (models) => `${models} 在 ModelGo 价格目录里没有标价，这里只按 token 统计；实际扣费以 ModelGo 账单为准。`,
       usageBill: '查看账单',
       usageSavedNone: '这些调用没有价格，算不出缓存省了多少',
+      usageSavedNoNow: '这些调用的模型现在没有价格，算不出缓存省了多少',
+      usageSavedSome: (n) => `${n} 次没有当前价格，未计入`,
       usageVsOfficialNone: '这些调用没有 ModelGo 价格，无法和官方价对比',
       usageHitFact: (p) => `${p} 的输入读的是缓存。`,
       usageChart: '范围用量',
@@ -677,6 +679,8 @@ window.__ModuleLoader__.load({
       usageNoPriceSub: (models, n) => `${models} ${n === 1 ? 'has' : 'have'} no list price in the ModelGo price catalog, so this counts tokens only; your ModelGo bill shows what was charged.`,
       usageBill: 'View bill',
       usageSavedNone: 'These calls have no price, so there is no saving to work out',
+      usageSavedNoNow: 'These calls\' models have no price now, so there is no saving to work out',
+      usageSavedSome: (n) => `${n} without a current price not counted`,
       usageVsOfficialNone: 'These calls have no ModelGo price to compare with the official one',
       usageHitFact: (p) => `${p} of the input was read from the cache.`,
       usageChart: 'Usage in range',
@@ -2933,7 +2937,10 @@ window.__ModuleLoader__.load({
               tile(t.usageTokens, shortTokens(sum.tokens), tokensSub),
               tile(t.usageSessionsN, sum.sessions.toLocaleString(), t.usageSessionsSub(sum.calls)),
               tile(t.usageHit, percent(empty ? 0 : sum.hitRate), t.usageHitSub),
-              tile(t.usageSaved, h(Amount, { t, value: sum.saved, currency }), t.usageSavedSub),
+              // Without the current price there is no saving to work out: "—", or how many were left out.
+              sum.cacheCalls && sum.savedUnknown === sum.cacheCalls
+                ? tile(t.usageSaved, '—', t.usageSavedNoNow)
+                : tile(t.usageSaved, h(Amount, { t, value: sum.saved, currency }), sum.savedUnknown ? `${t.usageSavedSub} · ${t.usageSavedSome(sum.savedUnknown)}` : t.usageSavedSub),
               data.vsOfficial ? tile(t.usageVsOfficial, h(Amount, { t, value: data.vsOfficial.calls ? data.vsOfficial.saved : undefined, currency }), t.usageVsOfficialSub(data.vsOfficial.calls, data.vsOfficial.uncounted)) : null,
             ])),
           unpriced ? hitFact(t, sum) : null),

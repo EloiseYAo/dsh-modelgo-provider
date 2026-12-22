@@ -1954,3 +1954,17 @@ test('the price line says when the hidden models\' prices were read, apart from 
   const when = new Date(at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   assert.match(page.text(), new RegExp(`编程客户端专用模型的价格读取于 ${when.replace(/[/]/g, '\\/')}`));
 });
+
+test('cache savings need the current price: none for any cache read is "—", some missing says how many are left out', async () => {
+  // A saved estimate, cache reads, and no current price for the model (the review's case).
+  const rows = [{ t: NOW - 60_000, m: 'gone-model', s: 's1', i: 100, o: 10, cr: 8000, cw: 0, c: 0.02, pv: 2 }];
+  const none = { enabled: true, currency: 'USD', file: '/x', catalog: 'ok', ...summarize(rows, { now: NOW, range: '7d', price: () => undefined }) };
+  const one = await openUsage({ lang: 'zh', answer: usageHost({ usage: none }) });
+  const saved = tileTexts(one.page).find((s) => /^缓存省下/.test(s));
+  assert.match(saved, /^缓存省下 — /);
+  assert.doesNotMatch(saved, /\$0(?!\.)/);
+  const price = (row) => (row.m === 'gpt-5' ? { cost: 0.01, base: 0.01, saved: 0.005 } : undefined);
+  const some = { enabled: true, currency: 'USD', file: '/x', catalog: 'ok', ...summarize([...rows, { t: NOW - 50_000, m: 'gpt-5', s: 's1', i: 100, o: 10, cr: 8000, cw: 0, c: 0.01 }], { now: NOW, range: '7d', price }) };
+  const two = await openUsage({ lang: 'zh', answer: usageHost({ usage: some }) });
+  assert.match(tileTexts(two.page).find((s) => /^缓存省下/.test(s)), /^缓存省下 \$0\.0050 .*1 次没有当前价格，未计入/);
+});
