@@ -1119,7 +1119,12 @@ test('the usage totals say how much was saved against official prices, and how m
   for (const [lang, line] of [['zh', /比官方价省 \$0\.0220 按 2 次有官方价的调用计；2 次没有官方价，未计入/], ['en', /Saved vs\. official prices \$0\.0220 Over 2 calls with an official price; 2 without one not counted/]]) {
     const { page } = await openUsage({ lang, answer: usageHost({ usage: USAGE('7d', { official }) }) });
     assert.match(page.text(), line, lang);
+    const rows = page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''));
+    assert.equal(rows[0].props.className, 'mgo-usage-tiles six', 'six totals lay out as one row of six');
+    assert.equal(rows[0].children.filter(Boolean).length, 6);
   }
+  const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage: { ...USAGE('7d'), vsOfficial: undefined } }) });
+  assert.equal(page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''))[0].props.className, 'mgo-usage-tiles', 'five totals (no official comparison) keep the fitting grid');
 });
 
 test('the glass strings exist in both languages', () => {

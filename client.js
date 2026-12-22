@@ -563,7 +563,7 @@ window.__ModuleLoader__.load({
       usageHit: 'Cache hits',
       usageHitSub: 'cache reads ÷ all input',
       usageSaved: 'Saved by the cache',
-      usageSavedSub: 'what cache reads saved by being billed at the cache price instead of the input price',
+      usageSavedSub: 'cache reads billed at the cache price, not the input price',
       usageUnpriced: (n) => `${n} ${n === 1 ? 'call has' : 'calls have'} no price and ${n === 1 ? 'is' : 'are'} not counted`,
       usageChart: 'Usage in range',
       usageChartTokens: 'Tokens',
@@ -860,6 +860,13 @@ window.__ModuleLoader__.load({
       .mgo-timing-table td strong{color:var(--mgo-blue-text);font-weight:600}
       .mgo-usage-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
       .mgo-tile{display:flex;flex-direction:column;gap:2px;min-width:0}
+      .mgo-tile .mgo-note{overflow-wrap:anywhere}
+      /* six totals: one row of six, three and three when narrower, never five and one */
+      .mgo-usage-tiles.six{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+      .mgo-usage-tiles.six .mgo-big{font-size:20px}
+      .mgo-usage-tiles.six .mgo-tile.wide .mgo-big{font-size:22px}
+      @container mgo (max-width:820px){.mgo-usage-tiles.six{grid-template-columns:repeat(3,minmax(0,1fr))}}
+      @container mgo (max-width:420px){.mgo-usage-tiles.six{grid-template-columns:repeat(2,minmax(0,1fr))}}
       .mgo-tile .mgo-big{font-size:24px}
       .mgo-tile.wide .mgo-big{font-size:28px;color:var(--mgo-blue-text)}
       .mgo-tile.wide .mgo-amt{color:inherit}
@@ -2536,7 +2543,7 @@ window.__ModuleLoader__.load({
         starter,
         note,
         h('div', { key: 'hero', className: 'mgo-hero mgo-usage-hero' },
-          h('div', { className: 'mgo-usage-tiles' },
+          h('div', { className: data.vsOfficial ? 'mgo-usage-tiles six' : 'mgo-usage-tiles' },
             tile(t.usageCost, h(Amount, { t, value: costOf(sum), currency }), t.usageCostSub(sum.unpriced), true),
             tile(t.usageTokens, shortTokens(sum.tokens), t.usageTokensSub(shortTokens(sum.input), shortTokens(sum.output), shortTokens(sum.cacheRead), sum.cacheWrite ? shortTokens(sum.cacheWrite) : '')),
             tile(t.usageSessionsN, sum.sessions.toLocaleString(), t.usageSessionsSub(sum.calls)),
