@@ -14,7 +14,7 @@ const STUBS = {
     export class LlmError extends Error { constructor(message, code, options) { super(message, options); this.code = code; } }
     export class LlmAdapter { imageRequestTarget() {} }
     export const RetryPolicySchema = {};
-    export const attributionHeaders = () => ({ 'user-agent': 'deepseek-harness/' + (globalThis.mockDshVersion ?? '0.3.0-rc.3') + ' (+https://example.invalid)' });
+    export const attributionHeaders = () => ({ 'user-agent': 'deepseek-harness/' + (globalThis.mockDshVersion ?? '0.3.0-rc.3') + ' (+https://example.invalid)' + (globalThis.mockDshProfile ? ' dsh-profile/' + globalThis.mockDshProfile : '') });
     export const resolveImageAttachmentAccess = () => undefined;
     export const resolveRetryPolicy = (policy) => policy;`,
   '@deepseek-ai/dsh-credentials': 'export const credentialRef = (name) => name;',
@@ -38,7 +38,7 @@ const { apply } = await import('../../index.js');
  * @param options.key - the key the credential service holds.
  * @param options.services - which optional services exist: `tools`, `connection`, `settings`.
  */
-export function startPlugin({ config = {}, key, services = ['tools', 'connection', 'settings'] } = {}) {
+export function startPlugin({ config = {}, key, services = ['tools', 'connection', 'settings'], extra = {} } = {}) {
   let stored = config;
   const listeners = new Map();
   const emitted = [];
@@ -47,11 +47,15 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
   const routes = new Map();
   const writes = [];
   let adapter;
+  // What the plugin set up and how to undo it, as DSH runs it when it unloads the plugin.
+  const disposers = [];
   const available = {
     credentials: { resolve: async () => (key ? { value: key } : undefined) },
     ...(services.includes('tools') ? { tools: { register: (tool) => { tools.set(tool.name, tool); return () => tools.delete(tool.name); } } } : {}),
     ...(services.includes('connection') ? { connection: { fetch: { register: (route) => { routes.set(route.path, route); return () => routes.delete(route.path); } } } } : {}),
     ...(services.includes('settings') ? { settings: { writable: true, mutate: async (ns, ops) => { writes.push({ ns, ops }); } } } : {}),
+    // Host services a test adds as they are (`pluginManager`, `agents`, `hmr`).
+    ...extra,
   };
   const ctx = {
     fiber: { entry: { options: { id: 'modelgo' } } },
@@ -62,7 +66,7 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
       registerModelDiscovery: () => () => {},
     },
     get: (name) => available[name],
-    effect: (run) => run(),
+    effect: (run) => { const undo = run(); if (typeof undo === 'function') disposers.push(undo); },
     on: (event, listener) => listeners.set(event, listener),
     emit: (...args) => emitted.push(args),
     inject: (names, run) => { if (names.every((name) => available[name])) run({ ...ctx, ...available }); },
@@ -70,6 +74,8 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
   apply(ctx, { get: () => stored });
   return {
     adapter, tools, routes, writes, emitted, warnings,
+    /** DSH unloads the plugin (a live update removes it): everything it set up is undone, newest first. */
+    dispose() { for (const undo of disposers.splice(0).reverse()) undo(); },
     configure(next) { stored = next; listeners.get('loader/volatile-update')(); },
     /** Call one settings-page endpoint the way the browser does. */
     async call(name, payload = {}) {

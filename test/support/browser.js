@@ -44,7 +44,7 @@ const conversationHost = (definitions, viewDefs, events, fold) => {
   return service;
 };
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -53,7 +53,13 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     useRef: (value) => hook(() => ({ current: value })),
     useEffect(run, deps) { const cell = hook(() => ({})); if (!same(cell.deps, deps)) { cell.deps = deps; current.effects.push(() => { cell.undo?.(); cell.undo = run(); }); } },
   };
-  const document = { documentElement: { lang }, baseURI: 'http://dsh.local/', head: { appendChild() {} }, getElementById: () => null, createElement: () => ({}) };
+  const docListeners = {};
+  const document = {
+    documentElement: { lang }, baseURI: 'http://dsh.local/', head: { appendChild() {} }, getElementById: () => null, createElement: () => ({}),
+    visibilityState: 'visible',
+    addEventListener: (name, listener) => { (docListeners[name] ??= new Set()).add(listener); },
+    removeEventListener: (name, listener) => { docListeners[name]?.delete(listener); },
+  };
   let client;
   vm.runInNewContext(fs.readFileSync(new URL('../../client.js', import.meta.url), 'utf8'), {
     window: { __ModuleLoader__: { load: ({ factory }) => { client = factory(() => React); } } },
@@ -63,6 +69,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   });
 
   const slots = new Map();
+  const remoteListeners = {};
   const definitions = [];
   const viewDefs = [];
   const calls = [];
@@ -83,6 +90,9 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
       llm: { discoverModels: discover },
       // The host's Session calls, when a test gives them (`selectModel`).
       ...(session ? { session } : {}),
+      // The host's plugin manager, when a test gives it (`updateBundle`), and its events.
+      ...(pluginManager ? { pluginManager } : {}),
+      $on: (name, listener) => { (remoteListeners[name] ??= new Set()).add(listener); return () => remoteListeners[name].delete(listener); },
     },
     connection: { rpc: { call: async (_channel, method, payload) => { calls.push({ method, payload: structuredClone(payload) }); return answer(method.replace('modelgo.', ''), payload); } } },
     uiConversation: conversationHost(definitions, viewDefs, events, fold),
@@ -93,7 +103,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     // The host's New Session, when a test gives it (`startSession`).
     ...(workspace ? { uiWorkspace: workspace } : {}),
     effect: (run) => run(),
-    inject: (names, run) => { if (names.every((name) => services.includes(name) || (name === 'remote.session' && session) || (name === 'uiWorkspace' && workspace))) run(ctx); },
+    inject: (names, run) => { if (names.every((name) => services.includes(name) || (name === 'remote.session' && session) || (name === 'remote.pluginManager' && pluginManager) || (name === 'uiWorkspace' && workspace))) run(ctx); },
   };
   client.apply(ctx);
 
@@ -124,5 +134,9 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
       find: (test) => { const found = []; walk(tree, (node) => { if (test(node, text(node).trim())) found.push(node); }); return found; },
     };
   };
-  return { slots, definitions, calls, nav, mount };
+  /** A host event, as `ctx.remote.$on` delivers it. */
+  const emit = (name, payload) => { for (const listener of remoteListeners[name] ?? []) listener(payload); };
+  /** The tab comes back into view (`visibilitychange`). */
+  const visible = () => { document.visibilityState = 'visible'; for (const listener of docListeners.visibilitychange ?? []) listener(); };
+  return { slots, definitions, calls, nav, mount, emit, visible };
 }

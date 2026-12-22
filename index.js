@@ -13,9 +13,10 @@
  * the settings page's calls (`connection`), the choice of models shown in the
  * picker, and an image tool the user can switch on (`tools`).
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import z from '@deepseek-ai/schemastery';
 import {
   LlmError, RetryPolicySchema, attributionHeaders, resolveImageAttachmentAccess, resolveRetryPolicy,
@@ -35,8 +36,11 @@ import { Pricing, catalogUrlFor, estimateCall, priceRow } from './lib/pricing.js
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
 import { SITES, resolveSites } from './lib/sites.js';
 import { UsageLog, summarize, usageRow } from './lib/usage.js';
+import { Activity, DEFAULT_AUTO, PACKAGE, QUIET_MS, UpdateStore, Updater, profileKeyOf, profileOf } from './lib/updates.js';
 import { redact, siteRoot } from './lib/util.js';
 
+/** Read in turn for the update hint on a host without a version list; the second answers where the first is slow to reach. */
+const REGISTRIES = ['https://registry.npmjs.org', 'https://registry.npmmirror.com'];
 const OFFICIAL_PRICES = new URL('./data/official-prices.json', import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
@@ -93,6 +97,9 @@ export const Config = z.object({
   newModelNotice: z.object({
     enabled: z.boolean().default(true).description('Beside the plugin\'s sidebar entry, count the models ModelGo has launched since you last opened the Models tab. The "New" tags and filter stay either way. Read from the site\'s public catalog; needs cost estimates on.'),
   }).description('New-model count in the sidebar.'),
+  autoUpdate: z.object({
+    enabled: z.boolean().default(DEFAULT_AUTO).description(`Install a new version of this plugin by itself, through DSH's plugin manager, once nothing is running: no ModelGo call for ${QUIET_MS / 60_000} minutes and no session busy. Off, the plugin page only offers the update.`),
+  }).description('Plugin updates.'),
   catalogTtlMs: z.number().min(10_000).default(DEFAULT_TTL_MS).description('How long a fetched model list is reused before the site is asked again.'),
   streamIdleTimeoutMs: z.number().min(1000).max(2147483647).default(300_000).description('Abort a model stream that stays silent this long.'),
   retryPolicy: RetryPolicySchema,
@@ -225,7 +232,11 @@ export function apply(ctx, config) {
     };
   };
 
+  // ModelGo calls in flight: an automatic update waits until there are none (lib/updates.js).
+  // Counts from the load: what ran before a reload is not known here (see Activity).
+  const activity = new Activity(undefined, { since: Date.now() });
   const adapter = new ModelGoAdapter({
+    beginCall: () => activity.begin(),
     site: siteFor,
     capture,
     present: (provider, rows) => presentModels(pickerFor(provider), rows),
@@ -324,6 +335,10 @@ export function apply(ctx, config) {
     return { enabled: enabled === true, model: model || undefined };
   };
   const runImage = async (model, args, signal) => {
+    const done = activity.begin();
+    try { return await drawImage(model, args, signal); } finally { done(); }
+  };
+  const drawImage = async (model, args, signal) => {
     const site = structuredClone(sites()[0]);
     const apiKey = await keyFor(site);
     const known = (await listFor(site, apiKey, { signal })).entries.find((entry) => entry.id === model);
@@ -359,6 +374,66 @@ export function apply(ctx, config) {
     syncImageTool();
     scope.effect(() => () => { offered?.dispose(); offered = undefined; tools = undefined; });
   });
+
+  // ----------------------------------------------------------- plugin updates
+  // The host's plugin manager does the installing; this only decides when (lib/updates.js).
+  const dshVersion = () => /deepseek-harness\/([\w.+-]+)/.exec(attributionHeaders()['user-agent'] ?? '')?.[1];
+  // Each profile installs its own copy from its own registry, so each keeps its own update record.
+  // DSH's launcher names the profile in its User-Agent (`dsh-profile/<name>`, percent-encoded), DSH 0.2.1
+  // only by where the plugin is installed under this DSH home (see profileOf). A name that is not a plain
+  // file name is hashed, an unknown one gets a record of its own (profileKeyOf); it never leaves this computer.
+  const realHome = (() => { try { return realpathSync(dshHome); } catch { return dshHome; } })();
+  const profileName = profileOf({ userAgent: attributionHeaders()['user-agent'], file: fileURLToPath(import.meta.url), home: realHome });
+  const profileKey = profileKeyOf(profileName);
+  // Where the host has no version list: whether this profile depends on the plugin by an npm version,
+  // not a folder, a tarball or a Git address (`file:`, `link:`, a URL), which "uninstall and install again" does not fit.
+  const installedFromNpm = () => {
+    if (!profileName || profileName.includes('/') || profileName.includes('\\') || profileName.startsWith('.')) return false;
+    try {
+      const spec = JSON.parse(readFileSync(path.join(dshHome, 'profiles', profileName, 'package.json'), 'utf8'))?.dependencies?.[PACKAGE];
+      // A version, a range or a tag; anything with a protocol or a path is not from the registry.
+      return typeof spec === 'string' && spec.trim() !== '' && !/[:/\\]/.test(spec);
+    } catch { return false; }
+  };
+  const updater = new Updater({
+    store: new UpdateStore(path.join(dataDir, `updates-${profileKey}.json`)),
+    npm: installedFromNpm,
+    installed: manifest.version,
+    manager: () => ctx.get('pluginManager'),
+    agents: () => ctx.get('agents'),
+    hmr: () => ctx.get('hmr') !== undefined,
+    // DSH's live reload marks the work it runs with an AsyncLocalStorage (`executing`), and leaves it
+    // with `exit` for its own config watcher; timers started inside would make an update look nested.
+    // Without live reload there is no transaction to leave. If the field is not what this expects,
+    // the answer is false: the updater still looks for versions but installs nothing by itself.
+    detach: (fn) => {
+      const hmr = ctx.get('hmr');
+      if (hmr === undefined) { fn(); return true; }
+      const executing = hmr.executing;
+      if (typeof executing?.exit !== 'function' || typeof executing?.getStore !== 'function') return false;
+      executing.exit(fn);
+      return true;
+    },
+    activity,
+    auto: () => current().autoUpdate?.enabled ?? DEFAULT_AUTO,
+    dsh: dshVersion,
+    // Only where the host has no version list (DSH 0.2.1): the public registry document, for the hint alone.
+    registry: async (signal) => {
+      let last;
+      for (const base of REGISTRIES) {
+        try {
+          const response = await fetch(`${base}/${PACKAGE.replace('/', '%2f')}`, {
+            headers: { accept: 'application/json' }, signal: AbortSignal.any([AbortSignal.timeout(15_000), ...(signal ? [signal] : [])]),
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return await response.json();
+        } catch (error) { last = error; if (signal?.aborted) break; }
+      }
+      throw last;
+    },
+    log: (line) => ctx.logger.warn(`modelgo: ${line}`),
+  });
+  ctx.effect(() => updater.schedule());
 
   // ------------------------------------------------------------ settings page
   // Vendors' own list prices, shipped with the plugin; read once. No list, no discounts.
@@ -419,10 +494,11 @@ export function apply(ctx, config) {
     },
     settings: () => ctx.get('settings'),
     settingsNs,
+    updater,
     versions: () => ({
       plugin: manifest.version,
       // The release every DSH package carries, as DSH names itself to providers.
-      dsh: /deepseek-harness\/([\w.+-]+)/.exec(attributionHeaders()['user-agent'] ?? '')?.[1],
+      dsh: dshVersion(),
       node: process.version,
       platform: `${process.platform} ${process.arch}`,
     }),

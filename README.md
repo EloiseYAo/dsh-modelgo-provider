@@ -12,7 +12,7 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-Current version **0.8.1** · Works with **DSH 0.2.1 – 0.3.x** · In this release: prices move onto the Models tab, one row per model with the official price, the ModelGo price and the discount, a Discounted filter and sorting by discount (the tabs are now Usage, Models, Images and Self-check); picture models show their discount on the Images tab; the session's ModelGo tab lists each turn's cost as soon as it opens; GPT gets OpenAI's own black mark; a failed first read of the price catalog is retried on its own
+Current version **0.9.0** · Works with **DSH 0.2.1 – 0.3.x** · In this release: the plugin page says when a new version is out, and **Update** then **Update now** has DSH's plugin manager install it; an optional **Update automatically** switch on the Self-check tab, off by default, which once on installs only while idle (no session running and no ModelGo request for 10 minutes)
 
 [中文](README.zh.md) | **English**
 
@@ -34,7 +34,7 @@ Desktop app: **Plugins → Add plugin**, enter `@model-go/dsh-modelgo-provider`.
 Command line:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.8.1
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.9.0
 ```
 
 Use `--profile tui` or `--profile headless` for those profiles.
@@ -200,6 +200,25 @@ What counts as new: only models your key can use and the website's price catalog
 
 The **New-model count in the sidebar** switch at the bottom of the Models tab, or `newModelNotice.enabled: false`, turns the sidebar count off; the "New" tags and the **New** filter stay. The feature reads the price catalog, so it is also off while `pricing.enabled` is off. Whether a new model appears in the model picker by itself is still up to **Models the site adds later** on the Models tab (shown automatically by default).
 
+### Automatic updates
+
+When a new version of the plugin is out, the plugin page says so, and two clicks update it. DSH's plugin manager does the installing, its checks and the rollback of a failed install (the same as **Update** on the Plugins page). The plugin downloads and replaces no files itself and runs no commands.
+
+- **When a new version is out.** A line under the promo strip on the plugin page says "ModelGo plugin vX is available", with **Update**. **Update** shows what will happen; **Update now** hands it to DSH. Afterwards the line says "Updated to vX" (**×** closes it), or, on a DSH without live reload, "vX is installed and takes effect when DSH restarts".
+- **How often it looks.** Once a day it asks DSH for a version newer than the running one. It asks more often in a few cases: an hour after a look that failed (offline, registry down); at once on **Check now** or when you confirm **Update**; and, with automatic updates on, once more just before one, to confirm the version is still there and still fits. The pick is the Plugins page's own rule: the newest newer than the running version that declares a DSH bundle, accepts the running DSH, and is neither deprecated nor a prerelease.
+- **Automatic updates: off unless you switch them on.** <!-- default: DEFAULT_AUTO in lib/updates.js; this sentence and the default in the setting table follow it --> The **Update automatically** switch on the plugin page's **Self-check** tab, or `autoUpdate.enabled: true`. Signed in without the right to manage plugins (a Liveshare guest, for one), the switch is greyed out. Where DSH's live reload is not what the plugin expects, automatic updates cannot run: the switch is greyed out with the reason, and **Update** still works.
+- **When an automatic update installs.** Only while idle: no session is running (DSH reports every session idle) and no ModelGo chat or image request for 10 minutes (counted from the first step, reading the key and the model list; after ModelGo loads or reloads, for example when a setting changes, it also waits 10 minutes, as it cannot know what ran before). If DSH cannot say whether its sessions run, nothing is done. Just before, it asks DSH about the version again and judges idle again after that answer. A DSH without live reload installs the new version beside the running one, to take effect at the next restart, which stops nothing, so there it installs right away. Afterwards the line says "Updated automatically to vX"; without live reload, "vX is installed and takes effect when DSH restarts", and nothing else is installed before that restart.
+- **Two things to know before switching it on.** Both come from how DSH updates a plugin, and both apply to **Update** too:
+  - DSH stops ModelGo for a few seconds while it installs the new version, and before it stops ModelGo it looks the version up once more online. Nothing can hold new requests back meanwhile, so rarely a conversation started in those few seconds is cut off and needs sending again.
+  - If the disk or the package manager fails while DSH removes the old version (a file that cannot be written, a broken lock file), DSH does not put it back: ModelGo is left switched off or gone from the Plugins page, and nothing says so at that moment. Rare, but with automatic updates it happens while you are not looking. See below for what to do.
+- **If the install fails.** The same version is not tried again automatically for 24 hours (each version on its own). What a failure leaves depends on where it stopped, and the plugin says what DSH reported:
+  - failed while checking, before anything changed: nothing changed, the running version keeps working;
+  - the new version failed to install: DSH tries to put the previous version back. When that works, the previous version runs as before; when it is installed but needs a DSH restart (or a higher-priority configuration decides), the page says so; if putting it back fails too, ModelGo is gone from the Plugins page: use **Add plugin** to install `@model-go/dsh-modelgo-provider` again, then turn it on;
+  - failed while removing the old version, after ModelGo was stopped: DSH does not put it back. ModelGo is switched off and its files may already be deleted (on a real DSH 0.3.0 it then no longer showed on the Plugins page). Install it again with **Add plugin** and turn it on; if it is still listed, turning it on is enough.
+  - In the last two cases ModelGo is not running, so its page cannot tell you at the time. The copy DSH stopped leaves DSH's answer in a small file beside the update record (or the page keeps it in the browser), and once ModelGo runs again the plugin page says what happened.
+  - When no answer from DSH came back at all (DSH quit mid-way, for one), the plugin does not guess from version numbers: after half an hour the page says the outcome could not be confirmed, and which version runs now.
+- **When it only tells you.** DSH 0.2.1 has no plugin update call: for a copy installed from npm, the page only says a version is available and to uninstall and reinstall ModelGo on the Plugins page, and only for a version that declares it fits the running DSH. Signed in without the right to manage plugins, it says to update from the Plugins page. A copy installed from a folder, a tarball or a Git address gets no offer.
+
 ### How it works
 
 <picture>
@@ -271,7 +290,7 @@ In DSH conversations the plugin uses the first three chat protocols, and the ima
 
 ## Network and privacy
 
-- **Which addresses.** Requests go to `sites.modelgo.baseURL` (default `https://api.modelgo.ai`). There is no telemetry. Two more: for cost estimates the plugin reads the site's public price catalog (default `https://modelgo-web-api.modelgo.ai`, without your key; turn it off with `pricing.enabled: false`), and when the image tool gets a link instead of the image itself, the plugin downloads the file from that link, without sending your key.
+- **Which addresses.** Requests go to `sites.modelgo.baseURL` (default `https://api.modelgo.ai`). There is no telemetry. Two more: for cost estimates the plugin reads the site's public price catalog (default `https://modelgo-web-api.modelgo.ai`, without your key; turn it off with `pricing.enabled: false`), and when the image tool gets a link instead of the image itself, the plugin downloads the file from that link, without sending your key. Checking for a new plugin version is left to DSH's plugin manager, which asks the npm registry; only on DSH 0.2.1 (which has no version list) does the plugin read this plugin's public version record from `https://registry.npmjs.org` itself (or `https://registry.npmmirror.com` when that fails), once a day (an hour later after a failed read), with no key and nothing about you, and not at all for a copy that was not installed from npm.
   - `GET /v1/models` reads the model list, and checks a key before it is saved;
   - `GET /v1/models/{model}/endpoints` asks which protocol a model is offered on;
   - `POST /v1/messages` or `POST /v1/chat/completions` carries your conversation;
@@ -279,13 +298,14 @@ In DSH conversations the plugin uses the first three chat protocols, and the ima
 
   The self-check uses the first two only.
 - **What a request carries.** Your key (as the auth header), DSH's own `User-Agent`, an `X-ModelGo-Client` header naming this plugin, and any headers you add in `sites.modelgo.headers`. Conversation content goes to ModelGo, which forwards it to an upstream model service. An image request carries the image description the model wrote and settings such as size, not the conversation.
-- **The `X-ModelGo-Client` header.** It lets ModelGo tell that a call came from this plugin. It holds the plugin version, the DSH version, and which DSH app sent it (`desktop`, `web`, `headless` and the like), for example `dsh-modelgo-provider/0.8.1 (dsh/0.3.0-rc.4; desktop)`. A part the plugin cannot read is left out, and a profile you named yourself is never sent. It holds nothing about you: no key, account, conversation, file path or device detail. It goes only to a ModelGo address (`*.modelgo.ai`) on the gateway calls listed above. The price catalog, image download links and a `baseURL` pointed elsewhere do not get it.
+- **The `X-ModelGo-Client` header.** It lets ModelGo tell that a call came from this plugin. It holds the plugin version, the DSH version, and which DSH app sent it (`desktop`, `web`, `headless` and the like), for example `dsh-modelgo-provider/0.9.0 (dsh/0.3.0-rc.4; desktop)`. A part the plugin cannot read is left out, and a profile you named yourself is never sent. It holds nothing about you: no key, account, conversation, file path or device detail. It goes only to a ModelGo address (`*.modelgo.ai`) on the gateway calls listed above. The price catalog, image download links and a `baseURL` pointed elsewhere do not get it.
 - **What is kept on disk.** Under `~/.dsh` (or `DSH_HOME` when it is set):
   - `plugin-data/dsh-modelgo-provider/models-modelgo.json`, mode `600`: the model list and a one-way digest of the key, used to tell whether the cache belongs to the current key. It never holds the key itself;
   - `plugin-data/dsh-modelgo-provider/prices-modelgo.json`, mode `600`: a copy of the website's price catalog;
   - `plugin-data/dsh-modelgo-provider/seen-models-modelgo.json`, mode `600`: the ids of the models already seen (the Models tab was opened while they were counted, or they were there on the first run), to tell what is new next time;
   - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`, mode `600`: usage records (time, session ID, model, token counts, estimated cost, timing and failure category; no conversation, error text or key), kept for 90 days and at most 50,000 calls, cleared from the dashboard;
   - `plugin-data/dsh-modelgo-provider/images/`: images made with the image tool, each file mode `600`, kept until you delete them;
+  - `plugin-data/dsh-modelgo-provider/updates-<profile>.json`: the update record, one per profile (`updates-_unknown.json` when the profile cannot be told), with when it last looked, the version on offer, how the last update went and DSH's reason for a failure; nothing about you. Beside it, for a moment, `updates-<profile>.<id>.receipt.json`: DSH's answer to one update, left by the copy DSH stopped and removed once read;
   - your profile's `cordis.patch.yml`: the choices you make on the plugin page (models shown, names, image tool). Never the key.
 
 ## Configuration
@@ -317,6 +337,7 @@ Everything is optional. Override the plugin row in your profile's `cordis.patch.
 | `imageTool.model` | none | Image model; without one the tool is not offered |
 | `pricing.enabled` | `true` | Read list prices, estimate what each call costs and record usage (off records no usage and hides the session's ModelGo tab) |
 | `peakHint.enabled` | `true` | Show the peak-hour hint above the message box (also off while `pricing.enabled` is off) |
+| `autoUpdate.enabled` | `false` | Update the plugin by itself while idle (see [Automatic updates](#automatic-updates), including the two things to know first); off, a new version is announced on the plugin page with **Update** |
 | `newModelNotice.enabled` | `true` | Count newly launched models beside ModelGo in the sidebar until the Models tab is opened; the "New" tags and filter stay either way (also off while `pricing.enabled` is off) |
 | `pricing.catalogURL` | by site | Price catalog address; empty picks the one matching the site address |
 | `catalogTtlMs` | `600000` | How long a fetched model list is reused |

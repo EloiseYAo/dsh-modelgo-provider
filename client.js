@@ -363,6 +363,58 @@ window.__ModuleLoader__.load({
       costRefresh: '重新读取价格',
       costTier: '按上下文分档',
       colon: '：',
+      updLabel: 'ModelGo 插件更新',
+      updAvailable: (v) => `ModelGo 插件有新版本 v${v}`,
+      updRetry: '上次没能更新到这个版本。',
+      updRetryUnknown: '上次更新到这个版本的结果没能确认。',
+      updNow: '更新',
+      updNowLabel: (v) => `把 ModelGo 插件更新到 v${v}`,
+      updConfirm: (from, to, live) => (live
+        ? `将从 v${from} 更新到 v${to}。DSH 会先停下 ModelGo 再装新版本，进行中的 ModelGo 对话可能被打断；装不上时 DSH 会尝试装回 v${from}，但不能保证成功。`
+        : `将从 v${from} 更新到 v${to}。DSH 会把新版本装在当前版本旁边，重启 DSH 后生效，不会停下正在运行的对话。`),
+      updConfirmGo: '确认更新',
+      updCancel: '取消',
+      updOldHost: (v) => `ModelGo 插件有新版本 v${v}。这个版本的 DSH 不能直接更新插件：请在「插件」页卸载 ModelGo，再重新安装。`,
+      updElsewhere: (v) => `ModelGo 插件有新版本 v${v}，请到「插件」页的 ModelGo 详情里更新。`,
+      updRunning: (v) => `正在更新到 v${v}`,
+      updRunningAuto: (v, live) => (live ? `正在自动更新到 v${v}，期间 ModelGo 会短暂停止。` : `正在自动更新到 v${v}。`),
+      updStep: { checking: '检查新版本', removing: '停下当前版本', installing: '安装新版本', restoring: '没有装上，正在装回原版本' },
+      updApplied: (v) => `已更新到 v${v}，新版本已经开始运行。`,
+      updRestart: (v) => `已安装 v${v}，重启 DSH 后生效。`,
+      updOverridden: (v) => `已安装 v${v}。它是否运行由更高优先级的配置决定，请到「插件」页查看。`,
+      updRestored: (to, from) => `没能更新到 v${to}，DSH 已装回 v${from}，可以照常使用。`,
+      updReinstalled: (to, from) => `没能更新到 v${to}。DSH 重新装了 v${from}，但可能要重启 DSH 或到「插件」页确认后才会运行。`,
+      updUnchecked: '现在查不到版本信息，请稍后再试。',
+      updRestartFirst: '有一个已装好的版本要重启 DSH 后才生效，请先重启 DSH。',
+      updBroken: (to) => `没能更新到 v${to}，原版本也没能装回，ModelGo 可能已从「插件」页消失。请点「插件」页的「添加插件」重新安装 @model-go/dsh-modelgo-provider，装好后打开开关。`,
+      updFailed: (to, from) => `没能更新到 v${to}，什么都没有改动，当前的 v${from} 照常使用。`,
+      updStopped: (to) => `没能更新到 v${to}：DSH 停下了 ModelGo，但没能完成更新，ModelGo 现在是停用的，文件也可能已被删掉。请到「插件」页：列表里有 ModelGo 就打开它的开关；没有就点「添加插件」重新安装 @model-go/dsh-modelgo-provider，装好后打开开关。`,
+      updUnknown: (to) => `没能确认更新到 v${to} 的结果。请到「插件」页查看 ModelGo 的版本和是否启用，必要时重新启用或重装。`,
+      updStale: '可更新的版本有变化，请再看一下再更新。',
+      updWasStopped: (to, auto) => `${auto ? '自动更新' : '更新'}到 v${to} 没有完成：DSH 停下了 ModelGo，但没能完成更新，ModelGo 现在是停用的，文件也可能已被删掉。请到「插件」页：列表里有 ModelGo 就打开它的开关；没有就点「添加插件」重新安装 @model-go/dsh-modelgo-provider，装好后打开开关。`,
+      updWasBroken: (to, auto) => `${auto ? '自动更新' : '更新'}到 v${to} 没有完成，原版本也没能装回，ModelGo 可能已从「插件」页消失。请点「插件」页的「添加插件」重新安装 @model-go/dsh-modelgo-provider，装好后打开开关。`,
+      updWasFailed: (to, auto, now) => `上次${auto ? '自动' : ''}更新到 v${to} 没有成功，现在运行的是 v${now}。`,
+      updWasUnknown: (to, auto, now) => `没能确认${auto ? '自动' : ''}更新到 v${to} 的结果，现在运行的是 v${now}。`,
+      updWasReinstalled: (to, auto, from) => `${auto ? '自动更新' : '更新'}到 v${to} 没有成功。DSH 重新装了 v${from}，但可能要重启 DSH 或到「插件」页确认后才会运行。`,
+      updAutoBroken: '这个 DSH 的实时重载和插件预期的不一致，自动更新暂不可用；有新版本时请点“更新”。',
+      updRestartShort: (v) => `v${v} 重启 DSH 后生效`,
+      updNeedRight: '只有能管理这台 DSH 插件的人可以改这项设置。',
+      updLost: '与 DSH 的连接中断，无法确认更新结果。请到「插件」页查看 ModelGo 的版本和是否启用。',
+      updBusy: '另一次更新正在进行，请稍后再试。',
+      updDoneAuto: (v) => `已自动更新到 v${v}。`,
+      updDone: (v) => `已更新到 v${v}。`,
+      updClose: '关闭',
+      updSetting: '自动更新',
+      updSettingHint: '有新版本时由 DSH 自动安装，只在空闲时进行：没有会话在跑，并且 10 分钟内没有 ModelGo 请求。DSH 更新时会短暂停下 ModelGo，极少数情况下，刚好在更新的几秒内开始的对话可能需要重发。没开实时重载的 DSH 装好后重启生效。关掉后只在这里提示，由你点“更新”。',
+      updTitle: '插件更新',
+      updVersion: (v) => `当前版本 v${v}`,
+      updLatest: (v) => `可以更新到 v${v}`,
+      updUpToDate: '已是最新版本',
+      updChecked: (when) => `上次检查：${when}`,
+      updCheckFailed: '上次没能检查新版本，稍后会再试。',
+      updCheckNow: '立即检查',
+      updChecking: '正在检查…',
+      updNoAuto: '这个版本的 DSH 不支持插件自动更新，有新版本时只在这里提示。',
       costPeak: '高峰时段',
       peakNow: (model, rate, end) => `${model} 现在是高峰时段，价格是平时的 ${rate} 倍，${end} 结束。`,
       peakZone: (zone, end) => `（按 ${zone} 时间 ${end}）`,
@@ -660,6 +712,58 @@ window.__ModuleLoader__.load({
       costRefresh: 'Read prices again',
       costTier: 'By context length',
       colon: ': ',
+      updLabel: 'ModelGo plugin update',
+      updAvailable: (v) => `ModelGo plugin v${v} is available`,
+      updRetry: 'The last try to update to it did not go through.',
+      updRetryUnknown: 'How the last try to update to it ended could not be confirmed.',
+      updNow: 'Update',
+      updNowLabel: (v) => `Update the ModelGo plugin to v${v}`,
+      updConfirm: (from, to, live) => (live
+        ? `Update from v${from} to v${to}. DSH stops ModelGo before installing the new version, so a ModelGo conversation in progress may be cut off. If the install fails, DSH tries to put v${from} back; that is not guaranteed.`
+        : `Update from v${from} to v${to}. DSH installs it beside the running version; it takes effect when DSH restarts, and nothing running is stopped.`),
+      updConfirmGo: 'Update now',
+      updCancel: 'Cancel',
+      updOldHost: (v) => `ModelGo plugin v${v} is available. This DSH cannot update plugins in place: uninstall ModelGo on the Plugins page, then install it again.`,
+      updElsewhere: (v) => `ModelGo plugin v${v} is available. Update it from ModelGo's page under Plugins.`,
+      updRunning: (v) => `Updating to v${v}`,
+      updRunningAuto: (v, live) => (live ? `Updating to v${v} automatically; ModelGo stops for a moment.` : `Updating to v${v} automatically.`),
+      updStep: { checking: 'Checking the new version', removing: 'Stopping the current version', installing: 'Installing the new version', restoring: 'Install failed; putting the old version back' },
+      updApplied: (v) => `Updated to v${v}. The new version is running.`,
+      updRestart: (v) => `v${v} is installed and takes effect when DSH restarts.`,
+      updOverridden: (v) => `v${v} is installed. Whether it runs is set by a higher-priority configuration; see the Plugins page.`,
+      updRestored: (to, from) => `Could not update to v${to}. DSH put v${from} back, and it works as before.`,
+      updReinstalled: (to, from) => `Could not update to v${to}. DSH installed v${from} again, but it may need a DSH restart or a look at the Plugins page before it runs.`,
+      updUnchecked: 'Version information cannot be read right now; try again later.',
+      updRestartFirst: 'An update waits for a DSH restart; restart DSH first.',
+      updBroken: (to) => `Could not update to v${to}, and the old version could not be put back; ModelGo may be gone from the Plugins page. Use Add plugin to install @model-go/dsh-modelgo-provider again, then turn it on.`,
+      updFailed: (to, from) => `Could not update to v${to}. Nothing was changed; v${from} keeps working.`,
+      updStopped: (to) => `Could not update to v${to}: DSH stopped ModelGo but could not finish; ModelGo is now off and its files may be gone. On the Plugins page, turn ModelGo on if it is listed; if not, use Add plugin to install @model-go/dsh-modelgo-provider again, then turn it on.`,
+      updUnknown: (to) => `Could not confirm how the update to v${to} ended. Open ModelGo under Plugins to see its version and whether it is on; turn it back on or install it again if needed.`,
+      updStale: 'The version on offer has changed; look again before updating.',
+      updWasStopped: (to, auto) => `The ${auto ? 'automatic ' : ''}update to v${to} did not finish: DSH stopped ModelGo but could not finish; ModelGo is now off and its files may be gone. On the Plugins page, turn ModelGo on if it is listed; if not, use Add plugin to install @model-go/dsh-modelgo-provider again, then turn it on.`,
+      updWasBroken: (to, auto) => `The ${auto ? 'automatic ' : ''}update to v${to} did not finish, and the old version could not be put back; ModelGo may be gone from the Plugins page. Use Add plugin to install @model-go/dsh-modelgo-provider again, then turn it on.`,
+      updWasFailed: (to, auto, now) => `The last ${auto ? 'automatic ' : ''}update to v${to} did not go through; v${now} is running now.`,
+      updWasUnknown: (to, auto, now) => `Could not confirm how the ${auto ? 'automatic ' : ''}update to v${to} went; v${now} is running now.`,
+      updWasReinstalled: (to, auto, from) => `The ${auto ? 'automatic ' : ''}update to v${to} did not go through. DSH installed v${from} again, but it may need a DSH restart or a look at the Plugins page before it runs.`,
+      updAutoBroken: 'Automatic updates are not available on this DSH: its live reload is not what the plugin expects. Use Update when a new version is announced.',
+      updRestartShort: (v) => `v${v} takes effect when DSH restarts`,
+      updNeedRight: 'Only someone who may manage plugins on this DSH can change this.',
+      updLost: 'The connection to DSH dropped, so the result is unknown. Open ModelGo under Plugins to see its version and whether it is on.',
+      updBusy: 'Another update is running. Try again shortly.',
+      updDoneAuto: (v) => `Updated automatically to v${v}.`,
+      updDone: (v) => `Updated to v${v}.`,
+      updClose: 'Close',
+      updSetting: 'Update automatically',
+      updSettingHint: 'DSH installs a new version by itself, only while idle: no session running and no ModelGo request for 10 minutes. DSH stops ModelGo briefly while it updates; rarely, a conversation started in the few seconds of the update may need to be sent again. On a DSH without live reload it takes effect at the next restart. Off, a new version is only announced here for you to update.',
+      updTitle: 'Plugin updates',
+      updVersion: (v) => `Version v${v}`,
+      updLatest: (v) => `v${v} is available`,
+      updUpToDate: 'Up to date',
+      updChecked: (when) => `Last checked ${when}`,
+      updCheckFailed: 'The last check for a new version failed; it is tried again later.',
+      updCheckNow: 'Check now',
+      updChecking: 'Checking…',
+      updNoAuto: 'This DSH cannot update plugins by itself; a new version is only announced here.',
       costPeak: 'Peak hours',
       peakNow: (model, rate, end) => `${model} is in peak hours now: ${rate}× its usual price until ${end}.`,
       peakZone: (zone, end) => ` (${end} ${zone} time)`,
@@ -999,6 +1103,12 @@ window.__ModuleLoader__.load({
       .mgo-fresh-mark{flex:none;display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:99px;font-size:11px;font-weight:500;line-height:1;color:#fff;background:var(--mgo-blue,#2f5bff);white-space:nowrap}
       .mgo-fresh-mark.dot{width:7px;height:7px;padding:0;border-radius:50%;box-shadow:0 0 0 2px var(--mgo-card)}
       .mgo-fresh-setting{margin-top:6px}
+      .mgo-update{padding:6px 6px 6px 14px;font-size:13px}
+      .mgo-update .mgo-btn{height:28px}
+      .mgo-update-close{flex:none;width:24px;height:24px;border:0;border-radius:6px;background:none;color:var(--mgo-ink3);font:inherit;font-size:16px;line-height:1;cursor:pointer}
+      .mgo-update-close:hover{background:var(--mgo-hover);color:var(--mgo-ink)}
+      .mgo-update-close:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:1px}
+      .mgo-updates{display:grid;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid var(--mgo-line)}
       .mgo-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
       .mgo-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
       .mgo-glass{padding:12px 16px;border:1px solid var(--mgo-glass-line);border-radius:14px;background:var(--mgo-glass)}
@@ -2411,8 +2521,10 @@ window.__ModuleLoader__.load({
     }
 
     /** The plugin's own page under Plugins: the key first, so setup finishes where install ended. */
-    function ModelGoPage({ modelgo }) {
+    function ModelGoPage({ modelgo, access }) {
       const t = strings();
+      // The host's own answer to whether this person may update plugins (an owner may; a Liveshare guest may not).
+      const updateAllowed = typeof access === 'function' ? access('pluginManager/updateBundle') !== false : true;
       const [version, setVersion] = useState(0);
       // The tab a person picked; until then, and once it is gone, the page's own choice.
       const [picked, setTab] = useState(undefined);
@@ -2453,7 +2565,7 @@ window.__ModuleLoader__.load({
         ['usage', t.tabUsage, () => h(UsageBoard, { t, call, newSession: hostNav.newSession() })],
         ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices, fresh: freshValue, call, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })],
         image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, prices: prices.value, fresh: freshValue })],
-        ['check', t.tabCheck, () => h(CheckPanel, { t, call, version, onDone: () => { void k.check(); void models.refresh(); } })],
+        ['check', t.tabCheck, () => [h(CheckPanel, { key: 'check', t, call, version, onDone: () => { void k.check(); void models.refresh(); } }), h(UpdateSettings, { key: 'updates', t, call, allowed: updateAllowed })]],
       ].filter(Boolean);
       // Without a key the page opens on setting one; with one, on usage.
       const tab = tabs.some(([id]) => id === picked) ? picked : setup ? 'setup' : 'usage';
@@ -2469,6 +2581,7 @@ window.__ModuleLoader__.load({
       return h('div', { ref: glass, className: 'mgo-page' },
         hero,
         h(Promo, { key: 'promo', t }),
+        h(UpdateNotice, { key: 'update', t, allowed: updateAllowed }),
         h('div', { className: 'mgo-tabs', role: 'tablist', 'aria-label': t.tabs, onKeyDown: move, style: lensVars(tabs.findIndex(([id]) => id === tab), tabs.length) }, h(GlassLens, { key: 'lens' }), tabs.map(([id, label]) => h('button', {
           key: id, id: `mgo-tab-${id}`, type: 'button', className: 'mgo-tab', role: 'tab', 'aria-selected': tab === id, 'aria-controls': `mgo-panel-${id}`, tabIndex: tab === id ? 0 : -1, onClick: () => setTab(id),
         }, label))),
@@ -2476,7 +2589,7 @@ window.__ModuleLoader__.load({
         tabs.map(([id, , draw]) => h('div', { key: id, id: `mgo-panel-${id}`, className: 'mgo-panel', role: 'tabpanel', 'aria-labelledby': `mgo-tab-${id}`, hidden: tab !== id }, draw())));
     }
 
-    const ModelGoConfigPage = (props) => (props.view === 'summary' ? strings().summary : h(ModelGoPage, { modelgo: props.modelgo }));
+    const ModelGoConfigPage = (props) => (props.view === 'summary' ? strings().summary : h(ModelGoPage, { modelgo: props.modelgo, access: props.useRemoteAccess }));
 
     // ------------------------------------------------------ the sidebar entry
     // ------------------------------------------------------ the usage page
@@ -2765,7 +2878,7 @@ window.__ModuleLoader__.load({
     }
 
     /** The sidebar's "ModelGo" page in the main column: the same page as under Plugins. */
-    const UsagePage = ({ modelgo }) => h('div', { className: 'mgo-main' }, h(ModelGoPage, { modelgo }));
+    const UsagePage = ({ modelgo, useRemoteAccess }) => h('div', { className: 'mgo-main' }, h(ModelGoPage, { modelgo, access: useRemoteAccess }));
 
     // ------------------------------------------------- the session's ModelGo tab
     /**
@@ -3359,6 +3472,266 @@ window.__ModuleLoader__.load({
         h(Gallery, { t, images, openFile }));
     }
 
+    // ---------------------------------------------------------- plugin updates
+    /**
+     * This plugin's own updates (lib/updates.js, lib/panel.js `updates`): read
+     * once for every page, like the new-model notice. "Update" hands the
+     * version to the host's plugin manager (`pluginManager.updateBundle`) and
+     * follows its steps (`plugin-manager/update-state`); the plugin page never
+     * installs anything itself. Without that call, or without the right to use
+     * it, the page only says where to update.
+     */
+    const UPDATE_STEPS = ['checking', 'removing', 'installing', 'restoring'];
+    const upd = { value: undefined, inflight: undefined, run: undefined, listeners: new Set() };
+    let pluginManagerRemote;
+    let remoteEvents;
+    const updChanged = () => { for (const listener of upd.listeners) listener(); };
+    const loadUpdates = (method = 'updates') => {
+      if (!pageConnection) return Promise.resolve();
+      if (upd.inflight && method === 'updates') return upd.inflight;
+      const read = caller(pageConnection)(method).then(
+        (value) => { upd.value = value; },
+        () => { /* nothing to say about updates this time */ },
+      ).finally(() => { if (upd.inflight === read) upd.inflight = undefined; updChanged(); });
+      upd.inflight = read;
+      return read;
+    };
+    /**
+     * The host's answer to the page's last update, when the plugin was gone before it could be told
+     * (its removal failed, or DSH was still loading the new version): kept in this browser and sent,
+     * with the update's id, the next time the page opens. The plugin drops it if it matches nothing.
+     */
+    const ANSWER_KEY = 'modelgo-update-answer';
+    const keepAnswer = (payload) => { try { globalThis.localStorage?.setItem(ANSWER_KEY, JSON.stringify(payload)); } catch { /* not kept */ } };
+    let delivering;
+    // One delivery at a time: every part of the page that reads the updates asks for it when it opens.
+    const deliverKeptAnswer = () => (delivering ??= (async () => {
+      let payload;
+      try { payload = JSON.parse(globalThis.localStorage?.getItem(ANSWER_KEY) ?? 'null'); } catch { payload = null; }
+      if (!payload || typeof payload !== 'object' || !pageConnection) return;
+      try {
+        await caller(pageConnection)('updateFinish', payload);
+        globalThis.localStorage?.removeItem(ANSWER_KEY);
+      } catch { /* the plugin is not back yet: next time */ }
+    })().finally(() => { delivering = undefined; }));
+    const sendAnswer = (payload) => {
+      if (!pageConnection) { keepAnswer(payload); return Promise.resolve(); }
+      return caller(pageConnection)('updateFinish', payload).then(
+        (value) => { upd.value = { ...upd.value, ...value }; updChanged(); },
+        () => keepAnswer(payload),
+      );
+    };
+    // While an update is under way, read again now and then (the plugin's own record, not the registry).
+    let followTimer;
+    const follow = () => {
+      if (followTimer !== undefined || !upd.value?.pending) return;
+      followTimer = setTimeout(() => { followTimer = undefined; void loadUpdates(); }, 5000);
+    };
+    upd.listeners.add(follow);
+    function useUpdates() {
+      const [, setTick] = useState(0);
+      useEffect(() => {
+        const listener = () => setTick((n) => n + 1);
+        upd.listeners.add(listener);
+        // Read again each time the page opens, and when it comes back into view: the timer may have
+        // looked, updated or failed meanwhile. Only the plugin's own record; no registry is asked.
+        void deliverKeptAnswer().finally(() => loadUpdates());
+        const onVisible = () => { if (globalThis.document?.visibilityState !== 'hidden') void loadUpdates(); };
+        globalThis.document?.addEventListener?.('visibilitychange', onVisible);
+        return () => { upd.listeners.delete(listener); globalThis.document?.removeEventListener?.('visibilitychange', onVisible); };
+      }, []);
+      return upd;
+    }
+    /** Whether this page can hand the update to the host: the call exists and this person may use it. */
+    const canUpdateHere = (value, allowed) => value?.mode === 'host' && value?.via === 'host' && allowed !== false && typeof pluginManagerRemote?.updateBundle === 'function';
+    /**
+     * What the host's answer left behind, by the stage it stopped at (lib/updates.js `outcomeOf`):
+     * `failed` (nothing changed), `stopped` (ModelGo switched off, its removal failed), `restored`,
+     * `reinstalled` (put back, but not known to run), `broken` (the old version could not be put back), `unknown`.
+     */
+    const outcomeOf = (value) => {
+      const result = value?.result;
+      const application = result?.application;
+      if (application === 'applied') return 'applied';
+      if (application === 'restart-required') return 'restart';
+      if (application === 'overridden') return 'overridden';
+      if (application !== 'failed' && application !== 'cancelled') return 'unknown';
+      if (value?.restore !== undefined && value?.restore !== null) {
+        const back = value.restore?.application;
+        if (back === 'applied') return 'restored';
+        if (back === 'restart-required' || back === 'overridden') return 'reinstalled';
+        return typeof back === 'string' ? 'broken' : 'unknown';
+      }
+      if (result.changed === false) return 'failed';
+      return value?.step === 'remove' ? 'stopped' : 'unknown';
+    };
+    const runUpdate = async (to, registry) => {
+      if (upd.run?.phase === 'running' || !pageConnection) return;
+      const from = upd.value?.installed;
+      const call = caller(pageConnection);
+      upd.run = { phase: 'running', to, from, steps: [] };
+      updChanged();
+      // The plugin asks the host again: a button drawn earlier may offer a version no longer on offer.
+      let begun;
+      try { begun = await call('updateBegin', { to }); } catch (error) {
+        const code = error?.code ?? '';
+        upd.run = { phase: /BUSY/.test(code) ? 'busy' : /STALE/.test(code) ? 'stale' : /UNCHECKED/.test(code) ? 'unchecked' : /RESTART/.test(code) ? 'restartFirst' : 'failed', to, from };
+        updChanged();
+        void loadUpdates();
+        return;
+      }
+      to = typeof begun?.to === 'string' ? begun.to : to;
+      const id = typeof begun?.id === 'string' ? begun.id : undefined;
+      registry = typeof begun?.registry === 'string' ? begun.registry : undefined;
+      upd.run = { ...upd.run, to };
+      const requestId = `modelgo-update-${Date.now().toString(36)}`;
+      let off;
+      try {
+        off = remoteEvents?.('plugin-manager/update-state', (progress) => {
+          if (progress?.requestId !== requestId || upd.run?.phase !== 'running' || !UPDATE_STEPS.includes(progress.step) || upd.run.steps.includes(progress.step)) return;
+          upd.run = { ...upd.run, steps: [...upd.run.steps, progress.step] };
+          updChanged();
+        });
+      } catch { /* progress is a nicety */ }
+      let answer;
+      try {
+        answer = await pluginManagerRemote.updateBundle(PACKAGE, to, { requestId, ...(registry ? { registry } : {}) });
+      } catch (error) {
+        answer = { ok: false, error };
+      } finally {
+        try { if (typeof off === 'function') off(); } catch { /* already gone */ }
+      }
+      if (!answer?.ok) { upd.run = { phase: 'lost', to, from }; updChanged(); return; }
+      const phase = outcomeOf(answer.value);
+      upd.run = { phase, to, from };
+      updChanged();
+      // Every answer goes back with the update's id, to this copy or to the one DSH loaded meanwhile;
+      // when no copy can take it now, it waits in this browser for the next time the page opens.
+      const result = answer.value?.result;
+      const code = result?.error?.code;
+      const restore = answer.value?.restore;
+      void sendAnswer({
+        ...(id ? { id } : {}), to, application: result?.application ?? 'failed',
+        ...(typeof answer.value?.step === 'string' ? { step: answer.value.step } : {}),
+        ...(typeof result?.changed === 'boolean' ? { changed: result.changed } : {}),
+        ...(typeof code === 'string' ? { code } : {}),
+        ...(typeof restore?.application === 'string' ? { restore: restore.application } : restore !== undefined && restore !== null ? { restore: '' } : {}),
+      });
+    };
+
+    /** The line under the top block: a new version, an update under way, or how the last one went. */
+    function UpdateNotice({ t, allowed }) {
+      const { value, run } = useUpdates();
+      const [confirming, setConfirming] = useState(false);
+      const close = (onClose) => h('button', { type: 'button', className: 'mgo-update-close', 'aria-label': t.updClose, title: t.updClose, onClick: onClose }, '×');
+      const line = (text, { tone = '', role = 'status', actions = [] } = {}) => h('div', { className: `mgo-notice mgo-update ${tone}`.trim(), 'aria-label': t.updLabel },
+        h('span', { className: 'mgo-grow', role }, text), ...actions);
+      if (run) {
+        if (run.phase === 'running') {
+          const step = run.steps.at(-1);
+          return line(`${t.updRunning(run.to)}${step ? `${t.colon}${t.updStep[step]}` : ''}…`);
+        }
+        // Closing the line of an update that ended also closes the same news kept in the record, so one × is enough.
+        const recorded = ['applied', 'overridden', 'restored', 'reinstalled', 'broken', 'failed', 'stopped', 'unknown'].includes(run.phase);
+        const done = () => {
+          upd.run = undefined;
+          if (recorded) upd.value = upd.value && { ...upd.value, done: undefined, lastFailure: undefined };
+          updChanged();
+          const dismissed = recorded && pageConnection ? caller(pageConnection)('updateDismiss').catch(() => {}) : Promise.resolve();
+          void dismissed.finally(() => loadUpdates());
+        };
+        const say = {
+          applied: [t.updApplied(run.to), 'ok'], restart: [t.updRestart(run.to), 'ok'], overridden: [t.updOverridden(run.to), ''],
+          restored: [t.updRestored(run.to, run.from), 'bad'], reinstalled: [t.updReinstalled(run.to, run.from), 'bad'], broken: [t.updBroken(run.to), 'bad'], failed: [t.updFailed(run.to, run.from), 'bad'],
+          stopped: [t.updStopped(run.to), 'bad'], unknown: [t.updUnknown(run.to), 'bad'], stale: [t.updStale, 'bad'],
+          lost: [t.updLost, 'bad'], busy: [t.updBusy, 'bad'], unchecked: [t.updUnchecked, 'bad'], restartFirst: [t.updRestartFirst, 'bad'],
+        }[run.phase];
+        return line(say[0], { tone: say[1], role: say[1] === 'bad' ? 'alert' : 'status', actions: [close(done)] });
+      }
+      if (!value || value.mode === 'none') return null;
+      // Installed for the next start comes first: nothing else happens until DSH restarts.
+      if (value.restart) return line(t.updRestart(value.restart), { tone: 'ok' });
+      if (value.pending) {
+        const to = typeof value.pending === 'object' ? value.pending.to : value.pending;
+        return line(value.pending?.auto === false ? `${t.updRunning(to)}…` : t.updRunningAuto(to, value.hmr !== false));
+      }
+      const failure = value.lastFailure;
+      const dismiss = () => {
+        upd.value = { ...upd.value, done: undefined, lastFailure: undefined };
+        updChanged();
+        if (pageConnection) void caller(pageConnection)('updateDismiss').catch(() => {});
+      };
+      // An update that stopped ModelGo half-way, or could not put it back, needs looking at first.
+      if (failure && (failure.outcome === 'stopped' || failure.outcome === 'broken')) {
+        const text = failure.outcome === 'stopped' ? t.updWasStopped(failure.version, failure.auto) : t.updWasBroken(failure.version, failure.auto);
+        return line(text, { tone: 'bad', role: 'alert', actions: [close(dismiss)] });
+      }
+      // A newer version on offer says more than how the last update went.
+      if (value.done && !value.latest) {
+        return line(value.done.auto ? t.updDoneAuto(value.done.to) : t.updDone(value.done.to), { tone: 'ok', actions: [close(dismiss)] });
+      }
+      if (!value.latest) {
+        if (!failure) return null;
+        // Only what is known: for an update whose end nobody could confirm, the version running now.
+        const text = failure.outcome === 'unknown' ? t.updWasUnknown(failure.version, failure.auto, value.installed)
+          : failure.outcome === 'reinstalled' ? t.updWasReinstalled(failure.version, failure.auto, value.installed)
+            : t.updWasFailed(failure.version, failure.auto, value.installed);
+        return line(text, { tone: 'bad', actions: [close(dismiss)] });
+      }
+      if (!canUpdateHere(value, allowed)) return line(value.mode === 'registry' ? t.updOldHost(value.latest) : t.updElsewhere(value.latest));
+      const retry = failure?.version === value.latest && failure.outcome === 'unknown' ? ` ${t.updRetryUnknown}`
+        : value.failed === value.latest || failure?.version === value.latest ? ` ${t.updRetry}` : '';
+      if (confirming) {
+        return line(t.updConfirm(value.installed, value.latest, value.hmr !== false), {
+          actions: [
+            h('button', { key: 'go', type: 'button', className: 'mgo-btn primary', onClick: () => { setConfirming(false); void runUpdate(value.latest, value.registry); } }, t.updConfirmGo),
+            h('button', { key: 'cancel', type: 'button', className: 'mgo-btn', onClick: () => setConfirming(false) }, t.updCancel),
+          ],
+        });
+      }
+      return line(`${t.updAvailable(value.latest)}${retry}`, {
+        actions: [h('button', { key: 'update', type: 'button', className: 'mgo-btn primary', 'aria-label': t.updNowLabel(value.latest), onClick: () => setConfirming(true) }, t.updNow)],
+      });
+    }
+
+    /** On the check tab: the version, "Check now", and the "Update automatically" switch. */
+    function UpdateSettings({ t, call, allowed }) {
+      const { value } = useUpdates();
+      const [checking, setChecking] = useState(false);
+      const [message, setMessage] = useState(undefined);
+      if (!value || value.mode === 'none') return null;
+      const status = [t.updVersion(value.installed), value.restart ? t.updRestartShort(value.restart) : value.latest ? t.updLatest(value.latest) : value.checkedAt ? t.updUpToDate : null].filter(Boolean).join(t === ZH ? '，' : ' · ');
+      const check = () => {
+        if (checking) return;
+        setChecking(true);
+        void loadUpdates('updateCheck').finally(() => setChecking(false));
+      };
+      const automatic = value.mode === 'host';
+      return h('section', { key: 'updates', className: 'mgo-updates', 'aria-labelledby': 'mgo-update-title' },
+        h('div', { className: 'mgo-row' },
+          h('div', { className: 'mgo-grow' },
+            h('h3', { id: 'mgo-update-title', className: 'mgo-title' }, t.updTitle),
+            h('p', { className: 'mgo-note', role: 'status' }, status),
+            value.checkedAt ? h('p', { className: 'mgo-note' }, t.updChecked(when(t, value.checkedAt))) : null,
+            value.checkError ? h('p', { className: 'mgo-note' }, t.updCheckFailed) : null),
+          h('button', { type: 'button', className: 'mgo-btn', 'aria-disabled': checking, onClick: check }, checking ? t.updChecking : t.updCheckNow)),
+        automatic ? h('div', { className: 'mgo-row mgo-update-setting' },
+          h('div', { className: 'mgo-grow' }, h('h3', { id: 'mgo-update-setting', className: 'mgo-title' }, t.updSetting), h('p', { id: 'mgo-update-hint', className: 'mgo-note' }, t.updSettingHint),
+            allowed === false ? h('p', { className: 'mgo-note' }, t.updNeedRight) : null,
+            value.autoBroken ? h('p', { className: 'mgo-note' }, t.updAutoBroken) : null),
+          h('input', {
+            type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.updSetting, 'aria-describedby': 'mgo-update-hint', checked: value.auto === true && !value.autoBroken, disabled: value.writable === false || !call || allowed === false || value.autoBroken === true,
+            onChange: (event) => {
+              const enabled = event.target.checked;
+              setMessage(undefined);
+              upd.value = { ...value, auto: enabled };
+              updChanged();
+              call('saveAutoUpdate', { enabled }).then(() => loadUpdates(), (error) => { setMessage(t.saveFailed(describe(t, error))); void loadUpdates(); });
+            },
+          })) : h('p', { className: 'mgo-note' }, t.updNoAuto),
+        message ? h('p', { className: 'mgo-notice bad', role: 'alert' }, message) : null);
+    }
+
     return {
       inject: ['slots', 'remote', 'remote.credentials', 'remote.llm'],
       apply(ctx) {
@@ -3378,6 +3751,14 @@ window.__ModuleLoader__.load({
           sessionCalls = (request) => remote.selectModel(request);
           selectModelCall = sessionCalls;
           scope.effect(() => () => { sessionCalls = undefined; selectModelCall = undefined; });
+        });
+        // Optional: the host's plugin manager, for "Update" on the plugin page. Without it the page only says where to update.
+        ctx.inject(['remote.pluginManager'], (scope) => {
+          const manager = scope.remote?.pluginManager;
+          if (typeof manager?.updateBundle !== 'function') return;
+          pluginManagerRemote = manager;
+          if (typeof scope.remote.$on === 'function') remoteEvents = (name, listener) => scope.remote.$on(name, listener);
+          scope.effect(() => () => { pluginManagerRemote = undefined; remoteEvents = undefined; });
         });
         // Optional host navigation: "New session" on the empty usage page and the
         // model rows, and the session tab's "Settings". A host without either simply gets no button.

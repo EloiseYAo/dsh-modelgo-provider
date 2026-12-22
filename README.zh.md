@@ -12,7 +12,7 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-当前版本 **0.8.1** · 适配 **DSH 0.2.1 – 0.3.x** · 本版：价格并进模型页签，每个模型一行写明官方价、ModelGo 价和折扣，可以只看有折扣的、按折扣排序（页签变成用量 / 模型 / 生图 / 自检四个）；生图页签显示图片模型的折扣；会话顶部的 ModelGo 页签直接打开就列出每轮花费；GPT 换成 OpenAI 官方黑色标志；价格目录首次读取失败会自动再试
+当前版本 **0.9.0** · 适配 **DSH 0.2.1 – 0.3.x** · 本版：有新版本时插件页会提示，点**更新**再点**确认更新**，由 DSH 的插件管理器完成更新；自检页签新增可选的自动更新开关，默认关，打开后只在空闲时（没有会话在运行，且 10 分钟内没有 ModelGo 请求）才装
 
 **中文** | [English](README.md)
 
@@ -34,7 +34,7 @@
 命令行：
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.8.1
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.9.0
 ```
 
 其他 profile 把 `web` 换成 `tui` 或 `headless`。
@@ -202,6 +202,25 @@ ModelGo 上线了新模型时，插件不在页面上弹提示条，页面顶部
 
 用模型页签底部的**侧栏新模型数量**开关，或配置项 `newModelNotice.enabled: false`，可以关掉侧栏数量；“新”标识和**新上线**筛选保留。这项功能要读价格目录，所以 `pricing.enabled` 关闭时也不出现。新模型在模型选择器里是否直接出现，仍由模型页签的**站点新上的模型**决定，默认自动显示。
 
+### 自动更新
+
+插件有新版本时，插件页会提示，点两下就能更新。安装、校验和失败时的回退都由 DSH 的插件管理器完成（和「插件」页的“更新”是同一套），插件不自己下载或替换文件，也不执行命令。
+
+- **有新版本时。** 插件页宣传横幅下面出一行“ModelGo 插件有新版本 vX”和**更新**按钮。点**更新**先说明会发生什么，再点**确认更新**交给 DSH。装好后这一行写“已更新到 vX”（点 **×** 关掉）；没开实时重载的 DSH 上写“已安装 vX，重启 DSH 后生效”。
+- **多久查一次。** 每天一次，问 DSH 有没有比当前更新的版本。几种例外会多问：上次没问到（断网、源出错）时一小时后再问；点**立即检查**或点**更新**确认时马上问；打开自动更新时，每次自动更新动手前再问一次，确认这个版本还在、还兼容。挑选规则和「插件」页相同：在声明了 DSH 组合包、兼容当前 DSH、没有被弃用、也不是预发布的版本里，取比当前版本新的最新一个。
+- **自动更新：默认关，需要时自己打开。** <!-- 默认值：lib/updates.js 的 DEFAULT_AUTO；这一句和配置表里的默认值跟着它变 --> 插件页**自检**页签里的**自动更新**开关，或者配置项 `autoUpdate.enabled: true`。没有管理插件权限的身份（例如 Liveshare 访客）下开关是灰的。DSH 的实时重载和插件预期的不一致时，自动更新无法运行：开关置灰并说明原因，“更新”按钮照常可用。
+- **打开后什么时候装。** 只在空闲时：没有会话在运行（DSH 报告所有会话都处于空闲），并且 10 分钟内没有 ModelGo 对话或生图请求（从读密钥、读模型列表这一步就开始算；ModelGo 刚加载或重新加载后，例如改了设置，也先等 10 分钟，因为它不知道加载前有没有请求）。DSH 说不清会话状态时不动。动手前再向 DSH 确认一次版本，拿到回答后再判断一次是否空闲。没开实时重载的 DSH 会把新版本装在旁边、重启后才生效，不停任何东西，所以有新版本就直接装。装好后这一行写“已自动更新到 vX”；没开实时重载时写“已安装 vX，重启 DSH 后生效”，重启前不再装别的版本。
+- **打开前要知道的两件事。** 都来自 DSH 更新插件的方式，手动点**更新**时也一样：
+  - DSH 更新时会先停下 ModelGo 再装新版本，前后几秒；它在停下之前还要联网核对一次版本，期间没有办法挡住新开始的请求，所以极少数情况下，刚好在这几秒里开始的对话会被中断，需要重发。
+  - DSH 卸下旧版本时如果磁盘或包管理器出错（文件写不进去、锁文件损坏等），它不会自动装回：ModelGo 会停用，甚至从「插件」页消失，当时没有任何提示。很少见，但自动更新时你可能正好不在。处理办法见下面。
+- **装失败了。** 同一个版本 24 小时内不再自动重试（每个版本分开算）。失败后的状态要看停在哪一步，插件按 DSH 的回答如实写：
+  - 核对版本、或者还没动手就失败：什么都没改，当前版本照常用；
+  - 装新版本失败：DSH 会尝试把原版本装回来。装回并生效时照常使用；装回了但要重启 DSH（或由更高优先级的配置决定）时，页面会如实说明；装回也失败时，ModelGo 会从「插件」页消失，需要点**添加插件**重新安装 `@model-go/dsh-modelgo-provider`，装好后打开开关；
+  - 停下 ModelGo 之后、卸下旧版本时失败：DSH 不会自动装回，ModelGo 处于停用状态，文件也可能已被删掉（在真实的 DSH 0.3.0 上，这时「插件」页已经不列出它）。请点**添加插件**重新安装并打开开关；如果列表里还有它，打开开关即可。
+  - 后两种情况下 ModelGo 已经没在运行，当时没法在它的页面上提示。被 DSH 停下的那一份会把 DSH 的回答写进更新记录旁边的一个小文件（手动更新时由页面先存在浏览器里），等 ModelGo 重新运行后，插件页会说明发生了什么。
+  - 完全没有拿到 DSH 的回答时（例如更新途中 DSH 退出了），插件不按版本号去猜：半小时后页面只说“没能确认结果”和现在运行的是哪个版本。
+- **哪些情况只提示、不更新。** DSH 0.2.1 没有插件更新接口：对从 npm 安装的插件，只提示有新版本、请到「插件」页卸载后重新安装，而且只推荐明确声明兼容当前 DSH 的版本。在 Liveshare 等不能管理插件的身份下，只提示到「插件」页更新。从文件夹、压缩包或 Git 地址装的插件不提示。
+
 ### 工作方式
 
 <picture>
@@ -273,7 +292,7 @@ ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 
 
 ## 网络与隐私
 
-- **连哪些地址。** 请求都发往 `sites.modelgo.baseURL`（默认 `https://api.modelgo.ai`），没有统计上报。另外两处：估算费用时读取站点的公开价格目录（默认 `https://modelgo-web-api.modelgo.ai`，不带 Key，可用 `pricing.enabled: false` 关掉）；生图时如果站点返回的是图片链接，插件会从这个链接下载图片，下载时不带 Key。
+- **连哪些地址。** 请求都发往 `sites.modelgo.baseURL`（默认 `https://api.modelgo.ai`），没有统计上报。另外两处：估算费用时读取站点的公开价格目录（默认 `https://modelgo-web-api.modelgo.ai`，不带 Key，可用 `pricing.enabled: false` 关掉）；生图时如果站点返回的是图片链接，插件会从这个链接下载图片，下载时不带 Key。检查插件新版本交给 DSH 的插件管理器去问 npm 源；只有 DSH 0.2.1（没有版本列表接口）时，插件自己读一次 `https://registry.npmjs.org`（读不到再读 `https://registry.npmmirror.com`）上本插件的公开版本信息（每天一次，没读到时一小时后再读），不带 Key 和任何个人信息；不是从 npm 装的不读。
   - `GET /v1/models`：读取模型列表，也用来在保存前验证 Key；
   - `GET /v1/models/{model}/endpoints`：查询某个模型开放的协议；
   - `POST /v1/messages` 或 `POST /v1/chat/completions`：你的对话请求；
@@ -281,13 +300,14 @@ ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 
 
   一键自检只用前两个。
 - **请求里带什么。** Key（作为鉴权头）、DSH 自带的 `User-Agent`、标明本插件的 `X-ModelGo-Client` 头，以及你在 `sites.modelgo.headers` 里加的头。对话内容会发给 ModelGo，再由 ModelGo 转给上游模型服务。生图请求只带模型写的图片描述和尺寸等参数，不带对话内容。
-- **`X-ModelGo-Client` 头。** 用来让 ModelGo 认出这次调用来自本插件。内容是插件版本、DSH 版本，以及是哪个 DSH 应用发出的（`desktop`、`web`、`headless` 等），例如 `dsh-modelgo-provider/0.8.1 (dsh/0.3.0-rc.4; desktop)`。读不到的部分直接省略；你自己起名的 profile 不会发出去。里面没有任何个人信息：不含 Key、账户、对话、文件路径或设备信息。只在发往 ModelGo 地址（`*.modelgo.ai`）的上述网关请求里带；价格目录、生图结果的下载链接，以及 `baseURL` 改到别处时都不带。
+- **`X-ModelGo-Client` 头。** 用来让 ModelGo 认出这次调用来自本插件。内容是插件版本、DSH 版本，以及是哪个 DSH 应用发出的（`desktop`、`web`、`headless` 等），例如 `dsh-modelgo-provider/0.9.0 (dsh/0.3.0-rc.4; desktop)`。读不到的部分直接省略；你自己起名的 profile 不会发出去。里面没有任何个人信息：不含 Key、账户、对话、文件路径或设备信息。只在发往 ModelGo 地址（`*.modelgo.ai`）的上述网关请求里带；价格目录、生图结果的下载链接，以及 `baseURL` 改到别处时都不带。
 - **本机存了什么。** 都在 `~/.dsh` 下（设置了 `DSH_HOME` 时在它下面）：
   - `plugin-data/dsh-modelgo-provider/models-modelgo.json`，文件权限 `600`：模型列表和 Key 的单向摘要（用来判断缓存是否属于当前 Key），没有 Key 本身；
   - `plugin-data/dsh-modelgo-provider/prices-modelgo.json`，文件权限 `600`：官网价格目录的副本；
   - `plugin-data/dsh-modelgo-provider/seen-models-modelgo.json`，文件权限 `600`：已经看过的模型 ID（计数时打开过模型页签，或第一次运行时已经在的），用来判断下次哪些算新上线；
   - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`，文件权限 `600`：用量记录（时间、会话 ID、模型、token 数、估算费用、耗时和出错类别；不含对话、报错原文和密钥），保留 90 天、最多 5 万条，可在看板里清空；
   - `plugin-data/dsh-modelgo-provider/images/`：生图工具生成的图片，文件权限 `600`，由你自己删除；
+  - `plugin-data/dsh-modelgo-provider/updates-<profile>.json`：插件更新记录，每个 profile 一份（认不出 profile 时是 `updates-_unknown.json`），内容是上次检查时间、可更新的版本、上次更新的结果和 DSH 给出的失败原因，没有个人信息。旁边会短暂出现 `updates-<profile>.<id>.receipt.json`：被 DSH 停下的那一份留下的某次更新的回答，读过就删；
   - profile 的 `cordis.patch.yml`：你在插件页做的选择（显示哪些模型、显示名称、生图工具），没有 Key。
 
 ## 配置项
@@ -319,6 +339,7 @@ ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 
 | `imageTool.model` | 无 | 生图模型；不填则不提供工具 |
 | `pricing.enabled` | `true` | 是否读取官网价格、估算每次调用的费用并记录用量（关闭后用量页签不记录，会话顶部的 ModelGo 页签不显示） |
 | `peakHint.enabled` | `true` | 是否在输入框上方显示高峰省钱提示（`pricing.enabled` 关闭时也不显示） |
+| `autoUpdate.enabled` | `false` | 是否在空闲时自动更新插件（见[自动更新](#自动更新)，包括打开前要知道的两件事）；关掉时有新版本在插件页提示，点**更新**即可 |
 | `newModelNotice.enabled` | `true` | 是否在侧栏 ModelGo 旁标出新上线模型的数量，打开模型页签后消失；“新”标识和筛选不受影响（`pricing.enabled` 关闭时也不显示） |
 | `pricing.catalogURL` | 按站点 | 价格目录地址；不填时按站点地址选择 |
 | `catalogTtlMs` | `600000` | 模型列表的缓存时长 |
