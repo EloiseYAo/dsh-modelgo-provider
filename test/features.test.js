@@ -27,7 +27,7 @@ const withMock = (options, run) => async () => {
 const usageFile = () => path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'usage-modelgo.jsonl');
 const settle = () => new Promise((done) => setTimeout(done, 30));
 /**
- * Wait until the usage file holds `n` whole lines and no write holds its lock: the plugin
+ * Wait until the usage file holds `n` whole lines: the plugin
  * writes in the background, and a fixed pause was too short on a slow CI runner (Node 22).
  */
 const written = async (n) => {
@@ -35,7 +35,8 @@ const written = async (n) => {
   for (;;) {
     let text = '';
     try { text = fs.readFileSync(usageFile(), 'utf8'); } catch { /* not yet */ }
-    if (text.split('\n').length - 1 >= n && !fs.existsSync(`${usageFile()}.lock`)) return;
+    // Whole lines only: one still being written does not parse.
+    if (text.split('\n').filter((l) => { try { JSON.parse(l); return true; } catch { return false; } }).length >= n) return;
     if (Date.now() > until) throw new Error(`the usage file did not reach ${n} line(s): ${JSON.stringify(text)}`);
     await new Promise((done) => setTimeout(done, 5));
   }
@@ -479,7 +480,7 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   await chatOnce(plugin, { model: 'claude-sonnet-5', sessionId: 'sess-2', usage: { inputTokens: 10, outputTokens: 5 }, purpose: 'title' });
   await chatOnce(plugin, { model: 'gpt-5', usage: undefined });
   await written(2);
-  const lines = fs.readFileSync(usageFile(), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const lines = fs.readFileSync(usageFile(), 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
   assert.equal(lines.length, 2, 'a call that reports no usage is not counted');
   assert.deepEqual(Object.keys(lines[0]).sort(), ['c', 'cr', 'cw', 'd', 'ft', 'i', 'm', 'o', 's', 't'], 'counts, estimate and timing only');
   assert.ok(lines[0].ft <= lines[0].d);
@@ -533,7 +534,7 @@ test('each call keeps its timing; a failed or stopped one is recorded with its k
   await chatOnce(plugin, { model: 'gpt-5', stopAfter: 1 });
   await written(5);
   const text = fs.readFileSync(usageFile(), 'utf8');
-  const lines = text.trim().split('\n').map((l) => JSON.parse(l));
+  const lines = text.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
   assert.equal(lines.length, 5, 'failed and stopped calls count, with or without usage');
   const [ok, thrown, finished, odd, stopped] = lines;
   assert.ok(ok.ft >= 100 && ok.d >= ok.ft + 100, `first output and end are measured: ${ok.ft}/${ok.d}`);
@@ -618,4 +619,29 @@ test('the peak hint can be switched off, and is off with cost estimates', withMo
     const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, {}, rest) });
     assert.deepEqual((await at$(mondayCst(10), () => plugin.call('peakHint', { model: 'peak-demo' }))).value, { enabled: false });
   }
+}));
+
+test('a clear that cannot delete the records says so; calls that could not be written are counted for the page', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 5 } });
+  await written(1);
+  const folder = path.dirname(usageFile());
+  fs.chmodSync(folder, 0o500);
+  try {
+    const answer = (await plugin.call('usageClear')).value;
+    assert.deepEqual(answer, { cleared: false, problem: { code: 'EACCES' } });
+    assert.doesNotMatch(JSON.stringify(answer), /plugin-data/, 'no path reaches the page');
+    // The folder cannot be written: a new call stays in memory and is counted.
+    fs.chmodSync(usageFile(), 0o400);
+    await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 5 } });
+    await settle();
+    const usage = (await plugin.call('usage', { range: 'today' })).value;
+    assert.equal(usage.total.calls, 2, 'both shown');
+    assert.equal(usage.unwritten, 1);
+    assert.equal((await plugin.call('sessionUsage', { sessionId: 'sess-1' })).value.unwritten, 1);
+  } finally {
+    fs.chmodSync(folder, 0o700);
+    fs.chmodSync(usageFile(), 0o600);
+  }
+  assert.equal((await plugin.call('usage', { range: 'today' })).value.unwritten, 0, 'written at the next look');
 }));

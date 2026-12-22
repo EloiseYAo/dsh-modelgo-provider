@@ -491,8 +491,10 @@ export function apply(ctx, config) {
         const catalog = table ? 'ok' : 'unavailable';
         const summary = summarize(rows, { ...options, price, official });
         // One session's calls one by one, for its tab to match against the conversation's events.
-        if (options?.sessionId) return { ...summary, catalog, calls: rows.slice(-SESSION_CALLS).map((row) => callOf(row, price(row))) };
-        return { ...summary, catalog };
+        // Calls this process could not write to the usage file yet: the page says how many.
+        const unwritten = usageLog.unwritten();
+        if (options?.sessionId) return { ...summary, catalog, unwritten, calls: rows.slice(-SESSION_CALLS).map((row) => callOf(row, price(row))) };
+        return { ...summary, catalog, unwritten };
       },
       clear: () => usageLog.clear(),
       file: usageLog.file,

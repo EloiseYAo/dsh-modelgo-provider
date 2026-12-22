@@ -1872,3 +1872,21 @@ test('when the plugin cannot say where the console is (no connection, or the cal
     assert.equal(link?.props['aria-disabled'], undefined, label);
   }
 });
+
+test('usage page: a clear that failed says so; calls not yet written to the usage file are counted', async () => {
+  const usage = { ...USAGE(), unwritten: 2 };
+  const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage, usageClear: { cleared: false, problem: { code: 'EACCES' } } }) });
+  assert.match(page.text(), /有 2 次调用还没写入用量文件/);
+  await button(page, /^清空记录$/).props.onClick();
+  await page.settle();
+  await button(page, /^确认清空全部记录$/).props.onClick();
+  await page.settle();
+  await ticks();
+  await page.settle();
+  assert.match(page.text(), /没能清空记录（EACCES），稍后再试/);
+  assert.doesNotMatch(page.text(), /记录已清空/);
+  const en = await openUsage({ lang: 'en', answer: usageHost({ usage }) });
+  assert.match(en.page.text(), /2 calls are not in the usage file yet/);
+  const tab = await openTab({ more: { unwritten: 1 } });
+  assert.match(tab.text(), /有 1 次调用还没写入用量文件/);
+});

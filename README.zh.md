@@ -177,7 +177,7 @@ DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没
 
 <img alt="会话顶部「对话」「轨迹」旁边的 ModelGo 页签：本会话估算花费、Token、调用、缓存命中和平均首字；下面是每轮花费和用到的模型" src="docs/images/screenshot-session-zh.png" width="100%">
 
-记录只保存在本机的 `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`（文件权限 `600`），每次调用一行，只有时间、会话 ID、模型、各类 token 数、估算费用，以及 0.7.0 起的耗时：到首个输出的毫秒数、到结束的毫秒数、是否出错或中断，出错只记类别（如 `RATE_LIMIT`）。**不记对话内容、不记报错原文，也不记密钥**。出错的调用即使没有返回 token 数也会记一条，失败率才算得准。保留最近 90 天、最多 5 万条，超出的自动删除；看板底部的**清空记录**会删除整个文件。`pricing.enabled` 关闭时不记录：左侧栏的 ModelGo 页面照常显示（密钥、模型、生图、自检都在），用量页签会说明估算已关闭，会话顶部的 ModelGo 页签不出现；不支持插件侧栏入口的 DSH 版本上不会出现。
+记录只保存在本机的 `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`（文件权限 `600`），每次调用一行，只有时间、会话 ID、模型、各类 token 数、估算费用，以及 0.7.0 起的耗时：到首个输出的毫秒数、到结束的毫秒数、是否出错或中断，出错只记类别（如 `RATE_LIMIT`）。**不记对话内容、不记报错原文，也不记密钥**。出错的调用即使没有返回 token 数也会记一条，失败率才算得准。看板显示最近 90 天、最多 5 万条。文件不改写：当前文件满一周或 1 万条时整体改名为归档（`usage-modelgo.<时间>-<进程>-<随机>.jsonl`），某个归档里的记录全部超出 90 天或不在最新 5 万条之内时，整份删除。几个 DSH 窗口或命令行同时运行时各自往文件末尾追加，不加锁，也不会互相覆盖。看板底部的**清空记录**会删除当前文件和全部归档；有文件删不掉（例如目录只读）时会说没能清空，不会假装已清空。某次调用写不进文件（磁盘满、没有权限）时，看板会写明有几次还没写入，能写入后补上。`pricing.enabled` 关闭时不记录：左侧栏的 ModelGo 页面照常显示（密钥、模型、生图、自检都在），用量页签会说明估算已关闭，会话顶部的 ModelGo 页签不出现；不支持插件侧栏入口的 DSH 版本上不会出现。
 
 #### 高峰省钱提示
 
@@ -306,7 +306,7 @@ ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 
   - `plugin-data/dsh-modelgo-provider/models-modelgo.json`，文件权限 `600`：模型列表和 Key 的单向摘要（用来判断缓存是否属于当前 Key），没有 Key 本身；
   - `plugin-data/dsh-modelgo-provider/prices-modelgo.json`，文件权限 `600`：官网价格目录的副本；
   - `plugin-data/dsh-modelgo-provider/seen-models-modelgo.json`，文件权限 `600`：已经看过的模型 ID（计数时打开过模型页签，或第一次运行时已经在的），用来判断下次哪些算新上线；
-  - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`，文件权限 `600`：用量记录（时间、会话 ID、模型、token 数、估算费用、耗时和出错类别；不含对话、报错原文和密钥），保留 90 天、最多 5 万条，可在看板里清空；
+  - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl` 和它的归档 `usage-modelgo.*.jsonl`，文件权限 `600`：用量记录（时间、会话 ID、模型、token 数、估算费用、耗时和出错类别；不含对话、报错原文和密钥），超出 90 天或最新 5 万条之外的整份归档会删除，可在看板里清空；
   - `plugin-data/dsh-modelgo-provider/images/`：生图工具生成的图片，文件权限 `600`，由你自己删除；
   - `plugin-data/dsh-modelgo-provider/updates-<profile>.json`：插件更新记录，每个 profile 一份（认不出 profile 时是 `updates-_unknown.json`），内容是上次检查时间、可更新的版本、上次更新的结果和 DSH 给出的失败原因，没有个人信息。旁边会短暂出现 `updates-<profile>.<id>.receipt.json`：被 DSH 停下的那一份留下的某次更新的回答，读过就删；
   - profile 的 `cordis.patch.yml`：你在插件页做的选择（显示哪些模型、显示名称、生图工具），没有 Key。

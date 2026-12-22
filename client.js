@@ -366,6 +366,8 @@ window.__ModuleLoader__.load({
       usageClearSure: '确认清空全部记录',
       usageClearCancel: '取消',
       usageCleared: '记录已清空。',
+      usageClearFailed: (code) => `没能清空记录（${code}），稍后再试。`,
+      usageUnwritten: (n) => `有 ${n} 次调用还没写入用量文件（磁盘或权限问题）：这里显示了，换个窗口或重启后就看不到；能写入后会补上。`,
       usageKept: (n, days) => `本机保留最近 ${days} 天、最多 5 万条记录，现有 ${n.toLocaleString()} 条。只记时间、会话 ID、模型、token 数、估算费用、耗时和是否出错（只记类别），不记对话内容和密钥。`,
       usageFile: '保存在',
       costIntro: 'ModelGo 回答的每一轮下方会显示本轮和会话累计的估算费用，点“明细”能看到每次调用的用量和费用。DSH 自带的用量统计只显示 token 数，不显示金额。',
@@ -732,6 +734,8 @@ window.__ModuleLoader__.load({
       usageClearSure: 'Yes, clear every record',
       usageClearCancel: 'Cancel',
       usageCleared: 'Records cleared.',
+      usageClearFailed: (code) => `The records could not be cleared (${code}). Try again later.`,
+      usageUnwritten: (n) => `${n} ${n === 1 ? 'call is' : 'calls are'} not in the usage file yet (a disk or permission problem): shown here, but not in another window or after a restart; written once that works again.`,
       usageKept: (n, days) => `This computer keeps the last ${days} days, up to 50,000 calls; ${n.toLocaleString()} now. Only the time, session ID, model, token counts, estimate, timing and whether it failed (the kind only) are kept, never the conversation or your key.`,
       usageFile: 'Kept in',
       costIntro: 'Under each turn answered by ModelGo you see what that turn and the conversation so far cost, estimated. “Details” lists the usage and cost of each call. The usage DSH shows by itself counts tokens only, with no amount.',
@@ -2758,6 +2762,7 @@ window.__ModuleLoader__.load({
       const [state, setState] = useState({ busy: true });
       const [confirming, setConfirming] = useState(false);
       const [cleared, setCleared] = useState(false);
+      const [clearFailed, setClearFailed] = useState(undefined);
       const turn = useRef(0);
       const sessionOf = useSessionRows();
       useEffect(() => {
@@ -2800,7 +2805,8 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-row' },
           h('div', { className: 'mgo-row', role: 'group', 'aria-label': t.usageRange }, ranges.map(([id, name]) => h('button', { key: id, type: 'button', className: 'mgo-pill', 'aria-pressed': range === id, onClick: () => setRange(id) }, name))),
           h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy, onClick: () => setVersion((n) => n + 1) }, state.busy ? t.loading : t.usageRefresh)));
-      const note = h('p', { key: 'note', className: 'mgo-notice info', role: 'note' }, t.usageNote);
+      const note = [h('p', { key: 'note', className: 'mgo-notice info', role: 'note' }, t.usageNote),
+        data?.unwritten ? h('p', { key: 'unwritten', className: 'mgo-notice', role: 'status' }, t.usageUnwritten(data.unwritten)) : null];
       const saving = h('p', { key: 'saving', className: 'mgo-note' }, t.costSaving);
       if (!data) return [head, customRow, note, h(Pending, { key: 'wait', t, state })];
       if (!data.enabled) return [head, h('p', { key: 'off', className: 'mgo-notice' }, t.usageOff)];
@@ -2811,9 +2817,10 @@ window.__ModuleLoader__.load({
         h('p', { className: 'mgo-note' }, t.usageKept(data.kept, data.retentionDays)),
         data.file ? h('p', { className: 'mgo-note' }, `${t.usageFile} `, h('span', { className: 'mgo-path' }, data.file)) : null,
         cleared && data.kept ? h('p', { className: 'mgo-msg ok', role: 'status' }, t.usageCleared) : null,
+        clearFailed ? h('p', { className: 'mgo-msg bad', role: 'alert' }, t.usageClearFailed(clearFailed)) : null,
         data.kept ? h('div', { className: 'mgo-row' },
           confirming
-            ? [h('button', { key: 'yes', type: 'button', className: 'mgo-btn danger', onClick: () => { setConfirming(false); void call('usageClear').then(() => { setCleared(true); setVersion((n) => n + 1); }, () => {}); } }, t.usageClearSure),
+            ? [h('button', { key: 'yes', type: 'button', className: 'mgo-btn danger', onClick: () => { setConfirming(false); setClearFailed(undefined); void call('usageClear').then((value) => { if (value?.cleared === false && value.problem) { setClearFailed(value.problem.code); setVersion((n) => n + 1); return; } setCleared(true); setVersion((n) => n + 1); }, (error) => setClearFailed(String(error?.code ?? 'FAILED'))); } }, t.usageClearSure),
               h('button', { key: 'no', type: 'button', className: 'mgo-btn', onClick: () => setConfirming(false) }, t.usageClearCancel)]
             : h('button', { type: 'button', className: 'mgo-btn danger', onClick: () => { setCleared(false); setConfirming(true); } }, t.usageClear)) : null);
 
@@ -3255,6 +3262,7 @@ window.__ModuleLoader__.load({
           counted.inEvents && !whole ? h('p', { key: 'loaded', className: 'mgo-note' }, t.sessionPartial) : null,
           unpriced ? hitFact(t, sum) : null),
         h('div', { key: 'grid', className: 'mgo-usage-grid even' }, turnBox, modelBox),
+        data.unwritten ? h('p', { key: 'unwritten', className: 'mgo-notice', role: 'status' }, t.usageUnwritten(data.unwritten)) : null,
         h('p', { key: 'note', className: 'mgo-note' }, t.usageNote));
     }
 
