@@ -12,7 +12,7 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-Current version **0.8.0** · Works with **DSH 0.2.1 – 0.3.x** · New in this release: one ModelGo page in the left sidebar (the key and connection always at the top; Usage, Models, Images, Prices and Self-check tabs); a ModelGo tab at the top of each session; discounts against vendors' official prices on the Prices tab; model and image switches save at once; a glass look
+Current version **0.8.1** · Works with **DSH 0.2.1 – 0.3.x** · In this release: prices move onto the Models tab, one row per model with the official price, the ModelGo price and the discount, a Discounted filter and sorting by discount (the tabs are now Usage, Models, Images and Self-check); picture models show their discount on the Images tab; the session's ModelGo tab lists each turn's cost as soon as it opens; GPT gets OpenAI's own black mark; a failed first read of the price catalog is retried on its own
 
 [中文](README.zh.md) | **English**
 
@@ -34,7 +34,7 @@ Desktop app: **Plugins → Add plugin**, enter `@model-go/dsh-modelgo-provider`.
 Command line:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.8.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.8.1
 ```
 
 Use `--profile tui` or `--profile headless` for those profiles.
@@ -57,7 +57,7 @@ This is the only step after installing:
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-key-en-dark.png">
-  <img alt="The Get started tab of the ModelGo page in the left sidebar: the top block reads One key for every model family, with Key in use: Not set; a banner below it: 100+ models with one key, OpenAI, Anthropic, Gemini & more APIs, 99.5% SLA, save up to 70% (vs. vendors' official prices); the tabs Get started, Usage, Models, Images, Prices and Self-check; three steps to paste a key, the API key field and the Verify and save button" src="docs/images/screenshot-key-en-light.png" width="100%">
+  <img alt="The Get started tab of the ModelGo page in the left sidebar: the top block reads One key for every model family, with Key in use: Not set; a banner below it: 100+ models with one key, OpenAI, Anthropic, Gemini & more APIs, 99.5% SLA, save up to 70% (vs. vendors' official prices); the tabs Get started, Usage, Models, Images and Self-check; three steps to paste a key, the API key field and the Verify and save button" src="docs/images/screenshot-key-en-light.png" width="100%">
 </picture>
 <br><sub>② Paste the key here, then Verify and save (shown before a key is pasted)</sub>
 </td>
@@ -87,10 +87,10 @@ export MODELGO_API_KEY=mgk_...
 |---|---|
 | **Use ModelGo models in DSH** | Adds a ModelGo group to the model picker, with the chat models your key may use. |
 | **See which key is in use, and whether it works** | The top of the **ModelGo** page in the left sidebar always shows the key in use (only its first and last few characters, such as `mgk_ab…a3f9`), the connection, **Replace key** and **Console**, whichever tab is open. |
-| **Keep the picker short** | On the **Models** tab of **Plugins → ModelGo**, models are grouped by vendor. Switch them on or off one by one or a whole group at once, search, filter by Recommended, Image input or Hidden, rename them, or keep only the recommended ones. Every change takes effect and is stored as soon as you make it, **Restore defaults** included. Models the site adds later appear by themselves, or wait until you switch them on. |
+| **Keep the picker short** | On the **Models** tab of **Plugins → ModelGo**, models are grouped by vendor. Switch them on or off one by one or a whole group at once, search, filter by Recommended, Image input, Discounted or Hidden, sort by discount, rename them, or keep only the recommended ones. Every change takes effect and is stored as soon as you make it, **Restore defaults** included. Models the site adds later appear by themselves, or wait until you switch them on. |
 | **Find out why a model does not work** | On the **Self-check** tab, **Run self-check** goes through the DSH version, network, key, model list, protocols and image tool, and says what to do next. It calls no model and costs nothing. |
 | **Generate images in a conversation** | On the **Images** tab, turn image generation on and pick an image model, then just ask for a picture. It appears under the reply and is saved on your machine. Off by default; **every image is charged**. |
-| **Know roughly what each call costs** | Under each turn answered by ModelGo you see what that turn and the conversation so far cost, estimated; **Details** lists each call's usage and cost. The **Usage** tab of the **ModelGo** page in the left sidebar adds up usage and estimated cost by day, model, vendor, project and session; the **ModelGo** tab at the top of each session shows that session only: its cost, each turn's cost and the models used. The **Prices** tab lists every model's prices, its discount against the vendor's official price, bands and peak hours, and which models have no price, with **New chat** to start a conversation with a model. Estimated at list prices, not your actual bill. Your ModelGo bill is what counts. |
+| **Know roughly what each call costs** | Under each turn answered by ModelGo you see what that turn and the conversation so far cost, estimated; **Details** lists each call's usage and cost. The **Usage** tab of the **ModelGo** page in the left sidebar adds up usage and estimated cost by day, model, vendor, project and session; the **ModelGo** tab at the top of each session shows that session only: its cost, each turn's cost and the models used. On the **Models** tab each model's row shows its prices, its discount against the vendor's official price, bands and peak hours, or "no price", with **New chat** to start a conversation with that model. Estimated at list prices, not your actual bill. Your ModelGo bill is what counts. |
 | **Report a problem** | **Copy diagnostics** gives you versions, counts and error codes to paste into an issue, without your key. |
 
 <table>
@@ -98,7 +98,7 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-models-en-dark.png">
-  <img alt="The ModelGo page: the top shows the masked key mgk_sm…0001, the connection working, 2 of 2 models shown in the picker and images off; the Models tab has a search box and the All, Image input and Hidden filters, with the Claude group open, a switch for each model and its price and context length beside it; below, whether new models on the site show automatically" src="docs/images/screenshot-models-en-light.png" width="100%">
+  <img alt="The ModelGo page: a row of vendor marks at the top, the masked key mgk_de…w9Rb, the connection working, 77 of 77 models shown in the picker and images off; on the Models tab, one line names the price source, currency, how many models are priced and when they were read, with Read prices again; then a search box, the All, Recommended, Image input, Discounted and Hidden filters and By discount; the Claude group is open, each row showing the model, Image input, the official price struck out over the ModelGo price, the discount badge, context length, New chat and a switch" src="docs/images/screenshot-models-en-light.png" width="100%">
 </picture>
 <br><sub>Models grouped by vendor: choose which appear, and rename them</sub>
 </td>
@@ -138,16 +138,16 @@ An image can take from several seconds to several minutes, depending on the mode
 
 <img alt="Two turns answered by claude-opus-5.5. Under each: ModelGo estimate, this turn $0.0494, conversation $0.0494 and then $0.0988; the second turn's Details are open, listing input 6,200, cache read 18,400, output 1,350 and $0.0494, with the note: estimated at list prices, not your actual bill" src="docs/images/screenshot-cost-turn-en.png" width="100%">
 
-<img alt="The Prices tab: the list-price notice, currency USD, 2 of 2 models priced, when prices were updated and where they come from; each model's official price struck out next to the ModelGo price, a 50% off badge beside gpt-5, and a New chat button on each model; how the cost is worked out" src="docs/images/screenshot-cost-tab-en.png" width="100%">
+<img alt="The Models tab with Discounted and By discount on: kimi-k3.1-pro at 62% off comes first, then glm-5.3, qwen4-max and others; each row has the official price struck out over the ModelGo price; under deepseek-flash a small line gives its peak hours, weekdays 09:00–12:00 and 14:00–18:00 at ×2 (Beijing time)" src="docs/images/screenshot-model-prices-en.png" width="100%">
 
 The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has no cost field), so the plugin works out the cost itself:
 
 - **Prices** are read from the site's public model catalog, without your key, cached for 6 hours and kept on disk. If they cannot be read, the last prices are used; a model never priced shows no estimate. Chats are never held up.
 - **The formula** is the usage the API returns × the list price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt (input + cache reads + cache writes) falls in; a model with peak hours is priced by when the call started, in the time zone the catalog gives, at its base prices (input, output, cache reads and cache writes) × the catalog's multiplier. Peak hours apply on the weekdays the catalog names; where it names none, **they apply Monday to Friday**, and public holidays are not treated apart.
 - **Not estimated:** models billed per call, and models that are not billed by tokens such as image, video and speech models, the image tool included.
-- Estimates appear under each turn in the conversation, on the session's **ModelGo** tab, on the **Usage** tab of the **ModelGo** page in the left sidebar, and on the **Prices** tab; the **Models** tab shows each model's input / output price.
-- **Discounts:** the badge beside each model on the Prices tab is ModelGo's actual price ÷ the vendor's official price, on whichever of input and output saves less, rounded up, at the usual (off-peak) price. A model with peak hours has them in a small line under its row (for example `Peak hours weekdays 09:00–12:00, 14:00–18:00: ×2`); during them the row also says what a call costs right now, and the discount and struck-out price stay. The official price is the struck-out pre-promotion price in the ModelGo catalog (checked against vendors' published prices before a release with `scripts/official-prices.mjs`). A model with no official price, or none above ModelGo's, shows no discount; nothing is guessed.
-- **New chat** on the Prices tab opens a new conversation with that model. DSH keeps it as your default model, so **new sessions use it too**; you can switch back in the model picker.
+- Estimates appear under each turn in the conversation, on the session's **ModelGo** tab, on the **Usage** tab of the **ModelGo** page in the left sidebar, and on the **Models** tab (one row per model with its input / output price and discount).
+- **Discounts:** the badge beside each model on the Models tab is ModelGo's actual price ÷ the vendor's official price, on whichever of input and output saves less, rounded up, at the usual (off-peak) price. A model with peak hours has them in a small line under its row (for example `Peak hours weekdays 09:00–12:00, 14:00–18:00: ×2`); during them the row also says what a call costs right now, and the discount and struck-out price stay. The official price is the struck-out pre-promotion price in the ModelGo catalog (checked against vendors' published prices before a release with `scripts/official-prices.mjs`). A model with no official price, or none above ModelGo's, shows no discount; nothing is guessed. **Discounted** shows only the models with one, and **By discount** puts the largest first. On the Images tab, a picture model whose catalog entry has a struck-out price shows it and its discount too, per image for a model billed per image (picture models are not estimated). Before a key is saved, or while the model list cannot be read, the Models tab still lists the catalog's prices and discounts, read only. **Read prices again** fetches the catalog afresh instead of using the cached copy; if that fails, the prices last read stay on screen and the failure is said.
+- **New chat** on the Models tab opens a new conversation with that model. DSH keeps it as your default model, so **new sessions use it too**; you can switch back in the model picker.
 
 #### The usage dashboard
 
@@ -163,7 +163,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 - **By project** and **by session:** sessions show their DSH title and projects the folder the session works in; a session without a title, or one since deleted, shows as “Untitled session” with its time.
 - **Timing:** average, P50 and P95 time to first output, average duration, output speed (tokens per second after the first output) and failure rate (a call you stopped is not a failure), then each model's first-output time and output speed side by side, fastest first. Timing is end to end, from this computer to ModelGo and back, network included. Calls recorded before 0.7.0 have no timing and are left out of these figures.
 - **Latest calls:** time, model, each kind of token, time to first output / duration (and “failed” or “stopped”), estimated cost, and any band or peak hours that applied.
-- Every model's prices and rules are on the **Prices** tab next to it.
+- Every model's prices and rules are on the **Models** tab next to it.
 
 <img alt="A custom range on the ModelGo usage dashboard: Custom is selected, with From and To date fields; under them, only the last 90 days can be chosen because older records are deleted; the totals and the chart cover the chosen days" src="docs/images/screenshot-usage-range-en.png" width="100%">
 
@@ -171,9 +171,9 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 
 #### The session's ModelGo tab
 
-At the top of each session, next to Chat, a **ModelGo** tab shows that session only: estimated cost, tokens, calls, cache hits, time to first output and duration, the cost of each turn (as far as the Chat tab has loaded), and the models used. **Settings** at the top right opens the ModelGo page in the left sidebar. It shows while cost estimates are on.
+At the top of each session, next to Chat, a **ModelGo** tab shows that session only: estimated cost, tokens, calls, cache hits, time to first output and duration, the cost of each turn (as far as DSH has loaded the session, without opening Chat first), and the models used. **Settings** at the top right opens the ModelGo page in the left sidebar. It shows while cost estimates are on.
 
-<img alt="The ModelGo tab at the top of a session, next to Chat and Trajectory: the session's estimated cost, tokens, calls, cache hits and average time to first output; the cost of each of its four turns, and the models used" src="docs/images/screenshot-session-en.png" width="100%">
+<img alt="The ModelGo tab at the top of a session, next to Chat and Trajectory: the session's estimated cost, tokens, calls, cache hits and average time to first output; the cost of each of its two turns, and the models used" src="docs/images/screenshot-session-en.png" width="100%">
 
 Records stay on this computer in `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl` (mode `600`), one line per call with only the time, session ID, model, token counts, estimated cost and, from 0.7.0, its timing: milliseconds to the first output, milliseconds to the end, and whether it failed or was stopped, with the failure's category only (such as `RATE_LIMIT`). **No conversation text, no error message text and no key.** A call that fails is recorded even when it reported no tokens, so the failure rate counts it. The last 90 days and at most 50,000 calls are kept; older ones are removed automatically, and **Clear records** at the bottom of the dashboard deletes the file. While `pricing.enabled` is off nothing is recorded: the ModelGo page in the sidebar still shows (key, models, images and self-check are there), the Usage tab says estimates are off, and the session's ModelGo tab does not appear. DSH builds without plugin sidebar entries do not show the page in the sidebar.
 
@@ -181,11 +181,24 @@ Records stay on this computer in `plugin-data/dsh-modelgo-provider/usage-modelgo
 
 When the conversation's ModelGo model is in its peak hours, a line above the message box says so: how many times its usual price it costs now and when the peak ends. It also names up to two of the models you show in the picker that cost less right now on both input and output, with how much less, and a **Switch** button for each. Capabilities may differ between models. **Switching also changes the model new sessions start with**, as choosing in DSH's model picker does; you can switch back there. Without a cheaper model the line gives the peak hours and their end only.
 
-<img alt="Above the message box: deepseek-v4-pro is in peak hours now, 2× its usual price until 23:30. Cheaper right now among your models: deepseek-v4-flash, input 87% less and output 88% less, and qwen4-flash, input 73% less and output 73% less, each with a Switch button; compared at list prices, not your actual bill; capabilities may differ; new sessions will use this model too. On the right: Not again this peak period, and a close button" src="docs/images/screenshot-peak-hint-en.png" width="100%">
+<img alt="Above the message box: deepseek-flash is in peak hours now, 2× its usual price until 18:00. Cheaper right now among your models: glm-5.3-flash, input 54% less and output 60% less, and qwen4-35b-a3b, input 60% less and output 40% less, each with a Switch button; compared at list prices, not your actual bill; capabilities may differ; new sessions will use this model too. On the right: Not again this peak period, and a close button" src="docs/images/screenshot-peak-hint-en.png" width="100%">
 
 It is never a dialog and never takes focus. Each session is told once per peak period; **×** closes it for this session and **Not again this peak period** for every session until the period ends. Prices follow the same rules as the estimates (base × the catalog's multiplier, Monday to Friday when the catalog names no days). Turn it off with `peakHint.enabled: false`; it is also off while `pricing.enabled` is off. It needs DSH's row above the message box; on a DSH without the public call for choosing a session's model it informs without a Switch button.
 
 Estimated at list prices, not your actual bill. Your ModelGo bill is what counts. Save up to 70% with ModelGo (compared with the vendors' official prices). Questions about a price: feedback@modelgo.com.
+
+### Newly launched models
+
+When ModelGo launches models, the plugin puts no notice on the page; the top of the page holds the promo strip alone. New models show quietly instead:
+
+- ModelGo in the sidebar shows a count, "N new", or a dot on the collapsed rail (on DSH builds whose sidebar rows take extra content). **Opening the Models tab** counts as having seen them: the batch, image models included, goes into the list kept on this computer and the count goes away.
+- On the Models and Images tabs, newly launched models carry a "New" tag, and the Models tab's **New** filter lists the chat models that carry it. Image models with the tag are not in the chat list, so under the filter a line above the list names them, with **Images tab**.
+
+<img alt="Two screenshots side by side. Left: with new models, ModelGo in the sidebar shows 7 new; the top of the page holds the promo strip alone, with no close button and no notice. Right: after opening the Models tab the count is gone; on the New filter a line above the list names 3 new image models with Images tab, then the chat models tagged New" src="docs/images/screenshot-new-models-en.png" width="100%">
+
+What counts as new: only models your key can use and the website's price catalog lists. The "New" tag follows the catalog: a model it flags as new (`is_new`), or one not yet in the list kept on this computer. The sidebar counts only the latter. The first time (a new install, or the first start after upgrading to a version with this feature) there is no list yet. Rather than calling every model new, the plugin goes by the catalog's `is_new` flag, and for a model the catalog gives no flag, by a `released_at` within the last 30 days. Every other model goes straight onto the list. While the model list or the price catalog cannot be read, or the catalog lists none of the models your key can use, nothing is counted and the list is left as it is. A list file that is damaged or in a format the plugin does not know is kept as it is: nothing is counted, and nothing is written over it.
+
+The **New-model count in the sidebar** switch at the bottom of the Models tab, or `newModelNotice.enabled: false`, turns the sidebar count off; the "New" tags and the **New** filter stay. The feature reads the price catalog, so it is also off while `pricing.enabled` is off. Whether a new model appears in the model picker by itself is still up to **Models the site adds later** on the Models tab (shown automatically by default).
 
 ### How it works
 
@@ -266,10 +279,11 @@ In DSH conversations the plugin uses the first three chat protocols, and the ima
 
   The self-check uses the first two only.
 - **What a request carries.** Your key (as the auth header), DSH's own `User-Agent`, an `X-ModelGo-Client` header naming this plugin, and any headers you add in `sites.modelgo.headers`. Conversation content goes to ModelGo, which forwards it to an upstream model service. An image request carries the image description the model wrote and settings such as size, not the conversation.
-- **The `X-ModelGo-Client` header.** It lets ModelGo tell that a call came from this plugin. It holds the plugin version, the DSH version, and which DSH app sent it (`desktop`, `web`, `headless` and the like), for example `dsh-modelgo-provider/0.8.0 (dsh/0.3.0-rc.4; desktop)`. A part the plugin cannot read is left out, and a profile you named yourself is never sent. It holds nothing about you: no key, account, conversation, file path or device detail. It goes only to a ModelGo address (`*.modelgo.ai`) on the gateway calls listed above. The price catalog, image download links and a `baseURL` pointed elsewhere do not get it.
+- **The `X-ModelGo-Client` header.** It lets ModelGo tell that a call came from this plugin. It holds the plugin version, the DSH version, and which DSH app sent it (`desktop`, `web`, `headless` and the like), for example `dsh-modelgo-provider/0.8.1 (dsh/0.3.0-rc.4; desktop)`. A part the plugin cannot read is left out, and a profile you named yourself is never sent. It holds nothing about you: no key, account, conversation, file path or device detail. It goes only to a ModelGo address (`*.modelgo.ai`) on the gateway calls listed above. The price catalog, image download links and a `baseURL` pointed elsewhere do not get it.
 - **What is kept on disk.** Under `~/.dsh` (or `DSH_HOME` when it is set):
   - `plugin-data/dsh-modelgo-provider/models-modelgo.json`, mode `600`: the model list and a one-way digest of the key, used to tell whether the cache belongs to the current key. It never holds the key itself;
   - `plugin-data/dsh-modelgo-provider/prices-modelgo.json`, mode `600`: a copy of the website's price catalog;
+  - `plugin-data/dsh-modelgo-provider/seen-models-modelgo.json`, mode `600`: the ids of the models already seen (the Models tab was opened while they were counted, or they were there on the first run), to tell what is new next time;
   - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`, mode `600`: usage records (time, session ID, model, token counts, estimated cost, timing and failure category; no conversation, error text or key), kept for 90 days and at most 50,000 calls, cleared from the dashboard;
   - `plugin-data/dsh-modelgo-provider/images/`: images made with the image tool, each file mode `600`, kept until you delete them;
   - your profile's `cordis.patch.yml`: the choices you make on the plugin page (models shown, names, image tool). Never the key.
@@ -303,6 +317,7 @@ Everything is optional. Override the plugin row in your profile's `cordis.patch.
 | `imageTool.model` | none | Image model; without one the tool is not offered |
 | `pricing.enabled` | `true` | Read list prices, estimate what each call costs and record usage (off records no usage and hides the session's ModelGo tab) |
 | `peakHint.enabled` | `true` | Show the peak-hour hint above the message box (also off while `pricing.enabled` is off) |
+| `newModelNotice.enabled` | `true` | Count newly launched models beside ModelGo in the sidebar until the Models tab is opened; the "New" tags and filter stay either way (also off while `pricing.enabled` is off) |
 | `pricing.catalogURL` | by site | Price catalog address; empty picks the one matching the site address |
 | `catalogTtlMs` | `600000` | How long a fetched model list is reused |
 | `streamIdleTimeoutMs` | `300000` | Abort a stream that stays silent this long |

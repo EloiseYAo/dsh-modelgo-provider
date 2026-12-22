@@ -102,7 +102,7 @@ test('the price list the page reads carries the official price and discount of e
   assert.equal(value.official.models['gpt-5'].discount.tenths, 5);
   assert.equal(value.official.models['gpt-5'].input, 2.5);
   assert.deepEqual([value.official.models['peak-demo'].discount.tenths, value.official.models['peak-demo'].discount.peak], [1.7, undefined], 'at the usual price, even inside the peak window');
-  assert.deepEqual(value.peakNow, { 'peak-demo': { input: 1, output: 4 } }, 'a discounted model in its peak window also gets the price it costs right now');
+  assert.deepEqual(value.peakNow, { 'peak-demo': { input: 1, output: 4, cacheRead: 0.02, rate: 2 } }, 'a discounted model in its peak window also gets the price it costs right now');
   // The same list without the official prices, at a fixed time inside and outside the peak window (never the system clock).
   const listless = (time) => createPanel({
     site: () => ({ id: 'modelgo', models: [] }),
@@ -113,7 +113,7 @@ test('the price list the page reads carries the official price and discount of e
   const none = await listless(PEAK);
   assert.deepEqual(Object.keys(none.official.models), ['gpt-5'], 'without a list, only the catalog\'s struck-out price is left');
   assert.deepEqual([none.official.models['gpt-5'].from, none.official.models['gpt-5'].discount.tenths], ['catalog', 5]);
-  assert.deepEqual(none.peakNow, { 'peak-demo': { input: 1, output: 4 } }, 'in its peak window with no discount, the list gets the peak price');
+  assert.deepEqual(none.peakNow, { 'peak-demo': { input: 1, output: 4, cacheRead: 0.02, rate: 2 } }, 'in its peak window with no discount, the list gets the peak price');
   assert.deepEqual((await listless(CALM)).peakNow, {}, 'outside the window nothing is in peak');
   const calm = await createPanel({
     site: () => ({ id: 'modelgo', models: [] }),
@@ -124,6 +124,52 @@ test('the price list the page reads carries the official price and discount of e
   }).pricing({});
   assert.deepEqual(calm.peakNow, {}, 'with the list, outside the window: nothing is in peak');
   assert.equal(calm.official.models['peak-demo'].discount.tenths, 1.7, 'and the discount is the same as inside it');
+});
+
+test('a picture model\'s struck-out catalog price gives it a discount on the page, never a price for estimates', async () => {
+  const { createPanel } = await import('../lib/panel.js');
+  const picture = { model_id: 'gpt-image-2', output_modalities: ['image'], free: false,
+    pricing: { currency: 'USD', mode: 'token', input_per_1m: '4.2', output_per_1m: '25.2', cache_read_per_1m: '1.68', per_call_price: '0' },
+    promotion: { original_input_per_1m: '5', original_output_per_1m: '30' } };
+  const table = { fetchedAt: 1, ...parseCatalog([...CATALOG, picture]) };
+  const value = await createPanel({
+    site: () => ({ id: 'modelgo', models: [] }),
+    requireKey: async () => { throw Object.assign(new Error('no key'), { code: 'MISSING_CREDENTIAL' }); },
+    pricing: async () => ({ enabled: true, url: 'http://x/', table }),
+    peakHint: { enabled: () => true, now: () => CALM },
+  }).pricing({});
+  const entry = value.official.models['gpt-image-2'];
+  assert.deepEqual([entry.from, entry.input, entry.output], ['catalog', 5, 30]);
+  assert.deepEqual([entry.discount.tenths, entry.discount.off, entry.discount.input, entry.discount.output], [8.4, 16, 4.2, 25.2], 'the website\'s 16% off');
+  assert.equal(value.prices['gpt-image-2'], undefined, 'still not a price the estimates use');
+  assert.deepEqual(value.shown['gpt-image-2'], { currency: 'USD', input: 4.2, output: 25.2, original: { input: 5, output: 30 } }, 'the page gets the display price');
+});
+
+test('a per-call picture model with a struck-out catalog price gets its discount from the same function as the Models tab', async () => {
+  const { createPanel } = await import('../lib/panel.js');
+  // As the live catalog lists doubao-seedream-5.0-flash: 0.0111 per image, 0.0179 before the promotion ("限时62折", "38% OFF").
+  const flash = { model_id: 'doubao-seedream-5.0-flash', output_modalities: ['image'], free: false,
+    pricing: { input_per_1m: '0.0111', output_per_1m: '0', cache_read_per_1m: '0', currency: 'USD', mode: 'per_call', per_call_price: '0.0111' },
+    promotion: { free: false, original_price: '0.0179', original_input_per_1m: '0.0179', original_output_per_1m: '0', original_cache_read_per_1m: '0', discount_label: '限时62折', discount_label_en: '38% OFF' } };
+  const plain = { ...flash, model_id: 'plain-per-call', promotion: undefined };
+  const higher = { ...flash, model_id: 'odd-per-call', promotion: { original_price: '0.01' } };
+  const table = { fetchedAt: 1, ...parseCatalog([...CATALOG, flash, plain, higher]) };
+  assert.deepEqual(table.shown['doubao-seedream-5.0-flash'], { currency: 'USD', perCall: 0.0111, original: { perCall: 0.0179 } });
+  assert.deepEqual(table.shown['plain-per-call'], { currency: 'USD', perCall: 0.0111 }, 'no promotion: no struck-out price');
+  assert.deepEqual(table.shown['odd-per-call'], { currency: 'USD', perCall: 0.0111 }, 'a "before" price below the price is not kept');
+  const value = await createPanel({
+    site: () => ({ id: 'modelgo', models: [] }),
+    requireKey: async () => { throw Object.assign(new Error('no key'), { code: 'MISSING_CREDENTIAL' }); },
+    pricing: async () => ({ enabled: true, url: 'http://x/', table }),
+    peakHint: { enabled: () => true, now: () => CALM },
+  }).pricing({});
+  const entry = value.official.models['doubao-seedream-5.0-flash'];
+  assert.deepEqual([entry.from, entry.perCall], ['catalog', 0.0179]);
+  const same = discountFor({ currency: 'USD', input: 0.0111, output: 0.0111 }, { input: 0.0179, output: 0.0179 });
+  assert.deepEqual(entry.discount, same, 'discountFor, the Models tab\'s function');
+  assert.deepEqual([entry.discount.tenths, entry.discount.off], [6.2, 38], 'the website\'s 38% off');
+  assert.equal(value.official.models['plain-per-call'], undefined);
+  assert.equal(value.prices['doubao-seedream-5.0-flash'], undefined, 'still not a price the estimates use');
 });
 
 test('the official price is the list\'s entry, else the catalog\'s struck-out price when higher, else none', () => {

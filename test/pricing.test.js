@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CATALOG } from '../scripts/mock-gateway.mjs';
-import { PEAK_DAYS_DEFAULT, Pricing, catalogSource, catalogUrlFor, estimateCall, parseCatalog, parsePrice, piCost, priceRow, ratesFor, wallMinutes } from '../lib/pricing.js';
+import { CATALOG_RETRY_DELAYS_MS, PEAK_DAYS_DEFAULT, Pricing, catalogSource, catalogUrlFor, estimateCall, parseCatalog, parsePrice, piCost, priceRow, ratesFor, wallMinutes } from '../lib/pricing.js';
 
 const at = (iso) => Date.parse(iso);
 const item = (model_id, pricing, extra = {}) => ({ model_id, output_modalities: ['text'], pricing: { currency: 'USD', mode: 'token', per_call_price: '0', cache_read_per_1m: '0', ...pricing }, free: false, ...extra });
@@ -37,12 +37,29 @@ test('a catalog item becomes per-million prices; the struck-out promotion price 
 });
 
 test('per-call, image, video, audio and unpriced models are left out, and say why', () => {
-  assert.equal(parsePrice(item('seedream', { mode: 'per_call', per_call_price: '0.0111', input_per_1m: '0.0111', output_per_1m: '0' }, { output_modalities: ['image'] })).reason, 'per_call');
+  const seedream = parsePrice(item('seedream', { mode: 'per_call', per_call_price: '0.0111', input_per_1m: '0.0111', output_per_1m: '0' }, { output_modalities: ['image'] }));
+  assert.deepEqual([seedream.price, seedream.reason, seedream.shown], [undefined, 'per_call', { currency: 'USD', perCall: 0.0111 }], 'never estimated; the price per image is kept for display');
+  assert.equal(parsePrice(item('flux', { mode: 'per_call', per_call_price: '0', input_per_1m: '0', output_per_1m: '0' }, { output_modalities: ['image'] })).shown, undefined, 'a zero price is no price');
   assert.equal(parsePrice(item('veo', { input_per_1m: '0', output_per_1m: '21' }, { output_modalities: ['video'] })).reason, 'non_text');
   assert.equal(parsePrice(item('nano', { input_per_1m: '0.3', output_per_1m: '30' }, { output_modalities: ['text', 'image'] })).reason, 'non_text');
   assert.equal(parsePrice(item('blank', { input_per_1m: '0', output_per_1m: '0' })).reason, 'no_price');
   assert.equal(parsePrice(item('junk', { input_per_1m: 'n/a', output_per_1m: '1' })).reason, 'bad');
   assert.deepEqual(parsePrice(item('gift', { input_per_1m: '0', output_per_1m: '0' }, { free: true })).price.input, 0, 'a model marked free is priced at zero');
+});
+
+test('a picture model is never estimated, but keeps its struck-out price for display', () => {
+  const picture = item('gpt-image-2', { input_per_1m: '4.2', output_per_1m: '25.2', cache_read_per_1m: '1.68' }, {
+    output_modalities: ['image'], promotion: { original_input_per_1m: '5', original_output_per_1m: '30', original_cache_read_per_1m: '2' },
+  });
+  const parsed = parsePrice(picture);
+  assert.equal(parsed.price, undefined, 'no price an estimate could use');
+  assert.equal(parsed.reason, 'non_text');
+  assert.deepEqual(parsed.shown, { currency: 'USD', input: 4.2, output: 25.2, original: { input: 5, output: 30, cacheRead: 2 } });
+  assert.equal(parsePrice(item('plain', { input_per_1m: '4', output_per_1m: '0' }, { output_modalities: ['image'] })).shown, undefined, 'nothing to show without a struck-out price');
+  const table = parseCatalog([picture, item('chat', { input_per_1m: '1', output_per_1m: '2' })]);
+  assert.deepEqual(Object.keys(table.prices), ['chat']);
+  assert.deepEqual(Object.keys(table.shown), ['gpt-image-2']);
+  assert.deepEqual(table.unpriced, [{ id: 'gpt-image-2', reason: 'non_text' }]);
 });
 
 const banded = parsePrice(item('long', { input_per_1m: '8', output_per_1m: '40', cache_read_per_1m: '0.4' }, {
@@ -172,7 +189,7 @@ test('every page is read, without a key, and the table survives a restart', asyn
     assert.deepEqual(seen.map((s) => new URL(s.url).search), ['?page_size=100', '?page_size=100&cursor=2'], 'the read peeking started is the one waited on');
     assert.ok(seen.every((s) => s.auth === undefined), 'the public catalog never gets a key');
 
-    const offline = new Pricing({ cacheDir, fetchImpl: async () => { throw new Error('offline'); } });
+    const offline = new Pricing({ cacheDir, wait: async () => {}, fetchImpl: async () => { throw new Error('offline'); } });
     assert.equal(Object.keys(offline.peek('modelgo', url).prices).length, 4, 'the copy from the last run answers at once');
     assert.equal(offline.peek('modelgo', 'https://other/api/v1/catalog/models'), undefined, 'a copy from another address is not used');
 
@@ -181,7 +198,7 @@ test('every page is read, without a key, and the table survives a restart', asyn
     const { format, ...old } = JSON.parse(fs.readFileSync(file, 'utf8'));
     assert.equal(typeof format, 'number');
     fs.writeFileSync(file, JSON.stringify(old));
-    assert.equal(new Pricing({ cacheDir, fetchImpl: async () => { throw new Error('offline'); } }).peek('modelgo', url), undefined, 'an older table format is read again');
+    assert.equal(new Pricing({ cacheDir, wait: async () => {}, fetchImpl: async () => { throw new Error('offline'); } }).peek('modelgo', url), undefined, 'an older table format is read again');
   } finally {
     fs.rmSync(cacheDir, { recursive: true, force: true });
   }
@@ -198,7 +215,7 @@ test('a failed read keeps what was there and is tried again soon; a cursor that 
     return page(CATALOG, false, null);
   };
   const errors = [];
-  const pricing = new Pricing({ now: () => clock, fetchImpl, onError: (_site, error) => errors.push(error.code) });
+  const pricing = new Pricing({ now: () => clock, fetchImpl, wait: async () => {}, onError: (_site, error) => errors.push(error.code) });
   const url = 'http://mock/api/v1/catalog/models';
   await pricing.get('modelgo', url);
   mode = 'down';
@@ -213,6 +230,43 @@ test('a failed read keeps what was there and is tried again soon; a cursor that 
   pricing.peek('modelgo', url);
   await pricing.settled();
   assert.equal(calls, 2, 'the same cursor twice ends the paging');
+});
+
+test('a first read that fails on the way is tried twice more, after a pause, before it is reported', async () => {
+  const url = 'http://mock/api/v1/catalog/models';
+  const waits = [];
+  const wait = async (ms) => { waits.push(ms); };
+  // Down once, then up: the caller gets the table and never sees the failure.
+  let answers = [() => { throw new TypeError('fetch failed'); }, () => page(CATALOG, false, null)];
+  let calls = 0;
+  const fetchImpl = async () => { calls += 1; return answers.shift()(); };
+  const errors = [];
+  const pricing = new Pricing({ fetchImpl, wait, onError: (_site, error) => errors.push(error.code) });
+  const table = await pricing.get('modelgo', url);
+  assert.ok(table.prices['gpt-5']);
+  assert.deepEqual([calls, waits, errors], [2, [CATALOG_RETRY_DELAYS_MS[0]], []]);
+
+  // Down three times: two pauses, then the failure, reported once.
+  for (const [label, answer, code] of [
+    ['5xx', () => new Response('{"code":503}', { status: 503 }), 'SERVER'],
+    ['timeout-like network error', () => { throw new TypeError('fetch failed'); }, 'UNREACHABLE'],
+    ['429', () => new Response('{}', { status: 429 }), 'RATE_LIMIT'],
+  ]) {
+    waits.length = 0; errors.length = 0; calls = 0;
+    answers = [answer, answer, answer, answer];
+    const down = new Pricing({ fetchImpl, wait, onError: (_site, error) => errors.push(error.code) });
+    await assert.rejects(down.get('modelgo', url), (error) => error.code === code, label);
+    assert.deepEqual([calls, waits, errors], [3, [...CATALOG_RETRY_DELAYS_MS], [code]], label);
+  }
+  assert.deepEqual([...CATALOG_RETRY_DELAYS_MS].map((ms) => ms > 0 && ms <= 5000), [true, true], 'one or two seconds, then a few');
+
+  // Not worth repeating: a 404 or a redirect is reported at once.
+  for (const [status, code] of [[404, 'HTTP'], [302, 'REDIRECT']]) {
+    waits.length = 0; calls = 0;
+    answers = [() => new Response('{}', { status, headers: { location: 'http://elsewhere/' } })];
+    await assert.rejects(new Pricing({ fetchImpl, wait }).get('modelgo', url), (error) => error.code === code);
+    assert.deepEqual([calls, waits], [1, []], String(status));
+  }
 });
 
 test('a recorded call priced again: its estimate, the base price without band or peak, and what the cache saved', () => {
