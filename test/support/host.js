@@ -14,7 +14,7 @@ const STUBS = {
     export class LlmError extends Error { constructor(message, code, options) { super(message, options); this.code = code; } }
     export class LlmAdapter { imageRequestTarget() {} }
     export const RetryPolicySchema = {};
-    export const attributionHeaders = () => ({ 'user-agent': 'deepseek-harness/' + (globalThis.mockDshVersion ?? '0.3.0-rc.3') + ' (+https://example.invalid)' });
+    export const attributionHeaders = () => ({ 'user-agent': 'deepseek-harness/' + (globalThis.mockDshVersion ?? '0.3.0-rc.3') + ' (+https://example.invalid)' + (globalThis.mockDshProfile ? ' dsh-profile/' + globalThis.mockDshProfile : '') });
     export const resolveImageAttachmentAccess = () => undefined;
     export const resolveRetryPolicy = (policy) => policy;`,
   '@deepseek-ai/dsh-credentials': 'export const credentialRef = (name) => name;',

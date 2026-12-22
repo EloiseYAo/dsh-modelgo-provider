@@ -12,6 +12,8 @@ const offer = (more = {}) => ({ installed: '0.9.0', mode: 'host', auto: true, hm
 const host = (updates, answers = {}) => async (name, payload) => {
   if (name === 'updates' || name === 'updateCheck') return { ok: true, value: typeof updates === 'function' ? updates() : updates };
   if (name in answers) return answers[name](payload);
+  // The plugin's answer to a confirmation: the version still on offer, and where the host listed it.
+  if (name === 'updateBegin') return { ok: true, value: { to: payload?.to, registry: REGISTRY } };
   const defaults = {
     models: { models: [], showNew: true, untouched: true, pinned: 0, writable: true },
     image: { available: true, enabled: false, model: '', dir: '/images', models: [], unread: 0 },
@@ -75,14 +77,14 @@ test('without live reload: installed for the next start, and the record is told'
   await click(page, /^确认更新$/);
   assert.match(page.text(), /已安装 v0\.9\.1，重启 DSH 后生效。/);
   const finish = calls.find((c) => c.method === 'modelgo.updateFinish');
-  assert.deepEqual(finish.payload, { to: '0.9.1', application: 'restart-required' });
+  assert.deepEqual(finish.payload, { to: '0.9.1', application: 'restart-required', step: 'install', changed: true });
 });
 
 test('a failed install the host undid, one it could not undo, and a dropped connection each say what is true now', async () => {
   for (const [answer, said] of [
     [{ ok: true, value: { step: 'install', result: { application: 'failed', error: { code: 'operation-error' } }, restore: { application: 'applied' } } }, /Could not update to v0\.9\.1\. DSH put v0\.9\.0 back, and it works as before\./],
     [{ ok: true, value: { step: 'install', result: { application: 'failed' }, restore: { application: 'failed' } } }, /the old version could not be put back\. Install ModelGo again from the Plugins page\./],
-    [{ ok: true, value: { step: 'check', result: { application: 'failed', error: { code: 'invalid-spec' } } } }, /Could not update to v0\.9\.1\. v0\.9\.0 keeps working\./],
+    [{ ok: true, value: { step: 'check', result: { changed: false, application: 'failed', error: { code: 'invalid-spec' } } } }, /Could not update to v0\.9\.1\. Nothing was changed; v0\.9\.0 keeps working\./],
     [{ ok: false, error: { message: 'socket closed' } }, /The connection to DSH dropped, so the result is unknown\./],
   ]) {
     const manager = managerWith(() => answer);
@@ -136,12 +138,12 @@ test('after an automatic update, one line says so until closed; an update under 
 
   const manual = await open({ answer: host(offer({ installed: '0.9.1', latest: undefined, done: { from: '0.9.0', to: '0.9.1', auto: false } })) });
   assert.match(manual.page.text(), /Updated to v0\.9\.1\./);
-  const running = await open({ answer: host(offer({ pending: '0.9.1' })) });
+  const running = await open({ answer: host(offer({ pending: { to: '0.9.1', auto: true } })) });
   assert.match(running.page.text(), /Updating to v0\.9\.1 automatically; ModelGo stops for a moment\./);
   const restart = await open({ answer: host(offer({ restart: '0.9.1' })) });
   assert.match(restart.page.text(), /v0\.9\.1 is installed and takes effect when DSH restarts\./);
   const failedBefore = await open({ answer: host(offer({ failed: '0.9.1' })), pluginManager: managerWith(() => ({ ok: true, value: {} })) });
-  assert.match(failedBefore.page.text(), /v0\.9\.1 is available The last update did not go through; DSH kept the current version\./);
+  assert.match(failedBefore.page.text(), /v0\.9\.1 is available The last try to update to it did not go through\./);
   assert.ok(button(failedBefore.page, /^Update$/), 'the person may still try');
 });
 
@@ -203,4 +205,79 @@ test('a version newer than the one just installed is offered, instead of "update
   const { page } = await open({ answer: host(offer({ installed: '0.9.1', latest: '0.9.2', done: { from: '0.9.0', to: '0.9.1', auto: true, at: 1 } })), pluginManager: managerWith(() => ({})) }, { useRemoteAccess: () => true });
   assert.match(page.text(), /ModelGo plugin v0\.9\.2 is available/);
   assert.doesNotMatch(page.text(), /Updated automatically/);
+});
+
+// ---------------------------------------------------------------- review round 1
+
+test('5. a failure says what it left: nothing changed, ModelGo stopped mid-way, or unknown; never a blanket "kept"', async () => {
+  const cases = [
+    [{ step: 'check', result: { changed: false, application: 'failed', error: { code: 'invalid-spec' } } }, /Could not update to v0\.9\.1\. Nothing was changed; v0\.9\.0 keeps working\./],
+    [{ step: 'remove', result: { changed: true, application: 'failed', error: { code: 'operation-error' } } }, /DSH stopped ModelGo but could not finish\. Open ModelGo under Plugins: turn it back on, or install it again\./],
+    [{ step: 'install', result: { changed: true, application: 'failed' } }, /Could not confirm how the update to v0\.9\.1 ended\. Open ModelGo under Plugins to see its version and whether it is on/],
+  ];
+  for (const [answer, said] of cases) {
+    const manager = managerWith(() => ({ ok: true, value: answer }));
+    const { page } = await open({ answer: host(offer(), { updateBegin: () => ({ ok: true, value: { to: '0.9.1', registry: REGISTRY } }) }), pluginManager: manager });
+    await click(page, /^Update$/);
+    await click(page, /^Update now$/);
+    await page.settle();
+    assert.match(page.text(), said);
+    assert.doesNotMatch(page.text(), /DSH kept the current version/);
+  }
+});
+
+test('5. a failure the record kept, after the page was gone, gives the same guidance', async () => {
+  const { page } = await open({ lang: 'zh', answer: host(offer({ latest: undefined, lastFailure: { version: '0.9.1', outcome: 'stopped', auto: true } })) });
+  assert.match(page.text(), /自动更新到 v0\.9\.1 没有完成：DSH 停下了 ModelGo，但没能完成更新。请到「插件」页查看 ModelGo，必要时重新启用或重装。/);
+});
+
+test('6. an update under way says who began it', async () => {
+  const manual = await open({ answer: host(offer({ pending: { to: '0.9.1', auto: false } })) });
+  assert.match(manual.page.text(), /Updating to v0\.9\.1…/);
+  assert.doesNotMatch(manual.page.text(), /Updating to v0\.9\.1 automatically/);
+  const auto = await open({ answer: host(offer({ pending: { to: '0.9.1', auto: true } })) });
+  assert.match(auto.page.text(), /Updating to v0\.9\.1 automatically/);
+});
+
+test('7. waiting for a restart comes first, and the check tab offers nothing more (a real view: restart set, no offer)', async () => {
+  const { page } = await open({ answer: host(offer({ hmr: false, latest: undefined, via: undefined, restart: '0.9.1', waiting: undefined })) });
+  assert.match(page.text(), /v0\.9\.1 is installed and takes effect when DSH restarts\./);
+  await click(page, /^Self-check$/);
+  assert.doesNotMatch(page.text(), /is available/);
+  assert.match(page.text(), /v0\.9\.1 takes effect when DSH restarts/);
+});
+
+test('10. the page reads the record again each time it opens, and a confirmation the host no longer backs is not sent', async () => {
+  let latest = '0.9.1';
+  const manager = managerWith(() => ({ ok: true, value: {} }));
+  const client = loadClient({ answer: host(() => offer({ latest }), { updateBegin: () => ({ ok: false, error: { code: 'modelgo/STALE', message: 'changed' } }) }), pluginManager: manager });
+  const first = client.mount(PAGE, { view: 'page' });
+  await first.settle();
+  assert.match(first.text(), /v0\.9\.1 is available/);
+  latest = '0.9.2';
+  const second = client.mount(PAGE, { view: 'page' });
+  await second.settle();
+  assert.match(second.text(), /v0\.9\.2 is available/);
+  await click(second, /^Update$/);
+  await click(second, /^Update now$/);
+  await second.settle();
+  assert.equal(manager.calls.length, 0, 'the host was not asked');
+  assert.match(second.text(), /The version on offer has changed; look again before updating\./);
+});
+
+test('without the right to manage plugins, the automatic switch is greyed out and says why', async () => {
+  const { page } = await open({ answer: host(offer()) }, { useRemoteAccess: () => false });
+  await click(page, /^Self-check$/);
+  const toggle = page.find((n) => n.type === 'input' && n.props['aria-label'] === 'Update automatically')[0];
+  assert.equal(toggle.props.disabled, true);
+  assert.match(page.text(), /Only someone who may manage plugins on this DSH can change this\./);
+});
+
+test('1. the wording does not promise that no conversation is ever cut off', async () => {
+  for (const lang of ['zh', 'en']) {
+    const { page } = await open({ lang, answer: host(offer()), pluginManager: managerWith(() => ({})) });
+    await click(page, lang === 'zh' ? /^自检$/ : /^Self-check$/);
+    assert.doesNotMatch(page.text(), /不会打断|no conversation is cut off/);
+    assert.match(page.text(), lang === 'zh' ? /刚好在更新的几秒内开始的对话可能需要重发/ : /a conversation started in the few seconds of the update may need to be sent again/);
+  }
 });

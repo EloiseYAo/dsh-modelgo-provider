@@ -13,6 +13,7 @@
  * the settings page's calls (`connection`), the choice of models shown in the
  * picker, and an image tool the user can switch on (`tools`).
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -376,17 +377,39 @@ export function apply(ctx, config) {
   // ----------------------------------------------------------- plugin updates
   // The host's plugin manager does the installing; this only decides when (lib/updates.js).
   const dshVersion = () => /deepseek-harness\/([\w.+-]+)/.exec(attributionHeaders()['user-agent'] ?? '')?.[1];
+  // Each profile installs its own copy from its own registry, so each keeps its own update record.
+  // DSH's launcher names the profile in its User-Agent (`dsh-profile/<name>`); a name that is not a
+  // plain file name is hashed, and it never leaves this computer.
+  const profileName = /(?:^|\s)dsh-profile\/(\S+)$/.exec(attributionHeaders()['user-agent'] ?? '')?.[1];
+  const profileKey = !profileName ? 'default' : /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(profileName) ? profileName : createHash('sha256').update(profileName).digest('hex').slice(0, 16);
+  // Where the host has no version list: whether this profile depends on the plugin by an npm version,
+  // not a folder, a tarball or a Git address (`file:`, `link:`, a URL), which "uninstall and install again" does not fit.
+  const installedFromNpm = () => {
+    if (!profileName || profileName.includes('/') || profileName.includes('\\') || profileName.startsWith('.')) return false;
+    try {
+      const spec = JSON.parse(readFileSync(path.join(dshHome, 'profiles', profileName, 'package.json'), 'utf8'))?.dependencies?.[PACKAGE];
+      // A version, a range or a tag; anything with a protocol or a path is not from the registry.
+      return typeof spec === 'string' && spec.trim() !== '' && !/[:/\\]/.test(spec);
+    } catch { return false; }
+  };
   const updater = new Updater({
-    store: new UpdateStore(path.join(dataDir, 'updates.json')),
+    store: new UpdateStore(path.join(dataDir, `updates-${profileKey}.json`)),
+    npm: installedFromNpm,
     installed: manifest.version,
     manager: () => ctx.get('pluginManager'),
     agents: () => ctx.get('agents'),
     hmr: () => ctx.get('hmr') !== undefined,
     // DSH's live reload marks the work it runs with an AsyncLocalStorage (`executing`), and leaves it
     // with `exit` for its own config watcher; timers started inside would make an update look nested.
+    // Without live reload there is no transaction to leave. If the field is not what this expects,
+    // the answer is false: the updater still looks for versions but installs nothing by itself.
     detach: (fn) => {
-      const executing = ctx.get('hmr')?.executing;
-      return typeof executing?.exit === 'function' ? executing.exit(fn) : fn();
+      const hmr = ctx.get('hmr');
+      if (hmr === undefined) { fn(); return true; }
+      const executing = hmr.executing;
+      if (typeof executing?.exit !== 'function' || typeof executing?.getStore !== 'function') return false;
+      executing.exit(fn);
+      return true;
     },
     activity,
     auto: () => current().autoUpdate?.enabled !== false,

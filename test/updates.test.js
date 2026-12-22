@@ -21,7 +21,7 @@ const memory = (initial = {}) => {
 };
 let memoryWrites = 0;
 const idleAgents = { list: () => [{ status: 'idle' }, { status: 'idle' }] };
-const rig = ({ installed = '0.9.0', state, list, update, hmr = true, agents = idleAgents, auto = true, manager, registry } = {}) => {
+const rig = ({ installed = '0.9.0', state, list, update, hmr = true, agents = idleAgents, auto = true, manager, registry, npm = true } = {}) => {
   const clock = { now: T0 };
   const calls = { list: 0, update: [] };
   const store = memory(state);
@@ -32,7 +32,7 @@ const rig = ({ installed = '0.9.0', state, list, update, hmr = true, agents = id
   };
   const updater = new Updater({
     store, installed, now: () => clock.now, manager: () => pm, hmr: () => hmr, agents: () => agents, activity,
-    auto: () => auto, dsh: () => '0.2.1-rc.4', ...(registry ? { registry } : {}), log: () => {},
+    auto: () => auto, dsh: () => '0.2.1-rc.4', ...(registry ? { registry } : {}), npm: () => npm, log: () => {},
   });
   return { updater, store, clock, calls, activity };
 };
@@ -196,7 +196,7 @@ test('a host call that throws counts as a failure of that version', async () => 
 });
 
 test('the version that starts next settles the update: the target records it done, the old version records it failed', async () => {
-  const pending = { pending: { from: '0.9.0', to: '0.9.1', at: T0, auto: true }, seen: '0.9.0', latest: { version: '0.9.1', via: 'host' } };
+  const pending = { pending: { from: '0.9.0', to: '0.9.1', at: T0, auto: true }, seen: '0.9.0', latest: { version: '0.9.1', via: 'host', registry: 'https://registry.example/' }, context: { dsh: '0.2.1-rc.4', mode: 'host' }, nextCheckAt: T0 + HOUR };
   const updated = rig({ installed: '0.9.1', state: pending });
   const view = await updated.updater.view();
   assert.deepEqual(view.done, { from: '0.9.0', to: '0.9.1', auto: true });
@@ -291,8 +291,8 @@ test('a turn that starts while the record is being saved stops the automatic upd
 test('a failure keeps the host\'s own diagnostic, cut short, and is not tried again that day', async () => {
   const { updater, store, calls, clock } = rig({ update: () => ({ step: 'check', result: { changed: false, application: 'failed', error: { code: 'operation-error', diagnostic: 'x'.repeat(500) } } }) });
   assert.equal(await updater.tick(), 'started');
-  assert.equal(store.value.failed.reason, 'operation-error');
-  assert.equal(store.value.failed.detail.length, 300);
+  assert.equal(store.value.failed['0.9.1'].reason, 'operation-error');
+  assert.equal(store.value.failed['0.9.1'].detail.length, 300);
   clock.now += 60 * 60 * 1000;
   assert.equal(await updater.tick(), 'failed');
   assert.equal(calls.update.length, 1);
