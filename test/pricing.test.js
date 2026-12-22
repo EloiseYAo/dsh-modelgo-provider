@@ -24,11 +24,16 @@ test('the website\'s catalog is named as such; any other is named by its host on
   assert.deepEqual(catalogSource('not a url'), { kind: 'custom', host: '' });
 });
 
-test('a catalog item becomes per-million prices; the struck-out promotion price is ignored', () => {
+test('a catalog item becomes per-million prices; the struck-out promotion price is kept apart, never billed', () => {
   const { price } = parsePrice(item('m', { input_per_1m: '3.56', output_per_1m: '17.8', cache_read_per_1m: '0.178' }, {
     cache_write_5m_per_1m: '4.45', cache_write_1h_per_1m: '7.12', promotion: { original_input_per_1m: '4', original_output_per_1m: '20' },
   }));
-  assert.deepEqual(price, { currency: 'USD', input: 3.56, output: 17.8, cacheRead: 0.178, cacheWrite: 4.45 });
+  assert.deepEqual(price, { currency: 'USD', input: 3.56, output: 17.8, cacheRead: 0.178, cacheWrite: 4.45, original: { input: 4, output: 20 } });
+  assert.equal(estimateCall(price, { inputTokens: 1_000_000 }).cost, 3.56, 'the estimate is at the price billed');
+  const same = parsePrice(item('m', { input_per_1m: '4', output_per_1m: '20' }, { promotion: { original_input_per_1m: '4', original_output_per_1m: '20' } })).price;
+  assert.equal(same.original, undefined, 'a struck-out price no higher than the billed one is dropped');
+  const lower = parsePrice(item('m', { input_per_1m: '4', output_per_1m: '20' }, { promotion: { original_input_per_1m: '5', original_output_per_1m: '10' } })).price;
+  assert.equal(lower.original, undefined, 'lower on either side is dropped');
 });
 
 test('per-call, image, video, audio and unpriced models are left out, and say why', () => {

@@ -1,0 +1,220 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import {
+  band, buildFile, catalogEntry, compare, corroborated, discount, guard, officialFor, readLitellm, readModelsDev,
+} from '../scripts/official-prices-lib.mjs';
+
+const script = fileURLToPath(new URL('../scripts/official-prices.mjs', import.meta.url));
+
+const item = (id, vendor, pricing, extra = {}) => ({
+  model_id: id, vendor, output_modalities: ['text'],
+  pricing: { mode: 'token', currency: 'USD', ...pricing }, ...extra,
+});
+const promo = (input, output, cache) => ({ promotion: { original_input_per_1m: input, original_output_per_1m: output, original_cache_read_per_1m: cache } });
+
+// One of each case the check has to tell apart.
+const CATALOG = [
+  item('gpt-a', 'OpenAI', { input_per_1m: '1.6', output_per_1m: '8', cache_read_per_1m: '0.16' }, promo('2', '10', '0.2')),
+  item('gem-half', 'Google', { input_per_1m: '2', output_per_1m: '10' }),
+  item('glm-cn', 'Z.ai', { input_per_1m: '0.4776', output_per_1m: '1.6716' }, promo('1.194', '4.1791', '0.2985')),
+  item('ds', 'DeepSeek', { input_per_1m: '0.0746', output_per_1m: '0.2985' }, {
+    ...promo('0.1493', '0.597'),
+    pricing_rules: [{ dimension: 'peak_time', start_time: '09:00', end_time: '12:00', timezone: 'Asia/Shanghai', mode: 'multiplier', rate: '2', input_per_1m: '0.2985', output_per_1m: '1.194' }],
+  }),
+  item('mimo', 'Xiaomi', { input_per_1m: '0.1493', output_per_1m: '0.2985' }),
+  item('qwen-x', 'Qwen', { input_per_1m: '0.75', output_per_1m: '2.25' }, promo('1.791', '5.3731')),
+  item('jev', 'TypeSafe', { input_per_1m: '0.042', output_per_1m: '0' }),
+  item('lost', 'OpenAI', { input_per_1m: '1', output_per_1m: '2' }),
+  item('new-one', 'OpenAI', { input_per_1m: '1', output_per_1m: '2' }),
+  { model_id: 'img', vendor: 'OpenAI', output_modalities: ['image'], pricing: { mode: 'token', input_per_1m: '5', output_per_1m: '0' } },
+  { model_id: 'per-call', vendor: 'OpenAI', output_modalities: ['text'], pricing: { mode: 'per_call', per_call_price: '0.01' } },
+];
+const MODELS_DEV = {
+  openai: { doc: 'https://platform.openai.com/docs/models', models: { 'gpt-a': { cost: { input: 2, output: 10, cache_read: 0.2 } } } },
+  google: { doc: 'https://ai.google.dev/gemini-api/docs/models', models: { 'gem-half': { cost: { input: 4, output: 20, cache_read: 0.2 } } } },
+  zhipuai: { doc: 'https://docs.bigmodel.cn/cn/guide/start/pricing', models: { 'glm-cn': { cost: { input: 1.19516, output: 4.18306 } } } },
+  zai: { models: { 'glm-cn': { cost: { input: 1.4, output: 4.4 } } } },
+  deepseek: { models: { ds: { cost: { input: 0.15, output: 0.6 } } } },
+  xiaomi: { models: { mimo: { cost: { input: 0.14, output: 0.28 } } } },
+  'alibaba-cn': { models: { 'qwen-x': { cost: { input: 1.497163, output: 4.491489 } } } },
+};
+const LITELLM = {
+  'gpt-a': { input_cost_per_token: 0.000002, output_cost_per_token: 0.00001, cache_read_input_token_cost: 2e-7 },
+  'gemini/gem-half': { input_cost_per_token: 0.000004, output_cost_per_token: 0.00002 },
+  'zai/glm-cn': { input_cost_per_token: 0.0000014, output_cost_per_token: 0.0000044 },
+  'deepseek/ds': { input_cost_per_token: 3e-7, output_cost_per_token: 0.0000012 },
+  'xiaomi_mimo/mimo': { input_cost_per_token: 1.4e-7, output_cost_per_token: 2.8e-7 },
+  'dashscope/qwen-x': { input_cost_per_token: 0.0000015, output_cost_per_token: 0.0000045 },
+};
+const MAP = {
+  models: {
+    'gpt-a': { vendor: 'OpenAI', models_dev: ['openai/gpt-a'], litellm: ['gpt-a'] },
+    'gem-half': { vendor: 'Google', models_dev: ['google/gem-half'], litellm: ['gemini/gem-half'] },
+    'glm-cn': { vendor: 'Z.ai', models_dev: ['zhipuai/glm-cn', 'zai/glm-cn'], litellm: ['zai/glm-cn'] },
+    ds: { vendor: 'DeepSeek', models_dev: ['deepseek/ds'], litellm: ['deepseek/ds'] },
+    mimo: { vendor: 'Xiaomi', models_dev: ['xiaomi/mimo'], litellm: ['xiaomi_mimo/mimo'] },
+    'qwen-x': { vendor: 'Qwen', models_dev: ['alibaba-cn/qwen-x'], litellm: ['dashscope/qwen-x'] },
+    jev: { vendor: 'TypeSafe', skip: 'no public listing' },
+    lost: { vendor: 'OpenAI', models_dev: ['openai/lost'], litellm: [] },
+  },
+};
+const SRC = { modelsDev: MODELS_DEV, litellm: LITELLM };
+const rows = compare(CATALOG, MAP, SRC);
+const row = (id) => rows.find((r) => r.id === id);
+
+test('the catalog list price is the promotion original when there is one, else the price itself', () => {
+  const a = catalogEntry(CATALOG[0]);
+  assert.deepEqual([a.list, a.listFrom, a.actual], [{ input: 2, output: 10, cache_read: 0.2 }, 'promotion', { input: 1.6, output: 8, cache_read: 0.16 }]);
+  const g = catalogEntry(CATALOG[1]);
+  assert.deepEqual([g.list, g.listFrom], [{ input: 2, output: 10 }, 'pricing']);
+  assert.deepEqual(catalogEntry(CATALOG[3]).peakRates, [2]);
+  // Same scope as the plugin's own pricing: no image output, no per-call.
+  assert.equal(catalogEntry(CATALOG[9]), undefined);
+  assert.equal(catalogEntry(CATALOG[10]), undefined);
+  assert.equal(rows.length, 9);
+});
+
+test('listings are read in USD per million tokens, with their region', () => {
+  assert.deepEqual(readModelsDev(MODELS_DEV, 'zhipuai/glm-cn'), { source: 'models.dev', ref: 'zhipuai/glm-cn', region: 'cn', input: 1.19516, output: 4.18306, url: 'https://docs.bigmodel.cn/cn/guide/start/pricing' });
+  assert.equal(readModelsDev(MODELS_DEV, 'zai/glm-cn').region, 'global');
+  assert.deepEqual(readLitellm(LITELLM, 'gpt-a'), { source: 'litellm', ref: 'gpt-a', region: 'global', input: 2, output: 10, cache_read: 0.2 });
+  assert.equal(readModelsDev(MODELS_DEV, 'openai/nope'), undefined);
+  assert.equal(readModelsDev(MODELS_DEV, 'no-slash'), undefined);
+  assert.equal(readLitellm(LITELLM, 'nope'), undefined);
+});
+
+test('each catalog model gets one status', () => {
+  assert.deepEqual(Object.fromEntries(rows.map((r) => [r.id, r.status])), {
+    'gem-half': 'mismatch', // both sources say twice the catalog list price
+    'glm-cn': 'match', // the China listing confirms it; the global ones differ, which is expected
+    'gpt-a': 'match',
+    ds: 'disputed', // one source confirms, the other (same region) says double
+    jev: 'skip',
+    lost: 'no_source',
+    mimo: 'mismatch', // the only listings are the global USD ones, below the CNY-based list
+    'new-one': 'unmapped',
+    'qwen-x': 'mismatch', // China and global listings disagree with each other and with the catalog
+  });
+  assert.equal(row('glm-cn').conflict, true);
+  assert.equal(row('gpt-a').conflict, false);
+});
+
+test('the vendor price: confirmed catalog figure, else a corroborated higher listing, else nothing', () => {
+  assert.deepEqual([officialFor(row('gpt-a')).from, officialFor(row('gpt-a')).input], ['catalog', 2]);
+  assert.equal(officialFor(row('glm-cn')).input, 1.194); // the catalog's own figure, not the listing's 4th digit
+  const g = officialFor(row('gem-half'));
+  assert.deepEqual([g.from, g.input, g.output], ['supplement', 4, 20]);
+  // Corroborated, but below the catalog list price: a cheaper region's price, not used.
+  assert.ok(corroborated(row('mimo')));
+  assert.equal(officialFor(row('mimo')), undefined);
+  // Not corroborated (the China and global listings differ): not used.
+  assert.equal(corroborated(row('qwen-x')), undefined);
+  assert.equal(officialFor(row('qwen-x')), undefined);
+  for (const id of ['ds', 'jev', 'lost', 'new-one']) assert.equal(officialFor(row(id)), undefined, id);
+});
+
+test('discount takes the shallower of input and output, and the four bands split at 7, 4 and 2', () => {
+  assert.deepEqual(discount({ input: 1, output: 3 }, { input: 2, output: 4 }), { input: 0.5, output: 0.75, ratio: 0.75 });
+  assert.equal(discount({ input: 1, output: 1 }, undefined), undefined);
+  assert.equal(discount({ input: 1, output: 1 }, { input: 0, output: 1 }), undefined);
+  assert.deepEqual([1, 0.7, 0.69, 0.4, 0.39, 0.2, 0.19, undefined].map(band), ['≥7折', '≥7折', '4–6.9折', '4–6.9折', '2–3.9折', '2–3.9折', '<2折', 'none']);
+});
+
+test('the file holds only supplements, and names the confirmed catalog prices', () => {
+  const file = buildFile(rows, { date: '2026-12-21' });
+  assert.deepEqual(file, {
+    updated: '2026-12-21',
+    currency: 'USD',
+    models: {
+      'gem-half': {
+        input: 4, output: 20, cache_read: 0.2, vendor: 'Google', vendor_model: 'gem-half',
+        source: 'https://ai.google.dev/gemini-api/docs/models', via: 'https://models.dev/api.json',
+        catalog_list: { input: 2, output: 10 },
+      },
+    },
+    catalog_verified: ['glm-cn', 'gpt-a'],
+  });
+});
+
+test('the guard holds a price move over 20%, a model gone, and a listing not fetched', () => {
+  const prev = buildFile(rows, { date: '2026-12-20' });
+  const same = buildFile(rows, { date: '2026-12-21' });
+  assert.deepEqual(guard(prev, same), []);
+  assert.deepEqual(guard(undefined, same), []);
+
+  const small = structuredClone(same);
+  small.models['gem-half'].input = 4.8; // +20% exactly: allowed
+  assert.deepEqual(guard(prev, small), []);
+  const big = structuredClone(same);
+  big.models['gem-half'].output = 25; // +25%
+  delete big.models['gem-half'].cache_read;
+  assert.deepEqual(guard(prev, big), [
+    { id: 'gem-half', kind: 'changed', field: 'output', from: 20, to: 25 },
+    { id: 'gem-half', kind: 'changed', field: 'cache_read', from: 0.2, to: undefined },
+  ]);
+
+  const gone = structuredClone(same);
+  delete gone.models['gem-half'];
+  gone.catalog_verified = ['glm-cn'];
+  assert.deepEqual(guard(prev, gone, ['lost']), [
+    { id: 'gem-half', kind: 'gone' },
+    { id: 'gpt-a', kind: 'gone' },
+    { id: 'lost', kind: 'unfetched' },
+  ]);
+
+  // The catalog fixing its own list price moves a model from the supplement to verified: fine.
+  const fixed = structuredClone(same);
+  delete fixed.models['gem-half'];
+  fixed.catalog_verified.push('gem-half');
+  assert.deepEqual(guard(prev, fixed), []);
+});
+
+test('the script checks offline, writes, and keeps the old file when the guard objects', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'official-prices-'));
+  const put = (name, value) => { const f = path.join(dir, name); fs.writeFileSync(f, JSON.stringify(value)); return f; };
+  // A map without the unfetchable model, so the first run is clean.
+  const map = structuredClone(MAP);
+  delete map.models.lost;
+  const run = (extra, { md = MODELS_DEV, ll = LITELLM } = {}) => spawnSync(process.execPath, [
+    script, '--catalog', put('catalog.json', { data: { items: CATALOG } }), '--models-dev', put('md.json', md), '--litellm', put('ll.json', ll),
+    '--map', put('map.json', map), '--out', path.join(dir, 'out.json'), '--pending', path.join(dir, 'pending.json'), '--date', '2026-12-21', ...extra,
+  ], { encoding: 'utf8' });
+
+  const check = run([]);
+  assert.equal(check.status, 0, check.stderr);
+  assert.match(check.stdout, /match: 2/);
+  assert.match(check.stdout, /gem-half: catalog 2\/10 \(pricing\).*→ supplement/);
+  assert.equal(fs.existsSync(path.join(dir, 'out.json')), false);
+
+  const first = run(['--write']);
+  assert.equal(first.status, 0, first.stderr);
+  const written = fs.readFileSync(path.join(dir, 'out.json'), 'utf8');
+  assert.deepEqual(JSON.parse(written).models, {}, 'the shipped list holds no unconfirmed supplement');
+  const pendingFile = () => JSON.parse(fs.readFileSync(path.join(dir, 'pending.json'), 'utf8'));
+  assert.deepEqual(Object.keys(pendingFile().models), ['gem-half'], 'it waits in the pending file');
+
+  // Google's price doubles in both sources: held, file untouched, exit 1.
+  const md = structuredClone(MODELS_DEV);
+  md.google.models['gem-half'].cost = { input: 8, output: 40, cache_read: 0.4 };
+  const ll = { ...LITELLM, 'gemini/gem-half': { input_cost_per_token: 0.000008, output_cost_per_token: 0.00004 } };
+  const held = run(['--write'], { md, ll });
+  assert.equal(held.status, 1);
+  assert.match(held.stderr, /gem-half: changed input 4 → 8/);
+  assert.equal(fs.readFileSync(path.join(dir, 'out.json'), 'utf8'), written);
+
+  const forced = run(['--write', '--force'], { md, ll });
+  assert.equal(forced.status, 0, forced.stderr);
+  assert.equal(pendingFile().models['gem-half'].input, 8);
+  const confirmed = run(['--write', '--force', '--with-supplements'], { md, ll });
+  assert.equal(confirmed.status, 0, confirmed.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'out.json'), 'utf8')).models['gem-half'].input, 8, 'once confirmed, into the shipped list');
+
+  const broken = spawnSync(process.execPath, [script, '--catalog', path.join(dir, 'missing.json')], { encoding: 'utf8' });
+  assert.equal(broken.status, 2);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

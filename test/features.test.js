@@ -10,6 +10,7 @@ import { explainImageError, parseImageArgs, renderImageResult } from '../lib/ima
 import { IMAGE_FILE, imageProtocol, imageRequest, patientFetch, saveImages, sniffImage } from '../lib/images.js';
 import { editPicker, isDefaultPicker, normalizePicker, presentModels, RECOMMENDED } from '../lib/picker.js';
 import { shippedProfiles } from '../lib/profiles.js';
+import { maskKey } from '../lib/util.js';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-features-'));
 process.env.DSH_HOME = home;
@@ -118,6 +119,19 @@ test('each failure is told apart', withMock({ models: ['a'] }, async (mock) => {
   globalThis.mockDshVersion = '0.4.0';
   try { assert.equal((await check({ key: MOCK_KEY, config: at(mock) })).dsh, 'fail UNSUPPORTED'); } finally { delete globalThis.mockDshVersion; }
 }));
+
+test('the top of the page sees the key in use masked, or that there is none', async () => {
+  const set = await startPlugin({ key: MOCK_KEY, config: at({ origin: 'http://127.0.0.1:9' }) }).call('account');
+  assert.deepEqual(set.value, { key: { set: true, masked: 'mgk_sm…0001', source: 'dsh' } });
+  assert.ok(!set.raw.includes(MOCK_KEY) && !set.raw.includes('smoke_test'), 'never the key itself');
+  const none = await startPlugin({ config: at({ origin: 'http://127.0.0.1:9' }) }).call('account');
+  assert.deepEqual(none.value, { key: { set: false } });
+  const broken = await startPlugin({ key: 'mgk_bad key with spaces', config: at({ origin: 'http://127.0.0.1:9' }) }).call('account');
+  assert.deepEqual(broken.value, { key: { set: true, problem: 'INVALID_CREDENTIAL' } });
+  assert.equal(maskKey('sk-mg-0123456789a3f9'), 'sk-m…a3f9');
+  assert.equal(maskKey('short'), '…', 'too short to show any of it');
+  assert.equal(maskKey(''), '');
+});
 
 test('the report never holds the key, a header value or a password in the address', async () => {
   // A site that repeats everything it was sent, and a key of a shape no pattern knows.
@@ -405,6 +419,16 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   assert.equal(value.recent[0].model, 'claude-sonnet-5');
   assert.equal(value.series.points.length, 24);
   assert.ok(value.total.saved > 0, 'cache reads saved money against the input price');
+
+  // One session's calls, for the tab at the top of that session.
+  const one = (await plugin.call('sessionUsage', { sessionId: 'sess-2' })).value;
+  assert.equal(one.enabled, true);
+  assert.equal(one.sessionId, 'sess-2');
+  assert.equal(one.total.calls, 1);
+  assert.deepEqual(one.byModel.map((m) => m.model), ['claude-sonnet-5']);
+  assert.ok(Number.isFinite(one.timing.totalAvg), 'with timing');
+  assert.equal((await plugin.call('sessionUsage', { sessionId: 'never-seen' })).value.total.calls, 0, 'a session without calls is all zeros');
+  assert.equal((await plugin.call('sessionUsage', {})).ok, false, 'no session id, no answer');
 
   // Kept across a restart of the plugin.
   const again = startPlugin({ key: MOCK_KEY, config: at(mock) });

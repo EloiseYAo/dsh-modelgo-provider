@@ -8,7 +8,7 @@ import vm from 'node:vm';
 
 const same = (a, b) => a && b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -22,11 +22,15 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   vm.runInNewContext(fs.readFileSync(new URL('../../client.js', import.meta.url), 'utf8'), {
     window: { __ModuleLoader__: { load: ({ factory }) => { client = factory(() => React); } } },
     document, navigator: { language: lang, clipboard: { writeText: async () => {} } }, URL, console, setTimeout: () => 0, clearTimeout() {},
+    // Only when a test gives one: browsers in private mode may have none.
+    ...(localStorage ? { localStorage } : {}),
   });
 
   const slots = new Map();
   const definitions = [];
   const calls = [];
+  // What the plugin asked of the host's navigation (layout, uiWorkspace), when a test offers them.
+  const nav = [];
   const ctx = {
     // A slot this host does not declare never runs its inject, as in DSH.
     slots: {
@@ -45,10 +49,14 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     },
     connection: { rpc: { call: async (_channel, method, payload) => { calls.push({ method, payload: structuredClone(payload) }); return answer(method.replace('modelgo.', ''), payload); } } },
     uiConversation: { events: { register: (definition) => definitions.push(definition) } },
+    layout: { selectPanel: (id) => nav.push(['selectPanel', id]) },
+    uiWorkspace: { startSession: (...args) => nav.push(['startSession', ...args]) },
     // The host's public session list, with the titles a test gives.
     sessions: { list: { getSnapshot: () => ({ ids: Object.keys(titles ?? {}), byId: Object.fromEntries(Object.entries(titles ?? {}).map(([id, row]) => [id, { id, ...(typeof row === 'string' ? { title: row } : row) }])) }), subscribe: () => () => {} } },
+    // The host's New Session, when a test gives it (`startSession`).
+    ...(workspace ? { uiWorkspace: workspace } : {}),
     effect: (run) => run(),
-    inject: (names, run) => { if (names.every((name) => services.includes(name) || (name === 'remote.session' && session))) run(ctx); },
+    inject: (names, run) => { if (names.every((name) => services.includes(name) || (name === 'remote.session' && session) || (name === 'uiWorkspace' && workspace))) run(ctx); },
   };
   client.apply(ctx);
 
@@ -79,5 +87,5 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
       find: (test) => { const found = []; walk(tree, (node) => { if (test(node, text(node).trim())) found.push(node); }); return found; },
     };
   };
-  return { slots, definitions, calls, mount };
+  return { slots, definitions, calls, nav, mount };
 }

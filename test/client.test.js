@@ -19,6 +19,31 @@ const host = (over = {}) => {
   };
   return async (name) => (answers[name]?.refuse ? { ok: false, error: answers[name].refuse } : { ok: true, value: answers[name] ?? {} });
 };
+/**
+ * A Host that keeps what is stored: the models list reads back what saveModels
+ * wrote. `gate`, when given, holds each write until the test lets it through.
+ */
+const keeper = (list, { gate, fail, more = {} } = {}) => {
+  const stored = { models: list.map((m) => ({ ...m })), showNew: true, untouched: true, pinned: 0, writable: true };
+  const state = { stored, writes: [], inFlight: 0, most: 0 };
+  state.answer = async (name, payload) => {
+    if (name !== 'saveModels') return host({ models: structuredClone(stored), ...more })(name);
+    state.writes.push(structuredClone(payload));
+    state.inFlight += 1;
+    state.most = Math.max(state.most, state.inFlight);
+    try {
+      if (gate) await gate();
+      if (fail?.(payload)) return { ok: false, error: { message: 'disk is full' } };
+      if (payload.reset) { for (const m of stored.models) Object.assign(m, { shown: true, name: '' }); stored.showNew = true; stored.untouched = true; } else {
+        for (const m of stored.models) Object.assign(m, { shown: payload.shown.includes(m.id), name: (payload.names[m.id] ?? '').trim() });
+        stored.showNew = payload.showNew;
+        stored.untouched = false;
+      }
+      return { ok: true, value: {} };
+    } finally { state.inFlight -= 1; }
+  };
+  return state;
+};
 const open = async (options) => { const client = loadClient(options); const page = client.mount(PAGE, { view: 'page' }); await page.settle(); return { ...client, page }; };
 const within = (node, test) => [node.children].flat(Infinity).filter((n) => n && typeof n === 'object').flatMap((n) => [...(test(n) ? [n] : []), ...within(n, test)]);
 const panel = (page, id) => page.find((n) => n.props.id === `mgo-panel-${id}`)[0];
@@ -32,12 +57,15 @@ test('both languages say the same things', () => {
   assert.deepEqual(keys('ZH'), keys('EN'));
 });
 
-test('the page is the key and four tabs; without the plugin\'s own calls it is the key alone', async () => {
-  for (const [lang, labels] of [['zh', ['模型', '生图', '费用', '自检']], ['en', ['Models', 'Images', 'Costs', 'Self-check']]]) {
+test('the page is the top block and five tabs, opening on usage; without the plugin\'s own calls it is the top block alone', async () => {
+  for (const [lang, labels] of [['zh', ['用量', '模型', '生图', '价格', '自检']], ['en', ['Usage', 'Models', 'Images', 'Prices', 'Self-check']]]) {
     const { page } = await open({ lang, answer: host() });
     const tabs = page.find((n) => n.props.role === 'tab');
     assert.deepEqual(tabs.map((n) => n.children.join('')), labels);
-    assert.deepEqual(tabs.map((n) => n.props.tabIndex), [0, -1, -1, -1]);
+    assert.deepEqual(tabs.map((n) => n.props.tabIndex), [0, -1, -1, -1, -1]);
+    assert.equal(panel(page, 'usage').props.hidden, false, lang);
+    assert.equal(button(page, /^(价格表|Price list)$/), undefined, 'no price-list button');
+    assert.doesNotMatch(page.text(), /返回用量|Back to usage/);
     for (const tab of tabs) assert.equal(page.find((n) => n.props.id === tab.props['aria-controls'])[0].props['aria-labelledby'], tab.props.id);
     const bare = await open({ lang, services: [] });
     assert.equal(bare.page.find((n) => n.props.role === 'tab').length, 0, lang);
@@ -50,11 +78,13 @@ test('tabs follow the arrow keys', async () => {
   const selected = () => page.find((n) => n.props['aria-selected'] === true)[0].children.join('');
   const press = async (key) => { page.find((n) => n.props.role === 'tablist')[0].props.onKeyDown({ key, preventDefault() {} }); await page.settle(); };
   await press('ArrowRight');
+  assert.equal(selected(), 'Models');
+  await press('ArrowRight');
   assert.equal(selected(), 'Images');
-  assert.deepEqual(['models', 'image', 'cost', 'check'].map((id) => panel(page, id).props.hidden), [true, false, true, true]);
+  assert.deepEqual(['usage', 'models', 'image', 'cost', 'check'].map((id) => panel(page, id).props.hidden), [true, true, false, true, true]);
   await press('End');
   await press('ArrowRight');
-  assert.equal(selected(), 'Models');
+  assert.equal(selected(), 'Usage');
 });
 
 test('the key field shows while there is no key, and behind a button once there is one', async () => {
@@ -78,6 +108,77 @@ test('the key field shows while there is no key, and behind a button once there 
   assert.doesNotMatch(offline.page.text(), /密钥没有保存/, 'nothing was being saved');
 });
 
+test('the top block: the key in use masked, its connection, replace and console; nothing made up for the balance', async () => {
+  const { page } = await open({ lang: 'zh', answer: host({ account: { key: { set: true, masked: 'mgk_ab…a3f9', source: 'dsh' } } }) });
+  const top = page.find((n) => n.props.className === 'mgo-hero')[0];
+  assert.ok(top);
+  const text = page.text();
+  assert.match(text, /正在用的密钥 mgk_ab…a3f9/);
+  assert.match(text, /连接状态/);
+  assert.ok(button(page, /^更换密钥$/));
+  assert.ok(page.find((n) => n.type === 'a' && /控制台/.test([n.children].flat(Infinity).join(''))).length);
+  assert.doesNotMatch(text, /余额|预算|Key 名|充值/, 'no balance, budget or key name until ModelGo can answer for them');
+
+  const env = await open({ lang: 'en', answer: host({ account: { key: { set: true, masked: 'mgk_ab…a3f9', source: 'environment' } } }) });
+  assert.match(env.page.text(), /Key in use mgk_ab…a3f9 from the environment/);
+});
+
+test('without a key the page opens on setting one; the top block says it is not set', async () => {
+  const none = async () => ({ ok: false, error: { message: 'MISSING_CREDENTIAL' } });
+  const { page } = await open({ lang: 'zh', answer: host({ account: { key: { set: false } } }), discover: none });
+  const tabs = page.find((n) => n.props.role === 'tab');
+  assert.deepEqual(tabs.map((n) => n.children.join('')), ['开始使用', '用量', '模型', '生图', '价格', '自检']);
+  assert.equal(panel(page, 'setup').props.hidden, false);
+  assert.equal(within(panel(page, 'setup'), (n) => n.props.id === 'mgo-key').length, 1, 'the field is in the setup tab');
+  assert.equal(page.find((n) => n.props.id === 'mgo-key').length, 1, 'and only there');
+  assert.match(page.text(), /正在用的密钥 未设置/);
+  assert.doesNotMatch(page.text(), /连接状态/);
+  page.find((n) => n.props.role === 'tablist')[0].props.onKeyDown({ key: 'End', preventDefault() {} });
+  await page.settle();
+  button(page, /^填写密钥$/).props.onClick();
+  await page.settle();
+  assert.equal(panel(page, 'setup').props.hidden, false, '"Enter key" leads back to the field');
+});
+
+test('the advantages banner says the long-standing points, and once closed stays away for 14 days', async () => {
+  const store = new Map();
+  const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  const { page } = await open({ lang: 'zh', answer: host(), localStorage });
+  const banner = () => page.find((n) => n.props.className === 'mgo-promo')[0];
+  const said = within(banner(), (n) => n.type === 'li').map((n) => n.children.join(''));
+  assert.deepEqual(said, ['一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%', '最高省 70%（相对厂商官方价）']);
+  assert.doesNotMatch(page.text(), /专属折扣/);
+  within(banner(), (n) => n.type === 'button')[0].props.onClick();
+  await page.settle();
+  assert.equal(banner(), undefined);
+  const closedAt = Number(store.get('modelgo.promo'));
+  assert.ok(Date.now() - closedAt < 5000);
+
+  const later = await open({ lang: 'zh', answer: host(), localStorage });
+  assert.equal(later.page.find((n) => n.props.className === 'mgo-promo').length, 0, 'still closed');
+  store.set('modelgo.promo', String(Date.now() - 15 * 24 * 60 * 60 * 1000));
+  const after = await open({ lang: 'zh', answer: host(), localStorage });
+  assert.equal(after.page.find((n) => n.props.className === 'mgo-promo').length, 1, 'back after 14 days');
+  const en = await open({ lang: 'en', answer: host() });
+  assert.match(en.page.text(), /100\+ models with one key OpenAI, Anthropic, Gemini & more APIs 99\.5% SLA Save up to 70% \(vs\. vendors' official prices\)/);
+});
+
+test('vendor marks at the top sit on the same tile, each in its own colour', async () => {
+  const ids = ['claude-a', 'gpt-a', 'mimo-a', 'grok-a', 'deepseek-a'];
+  const { page } = await open({ lang: 'zh', answer: host({ models: { models: ids.map((id) => model(id)), showNew: true, untouched: true, pinned: 0, writable: true } }) });
+  const marks = within(page.find((n) => n.props.className === 'mgo-marks')[0], (n) => /^mgo-logo/.test(n.props.className ?? ''));
+  assert.equal(marks.length, ids.length);
+  for (const mark of marks) {
+    assert.match(mark.props.className, /\btile\b/);
+    assert.equal(mark.props.style.background, undefined, 'one background for all, from the stylesheet');
+    assert.equal(mark.props.style.width, mark.props.style.height);
+    assert.equal(mark.props.style.width, marks[0].props.style.width);
+  }
+  const svgs = marks.map((mark) => decodeURIComponent(within(mark, (n) => n.type === 'img')[0].props.src));
+  assert.ok(svgs.some((svg) => svg.includes('fill="#10a37f"')), 'a white mark takes its vendor colour');
+  assert.ok(svgs.every((svg) => !svg.includes('fill="#fff"')), 'no white mark on the light tile');
+});
+
 test('every model has a mark, and one nobody here knows is still listed', async () => {
   const ids = ['claude-opus-5.5', 'gpt-6.2-sol', 'gemini-3.7-flash', 'deepseek-v4-pro', 'qwen4-max', 'glm-5.3', 'kimi-k3.1-pro', 'grok-4.7', 'doubao-seed-2.1-pro', 'MiniMax-M3', 'minimax-m3', 'mimo-v2-6-pro', 'step-5-preview', 'amazon.ergo-1.0', 'jev-1.14.0'];
   const { page } = await open({ lang: 'zh', answer: host({ models: { models: ids.map((id) => model(id, { image: true })), showNew: true, untouched: true, pinned: 0, writable: true } }) });
@@ -98,36 +199,57 @@ test('every model has a mark, and one nobody here knows is still listed', async 
 
 test('a series is switched as a whole, and only what the filter shows', async () => {
   const models = [model('claude-a', { image: true }), model('claude-b'), model('gpt-a')];
-  const { page } = await open({ lang: 'zh', answer: host({ models: { models, showNew: true, untouched: true, pinned: 0, writable: true } }) });
+  const host = keeper(models);
+  const { page } = await open({ lang: 'zh', answer: host.answer });
   const all = () => page.find((n) => n.props.id === 'mgo-all-claude')[0];
   all().props.onChange();
   await page.settle();
   assert.match(page.text(), /Claude 显示 0 \/ 2/);
-  assert.match(page.text(), /有 2 处修改未保存/);
+  assert.deepEqual(host.writes, [{ shown: ['gpt-a'], names: {}, showNew: true }], 'stored at once');
   button(page, /^可看图$/).props.onClick();
   await page.settle();
   all().props.onChange();
   await page.settle();
-  button(page, /^全部$/).props.onClick();
+  within(panel(page, 'models'), (n) => n.type === 'button' && /^全部$/.test([n.children].flat(Infinity).join(''))).at(0).props.onClick();
   await page.settle();
   assert.deepEqual(['claude-a', 'claude-b'].map((id) => switchFor(page, id).props.checked), [true, false]);
   assert.equal(all().props.checked, false);
 });
 
-test('the charge is stated beside both switches, which start off', async () => {
-  for (const [lang, fee, short] of [['zh', /每生成一张图，都按 ModelGo 的价格从你的账户扣费/, /每张都扣费/], ['en', /every image is charged to your account at ModelGo prices/, /each one is charged/]]) {
+test('the image card says only on or off; the price is one grey line under the switch; both start off', async () => {
+  for (const [lang, fee, short] of [['zh', '按张计费，单价见 ModelGo 官网的模型价格', '生图'], ['en', 'Charged per image. Rates are on the ModelGo website\'s model prices.', 'Images']]) {
     const { page, calls } = await open({ lang, answer: host() });
     const switches = () => page.find((n) => n.props.role === 'switch' && /^mgo-image/.test(n.props['aria-describedby'] ?? ''));
     assert.equal(switches().length, 2);
     for (const [i, said] of [short, fee].entries()) {
       assert.equal(switches()[i].props.checked, false);
-      assert.match(page.find((n) => n.props.id === switches()[i].props['aria-describedby'])[0].children.join(''), said);
+      assert.equal(page.find((n) => n.props.id === switches()[i].props['aria-describedby'])[0].children.join(''), said);
     }
+    const [line] = page.find((n) => n.props.id === 'mgo-image-fee');
+    assert.equal(line.props.className, 'mgo-note', 'a grey line, not a warning');
+    assert.equal(page.find((n) => /mgo-notice warn/.test(n.props.className ?? '') && /charged|扣费|费用/.test(n.children.join(''))).length, 0);
+    assert.doesNotMatch(page.text(), /每张都扣费|each one is charged/);
     switches()[0].props.onChange({ target: { checked: true } });
     await page.settle();
     assert.deepEqual(calls.find((c) => c.method === 'modelgo.saveImage').payload, { enabled: true, model: 'gpt-image-2' });
-    assert.equal(panel(page, 'image').props.hidden, false, 'turning it on at the top leads to the full notice and the model');
+    assert.equal(panel(page, 'image').props.hidden, false, 'turning it on at the top leads to the model');
+    assert.equal(within(panel(page, 'image'), (n) => /mgo-notice/.test(n.props.className ?? '')).length, 0, 'no word when it worked');
   }
+});
+
+test('an image model picked while the tool is off is stored at once, and a failed write puts the switch back', async () => {
+  const image = { available: true, enabled: false, model: 'gpt-image-2', dir: '/images', models: ['gpt-image-2', 'flux-2'], unread: 0 };
+  const { page, calls } = await open({ lang: 'zh', answer: async (name, payload) => (name === 'saveImage' && payload.enabled ? { ok: false, error: { message: 'disk is full' } } : host({ image })(name)) });
+  const radio = (id) => page.find((n) => n.props.name === 'mgo-image-model' && n.props.value === id)[0];
+  radio('flux-2').props.onChange();
+  await page.settle();
+  assert.deepEqual(calls.filter((c) => c.method === 'modelgo.saveImage').map((c) => c.payload), [{ enabled: false, model: 'flux-2' }]);
+  const [toggle] = within(panel(page, 'image'), (n) => n.props.role === 'switch');
+  toggle.props.onChange({ target: { checked: true } });
+  await page.settle();
+  assert.equal(within(panel(page, 'image'), (n) => n.props.role === 'switch')[0].props.checked, false, 'back where it was');
+  assert.match(page.text(), /没有保存：disk is full/);
+  assert.equal(page.find((n) => n.type === 'button' && /^(保存|放弃)$/.test(n.children.join(''))).length, 0);
 });
 
 test('the switch can be turned off while the site is unreachable, and is absent without a tool registry', async () => {
@@ -140,33 +262,95 @@ test('the switch can be turned off while the site is unreachable, and is absent 
   assert.doesNotMatch(none.page.text(), /each one is charged/);
 });
 
-test('only what the user changed is saved, and what happens to new models is spelled out', async () => {
-  const { page, calls } = await open({ lang: 'zh', answer: host() });
+test('every change is stored the moment it is made, with nothing to save or discard', async () => {
+  const host = keeper([model('a', { recommended: true }), model('b'), model('c')]);
+  const { page, calls } = await open({ lang: 'zh', answer: host.answer });
   assert.match(page.text(), /站点新上的模型 自动显示 站点上新后，直接出现在选择器里。 先不显示 留在这个列表里，等你打开后才出现。/);
-  assert.equal(button(page, /^保存$/), undefined, 'nothing to save yet');
+  const noBar = () => {
+    assert.equal(page.find((n) => n.type === 'button' && /^(保存|放弃)$/.test(n.children.join(''))).length, 0);
+    assert.doesNotMatch(page.text(), /未保存|已保存/);
+  };
+  noBar();
   button(page, /^只留推荐$/).props.onClick();
   await page.settle();
   assert.match(page.text(), /显示 1 \/ 3/);
-  button(page, /^保存$/).props.onClick();
+  assert.deepEqual(host.writes.at(-1), { shown: ['a'], names: {}, showNew: true });
+  noBar();
+  switchFor(page, 'b').props.onChange({ target: { checked: true } });
   await page.settle();
-  assert.deepEqual(calls.find((c) => c.method === 'modelgo.saveModels').payload, { shown: ['a'], names: {}, showNew: true });
+  assert.deepEqual(host.writes.at(-1), { shown: ['a', 'b'], names: {}, showNew: true });
+  page.find((n) => n.props.name === 'mgo-new-models' && n.props.checked === false)[0].props.onChange();
+  await page.settle();
+  assert.deepEqual(host.writes.at(-1), { shown: ['a', 'b'], names: {}, showNew: false });
+  assert.equal(host.stored.showNew, false);
+  noBar();
+  assert.equal(calls.filter((c) => c.method === 'modelgo.saveModels').length, 3);
 });
 
-test('restoring defaults waits for the save like any other change', async () => {
-  const models = [model('a', { name: 'Mine' }), model('b', { shown: false })];
-  const { page, calls } = await open({ lang: 'zh', answer: host({ models: { models, showNew: false, untouched: false, pinned: 0, writable: true } }) });
+test('a name is stored when the field is left, not on every key', async () => {
+  const host = keeper([model('a'), model('b')]);
+  const { page } = await open({ lang: 'zh', answer: host.answer });
+  page.find((n) => n.props['aria-label'] === '改名: a')[0].props.onClick();
+  await page.settle();
+  const field = () => page.find((n) => n.props['aria-label'] === 'a 的显示名称')[0];
+  for (const value of ['M', 'Mi', 'Mine ']) { field().props.onChange({ target: { value } }); await page.settle(); }
+  assert.equal(host.writes.length, 0);
+  field().props.onKeyDown({ key: 'Enter', nativeEvent: {}, preventDefault() {} });
+  await page.settle();
+  assert.deepEqual(host.writes, [{ shown: ['a', 'b'], names: { a: 'Mine ' }, showNew: true }]);
+  assert.equal(host.stored.models[0].name, 'Mine');
+});
+
+test('quick changes in a row are stored one write at a time, and none is lost', async () => {
+  const waiting = [];
+  const host = keeper([model('a'), model('b'), model('c'), model('d')], { gate: () => new Promise((go) => waiting.push(go)) });
+  const { page } = await open({ lang: 'zh', answer: host.answer });
+  // Three switches before the page draws again, and a fourth while the first write is still out.
+  for (const id of ['a', 'b', 'c']) switchFor(page, id).props.onChange({ target: { checked: false } });
+  await page.settle();
+  switchFor(page, 'd').props.onChange({ target: { checked: false } });
+  page.find((n) => n.props.name === 'mgo-new-models' && n.props.checked === false)[0].props.onChange();
+  await page.settle();
+  assert.equal(host.writes.length, 1, 'the next write waits for the one out');
+  while (waiting.length) { waiting.shift()(); await page.settle(); }
+  assert.equal(host.most, 1);
+  assert.deepEqual(host.writes, [{ shown: ['d'], names: {}, showNew: true }, { shown: [], names: {}, showNew: false }]);
+  assert.deepEqual(host.stored.models.map((m) => m.shown), [false, false, false, false]);
+  assert.deepEqual(['a', 'b', 'c', 'd'].map((id) => switchFor(page, id).props.checked), [false, false, false, false]);
+  assert.equal(page.find((n) => n.props.name === 'mgo-new-models' && n.props.checked === true)[0].props.value, undefined);
+  assert.equal(page.find((n) => n.props.role === 'alert').length, 0);
+});
+
+test('a write that fails puts the switches back and says why, in one line', async () => {
+  for (const lang of LANGS) {
+    const host = keeper([model('claude-a'), model('claude-b')], { fail: (p) => p.shown.length === 2 });
+    const { page } = await open({ lang, answer: host.answer });
+    switchFor(page, 'claude-a').props.onChange({ target: { checked: false } });
+    await page.settle();
+    assert.equal(switchFor(page, 'claude-a').props.checked, false, 'the first one was stored');
+    page.find((n) => n.props.id === 'mgo-all-claude')[0].props.onChange();
+    await page.settle();
+    assert.deepEqual(['claude-a', 'claude-b'].map((id) => switchFor(page, id).props.checked), [false, true]);
+    const alerts = page.find((n) => n.props.role === 'alert');
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0].children.join(''), lang === 'zh' ? /^没有保存：disk is full$/ : /^Not saved: disk is full$/);
+    // The next change that works clears it.
+    switchFor(page, 'claude-b').props.onChange({ target: { checked: false } });
+    await page.settle();
+    assert.equal(page.find((n) => n.props.role === 'alert').length, 0);
+  }
+});
+
+test('restoring defaults is stored at once like any other change', async () => {
+  const host = keeper([model('a', { name: 'Mine' }), model('b', { shown: false })]);
+  host.stored.showNew = false;
+  host.stored.untouched = false;
+  const { page } = await open({ lang: 'zh', answer: host.answer });
   button(page, /^恢复默认$/).props.onClick();
   await page.settle();
-  assert.equal(calls.filter((c) => c.method === 'modelgo.saveModels').length, 0);
-  assert.match(page.text(), /有 3 处修改未保存/);
-  button(page, /^放弃$/).props.onClick();
-  await page.settle();
-  assert.equal(button(page, /^保存$/), undefined);
-  button(page, /^恢复默认$/).props.onClick();
-  await page.settle();
-  button(page, /^保存$/).props.onClick();
-  await page.settle();
-  assert.deepEqual(calls.find((c) => c.method === 'modelgo.saveModels').payload, { reset: true });
+  assert.deepEqual(host.writes, [{ reset: true }]);
+  assert.equal(button(page, /^恢复默认$/), undefined, 'nothing left to restore');
+  assert.deepEqual(['a', 'b'].map((id) => switchFor(page, id).props.checked), [true, true]);
 });
 
 test('nothing can be edited where the configuration is read-only', async () => {
@@ -214,17 +398,22 @@ test('every self-check result has its own explanation, and every problem a next 
 const result = (text, isError = false) => ({ content: [{ type: 'text', text }], isError });
 const SAVED = `Generated 1 image.\n- /images/${FILE} (768x512, 5 KB)`;
 
-test('models a self-check finds show up at once, but never over an edit in progress', async () => {
+test('models a self-check finds show up at once, but never over a name being typed', async () => {
   for (const editing of [false, true]) {
     const list = ['a', 'b'];
     const answer = async (name) => host({ diagnose: { checks: [], text: 'report' }, models: { models: list.map((id) => model(id)), showNew: true, untouched: true, pinned: 0, writable: true } })(name);
     const { page } = await open({ answer });
-    if (editing) { switchFor(page, 'a').props.onChange({ target: { checked: false } }); await page.settle(); }
+    if (editing) {
+      page.find((n) => n.props['aria-label'] === 'Rename: a')[0].props.onClick();
+      await page.settle();
+      page.find((n) => n.props['aria-label'] === 'Display name for a')[0].props.onChange({ target: { value: 'Half' } });
+      await page.settle();
+    }
     list.push('c');
     button(page, /^Run self-check$/).props.onClick();
     await page.settle();
     assert.equal(page.find((n) => /^mgo-show-/.test(n.props.id ?? '')).length, editing ? 2 : 3);
-    assert.equal(switchFor(page, 'a').props.checked, !editing);
+    if (editing) assert.equal(page.find((n) => n.props['aria-label'] === 'Display name for a')[0].props.value, 'Half');
   }
 });
 
@@ -425,12 +614,14 @@ const openUsage = async (options) => {
   return { ...client, page };
 };
 
-test('the sidebar entry opens the usage page, not the price list', async () => {
-  for (const [lang, label, title] of [['zh', 'ModelGo 用量', /ModelGo 用量/], ['en', 'ModelGo usage', /ModelGo usage/]]) {
+test('the sidebar entry is "ModelGo" and opens the whole page on usage', async () => {
+  for (const lang of ['zh', 'en']) {
     const { slots, page } = await openUsage({ lang, answer: usageHost() });
-    assert.equal(slots.get(ENTRY).options.label(), label);
-    assert.match(page.text(), title);
-    assert.equal(page.find((n) => n.props.role === 'tab').length, 0, `${lang}: no plugin tabs here`);
+    assert.equal(slots.get(ENTRY).options.label(), 'ModelGo');
+    assert.doesNotMatch(page.text(), /ModelGo 用量|ModelGo usage/, 'the tab is the title');
+    assert.equal(page.find((n) => n.props.role === 'tab').length, 5, lang);
+    assert.equal(page.find((n) => n.props['aria-selected'] === true)[0].props.id, 'mgo-tab-usage');
+    assert.equal(page.find((n) => n.props.className === 'mgo-hero').length, 1, 'the top block is there');
   }
 });
 
@@ -479,16 +670,137 @@ test('the usage page in English, empty, and with estimates off', async () => {
   assert.doesNotMatch(en.page.text(), /20 万以上/, 'a band is named in the page language');
 
   const empty = await openUsage({ lang: 'zh', answer: usageHost({ usage: { enabled: true, currency: 'USD', ...summarize([], { now: NOW }) } }) });
-  assert.match(empty.page.text(), /还没有记录/);
   assert.equal(button(empty.page, /清空记录/), undefined, 'nothing to clear');
-  assert.ok(button(empty.page, /^价格表$/), 'the price list is still one click away');
+  assert.equal(button(empty.page, /^价格表$/), undefined, 'prices are a tab now');
 
-  const off = loadClient({ answer: host({ pricing: { enabled: false }, usage: { enabled: false } }) });
-  await ticks();
-  assert.equal(off.slots.has(USAGE_SLOT), false);
+  const off = await openUsage({ lang: 'zh', answer: host({ pricing: { enabled: false }, usage: { enabled: false } }) });
+  assert.match(off.page.text(), /费用估算已关闭/, 'the page stays, and says why there is no usage');
 });
 
-test('ranges ask again, the price list opens in place, and clearing asks first', async () => {
+test('no records yet: the whole board at zero, a line on how to start, and "New session" when the host can start one', async () => {
+  const none = { usage: { enabled: true, currency: 'USD', file: '/x/usage-modelgo.jsonl', ...summarize([], { now: NOW }) } };
+  const { page, nav } = await openUsage({ lang: 'zh', answer: usageHost(none), services: ['connection', 'uiConversation', 'uiWorkspace'] });
+  // The usage tab only: the price tab, mounted behind it, lists real models.
+  let text = '';
+  page.find((n, said) => { if (n.props.id === 'mgo-panel-usage') text = said.replace(/\s+/g, ' '); return false; });
+  assert.match(text, /发一条消息试试，这里会显示每次调用的用量和估算费用/);
+  assert.doesNotMatch(text, /还没有记录/);
+  // The real board, every figure 0, and no made-up sample.
+  for (const box of ['chart', 'activity', 'timing', 'vendors', 'models', 'rules', 'projects', 'sessions', 'recent']) {
+    assert.equal(page.find((n) => n.props.className === `mgo-box mgo-box-${box}`).length, 1, `${box} is drawn`);
+  }
+  assert.match(text, /估算费用 \$0 /);
+  assert.match(text, /Token 0 输入 0 · 输出 0 · 缓存读 0/);
+  assert.match(text, /会话 0 0 次调用/);
+  assert.match(text, /缓存命中 0%/);
+  assert.match(text, /失败率 0%/);
+  assert.equal(page.find((n) => n.props.className === 'bar').length, 0, 'no bars');
+  assert.doesNotMatch(text, /gpt-5|claude|deepseek|示例/i, 'no sample data');
+  assert.doesNotMatch(text, /0\.7\.0/, 'no talk of older versions on a fresh start');
+  const start = button(page, /^新建会话$/);
+  assert.ok(start);
+  start.props.onClick();
+  assert.deepEqual(nav, [['startSession']]);
+
+  // A host without uiWorkspace: the line is there, the button is not.
+  const plain = await openUsage({ lang: 'en', answer: usageHost(none) });
+  assert.match(plain.page.text(), /Send a message to get started/);
+  assert.equal(button(plain.page, /^New session$/), undefined);
+});
+
+const VIEW = 'conversation.view#modelgo-session';
+const sessionAnswer = (sessionId) => {
+  const rows = usageRows.filter((row) => row.s === sessionId);
+  const s = summarize(rows, { now: NOW, range: 'all' });
+  return { enabled: true, currency: 'USD', sessionId, total: s.total, byModel: s.byModel, shareBy: s.shareBy, timing: s.timing, recent: s.recent, since: s.since };
+};
+const openSession = async (options, sessionId = 'sess-b') => {
+  const client = loadClient(options);
+  await ticks();
+  const view = client.mount(VIEW, { sessionId });
+  await view.settle();
+  return { ...client, view };
+};
+
+test('the session\'s "ModelGo" tab: this session\'s cost, models, cache hits and timing, and "Settings" to the sidebar page', async () => {
+  const { slots, view, calls, nav } = await openSession({ lang: 'zh', answer: usageHost({ sessionUsage: sessionAnswer('sess-b') }), services: ['connection', 'uiConversation', 'layout'] });
+  assert.equal(slots.get(VIEW).options.label(), 'ModelGo');
+  assert.ok(slots.get(VIEW).options.order > 0, 'after Chat');
+  assert.deepEqual(calls.filter((c) => c.method === 'modelgo.sessionUsage').map((c) => c.payload), [{ sessionId: 'sess-b' }]);
+  const text = view.text();
+  assert.match(text, /本会话用量/);
+  assert.match(text, /本会话估算花费 \$0\.0443/, 'this session only');
+  assert.match(text, /调用 2/);
+  assert.match(text, /缓存命中 69%/, '18,400 of 26,600 input tokens read from the cache');
+  assert.match(text, /平均首字 1\.14 s/);
+  assert.match(text, /平均总耗时 12\.6 s/);
+  const models = within(view.find((n) => n.props.className === 'mgo-box mgo-box-models')[0], (n) => n.type === 'strong').map((n) => n.children.join(''));
+  assert.deepEqual(models, ['claude-sonnet-5', 'deepseek-flash']);
+  assert.doesNotMatch(text, /gpt-5|odd-one/, 'other sessions are left out');
+  assert.match(text, /在“对话”页签里看过这个会话后/, 'turns wait for the Chat view');
+  const settings = button(view, /设置/);
+  assert.ok(settings);
+  settings.props.onClick();
+  assert.deepEqual(nav, [['selectPanel', 'modelgo-usage']]);
+
+  // Without the host's layout there is no Settings button, and nothing breaks.
+  const bare = await openSession({ lang: 'en', answer: usageHost({ sessionUsage: sessionAnswer('sess-b') }) });
+  assert.equal(button(bare.view, /Settings/), undefined);
+  assert.match(bare.view.text(), /This session/);
+});
+
+test('the session tab lists the cost of each turn the Chat view has loaded', async () => {
+  const client = loadClient({ lang: 'en', answer: host({ pricing: TABLE, sessionUsage: sessionAnswer('sess-t') }) });
+  await ticks();
+  const definition = client.definitions.find((d) => d.kind === 'modelgo-cost');
+  const time = Date.parse('2026-12-21T05:00:00Z');
+  const message = (turn, model, usage) => ({ type: 'assistant/message', time, data: { turn, step: 1, message: { source: { provider: 'modelgo', model } }, usage } });
+  let previous;
+  let state;
+  for (const [turn, events] of [[1, [message(1, 'gpt-5', { inputTokens: 1000, outputTokens: 100 })]], [2, []], [3, [message(3, 'gpt-5', { inputTokens: 2000, outputTokens: 200 }), message(3, 'odd-one', { inputTokens: 5, outputTokens: 5 })]]]) {
+    state = definition.start({}, { event: { type: 'turn/start', data: { turn } } }, { previous: () => previous });
+    for (const event of events) state = definition.update({ state }, { event });
+    previous = { state };
+  }
+  const tail = client.mount(TAIL, { sessionId: 'sess-t', turn: { data: new Map([['modelgo-cost', state]]) } });
+  await tail.settle();
+  const view = client.mount(VIEW, { sessionId: 'sess-t' });
+  await view.settle();
+  const turns = within(view.find((n) => n.props.className === 'mgo-box mgo-box-turns')[0], (n) => n.type === 'strong').map((n) => n.children.join(''));
+  assert.deepEqual(turns, ['Turn 3', 'Turn 1'], 'latest first; a turn without ModelGo calls is left out');
+  const cost = (input, output) => estimateCall(TABLE.prices['gpt-5'], { inputTokens: input, outputTokens: output }, time).cost;
+  assert.match(view.text(), new RegExp(`Turn 3 gpt-5 · odd-one · 1 call has no price and is not counted .*\\$${cost(2000, 200).toFixed(4)}`));
+  assert.match(view.text(), new RegExp(`Turn 1 gpt-5 .*\\$${cost(1000, 100).toFixed(4)}`));
+  assert.doesNotMatch(view.text(), /Only the turns loaded/, 'the whole conversation is loaded');
+
+  // Another session's tab does not show these turns.
+  const other = client.mount(VIEW, { sessionId: 'sess-other' });
+  await other.settle();
+  assert.doesNotMatch(other.text(), /Turn 3/);
+});
+
+test('a session without ModelGo calls: zeros and a line on how to start', async () => {
+  const { view } = await openSession({ lang: 'zh', answer: usageHost({ sessionUsage: sessionAnswer('nobody') }) }, 'nobody');
+  const text = view.text();
+  assert.match(text, /这个会话还没有经 ModelGo 的调用/);
+  assert.match(text, /本会话估算花费 \$0 /);
+  assert.match(text, /缓存命中 0%/);
+  assert.doesNotMatch(text, /在“对话”页签里看过/, 'nothing to wait for');
+});
+
+test('no session tab while estimates are off, or on a host without session views', async () => {
+  const off = loadClient({ answer: host({ pricing: { enabled: false } }) });
+  await ticks();
+  assert.equal(off.slots.has(VIEW), false);
+  const old = loadClient({ answer: host({ pricing: TABLE }), undeclared: ['conversation.view'] });
+  await ticks();
+  assert.equal(old.slots.has(VIEW), false, 'silently absent');
+  assert.ok(old.slots.has(ENTRY), 'the sidebar entry is still there');
+  const failing = await openSession({ lang: 'en', answer: async (method) => (method === 'modelgo.pricing' || method === 'pricing' ? { ok: true, value: TABLE } : { ok: false, error: { code: 'boom', message: 'down' } }) });
+  assert.match(failing.view.text(), /Could not load: down Try again/, 'a failed read says so and offers to try again');
+});
+
+test('ranges ask again, and clearing asks first', async () => {
   const { page, calls } = await openUsage({ lang: 'en', answer: usageHost({ usageClear: { cleared: true } }) });
   button(page, /^Today$/).props.onClick();
   await page.settle();
@@ -502,18 +814,13 @@ test('ranges ask again, the price list opens in place, and clearing asks first',
   assert.equal(calls.filter((c) => c.method === 'modelgo.usageClear').length, 1);
   assert.match(page.text(), /Records cleared/);
   assert.equal(page.text().match(/Records cleared/g).length, 1, "said once");
-
-  button(page, /^Price list$/).props.onClick();
-  await page.settle();
-  assert.equal(page.find((n) => n.props['aria-selected'] === true)[0].children.join(''), 'Costs');
-  assert.ok(button(page, /Back to usage/));
 });
 
-test('no sidebar entry while cost estimates are off, without the plugin\'s own calls, or on a host without the panel list', async () => {
+test('the sidebar entry stays with cost estimates off, and is absent without the plugin\'s own calls or on a host without the panel list', async () => {
   const off = loadClient({ answer: host({ pricing: { enabled: false } }) });
   await ticks();
-  assert.equal(off.slots.has(ENTRY), false);
-  assert.equal(off.slots.has(USAGE_SLOT), false);
+  assert.equal(off.slots.has(ENTRY), true, 'the page holds the key and models too');
+  assert.equal(off.slots.has(USAGE_SLOT), true);
 
   const bare = loadClient({ answer: host({ pricing: TABLE }), services: [] });
   await ticks();
@@ -528,7 +835,7 @@ test('no sidebar entry while cost estimates are off, without the plugin\'s own c
 
   const failing = loadClient({ answer: async () => ({ ok: false, error: { code: 'boom', message: 'down' } }) });
   await ticks();
-  assert.equal(failing.slots.has(ENTRY), false, 'a host that cannot answer gets no entry');
+  assert.equal(failing.slots.has(ENTRY), true, 'a host that cannot answer still gets the page, where the key can be fixed');
 });
 
 const dayText = (time) => { const d = new Date(time); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -688,4 +995,141 @@ test('the peak hint shows once per session and period: closing hides it here, "n
   const later = next.mount(DOCK, { ...using('peak-demo'), sessionId: 'sess-3' });
   await later.settle();
   assert.match(later.text(), /高峰时段/, 'the next period is told again');
+});
+
+// ------------------------------------------------------------------ official prices and discounts
+const { loadOfficial, officialCost, officialFor, discountFor } = await import('../lib/official.js');
+const OFFICIAL_LIST = loadOfficial(new URL('./fixtures/official-prices.sample.json', import.meta.url));
+const CALM = Date.parse('2026-12-21T13:00:00+08:00');
+const WITH_OFFICIAL = {
+  ...TABLE,
+  official: {
+    currency: 'USD', updated: '2026-12-21',
+    models: Object.fromEntries(Object.keys(TABLE.prices).map((id) => {
+      const entry = officialFor(id, TABLE.prices[id], id === 'claude-sonnet-5' ? { models: {} } : OFFICIAL_LIST);
+      if (!entry) return undefined;
+      const discount = discountFor(TABLE.prices[id], entry, { time: CALM });
+      return [id, { ...entry, ...(discount ? { discount } : {}) }];
+    }).filter(Boolean)),
+  },
+};
+const rowOf = (page, id) => page.find((n) => n.props.className === 'mgo-prow' && within(n, (m) => m.type === 'strong' && m.children.join('') === id).length)[0];
+const textOf = (node) => (Array.isArray(node) ? node.map(textOf).join(' ') : node && typeof node === 'object' ? textOf(node.children) : typeof node === 'string' || typeof node === 'number' ? String(node) : '').replace(/\s+/g, ' ').trim();
+
+test('the price list shows the peak price, marked, for a model in its peak window without a discount', async () => {
+  const { page } = await open({ lang: 'zh', answer: host({ pricing: { ...WITH_OFFICIAL, peakNow: { 'claude-sonnet-5': { input: 6, output: 30 } } } }) });
+  const row = textOf(rowOf(page, 'claude-sonnet-5'));
+  assert.match(row, /\$6 \/ \$30/);
+  assert.match(row, /高峰价/);
+  assert.doesNotMatch(row, /官方/, 'still no struck-out price or badge');
+  assert.doesNotMatch(textOf(rowOf(page, 'gpt-5')), /高峰价/, 'other rows unchanged');
+});
+
+const NO_PEAK_DEMO_OFFICIAL = { ...WITH_OFFICIAL, official: { ...WITH_OFFICIAL.official, models: Object.fromEntries(Object.entries(WITH_OFFICIAL.official.models).filter(([id]) => id !== 'peak-demo')) } };
+const PEAK_DEMO_NOW = { 'peak-demo': { input: 1, output: 4 } };
+const PEAK_RULE_ZH = '工作日 09:00–12:00、14:00–18:00 高峰 ×2（北京时间）';
+const PEAK_RULE_EN = 'Peak hours weekdays 09:00–12:00, 14:00–18:00: ×2 (Beijing time, UTC+8)';
+
+test('a discounted model in its peak window keeps the usual price, the struck-out price and the badge, and says what it costs now', async () => {
+  const { page } = await open({ lang: 'zh', answer: host({ pricing: { ...WITH_OFFICIAL, peakNow: PEAK_DEMO_NOW } }) });
+  const row = rowOf(page, 'peak-demo');
+  assert.match(textOf(row), /官方 /);
+  assert.ok(within(row, (n) => /mgo-disc /.test(n.props.className ?? '')).length, 'the badge stays');
+  assert.match(textOf(within(row, (n) => n.props.className === 'mgo-now')[0]), /^\$0\.5 \/ \$2$/, 'the usual price stays the main price');
+  assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-peak-now')[0]), '现在是高峰时段：$1 / $4');
+  assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-prow-peak')[0]), PEAK_RULE_ZH);
+  const en = await open({ lang: 'en', answer: host({ pricing: { ...WITH_OFFICIAL, peakNow: PEAK_DEMO_NOW } }) });
+  assert.equal(textOf(within(rowOf(en.page, 'peak-demo'), (n) => n.props.className === 'mgo-peak-now')[0]), 'Peak hours now: $1 / $4');
+  assert.equal(textOf(within(rowOf(en.page, 'peak-demo'), (n) => n.props.className === 'mgo-prow-peak')[0]), PEAK_RULE_EN);
+});
+
+test('a discounted model outside its peak window shows the discount and its peak hours in a small line', async () => {
+  for (const [lang, rule] of [['zh', PEAK_RULE_ZH], ['en', PEAK_RULE_EN]]) {
+    const { page } = await open({ lang, answer: host({ pricing: WITH_OFFICIAL }) });
+    const row = rowOf(page, 'peak-demo');
+    assert.ok(within(row, (n) => /mgo-disc /.test(n.props.className ?? '')).length);
+    assert.match(textOf(row), lang === 'zh' ? /官方 / : /Official /);
+    assert.equal(within(row, (n) => n.props.className === 'mgo-peak-now').length, 0, 'nothing about now');
+    assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-prow-peak')[0]), rule);
+    assert.equal(within(rowOf(page, 'gpt-5'), (n) => n.props.className === 'mgo-prow-peak').length, 0, 'no line for a model without peak hours');
+  }
+});
+
+test('a model with peak hours and no discount: the peak price, marked, in its window; the usual price and the peak line outside', async () => {
+  for (const [lang, rule, mark] of [['zh', PEAK_RULE_ZH, '高峰价'], ['en', PEAK_RULE_EN, 'peak']]) {
+    const inPeak = await open({ lang, answer: host({ pricing: { ...NO_PEAK_DEMO_OFFICIAL, peakNow: PEAK_DEMO_NOW } }) });
+    const row = rowOf(inPeak.page, 'peak-demo');
+    assert.match(textOf(within(row, (n) => n.props.className === 'mgo-now')[0]), new RegExp(`^\\$1 / \\$4 ${mark}$`));
+    assert.equal(within(row, (n) => /mgo-disc |mgo-was|mgo-peak-now/.test(n.props.className ?? '')).length, 0);
+    assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-prow-peak')[0]), rule);
+    const calm = await open({ lang, answer: host({ pricing: NO_PEAK_DEMO_OFFICIAL }) });
+    const quiet = rowOf(calm.page, 'peak-demo');
+    assert.match(textOf(within(quiet, (n) => n.props.className === 'mgo-now')[0]), /^\$0\.5 \/ \$2$/);
+    assert.equal(textOf(within(quiet, (n) => n.props.className === 'mgo-prow-peak')[0]), rule);
+  }
+});
+
+test('the price list: official price struck out, ModelGo price, a badge in its tier, none without a cheaper official price', async () => {
+  const { page } = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }) });
+  const badge = (id) => within(rowOf(page, id), (n) => /mgo-disc /.test(n.props.className ?? ''))[0];
+  assert.match(badge('gpt-5').props.className, /\bblue\b/);
+  assert.match(textOf(badge('gpt-5')), /5 折 省 50%/);
+  assert.match(textOf(rowOf(page, 'gpt-5')), /官方 \$2\.5 \/ \$20/);
+  assert.match(badge('long-context-demo').props.className, /\bteal\b/);
+  assert.match(badge('peak-demo').props.className, /\bband\b/);
+  assert.equal(badge('claude-sonnet-5'), undefined, 'no list entry and no promotion: no badge');
+  assert.doesNotMatch(textOf(rowOf(page, 'claude-sonnet-5')), /官方/, 'and no struck-out price');
+  assert.match(page.text(), /官方价更新于 2026-12-21/);
+  assert.doesNotMatch(page.text(), /专属折扣/);
+  const en = await open({ lang: 'en', answer: host({ pricing: WITH_OFFICIAL }) });
+  assert.match(textOf(rowOf(en.page, 'gpt-5')), /50% off/);
+  assert.match(textOf(rowOf(en.page, 'gpt-5')), /Official \$2\.5 \/ \$20/);
+});
+
+test('"New chat" shows only with the host\'s New Session and model choice; it opens a conversation and sets the model there', async () => {
+  const plain = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }) });
+  assert.equal(button(plain.page, /^用它开会话$/), undefined, 'no host calls: no button');
+  const halfway = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }), session: { selectModel: async () => ({ ok: true }) } });
+  assert.equal(button(halfway.page, /^用它开会话$/), undefined, 'no New Session: no button');
+
+  const started = [];
+  const picked = [];
+  const client = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }), session: { selectModel: async (request) => { picked.push(request); return { ok: true }; } }, workspace: { startSession: (...args) => started.push(args) } });
+  const go = within(rowOf(client.page, 'gpt-5'), (n) => n.type === 'button')[0];
+  assert.equal(go.props['aria-label'], '用 gpt-5 开一个新会话');
+  go.props.onClick();
+  assert.equal(started.length, 1);
+  const dock = client.mount('conversation.input.dock#@model-go/dsh-modelgo-provider/start-model', { sessionId: 'new-1' });
+  await dock.settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(picked)), [{ sessionId: 'new-1', provider: 'modelgo', model: 'gpt-5' }]);
+  assert.match(dock.text(), /新会话已切换到 gpt-5。之后的新会话也会用这个模型，可以在模型选择器里换回。/, 'the default changes too, and it says so');
+  const other = client.mount('conversation.input.dock#@model-go/dsh-modelgo-provider/start-model', { sessionId: 'other' });
+  await other.settle();
+  assert.equal(picked.length, 1, 'applied once, to the conversation just opened');
+
+  const refused = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }), session: { selectModel: async () => ({ ok: false, error: { code: 'session/model-unavailable' } }) }, workspace: { startSession() {} } });
+  within(rowOf(refused.page, 'peak-demo'), (n) => n.type === 'button')[0].props.onClick();
+  const said = refused.mount('conversation.input.dock#@model-go/dsh-modelgo-provider/start-model', { sessionId: 'new-2' });
+  await said.settle();
+  assert.match(said.text(), /没能把新会话切换到 peak-demo，请在模型选择器里手动选择。/);
+});
+
+test('the usage totals say how much was saved against official prices, and how many calls were left out', async () => {
+  const official = (row) => officialCost(OFFICIAL_LIST.models[row.m], row);
+  for (const [lang, line] of [['zh', /比官方价省 \$0\.0220 按 2 次有官方价的调用计；2 次没有官方价，未计入/], ['en', /Saved vs\. official prices \$0\.0220 Over 2 calls with an official price; 2 without one not counted/]]) {
+    const { page } = await openUsage({ lang, answer: usageHost({ usage: USAGE('7d', { official }) }) });
+    assert.match(page.text(), line, lang);
+    const rows = page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''));
+    assert.equal(rows[0].props.className, 'mgo-usage-tiles six', 'six totals lay out as one row of six');
+    assert.equal(rows[0].children.filter(Boolean).length, 6);
+  }
+  const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage: { ...USAGE('7d'), vsOfficial: undefined } }) });
+  assert.equal(page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''))[0].props.className, 'mgo-usage-tiles', 'five totals (no official comparison) keep the fitting grid');
+});
+
+test('the glass strings exist in both languages', () => {
+  const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  const keys = (name) => [...source.match(new RegExp(`Object\\.assign\\(${name}, \\{\\n([\\s\\S]*?)\\n    \\}\\);`))[1].matchAll(/^ {6}(\w+):/gm)].map((m) => m[1]);
+  assert.ok(keys('ZH').length >= 10);
+  assert.deepEqual(keys('ZH'), keys('EN'));
 });

@@ -12,13 +12,20 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-当前版本 **0.7.0** · 适配 **DSH 0.2.1 – 0.3.x** · 本版新增：用量看板可自选日期、统计每次调用的耗时；输入框上方的高峰省钱提示
+当前版本 **0.8.0** · 适配 **DSH 0.2.1 – 0.3.x** · 本版新增：左侧栏的 ModelGo 页面（常驻的密钥和连接状态，用量 / 模型 / 生图 / 价格 / 自检五个页签）；会话顶部的 ModelGo 页签；价格页显示相对厂商官方价的折扣；模型和生图开关即时保存；玻璃质感界面
 
 **中文** | [English](README.md)
 
 </div>
 
-[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）的 [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 模型提供商插件：把 ModelGo 的模型接入 DSH 的模型选择器。装好、填 Key，就能在对话里选用。
+<div>
+<a href="https://modelgo.ai/?utm_source=dsh-market&amp;utm_medium=sponsorship&amp;utm_content=market_first_plugin&amp;campaign_id=dsh-market&amp;ad_group_id=market_first_plugin"><picture>
+<source media="(prefers-reduced-motion: reduce)" srcset="docs/images/sponsors/modelgo-zh.webp" />
+<img src="docs/images/sponsors/modelgo-zh-motion.webp" width="100%" alt="ModelGo 企业级大模型 API 服务 · DeepSeek V4.1 Flash (12.14) 5 折" />
+</picture></a>
+</div>
+
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（dsh）的 [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 模型提供商插件：把 ModelGo 的模型接入 DSH 的模型选择器。装好、填 Key，就能在对话里选用。ModelGo 兼容 OpenAI、Anthropic、Google Gemini 等多种协议，见[支持的协议](#modelgo-支持的协议)。
 
 ## 安装
 
@@ -27,7 +34,7 @@
 命令行：
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.7.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.8.0
 ```
 
 其他 profile 把 `web` 换成 `tui` 或 `headless`。
@@ -41,8 +48,8 @@ dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.7.0
 
 安装后只需要这一步：
 
-1. 打开**插件 → [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin)**。
-2. 在页面顶部粘贴 API 密钥，点**验证并保存**。密钥以 `mgk_` 开头，在 [modelgo.ai](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 的控制台创建。
+1. 点左侧栏的 **ModelGo**（也可以从**插件 → [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin)** 进入，是同一个页面）。还没有密钥时，页面打开在**开始使用**页签。
+2. 粘贴 API 密钥，点**验证并保存**。密钥以 `mgk_` 开头，在 [modelgo.ai](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 的控制台创建。
 3. 回到对话框，点输入框右下角的模型名称，选择 ModelGo 这一组里的模型。不需要重启。
 
 <table>
@@ -50,7 +57,7 @@ dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.7.0
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-key-zh-dark.png">
-  <img alt="插件 → ModelGo 页面顶部：「粘贴密钥，开始使用」，API 密钥输入框还是空的，右边是「验证并保存」按钮；下面是模型、生图、自检三个页签" src="docs/images/screenshot-key-zh-light.png" width="100%">
+  <img alt="左侧栏 ModelGo 页面的「开始使用」页签：顶部写着“一个密钥，用上各家模型”，正在用的密钥未设置；下面一行横幅：一个 Key 用 100+ 模型、兼容 OpenAI · Anthropic · Gemini 等协议、SLA 99.5%、最高省 70%（相对厂商官方价）；页签依次是开始使用、用量、模型、生图、价格、自检；「粘贴密钥，开始使用」的三步说明、API 密钥输入框和「验证并保存」按钮" src="docs/images/screenshot-key-zh-light.png" width="100%">
 </picture>
 <br><sub>② 在这里粘贴 Key，点「验证并保存」（图为粘贴 Key 之前的界面）</sub>
 </td>
@@ -79,10 +86,11 @@ export MODELGO_API_KEY=mgk_...
 | 你想做什么 | 插件怎么做 |
 |---|---|
 | **在 DSH 里用 ModelGo 的模型** | 在模型选择器里加一组 ModelGo，列出你的密钥能用的对话模型。 |
-| **让选择器只显示常用模型** | 在**插件 → ModelGo** 的**模型**页签里，模型按厂商分组，可以逐个或整组打开、关闭，可以搜索、按推荐 / 可看图 / 已隐藏筛选，也可以改显示名称或一键只留推荐。改完点**保存**才生效（**恢复默认**也一样），不想要了点**放弃**。站点新上的模型可以自动显示，也可以等你打开。 |
+| **知道正在用哪个 Key、连没连上** | 左侧栏 **ModelGo** 页面的顶部常驻显示正在用的密钥（只露开头和末尾几位，如 `mgk_ab…a3f9`）、连接状态，以及**更换密钥**和**控制台**。切到哪个页签都在。 |
+| **让选择器只显示常用模型** | 在**插件 → ModelGo** 的**模型**页签里，模型按厂商分组，可以逐个或整组打开、关闭，可以搜索、按推荐 / 可看图 / 已隐藏筛选，也可以改显示名称或一键只留推荐。每次改动立即生效并保存，**恢复默认**也一样。站点新上的模型可以自动显示，也可以等你打开。 |
 | **弄清模型为什么用不了** | 在**自检**页签点**开始自检**，依次检查 DSH 版本、网络、密钥、模型列表、协议和生图工具，并告诉你下一步怎么做。自检不调用模型，不产生费用。 |
 | **在对话里生成图片** | 在**生图**页签打开生图、选好生图模型，直接在对话里说要画什么。图片显示在回复下方，并保存在本机。默认关闭，**每张图都会扣费**。 |
-| **知道每次调用大概花多少钱** | ModelGo 回答的每一轮下方显示本轮和会话累计的估算费用，点**明细**看每次调用的用量和费用。左侧栏的 **ModelGo 用量** 按天、模型、厂商、项目和会话汇总用量与估算费用。**费用**页签列出币种、价格来源、分档与高峰时段，以及没有价格的模型。金额按官网标价估算，不是实际账单；实际以 ModelGo 账单为准。 |
+| **知道每次调用大概花多少钱** | ModelGo 回答的每一轮下方显示本轮和会话累计的估算费用，点**明细**看每次调用的用量和费用。左侧栏 **ModelGo** 页面的**用量**页签按天、模型、厂商、项目和会话汇总用量与估算费用；每个会话顶部的 **ModelGo** 页签只看这个会话：花了多少、每轮多少、用了哪些模型。**价格**页签列出每个模型的单价、相对厂商官方价的折扣、分档与高峰时段，以及没有价格的模型，每个模型可以一键**用它开会话**。金额按官网标价估算，不是实际账单；实际以 ModelGo 账单为准。 |
 | **反馈问题** | 点**复制诊断信息**，得到版本、数量和错误代码，可以直接贴进 issue，其中不含密钥。 |
 
 <table>
@@ -90,7 +98,7 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-models-zh-dark.png">
-  <img alt="插件页：顶部显示连接正常、选择器里显示 70 / 74 个模型、生图未开启；模型页签里有搜索框和筛选，Claude 一组展开，每个模型一个开关，带「推荐」标记" src="docs/images/screenshot-models-zh-light.png" width="100%">
+  <img alt="ModelGo 页面：顶部显示打码的密钥 mgk_sm…0001、连接正常、选择器里显示 2 / 2 个模型、生图未开启；模型页签有搜索框和全部、可看图、已隐藏三个筛选，Claude 一组展开，每个模型一个开关，旁边是单价和上下文长度；下面选择站点新上的模型自动显示还是先不显示" src="docs/images/screenshot-models-zh-light.png" width="100%">
 </picture>
 <br><sub>按厂商分组，选择要显示的模型，也可以改名</sub>
 </td>
@@ -130,20 +138,24 @@ export MODELGO_API_KEY=mgk_...
 
 <img alt="claude-opus-5.5 回答的两轮对话。每轮下方显示 ModelGo 估算：本轮 $0.0494，会话累计先是 $0.0494、再是 $0.0988；第二轮展开了明细：输入 6,200、缓存读 18,400、输出 1,350、$0.0494，下面注明金额按官网标价估算，不是实际账单" src="docs/images/screenshot-cost-turn-zh.png" width="100%">
 
-<img alt="费用页签：标价估算的提示，币种 USD，有价格的模型 10 / 10，价格的读取时间，价格来源为 ModelGo 官网价格目录（链接到官网价格页）；gpt-6.3-astra、qwen3.6-plus 按上下文分档，deepseek-flash 的高峰时段按北京时间周一至周五生效，高峰价 $0.1492 / $0.597，是基础价的 2 倍；以及算法说明" src="docs/images/screenshot-cost-tab-zh.png" width="100%">
+<img alt="价格页签：标价估算的提示，币种 USD、有价格的模型 2 / 2、更新时间和价格来源；各模型价格列出划线的官方价和 ModelGo 价，gpt-5 旁是「5 折 省 50%」的折扣标识，每个模型带「用它开会话」按钮；下面是算法说明" src="docs/images/screenshot-cost-tab-zh.png" width="100%">
 
 DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没有费用字段），所以费用由插件自己算：
 
 - **价格**从站点的公开模型目录读取，不带 Key，缓存 6 小时并保存在本地；读不到时沿用上次的价格，从没读到过的模型不显示估算，不影响对话。
 - **算法**是接口返回的用量 × 官网标价（每百万 token），输入、缓存读、缓存写、输出分别计价。按上下文长度分档的模型，整次调用按提示词（输入 + 缓存读 + 缓存写）所在的档计价；有高峰时段的模型，按调用开始的时刻、以目录给出的时区判断，高峰价是基础价（输入、输出、缓存读、缓存写）× 目录给出的倍率。目录标明星期时按它；没有标明时，**高峰时段只在周一到周五生效**，法定节假日不单独处理。
 - **不估算**按次计费的模型和图片、视频、语音等不按 token 计费的模型，包括生图工具。
-- 估算显示在对话里每轮的下方、左侧栏的 **ModelGo 用量** 看板，以及插件页的**费用**页签；模型页签里每个模型旁显示输入 / 输出单价。
+- 估算显示在对话里每轮的下方、会话顶部的 **ModelGo** 页签、左侧栏 **ModelGo** 页面的**用量**页签，以及**价格**页签；模型页签里每个模型旁显示输入 / 输出单价。
+- **折扣**：价格页签里每个模型旁的折扣标识 = ModelGo 实际价 ÷ 厂商官方价，按输入和输出里省得少的一边算、向上取整，按平时价算。有高峰时段的模型在这一行下面用一行小字写明高峰时段和倍率（例如“工作日 09:00–12:00、14:00–18:00 高峰 ×2”）；正在高峰时另外写出此刻的价格，折扣和划线官方价照常显示。官方价取 ModelGo 价格目录里划掉的折前标价（发版前用 `scripts/official-prices.mjs` 和厂商公开价核对过）；没有官方价、或不比官方价便宜的模型不显示折扣，不做推测。
+- 在价格页签点**用它开会话**，会新开一个会话并切到这个模型。DSH 会把它记成默认模型，**之后的新会话也会用它**，可以在模型选择器里换回。
 
-#### ModelGo 用量看板
+#### 用量看板
 
-点左侧栏的 **ModelGo 用量**，打开本机经 ModelGo 发出的全部调用的汇总：
+点左侧栏的 **ModelGo**，已经填好密钥时默认打开**用量**页签，是本机经 ModelGo 发出的全部调用的汇总。还没有记录时，看板照样显示、数字都是 0，顶部有一行说明和**新建会话**按钮：
 
-<img alt="ModelGo 用量看板（近 7 天）：顶部是估算费用、Token、会话数、缓存命中和缓存省下的钱；下面是按天的用量柱状图和近 13 周的活跃度方格；耗时区块列出首字延迟、总耗时、输出速度、失败率和按模型比较；按厂商和按模型的费用占比，每项带厂商图标；分档与高峰价；按项目和按会话的汇总；最近调用表列出时间、模型、各类 token、首字延迟和总耗时、估算费用以及命中的分档或高峰时段" src="docs/images/screenshot-usage-zh.png" width="100%">
+<img alt="还没有记录时的用量页签：一行“发一条消息试试”的说明和「新建会话」按钮，下面的看板数字都是 0" src="docs/images/screenshot-usage-empty-zh.png" width="100%">
+
+<img alt="ModelGo 页面的用量页签（近 7 天）：顶部是估算费用、Token、会话、缓存命中、缓存省下和比官方价省；下面是按天的用量柱状图、近 13 周的活跃度方格，以及耗时区块" src="docs/images/screenshot-usage-zh.png" width="100%">
 
 - **范围**：今天、近 7 天、近 30 天、全部，或**自选**起止日期（两头都算；只选一天时按小时显示）。只能选近 90 天，因为更早的记录已经删除，日期下方会写明。所有区块都按所选范围算。
 - **总览**：估算费用、Token（输入 / 输出 / 缓存读 / 缓存写）、会话数和调用次数、缓存命中率，以及缓存省下的钱（缓存读按缓存价而不是输入价计费的差额）。
@@ -153,13 +165,19 @@ DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没
 - **按项目**、**按会话**：会话显示 DSH 里的标题，项目取会话所在的文件夹；没有标题或已删除的会话显示为“未命名会话”和时间。
 - **耗时**：首字延迟的平均值、P50 和 P95，平均总耗时，输出速度（首字之后每秒输出的 token），失败率（自己中断的不算失败）；再按模型并排列出首字延迟和输出速度，最快的在前。耗时是本机到 ModelGo 的端到端时间，包含网络。0.7.0 之前的记录没有耗时，不计入这些数字。
 - **最近调用**：时间、模型、各类 token、首字延迟 / 总耗时（以及“出错”或“中断”）、估算费用，以及命中的分档或高峰时段。
-- 右上角的**价格表**打开费用页签，看每个模型的单价和规则。
+- 每个模型的单价和规则在旁边的**价格**页签。
 
 <img alt="ModelGo 用量看板的自选范围：选中“自选”，有开始日期和结束日期两个输入框，下方说明只能选近 90 天、更早的记录已经删除；汇总和柱状图按所选日期计算" src="docs/images/screenshot-usage-range-zh.png" width="100%">
 
 <img alt="耗时区块：首字延迟（平均、P50、P95）、平均总耗时、输出速度和失败率；下面按模型比较首字 P50、平均首字、输出速度、失败率和调用次数，最快的在前；右上角说明耗时是端到端时间、包含网络" src="docs/images/screenshot-usage-timing-zh.png" width="100%">
 
-记录只保存在本机的 `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`（文件权限 `600`），每次调用一行，只有时间、会话 ID、模型、各类 token 数、估算费用，以及 0.7.0 起的耗时：到首个输出的毫秒数、到结束的毫秒数、是否出错或中断，出错只记类别（如 `RATE_LIMIT`）。**不记对话内容、不记报错原文，也不记密钥**。出错的调用即使没有返回 token 数也会记一条，失败率才算得准。保留最近 90 天、最多 5 万条，超出的自动删除；看板底部的**清空记录**会删除整个文件。`pricing.enabled` 关闭时不记录，左侧栏也不显示入口；不支持插件侧栏入口的 DSH 版本上不会出现。
+#### 会话顶部的 ModelGo 页签
+
+每个会话顶部、“对话”旁边有一个 **ModelGo** 页签，只看这个会话：估算费用、Token、调用次数、缓存命中、首字延迟和总耗时，每一轮的费用（按“对话”页签已加载的轮次），以及用到的模型。右上角的**设置**打开左侧栏的 ModelGo 页面。只在费用估算打开时出现。
+
+<img alt="会话顶部「对话」「轨迹」旁边的 ModelGo 页签：本会话估算花费、Token、调用、缓存命中和平均首字；下面是每轮花费和用到的模型" src="docs/images/screenshot-session-zh.png" width="100%">
+
+记录只保存在本机的 `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`（文件权限 `600`），每次调用一行，只有时间、会话 ID、模型、各类 token 数、估算费用，以及 0.7.0 起的耗时：到首个输出的毫秒数、到结束的毫秒数、是否出错或中断，出错只记类别（如 `RATE_LIMIT`）。**不记对话内容、不记报错原文，也不记密钥**。出错的调用即使没有返回 token 数也会记一条，失败率才算得准。保留最近 90 天、最多 5 万条，超出的自动删除；看板底部的**清空记录**会删除整个文件。`pricing.enabled` 关闭时不记录：左侧栏的 ModelGo 页面照常显示（密钥、模型、生图、自检都在），用量页签会说明估算已关闭，会话顶部的 ModelGo 页签不出现；不支持插件侧栏入口的 DSH 版本上不会出现。
 
 #### 高峰省钱提示
 
@@ -179,12 +197,44 @@ DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没
 </picture>
 
 - **模型列表来自站点。** 用你的密钥读取 `GET /v1/models`，默认显示这把密钥能用的全部对话模型。列表缓存 10 分钟，并保存在本地，重启后立刻可用。
-- **每个模型走站点为它开放的协议。** Claude 模型走 `/v1/messages`，其他对话模型走 `/v1/chat/completions`，以站点的 `GET /v1/models/{model}/endpoints` 为准。生图工具使用站点为所选生图模型开放的图片协议。
+- **每个模型走站点为它开放的协议。** Claude 模型走 `/v1/messages`，其他对话模型走 `/v1/chat/completions`，只开放 Responses 的模型走 `/v1/responses`，以站点的 `GET /v1/models/{model}/endpoints` 为准。生图工具使用站点为所选生图模型开放的图片协议。
 - **上下文窗口和图片输入**取自站点为每个模型发布的信息。
 - **思考档位**按 [`data/model-profiles.json`](data/model-profiles.json) 提供，每个档位都用真实的工具调用验证过。不选档位时按模型厂商的默认行为运行，插件不会自己加思考开关。
 - **流式输出、工具调用和思考回放**由 DSH 自带的 pi-ai 适配器处理，行为与内置提供商一致。
 
 向量、视频、音频模型不会列出。图片模型不出现在选择器里，只供生图工具使用。
+
+### ModelGo 支持的协议
+
+ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 `https://api.modelgo.ai` 目前开放的接口，每个模型开放哪几种，以 `GET /v1/models/{model}/endpoints` 或官网模型页为准。
+
+| 协议 | 接口路径 | 适用模型 |
+|---|---|---|
+| **OpenAI Chat Completions** | `POST /v1/chat/completions` | 对话模型 |
+| **OpenAI Responses** | `POST /v1/responses` | 对话模型 |
+| **Anthropic Messages** | `POST /v1/messages`；计 token：`POST /v1/messages/count_tokens` | 对话模型 |
+| **Google Gemini API**（generateContent / streamGenerateContent） | `POST /v1beta/models/{model}:generateContent`、`POST /v1beta/models/{model}:streamGenerateContent`；`POST /v1beta/interactions` | Gemini 系列 |
+| OpenAI Embeddings | `POST /v1/embeddings` | 向量模型 |
+| OpenAI Images（生成、编辑） | `POST /v1/images/generations`、`POST /v1/images/edits` | 生图模型 |
+| OpenAI 语音合成 | `POST /v1/audio/speech` | 语音模型 |
+| Rerank | `POST /v1/rerank` | 重排模型 |
+| OpenAI 风格视频任务接口 | 创建 `POST /v1/video/generations`，查询 `GET /v1/videos/{task_id}` | 视频模型 |
+| 模型列表 | `GET /v1/models` | — |
+
+厂商原生接口：
+
+| 协议 | 接口路径 | 适用模型 |
+|---|---|---|
+| 火山方舟视频生成任务接口 | `POST /v1/content_generation/tasks`（方舟写法 `POST /api/v3/contents/generations/tasks` 也可以） | Seedance 等视频模型 |
+| 火山方舟 Seedream 图片生成 | `POST /api/v3/images/generations` | Seedream 图片模型 |
+| 阿里云百炼（DashScope）万相视频生成 | `POST /api/v1/services/aigc/video-generation/video-synthesis` | 万相视频模型 |
+| 百炼 Qwen-Omni-Realtime（WebSocket） | `/api-ws/v1/realtime` | 实时语音模型 |
+| MiniMax 语音合成 T2A v2 | `POST /minimax/v1/t2a_v2` | MiniMax 语音模型 |
+| TypeSafe System One | `POST /v1/systemone` | 特定模型 |
+
+鉴权头 `Authorization: Bearer`、`x-api-key`、`x-goog-api-key` 都可以。Gemini API 只提供表里列出的接口。
+
+插件在 DSH 对话里用前三种对话协议，生图工具用 OpenAI Images 生成接口；其余接口可以用你自己的 SDK 或代码直接调用。
 
 ## 设计原则
 
@@ -192,7 +242,7 @@ DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没
 |---|---|
 | **不改写内容** | 提示词、工具调用和回答原样交给 DSH 自带的 pi-ai 适配器，插件不修改它们，也不会换掉你选的模型。只有打开生图工具后，DSH 才会把这个工具一并提供给模型。 |
 | **Key 只存在 DSH 凭据库** | 界面里保存的 Key 只写进 DSH 凭据库，不写配置文件、不再显示；报错信息里的 Key 会被替换成 `mgk_<redacted>`，自检的诊断信息里也没有 Key。用环境变量 `MODELGO_API_KEY` 时，Key 留在你自己的环境里。 |
-| **协议原样转发** | 站点为模型开放什么协议就用什么：Claude 走 Anthropic Messages，其他对话模型走 OpenAI Chat Completions，生图模型走图片协议。插件不在协议之间互相转换。 |
+| **协议原样转发** | 站点为模型开放什么协议就用什么：Claude 走 Anthropic Messages，其他对话模型走 OpenAI Chat Completions，只开放 Responses 的走 OpenAI Responses，生图模型走图片协议。插件不在协议之间互相转换。 |
 
 ## 已知边界
 
@@ -217,7 +267,8 @@ DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没
   - `POST /v1/images/generations` 或 `POST /v1/modelgo/images`：生成图片，只在打开生图工具、并且模型调用它时才会发出。
 
   一键自检只用前两个。
-- **请求里带什么。** Key（作为鉴权头）、DSH 自带的 `User-Agent`，以及你在 `sites.modelgo.headers` 里加的头。对话内容会发给 ModelGo，再由 ModelGo 转给上游模型服务。生图请求只带模型写的图片描述和尺寸等参数，不带对话内容。
+- **请求里带什么。** Key（作为鉴权头）、DSH 自带的 `User-Agent`、标明本插件的 `X-ModelGo-Client` 头，以及你在 `sites.modelgo.headers` 里加的头。对话内容会发给 ModelGo，再由 ModelGo 转给上游模型服务。生图请求只带模型写的图片描述和尺寸等参数，不带对话内容。
+- **`X-ModelGo-Client` 头。** 用来让 ModelGo 认出这次调用来自本插件。内容是插件版本、DSH 版本，以及是哪个 DSH 应用发出的（`desktop`、`web`、`headless` 等），例如 `dsh-modelgo-provider/0.8.0 (dsh/0.3.0-rc.4; desktop)`。读不到的部分直接省略；你自己起名的 profile 不会发出去。里面没有任何个人信息：不含 Key、账户、对话、文件路径或设备信息。只在发往 ModelGo 地址（`*.modelgo.ai`）的上述网关请求里带；价格目录、生图结果的下载链接，以及 `baseURL` 改到别处时都不带。
 - **本机存了什么。** 都在 `~/.dsh` 下（设置了 `DSH_HOME` 时在它下面）：
   - `plugin-data/dsh-modelgo-provider/models-modelgo.json`，文件权限 `600`：模型列表和 Key 的单向摘要（用来判断缓存是否属于当前 Key），没有 Key 本身；
   - `plugin-data/dsh-modelgo-provider/prices-modelgo.json`，文件权限 `600`：官网价格目录的副本；
@@ -252,7 +303,7 @@ DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没
 | `sites.modelgo.picker` | 显示全部 | 选择器里显示其中哪些模型，以及显示名称；由插件页写入 |
 | `imageTool.enabled` | `false` | 是否提供生图工具，每张图都会扣费 |
 | `imageTool.model` | 无 | 生图模型；不填则不提供工具 |
-| `pricing.enabled` | `true` | 是否读取官网价格、估算每次调用的费用并记录用量（关闭后不显示 ModelGo 用量） |
+| `pricing.enabled` | `true` | 是否读取官网价格、估算每次调用的费用并记录用量（关闭后用量页签不记录，会话顶部的 ModelGo 页签不显示） |
 | `peakHint.enabled` | `true` | 是否在输入框上方显示高峰省钱提示（`pricing.enabled` 关闭时也不显示） |
 | `pricing.catalogURL` | 按站点 | 价格目录地址；不填时按站点地址选择 |
 | `catalogTtlMs` | `600000` | 模型列表的缓存时长 |
@@ -285,10 +336,15 @@ npm test                 # 单元测试，不联网
 npm run smoke:e2e        # 真实 dsh + 本地模拟网关：两种对话协议和生图工具
 npm run smoke:live       # 用环境变量里的密钥对真实站点做只读检查
 node scripts/mock-gateway.mjs   # 单独启动模拟网关，手动试密钥输入框
+node scripts/official-prices.mjs   # 手动核对价格目录的折前标价和厂商公开价，只读不写
 ```
+
+`scripts/official-prices.mjs` 是发版前手动跑的核对工具，不在 CI 里，也没有定时任务。它从 models.dev 和 LiteLLM 读厂商公开价，和 ModelGo 价格目录对比后打印结果；加 `--write` 会更新 `data/official-prices.json`。比目录高的补充价还没有逐个和厂商官网核实，`--write` 只把它们写进 `scripts/official-prices-pending.json`（插件不读、不进安装包），核实后再用 `--with-supplements` 写进发布的清单。连不上 IPv6 时先设 `NODE_OPTIONS=--network-family-autoselection-attempt-timeout=500`。
 
 `smoke:e2e` 需要 `PATH` 里有 `dsh`（或设置 `DSH_BIN`）。它把打包产物装进隔离的 `DSH_HOME`，不使用真实密钥。
 
 ## 许可证
 
 MIT
+
+顶部横幅图片来自 [d-dev0101/open-sea-skin](https://github.com/d-dev0101/open-sea-skin) 的 `docs/sponsors/`（MIT），原样使用。
