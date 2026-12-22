@@ -153,7 +153,6 @@ window.__ModuleLoader__.load({
       setupSteps: ['在 ModelGo 控制台创建一个 API 密钥（以 mgk_ 开头）。', '粘贴到下面，点“验证并保存”。', '回到对话，在模型选择器里选 ModelGo 的模型。'],
       promo: ['一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%', '最高省 70%（相对厂商官方价）'],
       promoLabel: 'ModelGo 的优势',
-      promoClose: '关闭，14 天内不再显示',
       loading: '正在读取…',
       retry: '重试',
       needKey: '保存 API 密钥后可用。',
@@ -196,21 +195,15 @@ window.__ModuleLoader__.load({
       newShowHint: '站点上新后，直接出现在选择器里。',
       newHide: '先不显示',
       newHideHint: '留在这个列表里，等你打开后才出现。',
-      freshLabel: '新上线的模型',
-      freshTitle: (n) => `新上线 ${n} 个模型`,
-      freshSome: (ids) => `${ids.join('、')} 等`,
-      freshAll: '查看全部',
-      freshClose: '关闭，这批模型不再提示',
       freshTag: '新',
       freshTagHint: 'ModelGo 最近上线的模型',
       filterFresh: '新上线',
       freshImage: '去生图页',
       freshImagesLine: (n, ids) => `另有 ${n} 个新上线的生图模型：${ids.join('、')}`,
-      freshImageLabel: (id) => `到生图页选用 ${id}`,
       freshMark: (n) => `新 ${n}`,
       freshMarkLabel: (n) => `${n} 个新上线的模型`,
-      freshSetting: '新模型上线提示',
-      freshSettingHint: 'ModelGo 上线新模型时，在这个页面顶部提示，并在侧栏 ModelGo 旁标出数量。关掉后，“新”标识和“新上线”筛选仍然保留。',
+      freshSetting: '侧栏新模型数量',
+      freshSettingHint: 'ModelGo 上线新模型时，在侧栏 ModelGo 旁标出数量，打开模型页签后数量消失。关掉后，“新”标识和“新上线”筛选仍然保留。',
       allHidden: '所有模型都关掉了，选择器里不会出现 ModelGo。',
       reset: '恢复默认',
 
@@ -457,7 +450,6 @@ window.__ModuleLoader__.load({
       setupSteps: ['Create an API key in the ModelGo console (it starts with mgk_).', 'Paste it below and choose “Verify and save”.', 'Back in a conversation, pick a ModelGo model in the model picker.'],
       promo: ['100+ models with one key', 'OpenAI, Anthropic, Gemini & more APIs', '99.5% SLA', 'Save up to 70% (vs. vendors\' official prices)'],
       promoLabel: 'Why ModelGo',
-      promoClose: 'Close; hidden for 14 days',
       loading: 'Loading…',
       retry: 'Try again',
       needKey: 'Available once an API key is saved.',
@@ -500,21 +492,15 @@ window.__ModuleLoader__.load({
       newShowHint: 'They appear in the picker right away.',
       newHide: 'Keep hidden',
       newHideHint: 'They wait in this list until you turn them on.',
-      freshLabel: 'Newly launched models',
-      freshTitle: (n) => `${n} new model${n === 1 ? '' : 's'} on ModelGo`,
-      freshSome: (ids) => `${ids.join(', ')} and more`,
-      freshAll: 'See all',
-      freshClose: 'Close; these models won\'t be announced again',
       freshTag: 'New',
       freshTagHint: 'Recently launched on ModelGo',
       filterFresh: 'New',
       freshImage: 'Images tab',
       freshImagesLine: (n, ids) => `Also ${n} new image model${n === 1 ? '' : 's'}: ${ids.join(', ')}`,
-      freshImageLabel: (id) => `Pick ${id} on the Images tab`,
       freshMark: (n) => `${n} new`,
       freshMarkLabel: (n) => `${n} newly launched model${n === 1 ? '' : 's'}`,
-      freshSetting: 'New-model notice',
-      freshSettingHint: 'When ModelGo launches a model, say so at the top of this page and show a count beside ModelGo in the sidebar. With it off, the "New" tags and filter stay.',
+      freshSetting: 'New-model count in the sidebar',
+      freshSettingHint: 'When ModelGo launches models, show how many beside ModelGo in the sidebar; opening the Models tab clears the count. With it off, the "New" tags and filter stay.',
       allHidden: 'Every model is off, so ModelGo does not appear in the picker.',
       reset: 'Restore defaults',
 
@@ -870,6 +856,7 @@ window.__ModuleLoader__.load({
       .mgo-back{align-self:flex-start}
       .mgo-usage-head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
       .mgo-usage-head h2{margin:0}
+      .mgo-usage-head>.mgo-grow{min-width:240px}
       .mgo-usage-hero{padding:16px}
       .mgo-peak{display:flex;align-items:flex-start;gap:10px;margin:0 0 8px;padding:8px 10px 8px 12px;border:1px solid color-mix(in srgb,var(--mgo-blue) 28%,var(--mgo-line));border-radius:12px;background:color-mix(in srgb,var(--mgo-blue-soft) 55%,var(--mgo-card));color:var(--mgo-ink);font-size:12.5px;line-height:1.5}
       .mgo-peak p{margin:0}
@@ -1002,18 +989,11 @@ window.__ModuleLoader__.load({
       .mgo-keyval small{font-family:inherit}
       .mgo-setup{display:flex;flex-direction:column;gap:10px;padding:18px 20px;border-color:var(--mgo-line);background:var(--mgo-card)}
       .mgo-page .mgo-steps{display:flex;flex-direction:column;gap:4px;padding-left:20px;list-style:decimal;color:var(--mgo-ink2)}
-      .mgo-promo{display:flex;align-items:center;gap:8px;min-height:34px;padding:4px 6px 4px 14px;border:1px solid rgba(36,75,255,.18);border-radius:10px;background:linear-gradient(90deg,rgba(5,50,255,.08),rgba(46,124,225,.07) 40%,rgba(26,180,159,.07) 75%,rgba(15,204,107,.08));color:var(--mgo-ink2);font-size:12px}
+      .mgo-promo{display:flex;align-items:center;gap:8px;min-height:34px;padding:6px 14px;border:1px solid rgba(36,75,255,.18);border-radius:10px;background:linear-gradient(90deg,rgba(5,50,255,.08),rgba(46,124,225,.07) 40%,rgba(26,180,159,.07) 75%,rgba(15,204,107,.08));color:var(--mgo-ink2);font-size:12px}
       body[data-ds-dark-theme] .mgo-promo{border-color:rgba(36,75,255,.35);background:linear-gradient(90deg,rgba(5,50,255,.18),rgba(46,124,225,.12) 40%,rgba(26,180,159,.12) 75%,rgba(15,204,107,.14))}
       .mgo-page .mgo-promo ul{display:flex;flex-wrap:wrap;gap:4px 18px}
       .mgo-promo li{display:flex;align-items:center;gap:6px}
       .mgo-promo li::before{content:"";width:6px;height:6px;border-radius:50%;background:linear-gradient(135deg,#0532FF,#2593CC,#19D07A)}
-      .mgo-promo-close{flex:none;width:24px;height:24px;border:0;border-radius:6px;background:none;color:var(--mgo-ink3);font:inherit;font-size:16px;line-height:1;cursor:pointer}
-      .mgo-promo-close:hover{background:var(--mgo-hover);color:var(--mgo-ink)}
-      .mgo-promo-close:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:1px}
-      .mgo-fresh-body{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;min-width:0;padding:2px 0}
-      .mgo-fresh-title{font-weight:600;color:var(--mgo-ink)}
-      .mgo-fresh-item{display:inline-flex;align-items:center;gap:2px;min-width:0}
-      .mgo-fresh-id{color:var(--mgo-ink);font-weight:500;overflow-wrap:anywhere}
       .mgo-page .mgo-fresh-go{height:24px;padding:0 7px;color:var(--mgo-blue-text)}
       .mgo-pick .mgo-tag-new{display:inline-block;margin-left:8px;vertical-align:1px}
       .mgo-fresh-mark{flex:none;display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:99px;font-size:11px;font-weight:500;line-height:1;color:#fff;background:var(--mgo-blue,#2f5bff);white-space:nowrap}
@@ -2055,14 +2035,10 @@ window.__ModuleLoader__.load({
       ];
     }
 
-    function ModelsPanel({ t, models, prices, fresh: freshValue, want, call, onImages }) {
+    function ModelsPanel({ t, models, prices, fresh: freshValue, call, onImages }) {
       const { state, data, draft, edit, locked, message } = models;
       const [query, setQuery] = useState('');
       const [filter, setFilter] = useState('all');
-      // "See all" on the new-model notice opens this tab on its filter.
-      // It shows that batch exactly (the "New" tag can cover more), with the search cleared.
-      const [batchIds, setBatchIds] = useState(undefined);
-      useEffect(() => { if (want?.filter) { setFilter(want.filter); setBatchIds(want.ids ? new Set(want.ids) : undefined); setQuery(''); setFolded({}); } }, [want?.n]);
       const [noticeMessage, setNoticeMessage] = useState(undefined);
       // Biggest discount first: one list across the series.
       const [byDiscount, setByDiscount] = useState(false);
@@ -2071,8 +2047,8 @@ window.__ModuleLoader__.load({
       const [unfolded, setUnfolded] = useState(undefined);
       const [folded, setFolded] = useState({});
       const [hiddenAt, setHiddenAt] = useState(undefined);
-      // The image models of the batch live on the Images tab; under "New" they are named here, so the count matches the notice.
-      const freshImages = (Array.isArray(freshValue?.recent) ? freshValue.recent : []).filter((m) => m.image && (!batchIds || batchIds.has(m.id)));
+      // Image models tagged new live on the Images tab; under "New" they are named here, since the list cannot show them.
+      const freshImages = freshRecent(freshValue).filter((m) => m.image);
       const imagesLine = filter === 'fresh' && freshImages.length ? h('p', { key: 'fresh-images', className: 'mgo-notice mgo-fresh-images', role: 'status' },
         h('span', { className: 'mgo-grow' }, t.freshImagesLine(freshImages.length, freshImages.map((m) => m.id))),
         onImages ? h('button', { type: 'button', className: 'mgo-btn quiet mgo-fresh-go', onClick: onImages }, t.freshImage) : null) : null;
@@ -2094,7 +2070,7 @@ window.__ModuleLoader__.load({
       const passes = {
         all: () => true,
         recommended: (m) => m.recommended,
-        fresh: (m) => (batchIds ?? newIds).has(m.id),
+        fresh: (m) => newIds.has(m.id),
         vision: (m) => m.image,
         discount: (m) => Boolean(discountOf(m)),
         // A model turned on here stays in sight until the filter is picked again.
@@ -2114,7 +2090,7 @@ window.__ModuleLoader__.load({
         return { shown };
       });
       const look = (set) => (value) => { set(value); setFolded({}); };
-      const pill = (value, label) => h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': filter === value, onClick: () => { setHiddenAt(new Set(data.models.filter((m) => !draft.shown.has(m.id)).map((m) => m.id))); setBatchIds(undefined); look(setFilter)(value); } }, label);
+      const pill = (value, label) => h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': filter === value, onClick: () => { setHiddenAt(new Set(data.models.filter((m) => !draft.shown.has(m.id)).map((m) => m.id))); look(setFilter)(value); } }, label);
       const bulk = (label, onClick, more = {}) => h('button', { type: 'button', className: 'mgo-btn quiet', disabled: locked || !found.length, onClick, ...more }, label);
 
       const group = ({ family, models: mine }) => {
@@ -2384,20 +2360,13 @@ window.__ModuleLoader__.load({
         h(ConsoleLink, { t, className: 'mgo-link' }, t.getKey));
     }
 
-    /** The long-standing reasons to use ModelGo, under the top block. Closed, it stays away for 14 days. */
-    const PROMO_STORE = 'modelgo.promo';
-    const PROMO_QUIET = 14 * 24 * 60 * 60 * 1000;
-    const promoClosedAt = () => { try { return Number(globalThis.localStorage?.getItem(PROMO_STORE)) || 0; } catch { return 0; } };
+    /**
+     * The long-standing reasons to use ModelGo, under the top block. Always there: it has no close button,
+     * and what older versions stored when it was closed (`modelgo.promo`) is no longer read.
+     */
     function Promo({ t }) {
-      const [closed, setClosed] = useState(Date.now() - promoClosedAt() < PROMO_QUIET);
-      if (closed) return null;
-      const close = () => {
-        try { globalThis.localStorage?.setItem(PROMO_STORE, String(Date.now())); } catch { /* shown again next time */ }
-        setClosed(true);
-      };
       return h('aside', { className: 'mgo-promo', 'aria-label': t.promoLabel },
-        h('ul', { className: 'mgo-grow' }, t.promo.map((point, i) => h('li', { key: i }, point))),
-        h('button', { type: 'button', className: 'mgo-promo-close', 'aria-label': t.promoClose, title: t.promoClose, onClick: close }, '×'));
+        h('ul', { className: 'mgo-grow' }, t.promo.map((point, i) => h('li', { key: i }, point))));
     }
 
     /**
@@ -2465,10 +2434,13 @@ window.__ModuleLoader__.load({
       const prices = { ...pricesState, reload: () => { freshPrices.current = true; setPriceVersion((n) => n + 1); } };
       const account = useLoad(call, 'account', version);
       const setup = k.known && !k.configured;
-      // New models: the notice in the promo strip's place, the tags, and the filter "See all" opens.
+      // New models: the sidebar count, the "New" tags and filter; no notice on the page itself.
       const freshValue = useFresh();
       useEffect(() => { if (version) void loadFresh(true); }, [version]);
-      const [want, setWant] = useState(undefined);
+      // Opening the Models tab is seeing the new models: the batch (image models too) is recorded and the sidebar count goes.
+      const batch = freshBatch(freshValue);
+      const batchKey = batch.map((m) => m.id).join(',');
+      useEffect(() => { if (call && picked === 'models' && batch.length) void closeFresh(batch); }, [picked, batchKey]);
       const hero = h(Hero, {
         key: 'hero', t, k, account, models: { ...models, retry: () => setVersion((n) => n + 1) }, image, onImageOn: () => setTab('image'),
         onSetup: call ? () => { setTab('setup'); document.getElementById('mgo-key')?.focus(); } : undefined,
@@ -2479,11 +2451,10 @@ window.__ModuleLoader__.load({
       const tabs = [
         setup ? ['setup', t.tabSetup, () => h(SetupPanel, { t, k })] : null,
         ['usage', t.tabUsage, () => h(UsageBoard, { t, call, newSession: hostNav.newSession() })],
-        ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices, fresh: freshValue, want, call, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })],
+        ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices, fresh: freshValue, call, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })],
         image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, prices: prices.value, fresh: freshValue })],
         ['check', t.tabCheck, () => h(CheckPanel, { t, call, version, onDone: () => { void k.check(); void models.refresh(); } })],
       ].filter(Boolean);
-      const batch = freshBatch(freshValue);
       // Without a key the page opens on setting one; with one, on usage.
       const tab = tabs.some(([id]) => id === picked) ? picked : setup ? 'setup' : 'usage';
       const move = (event) => {
@@ -2497,13 +2468,7 @@ window.__ModuleLoader__.load({
       };
       return h('div', { ref: glass, className: 'mgo-page' },
         hero,
-        batch.length
-          ? h(FreshNotice, {
-            key: 'fresh', t, models: batch, start: sessionStarter(), onStart: (id) => sessionStarter()?.(id),
-            onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); },
-            onAll: () => { setWant((was) => ({ filter: 'fresh', ids: batch.map((m) => m.id), n: (was?.n ?? 0) + 1 })); setTab('models'); document.getElementById('mgo-tab-models')?.focus(); },
-          })
-          : h(Promo, { key: 'promo', t }),
+        h(Promo, { key: 'promo', t }),
         h('div', { className: 'mgo-tabs', role: 'tablist', 'aria-label': t.tabs, onKeyDown: move, style: lensVars(tabs.findIndex(([id]) => id === tab), tabs.length) }, h(GlassLens, { key: 'lens' }), tabs.map(([id, label]) => h('button', {
           key: id, id: `mgo-tab-${id}`, type: 'button', className: 'mgo-tab', role: 'tab', 'aria-selected': tab === id, 'aria-controls': `mgo-panel-${id}`, tabIndex: tab === id ? 0 : -1, onClick: () => setTab(id),
         }, label))),
@@ -3276,11 +3241,13 @@ window.__ModuleLoader__.load({
     // ---------------------------------------------------------- new models
     /**
      * New models (lib/panel.js `newModels`), read once for the page and the
-     * sidebar mark alike. Closing the notice hides its models at once and asks
-     * the Host to remember them; if that fails they stay hidden for this page.
+     * sidebar mark alike. Opening the Models tab records the batch: its models
+     * leave the count at once and the Host is asked to remember them; if that
+     * fails they stay out of the count for this page.
      */
     const FRESH_TTL = 10 * 60 * 1000;
-    const fresh = { at: 0, value: undefined, inflight: undefined, closed: new Set(), listeners: new Set() };
+    // `closed`: the rows recorded from this page, by id; they leave the count but keep their tag while the page is open.
+    const fresh = { at: 0, value: undefined, inflight: undefined, closed: new Map(), listeners: new Set() };
     const freshChanged = () => { for (const listener of fresh.listeners) listener(); };
     const loadFresh = (force = false) => {
       if (!pageConnection || fresh.inflight || (!force && fresh.value && Date.now() - fresh.at < FRESH_TTL)) return fresh.inflight;
@@ -3300,38 +3267,22 @@ window.__ModuleLoader__.load({
       }, []);
       return fresh.value;
     }
-    /** The models the notice announces now. */
+    /** The models the sidebar counts now: new since last recorded (none while the switch is off). */
     const freshBatch = (value) => (value?.notice && Array.isArray(value.models) ? value.models.filter((m) => !fresh.closed.has(m.id)) : []);
-    /** Every usable model to tag "New". */
-    const freshIds = (value) => new Set((Array.isArray(value?.recent) ? value.recent : []).map((m) => m.id));
-    const closeFresh = (ids) => {
-      for (const id of ids) fresh.closed.add(id);
+    /** Every usable model to tag "New": the Host's, and those recorded from this page. */
+    const freshRecent = (value) => {
+      const rows = new Map((Array.isArray(value?.recent) ? value.recent : []).map((m) => [m.id, m]));
+      for (const [id, m] of fresh.closed) if (!rows.has(id)) rows.set(id, m);
+      return [...rows.values()];
+    };
+    const freshIds = (value) => new Set(freshRecent(value).map((m) => m.id));
+    const closeFresh = (rows) => {
+      for (const m of rows) fresh.closed.set(m.id, m);
+      const ids = rows.map((m) => m.id);
       freshChanged();
       if (!pageConnection) return Promise.resolve();
       return caller(pageConnection)('dismissNew', { ids }).then(() => loadFresh(true), () => { /* hidden for this page's life */ });
     };
-
-    /**
-     * One line where the promo strip sits, in its place while there is
-     * something new: up to three models each with a way to use it, more folded
-     * into "See all". × closes this batch for good.
-     */
-    function FreshNotice({ t, models, start, onStart, onImages, onAll }) {
-      const few = models.length <= 3;
-      const go = (m) => (m.image
-        ? h('button', { type: 'button', className: 'mgo-btn quiet mgo-fresh-go', 'aria-label': t.freshImageLabel(m.id), onClick: () => onImages(m.id) }, t.freshImage)
-        : start ? h('button', { type: 'button', className: 'mgo-btn quiet mgo-fresh-go', 'aria-label': t.startWithLabel(m.id), onClick: () => onStart(m.id) }, t.startWith) : null);
-      return h('aside', { className: 'mgo-promo mgo-fresh', 'aria-label': t.freshLabel },
-        h('div', { className: 'mgo-grow mgo-fresh-body' },
-          h('b', { className: 'mgo-fresh-title' }, `${t.freshTitle(models.length)}${t.colon}`),
-          few
-            ? models.map((m) => h('span', { key: m.id, className: 'mgo-fresh-item' }, h('span', { className: 'mgo-fresh-id' }, m.id), go(m)))
-            : [
-              h('span', { key: 'names', className: 'mgo-fresh-item mgo-fresh-id' }, t.freshSome(models.slice(0, 3).map((m) => m.id))),
-              h('button', { key: 'all', type: 'button', className: 'mgo-btn quiet mgo-fresh-go', onClick: onAll }, t.freshAll),
-            ]),
-        h('button', { type: 'button', className: 'mgo-promo-close', 'aria-label': t.freshClose, title: t.freshClose, onClick: () => void closeFresh(models.map((m) => m.id)) }, '×'));
-    }
 
     /** Beside "ModelGo" in the sidebar while a batch waits: the count, or a dot on the collapsed rail. Never interactive. */
     function FreshMark({ wide = true }) {

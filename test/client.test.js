@@ -141,25 +141,17 @@ test('without a key the page opens on setting one; the top block says it is not 
   assert.equal(panel(page, 'setup').props.hidden, false, '"Enter key" leads back to the field');
 });
 
-test('the advantages banner says the long-standing points, and once closed stays away for 14 days', async () => {
-  const store = new Map();
+test('the advantages banner says the long-standing points, always: it cannot be closed, and one closed by an older version is back', async () => {
+  // What an older version stored when the banner was closed: a moment ago.
+  const store = new Map([['modelgo.promo', String(Date.now() - 60_000)]]);
   const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
   const { page } = await open({ lang: 'zh', answer: host(), localStorage });
   const banner = () => page.find((n) => n.props.className === 'mgo-promo')[0];
+  assert.ok(banner(), 'shown despite the old "closed" record');
   const said = within(banner(), (n) => n.type === 'li').map((n) => n.children.join(''));
   assert.deepEqual(said, ['一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%', '最高省 70%（相对厂商官方价）']);
   assert.doesNotMatch(page.text(), /专属折扣/);
-  within(banner(), (n) => n.type === 'button')[0].props.onClick();
-  await page.settle();
-  assert.equal(banner(), undefined);
-  const closedAt = Number(store.get('modelgo.promo'));
-  assert.ok(Date.now() - closedAt < 5000);
-
-  const later = await open({ lang: 'zh', answer: host(), localStorage });
-  assert.equal(later.page.find((n) => n.props.className === 'mgo-promo').length, 0, 'still closed');
-  store.set('modelgo.promo', String(Date.now() - 15 * 24 * 60 * 60 * 1000));
-  const after = await open({ lang: 'zh', answer: host(), localStorage });
-  assert.equal(after.page.find((n) => n.props.className === 'mgo-promo').length, 1, 'back after 14 days');
+  assert.equal(within(banner(), (n) => n.type === 'button').length, 0, 'no close button');
   const en = await open({ lang: 'en', answer: host() });
   assert.match(en.page.text(), /100\+ models with one key OpenAI, Anthropic, Gemini & more APIs 99\.5% SLA Save up to 70% \(vs\. vendors' official prices\)/);
 });
@@ -1296,11 +1288,12 @@ const freshRow = (id, more = {}) => ({ id, image: false, ...more });
 const FRESH_MODELS = [model('gpt-6.3-astra'), model('glm-5.4'), model('minimax-m4'), model('step-5'), model('claude-old')];
 /** A Host with new models: `batch` announced, `recent` tagged; records what the page sends. */
 const freshHost = ({ batch, recent = batch, notice = true, sent = [], images = ['gpt-image-2', 'flux-3-1-image'] } = {}) => {
-  const state = { batch: [...batch], notice };
+  const state = { batch: [...batch], recent: [...recent], notice };
   const base = host({ models: { models: FRESH_MODELS, showNew: true, untouched: true, pinned: 0, writable: true }, image: { available: true, enabled: false, model: '', dir: '/images', models: images, unread: 0 } });
   state.answer = async (name, payload) => {
-    if (name === 'newModels') return { ok: true, value: { available: true, notice: state.notice, writable: true, models: state.notice ? state.batch : [], recent } };
-    if (name === 'dismissNew') { sent.push(['dismissNew', payload]); state.batch = state.batch.filter((m) => !payload.ids.includes(m.id)); return { ok: true, value: {} }; }
+    if (name === 'newModels') return { ok: true, value: { available: true, notice: state.notice, writable: true, models: state.notice ? state.batch : [], recent: state.recent } };
+    // As the Host does: recorded models leave the batch, and the tags unless the catalog flags them.
+    if (name === 'dismissNew') { sent.push(['dismissNew', payload]); state.batch = state.batch.filter((m) => !payload.ids.includes(m.id)); state.recent = state.recent.filter((m) => m.flagged || !payload.ids.includes(m.id)); return { ok: true, value: {} }; }
     if (name === 'saveNewNotice') { sent.push(['saveNewNotice', payload]); state.notice = payload.enabled; return { ok: true, value: {} }; }
     return base(name, payload);
   };
@@ -1308,71 +1301,6 @@ const freshHost = ({ batch, recent = batch, notice = true, sent = [], images = [
 };
 const notice = (page) => page.find((n) => n.type === 'aside' && /mgo-fresh/.test(n.props.className ?? ''))[0];
 const promo = (page) => page.find((n) => n.type === 'aside' && n.props.className === 'mgo-promo')[0];
-
-test('new models: a line where the promo strip sits, each model with a way to use it; image models go to the Images tab', async () => {
-  for (const [lang, title, chat, pic] of [['zh', /新上线 2 个模型：/, /^用它开会话$/, /^去生图页$/], ['en', /2 new models on ModelGo: /, /^New chat$/, /^Images tab$/]]) {
-    const started = [];
-    const state = freshHost({ batch: [freshRow('gpt-6.3-astra', { releasedAt: '2026-12-11' }), freshRow('flux-3-1-image', { image: true })] });
-    const { page } = await open({ lang, answer: state.answer, session: { selectModel: async () => ({ ok: true }) }, workspace: { startSession: (...args) => started.push(args) } });
-    const line = notice(page);
-    assert.ok(line, lang);
-    assert.equal(promo(page), undefined, `${lang}: one strip, not two`);
-    const text = within(line, () => true).map((n) => [n.children].flat().filter((c) => typeof c === 'string').join('')).join(' ');
-    assert.match(text, title);
-    assert.match(text, /gpt-6\.3-astra/);
-    const buttons = within(line, (n) => n.type === 'button');
-    const go = buttons.find((n) => chat.test(n.children.join('')));
-    assert.ok(go, lang);
-    go.props.onClick();
-    assert.equal(started.length, 1, `${lang}: the same New chat as the Models tab`);
-    buttons.find((n) => pic.test(n.children.join(''))).props.onClick();
-    await page.settle();
-    assert.equal(panel(page, 'image').props.hidden, false, lang);
-    assert.doesNotMatch(page.text(), /专属/);
-  }
-});
-
-test('new models: more than three fold into "See all", which opens the Models tab on its "New" filter', async () => {
-  for (const [lang, all, pill] of [['zh', /^查看全部$/, '新上线'], ['en', /^See all$/, 'New']]) {
-    const batch = ['gpt-6.3-astra', 'glm-5.4', 'minimax-m4', 'step-5'].map((id) => freshRow(id));
-    const { page } = await open({ lang, answer: freshHost({ batch }).answer });
-    const line = notice(page);
-    assert.equal(within(line, (n) => n.type === 'button' && /mgo-fresh-go/.test(n.props.className)).length, 1, `${lang}: one button, "See all"`);
-    assert.match(page.text(), lang === 'zh' ? /新上线 4 个模型： gpt-6\.3-astra、glm-5\.4、minimax-m4 等/ : /4 new models on ModelGo: gpt-6\.3-astra, glm-5\.4, minimax-m4 and more/);
-    button(page, all).props.onClick();
-    await page.settle();
-    assert.equal(panel(page, 'models').props.hidden, false, lang);
-    const pressed = within(panel(page, 'models'), (n) => n.type === 'button' && n.props['aria-pressed'] === true && /mgo-pill/.test(n.props.className))[0];
-    assert.equal(pressed.children.join(''), pill, lang);
-    const rows = page.find((n) => n.type === 'li' && /^mgo-item\b/.test(n.props.className ?? ''));
-    assert.equal(rows.length, 4, `${lang}: the four new models only`);
-  }
-});
-
-test('new models: closing stores the batch, brings the promo strip back and clears the sidebar mark', async () => {
-  const sent = [];
-  const state = freshHost({ batch: [freshRow('gpt-6.3-astra'), freshRow('glm-5.4')], sent });
-  const client = await open({ lang: 'zh', answer: state.answer });
-  const mark = client.mount(MARK, { wide: true });
-  await mark.settle();
-  assert.equal(mark.text(), '2 个新上线的模型 新 2');
-  const rail = client.mount(MARK, { wide: false });
-  await rail.settle();
-  assert.equal(rail.text(), '2 个新上线的模型', 'the collapsed rail shows a dot; the count is for assistive technology');
-  assert.equal(rail.find((n) => /mgo-fresh-mark dot/.test(n.props.className ?? '')).length, 1);
-  const close = within(notice(client.page), (n) => n.type === 'button' && n.props.className === 'mgo-promo-close')[0];
-  assert.equal(close.props['aria-label'], '关闭，这批模型不再提示');
-  close.props.onClick();
-  await client.page.settle();
-  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [['dismissNew', { ids: ['gpt-6.3-astra', 'glm-5.4'] }]]);
-  assert.equal(notice(client.page), undefined);
-  assert.ok(promo(client.page), 'the promo strip is back');
-  await mark.settle();
-  assert.equal(mark.text(), '');
-  // Opened again later: the Host no longer announces them.
-  const later = await open({ lang: 'zh', answer: state.answer });
-  assert.equal(notice(later.page), undefined);
-});
 
 test('new models: "New" tags on the Models and Images tabs, in the lightweight tag style', async () => {
   for (const [lang, word] of [['zh', '新'], ['en', 'New']]) {
@@ -1387,32 +1315,115 @@ test('new models: "New" tags on the Models and Images tabs, in the lightweight t
     assert.equal(within(flux, (n) => /mgo-tag-new/.test(n.props.className ?? '')).length, 1, lang);
     const plain = picks.find((n) => within(n, (m) => m.props.value === 'gpt-image-2').length);
     assert.equal(within(plain, (n) => /mgo-tag-new/.test(n.props.className ?? '')).length, 0, lang);
-    assert.equal(notice(page), undefined, `${lang}: nothing to announce, no line`);
   }
 });
 
-test('new models: the switch turns the notice off; the tags and filter stay', async () => {
+const SWITCH_ZH = '侧栏新模型数量';
+const top = (page) => {
+  // Everything between the top block and the tabs.
+  const all = page.find(() => true);
+  const tabs = all.findIndex((n) => n.props.role === 'tablist');
+  return all.slice(0, tabs).filter((n) => n.type === 'aside');
+};
+
+test('new models: the top of the page holds the promo strip alone; no notice, no buttons for new models there', async () => {
+  for (const lang of ['zh', 'en']) {
+    const state = freshHost({ batch: ['gpt-6.3-astra', 'glm-5.4', 'minimax-m4', 'step-5'].map((id) => freshRow(id)).concat(freshRow('flux-3-1-image', { image: true })) });
+    const { page } = await open({ lang, answer: state.answer, session: { selectModel: async () => ({ ok: true }) }, workspace: { startSession: () => {} } });
+    assert.equal(notice(page), undefined, lang);
+    assert.deepEqual(top(page).map((n) => n.props.className), ['mgo-promo'], `${lang}: the promo strip only`);
+    assert.doesNotMatch(textOf(top(page)), /查看全部|See all|新上线 \d|new models on ModelGo|去生图页|Images tab/, lang);
+  }
+});
+
+test('new models: opening the Models tab records the batch, image models included, and the sidebar count goes', async () => {
+  const sent = [];
+  const state = freshHost({ batch: [freshRow('gpt-6.3-astra'), freshRow('flux-3-1-image', { image: true })], sent });
+  const client = await open({ lang: 'zh', answer: state.answer });
+  const mark = client.mount(MARK, { wide: true });
+  await mark.settle();
+  assert.equal(mark.text(), '2 个新上线的模型 新 2');
+  const rail = client.mount(MARK, { wide: false });
+  await rail.settle();
+  assert.equal(rail.text(), '2 个新上线的模型', 'the collapsed rail shows a dot; the count is for assistive technology');
+  assert.equal(rail.find((n) => /mgo-fresh-mark dot/.test(n.props.className ?? '')).length, 1);
+  // Another tab records nothing.
+  button(client.page, /^生图$/).props.onClick();
+  await client.page.settle();
+  assert.deepEqual(sent, [], 'only the Models tab records');
+  button(client.page, /^模型$/).props.onClick();
+  await client.page.settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [['dismissNew', { ids: ['gpt-6.3-astra', 'flux-3-1-image'] }]]);
+  await mark.settle();
+  assert.equal(mark.text(), '', 'the count is gone');
+  // While the page is open the recorded models keep their tags, on both tabs: they do not vanish under the reader.
+  within(panel(client.page, 'models'), (n) => n.type === 'input' && n.props.type === 'search')[0].props.onChange({ target: { value: 'gpt-6.3' } });
+  await client.page.settle();
+  assert.ok(within(rowOf(client.page, 'gpt-6.3-astra'), (n) => /mgo-tag-new/.test(n.props.className ?? '')).length, 'chat model still tagged');
+  const flux = within(panel(client.page, 'image'), (n) => n.type === 'label' && within(n, (m) => m.props.value === 'flux-3-1-image').length)[0];
+  assert.ok(within(flux, (n) => /mgo-tag-new/.test(n.props.className ?? '')).length, 'image model still tagged');
+  // Back on the tab later: nothing more to record.
+  button(client.page, /^用量$/).props.onClick();
+  button(client.page, /^模型$/).props.onClick();
+  await client.page.settle();
+  assert.equal(sent.length, 1);
+});
+
+test('new models: the "New" filter lists the tagged chat models and names the tagged image models, with a way to the Images tab', async () => {
+  for (const [lang, pill, line, go, none] of [['zh', /^新上线$/, /另有 1 个新上线的生图模型：flux-3-1-image/, /^去生图页$/, /没有匹配的模型/], ['en', /^New$/, /Also 1 new image model: flux-3-1-image/, /^Images tab$/, /No matching models/]]) {
+    // glm-5.4 is tagged new by the catalog though announced before; it is in the filter all the same.
+    const recent = [freshRow('gpt-6.3-astra'), freshRow('glm-5.4'), freshRow('flux-3-1-image', { image: true })];
+    const { page } = await open({ lang, answer: freshHost({ batch: [freshRow('gpt-6.3-astra')], recent }).answer });
+    button(page, lang === 'zh' ? /^模型$/ : /^Models$/).props.onClick();
+    await page.settle();
+    button(page, pill).props.onClick();
+    await page.settle();
+    const models = panel(page, 'models');
+    const rows = within(models, (n) => n.type === 'li' && /^mgo-item\b/.test(n.props.className ?? ''));
+    assert.equal(rows.length, 2, `${lang}: the two tagged chat models`);
+    assert.match(textOf(models), line, lang);
+    within(models, (n) => n.type === 'button' && go.test(textOf(n)))[0].props.onClick();
+    await page.settle();
+    assert.equal(panel(page, 'image').props.hidden, false, `${lang}: the Images tab`);
+    // Only image models tagged, and then no chat models at all: the line, never "no matching models".
+    for (const chat of [true, false]) {
+      const base = freshHost({ batch: [], recent: [freshRow('flux-3-1-image', { image: true })] }).answer;
+      const answer = chat ? base : async (name, payload) => (name === 'models' ? { ok: true, value: { models: [], showNew: true, untouched: true, pinned: 0, writable: true } } : base(name, payload));
+      const only = await open({ lang, answer });
+      if (chat) { button(only.page, lang === 'zh' ? /^模型$/ : /^Models$/).props.onClick(); await only.page.settle(); button(only.page, pill).props.onClick(); await only.page.settle(); }
+      const text = textOf(panel(only.page, 'models'));
+      if (chat) assert.match(text, line, `${lang}: image models only`);
+      assert.doesNotMatch(text, none, `${lang}, chat models ${chat}`);
+    }
+  }
+});
+
+test('new models: the switch now governs the sidebar count only; the tags and filter stay', async () => {
   const sent = [];
   const state = freshHost({ batch: [freshRow('gpt-6.3-astra')], sent });
-  const { page } = await open({ lang: 'zh', answer: state.answer });
-  assert.ok(notice(page));
-  const toggle = page.find((n) => n.type === 'input' && n.props['aria-label'] === '新模型上线提示')[0];
+  const client = await open({ lang: 'zh', answer: state.answer });
+  const mark = client.mount(MARK, { wide: true });
+  await mark.settle();
+  assert.equal(mark.text(), '1 个新上线的模型 新 1');
+  const { page } = client;
+  const toggle = page.find((n) => n.type === 'input' && n.props['aria-label'] === SWITCH_ZH)[0];
   assert.equal(toggle.props.checked, true, 'on by default');
+  assert.match(textOf(page.find((n) => n.props.id === 'mgo-fresh-hint')[0]), /侧栏 ModelGo 旁标出数量.*打开模型页签后数量消失.*“新”标识和“新上线”筛选仍然保留/);
   toggle.props.onChange({ target: { checked: false } });
   await page.settle();
-  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [['saveNewNotice', { enabled: false }]]);
-  assert.equal(notice(page), undefined);
-  assert.equal(page.find((n) => n.type === 'input' && n.props['aria-label'] === '新模型上线提示')[0].props.checked, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [['saveNewNotice', { enabled: false }]], 'the switch is not a visit: nothing recorded');
+  await mark.settle();
+  assert.equal(mark.text(), '');
+  assert.equal(page.find((n) => n.type === 'input' && n.props['aria-label'] === SWITCH_ZH)[0].props.checked, false);
   assert.ok(page.find((n) => n.type === 'button' && n.children.join('') === '新上线').length, 'the filter stays');
 });
 
-test('new models: nothing is shown when the Host has nothing to say, or no notice at all', async () => {
+test('new models: nothing is counted when the Host has nothing to say, or no new models at all', async () => {
   const { page } = await open({ lang: 'zh', answer: host() });
   assert.equal(notice(page), undefined);
   assert.ok(promo(page));
-  assert.equal(page.find((n) => n.type === 'input' && n.props['aria-label'] === '新模型上线提示').length, 0, 'an older Host has no switch to show');
+  assert.equal(page.find((n) => n.type === 'input' && n.props['aria-label'] === SWITCH_ZH).length, 0, 'an older Host has no switch to show');
   const failing = await open({ lang: 'zh', answer: async (name) => (name === 'newModels' ? { ok: false, error: { code: 'modelgo/FAILED', message: 'boom' } } : host()(name)) });
-  assert.equal(notice(failing.page), undefined);
   assert.ok(promo(failing.page));
   const bare = loadClient({ undeclared: ['sidebar.panellist.trailing'] });
   assert.equal(bare.slots.has(MARK), false, 'a host without trailing row content gets no mark');
@@ -1464,35 +1475,6 @@ test('without a key, or with no models to list, the Models tab still shows the c
   }
 });
 
-test('"See all" clears the search and accounts for every announced model, image models included', async () => {
-  for (const [lang, all, note, go] of [['zh', /^查看全部$/, /另有 2 个新上线的生图模型：flux-3-1-image、gemini-image-x/, /^去生图页$/], ['en', /^See all$/, /Also 2 new image models: flux-3-1-image, gemini-image-x/, /^Images tab$/]]) {
-    const batch = [freshRow('gpt-6.3-astra'), freshRow('glm-5.4'), freshRow('minimax-m4'), freshRow('step-5'), freshRow('flux-3-1-image', { image: true }), freshRow('gemini-image-x', { image: true })];
-    // claude-old is tagged new (launched lately) but announced before: not part of this batch.
-    const { page } = await open({ lang, answer: freshHost({ batch, recent: [...batch, freshRow('claude-old')], images: ['gpt-image-2', 'flux-3-1-image', 'gemini-image-x'] }).answer });
-    await (async () => { button(page, lang === 'zh' ? /^模型$/ : /^Models$/)?.props.onClick(); await page.settle(); })();
-    const search = within(panel(page, 'models'), (n) => n.type === 'input' && n.props.type === 'search')[0];
-    search.props.onChange({ target: { value: 'claude' } });
-    await page.settle();
-    button(page, all).props.onClick();
-    await page.settle();
-    const models = panel(page, 'models');
-    assert.equal(within(models, (n) => n.type === 'input' && n.props.type === 'search')[0].props.value, '', `${lang}: the search is cleared`);
-    const rows = within(models, (n) => n.type === 'li' && /^mgo-item\b/.test(n.props.className ?? ''));
-    assert.equal(rows.length, 4, `${lang}: the four chat models of the batch, no more`);
-    assert.match(textOf(models), note, `${lang}: the image models are named`);
-    assert.equal(rows.length + 2, batch.length, `${lang}: rows and named image models add up to the notice's count`);
-    // Picking the "New" filter itself shows every model tagged new.
-    button(page, lang === 'zh' ? /^新上线$/ : /^New$/).props.onClick();
-    await page.settle();
-    assert.equal(within(panel(page, 'models'), (n) => n.type === 'li' && /^mgo-item\b/.test(n.props.className ?? '')).length, 5, `${lang}: the pill shows all tagged models`);
-    const toImages = within(models, (n) => n.type === 'button' && go.test(textOf(n)))[0];
-    assert.ok(toImages, lang);
-    toImages.props.onClick();
-    await page.settle();
-    assert.equal(panel(page, 'image').props.hidden, false, `${lang}: the Images tab`);
-  }
-});
-
 test('the peak chip names the rate of the window in force now, and its tooltip gives the peak cache-read price', async () => {
   // Two windows at different rates; the second is the one in force.
   const peaks = [{ ...TABLE.prices['peak-demo'].peaks[0], rate: 2 }, { ...TABLE.prices['peak-demo'].peaks[1], rate: 3 }];
@@ -1534,26 +1516,6 @@ test('a discount badge on the Images tab keeps the badge\'s own colours: the car
   assert.match(inBadge, /font-weight:600/, 'the same weight as on the Models tab');
 });
 
-test('"See all" on a batch of image models only names them, with no "no matching models" under it, also with no chat models at all', async () => {
-  for (const [lang, all, line, none] of [['zh', /^查看全部$/, /另有 4 个新上线的生图模型：flux-3-1-image、gemini-image-x、seed-image-y、kling-image-z/, /没有匹配的模型/], ['en', /^See all$/, /Also 4 new image models: flux-3-1-image, gemini-image-x, seed-image-y, kling-image-z/, /No matching models/]]) {
-    for (const chat of [true, false]) {
-      // More than three, so the notice offers "See all".
-      const ids = ['flux-3-1-image', 'gemini-image-x', 'seed-image-y', 'kling-image-z'];
-      const batch = ids.map((id) => freshRow(id, { image: true }));
-      const state = freshHost({ batch, recent: [...batch, freshRow('glm-5.4')], images: ['gpt-image-2', ...ids] });
-      const base = state.answer;
-      const answer = chat ? base : async (name, payload) => (name === 'models' ? { ok: true, value: { models: [], showNew: true, untouched: true, pinned: 0, writable: true } } : base(name, payload));
-      const { page } = await open({ lang, answer });
-      button(page, all).props.onClick();
-      await page.settle();
-      const text = textOf(panel(page, 'models'));
-      assert.match(text, line, `${lang}, chat models ${chat}: the image models are named`);
-      assert.doesNotMatch(text, none, `${lang}, chat models ${chat}: no "no match" line`);
-      if (chat) assert.equal(within(panel(page, 'models'), (n) => n.type === 'li' && /^mgo-item\b/.test(n.props.className ?? '')).length, 0, 'glm-5.4 is tagged new but not in this batch');
-    }
-  }
-});
-
 test('a failed "read prices again" keeps the table last read, says the read failed, and never falls back to the model list\'s older prices', async () => {
   const id = 'gpt-5';
   const older = { ...TABLE.prices[id], input: 99, output: 99 };
@@ -1573,4 +1535,10 @@ test('a failed "read prices again" keeps the table last read, says the read fail
     assert.ok(bar, `${lang}: the price bar stays`);
     assert.match(textOf(panel(page, 'models')), failed, `${lang}: the failure is said`);
   }
+});
+
+test('in a narrow window the Usage tab\'s intro wraps onto a line of its own instead of being squeezed beside the range buttons', () => {
+  const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  const rule = source.match(/^\s*\.mgo-usage-head>\.mgo-grow\{([^}]*)\}/m)?.[1] ?? '';
+  assert.match(rule, /min-width:\s*(1[6-9]\d|2\d\d)px/, 'a floor wide enough for a few words, so the header wraps first');
 });

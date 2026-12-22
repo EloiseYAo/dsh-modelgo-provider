@@ -91,8 +91,8 @@ export const Config = z.object({
     enabled: z.boolean().default(true).description('Above the message box, say when the conversation\'s model is in its peak hours: how many times the base price, when they end, and which of your shown models cost less now. Needs cost estimates on.'),
   }).description('Peak-hour hint.'),
   newModelNotice: z.object({
-    enabled: z.boolean().default(true).description('At the top of the plugin page, say which models ModelGo has launched since you last looked, each with a button to start a chat, and mark the plugin\'s sidebar entry until the notice is closed. Read from the site\'s public catalog; needs cost estimates on.'),
-  }).description('New-model notice.'),
+    enabled: z.boolean().default(true).description('Beside the plugin\'s sidebar entry, count the models ModelGo has launched since you last opened the Models tab. The "New" tags and filter stay either way. Read from the site\'s public catalog; needs cost estimates on.'),
+  }).description('New-model count in the sidebar.'),
   catalogTtlMs: z.number().min(10_000).default(DEFAULT_TTL_MS).description('How long a fetched model list is reused before the site is asked again.'),
   streamIdleTimeoutMs: z.number().min(1000).max(2147483647).default(300_000).description('Abort a model stream that stays silent this long.'),
   retryPolicy: RetryPolicySchema,
