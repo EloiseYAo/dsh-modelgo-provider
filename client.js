@@ -59,7 +59,6 @@ window.__ModuleLoader__.load({
       return run ? `${names[at[0]]}${to}${names[at.at(-1)]}` : at.map((i) => names[i]).join(sep);
     };
     // Tagged so visits from the plugin's "Get a key" link can be told apart on the site.
-    const CONSOLE_URL = 'https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin';
 
     /**
      * Vendor marks, each kept in its owner's own colours. Copied from
@@ -1720,8 +1719,18 @@ window.__ModuleLoader__.load({
       confirming || onCancel ? h('button', { type: 'button', className: 'mgo-btn', disabled: k.busy, onClick: () => (confirming ? setConfirming(false) : onCancel()) }, t.cancel) : null);
     }
 
-    const ConsoleLink = ({ t, className, children }) => h('a', { className, href: CONSOLE_URL, target: '_blank', rel: 'noreferrer' },
-      children, h('span', { 'aria-hidden': true }, ' ↗'), h('span', { className: 'mgo-vh' }, t.newTab));
+    /**
+     * A link into the ModelGo console. Where each place goes (the overview, the
+     * API keys page, the bill) is the site's to say (lib/sites.js), read once
+     * through the connection; until it is known, or when it cannot be read, the
+     * link goes to the console's own page (CONSOLE_FALLBACK).
+     */
+    const ConsoleLink = ({ t, place, className, children }) => {
+      const lang = t === ZH ? 'zh' : 'en';
+      const href = useLinks()?.[lang]?.[place] ?? consoleFallback(place, lang);
+      return h('a', { className, href, target: '_blank', rel: 'noopener noreferrer', 'aria-disabled': href ? undefined : true },
+        children, h('span', { 'aria-hidden': true }, ' ↗'), h('span', { className: 'mgo-vh' }, t.newTab));
+    };
 
     /** The key field in Settings → Models. */
     function ModelGoCard(props) {
@@ -1737,7 +1746,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'mgo-card' },
         h('div', { className: 'mgo-head' },
           h('label', { className: 'mgo-label', htmlFor: 'mgo-key-settings' }, t.label),
-          h(ConsoleLink, { t, className: 'mgo-link' }, t.getKey)),
+          h(ConsoleLink, { t, place: 'settingsKey', className: 'mgo-link' }, t.getKey)),
         h(KeyForm, { t, k, id: 'mgo-key-settings' }),
         k.result ? h(Message, { value: k.result })
           : h('div', { className: 'mgo-status', role: 'status' }, h('span', { className: `mgo-dot ${tone}` }), h('span', null, text)));
@@ -2467,7 +2476,7 @@ window.__ModuleLoader__.load({
         h('ol', { className: 'mgo-steps' }, t.setupSteps.map((step, i) => h('li', { key: i }, step))),
         h('label', { className: 'mgo-label', htmlFor: 'mgo-key' }, t.label),
         h(KeyForm, { t, k, id: 'mgo-key' }),
-        h(ConsoleLink, { t, className: 'mgo-link' }, t.getKey));
+        h(ConsoleLink, { t, place: 'setupKey', className: 'mgo-link' }, t.getKey));
     }
 
     /**
@@ -2504,7 +2513,7 @@ window.__ModuleLoader__.load({
               : families.length ? h('div', { className: 'mgo-marks' }, families.map((family) => h(Logo, { key: family.key, family, size: 28, tile: true }))) : null),
           k.configured ? h('button', { ref: opener, type: 'button', className: 'mgo-btn', 'aria-expanded': open, onClick: () => { k.forget(); setEditing(!open); } }, t.replaceKey)
             : setup && onSetup ? h('button', { type: 'button', className: 'mgo-btn', onClick: onSetup }, t.enterKey) : null,
-          h(ConsoleLink, { t, className: `mgo-btn${setup ? '' : ' primary'}` }, setup ? t.getKey : t.console)),
+          h(ConsoleLink, { t, place: setup ? 'heroKey' : 'console', className: `mgo-btn${setup ? '' : ' primary'}` }, setup ? t.getKey : t.console)),
         open ? h('div', { key: 'key', className: 'mgo-glass mgo-key' },
           h('label', { className: 'mgo-label', htmlFor: 'mgo-key' }, t.label),
           h(KeyForm, { t, k, id: 'mgo-key', autoFocus: editing === true, onDone: () => setEditing(false), onCancel: k.configured ? () => { k.forget(); setEditing(false); } : undefined })) : null,
@@ -3340,6 +3349,34 @@ window.__ModuleLoader__.load({
         () => { /* no estimate this time; the next look asks again */ },
       ).finally(() => { prices.at = Date.now(); prices.inflight = undefined; for (const listener of prices.listeners) listener(); });
     };
+    // Where the console links go (lib/sites.js); read once per page life.
+    const links = { value: undefined, inflight: undefined, listeners: new Set() };
+    const loadLinks = () => {
+      if (!pageConnection || links.value || links.inflight) return;
+      links.inflight = caller(pageConnection)('links').then(
+        (value) => { if (value && typeof value === 'object' && value.zh && value.en) links.value = value; },
+        () => { /* asked again the next time a link is drawn */ },
+      ).finally(() => { links.inflight = undefined; for (const listener of links.listeners) listener(); });
+    };
+    /**
+     * The console's own pages, for when the plugin cannot be asked where they are
+     * (no connection to the plugin, or the call failed). The same as SITES[0] in
+     * lib/sites.js (test/manifest.test.js checks); without the campaign tags.
+     */
+    const CONSOLE_FALLBACK = Object.freeze({ origin: 'https://console.modelgo.ai', pages: Object.freeze({ console: '/dashboard', keys: '/api-keys', billing: '/billing' }) });
+    const FALLBACK_PAGE = Object.freeze({ console: 'console', heroKey: 'keys', setupKey: 'keys', settingsKey: 'keys', billing: 'billing' });
+    const consoleFallback = (place, lang) => (FALLBACK_PAGE[place] ? `${CONSOLE_FALLBACK.origin}${CONSOLE_FALLBACK.pages[FALLBACK_PAGE[place]]}?lang=${lang}` : undefined);
+    function useLinks() {
+      const [, setTick] = useState(0);
+      useEffect(() => {
+        const listener = () => setTick((n) => n + 1);
+        links.listeners.add(listener);
+        loadLinks();
+        return () => links.listeners.delete(listener);
+      }, []);
+      return links.value;
+    }
+
     function usePrices() {
       const [, setTick] = useState(0);
       useEffect(() => {

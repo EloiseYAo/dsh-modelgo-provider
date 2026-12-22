@@ -124,6 +124,31 @@ test('the top block: the key in use masked, its connection, replace and console;
   assert.match(env.page.text(), /Key in use mgk_ab…a3f9 from the environment/);
 });
 
+const LINKS = (() => {
+  const of = (lang) => Object.fromEntries(['console', 'heroKey', 'setupKey', 'settingsKey', 'billing'].map((place) => [place, `https://console.example/${place}?lang=${lang}`]));
+  return { zh: of('zh'), en: of('en') };
+})();
+const hrefOf = (page, label) => page.find((n) => n.type === 'a' && label.test([n.children].flat(Infinity).join('')))[0]?.props.href;
+
+test('Console and Get a key open the console pages the plugin is told, in the page language', async () => {
+  const { page } = await open({ lang: 'zh', answer: host({ links: LINKS, account: { key: { set: true, masked: 'mgk_ab…a3f9', source: 'dsh' } } }) });
+  assert.equal(hrefOf(page, /^控制台/), LINKS.zh.console);
+  const none = async () => ({ ok: false, error: { message: 'MISSING_CREDENTIAL' } });
+  const setup = await open({ lang: 'en', answer: host({ links: LINKS, account: { key: { set: false } } }), discover: none });
+  const top = setup.page.find((n) => n.props.className === 'mgo-hero')[0];
+  assert.equal(within(top, (n) => n.type === 'a')[0].props.href, LINKS.en.heroKey, 'the top block: the API keys page');
+  assert.equal(within(panel(setup.page, 'setup'), (n) => n.type === 'a')[0].props.href, LINKS.en.setupKey, 'the setup tab: the same page, its own tag');
+  for (const a of setup.page.find((n) => n.type === 'a' && n.props.href)) assert.match(a.props.rel, /noopener/);
+});
+
+test('the key field in Settings → Models links to the API keys page', async () => {
+  const client = loadClient({ lang: 'zh', answer: host({ links: LINKS }) });
+  await ticks();
+  const card = client.mount('settings.models.provider-card#modelgo', {});
+  await card.settle();
+  assert.equal(card.find((n) => n.type === 'a')[0]?.props.href, LINKS.zh.settingsKey);
+});
+
 test('without a key the page opens on setting one; the top block says it is not set', async () => {
   const none = async () => ({ ok: false, error: { message: 'MISSING_CREDENTIAL' } });
   const { page } = await open({ lang: 'zh', answer: host({ account: { key: { set: false } } }), discover: none });
@@ -1541,4 +1566,16 @@ test('in a narrow window the Usage tab\'s intro wraps onto a line of its own ins
   const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
   const rule = source.match(/^\s*\.mgo-usage-head>\.mgo-grow\{([^}]*)\}/m)?.[1] ?? '';
   assert.match(rule, /min-width:\s*(1[6-9]\d|2\d\d)px/, 'a floor wide enough for a few words, so the header wraps first');
+});
+
+test('when the plugin cannot say where the console is (no connection, or the call failed), Get a key still opens the API keys page', async () => {
+  for (const [label, options] of [['no connection', { services: [] }], ['the call failed', { answer: async (name) => (name === 'links' ? { ok: false, error: { message: 'boom' } } : host()(name)) }]]) {
+    const client = loadClient({ lang: 'zh', ...options });
+    await ticks();
+    const card = client.mount('settings.models.provider-card#modelgo', {});
+    await card.settle();
+    const link = card.find((n) => n.type === 'a')[0];
+    assert.equal(link?.props.href, 'https://console.modelgo.ai/api-keys?lang=zh', label);
+    assert.equal(link?.props['aria-disabled'], undefined, label);
+  }
 });
