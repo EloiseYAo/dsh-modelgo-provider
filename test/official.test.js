@@ -54,6 +54,11 @@ test('no badge without an official price, at or above it, or in another currency
   assert.equal(discountFor(prices['gpt-5'], { input: 1.25, output: 10 }), undefined, 'the same price is no discount');
   assert.equal(discountFor(prices['gpt-5'], { input: 1, output: 30 }), undefined, 'dearer on input');
   assert.equal(discountFor(prices['gpt-5'], { input: 1.2501, output: 10.001 }), undefined, 'rounds up to 10 tenths: shown as none');
+  // Catalog prices carry rounding noise: glm-5 at 0.4000001 / 1.8 against 0.597 / 2.6866 is 6.7, as the catalog labels it, not 6.8.
+  assert.equal(discountFor({ input: 0.4000001, output: 1.8, currency: 'USD' }, { input: 0.597, output: 2.6866 }).tenths, 6.7);
+  assert.equal(discountFor({ input: 0.2149, output: 0.8597, currency: 'USD' }, { input: 0.2985, output: 1.194 }).tenths, 7.2);
+  // A real gap above the 0.1% reading still rounds up.
+  assert.equal(discountFor({ input: 0.672, output: 1, currency: 'USD' }, { input: 1, output: 10 }).tenths, 6.8);
   assert.equal(discountFor(prices['gpt-5'], list.models['gpt-5'], { currency: 'CNY' }), undefined);
 });
 
