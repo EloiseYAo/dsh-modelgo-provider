@@ -297,3 +297,19 @@ test('a failure keeps the host\'s own diagnostic, cut short, and is not tried ag
   assert.equal(await updater.tick(), 'failed');
   assert.equal(calls.update.length, 1);
 });
+
+test('the timer starts outside DSH\'s live-update transaction, so an update from it is not refused as nested', async () => {
+  const { AsyncLocalStorage } = await import('node:async_hooks');
+  const executing = new AsyncLocalStorage();
+  const store = memory();
+  const seen = [];
+  const updater = new Updater({
+    store, installed: '0.9.0', now: () => T0, manager: () => undefined, hmr: () => true, agents: () => idleAgents, activity: new Activity(() => T0),
+    auto: () => true, dsh: () => '0.3.0-rc.4', log: () => {}, detach: (fn) => executing.exit(fn),
+  });
+  let stop;
+  // As DSH loads a plugin during a live update: inside the transaction.
+  executing.run(true, () => { stop = updater.schedule({ setTimer: (fn) => { seen.push(executing.getStore()); return 1; }, clearTimer: () => {} }); });
+  stop();
+  assert.deepEqual(seen, [undefined]);
+});

@@ -382,6 +382,12 @@ export function apply(ctx, config) {
     manager: () => ctx.get('pluginManager'),
     agents: () => ctx.get('agents'),
     hmr: () => ctx.get('hmr') !== undefined,
+    // DSH's live reload marks the work it runs with an AsyncLocalStorage (`executing`), and leaves it
+    // with `exit` for its own config watcher; timers started inside would make an update look nested.
+    detach: (fn) => {
+      const executing = ctx.get('hmr')?.executing;
+      return typeof executing?.exit === 'function' ? executing.exit(fn) : fn();
+    },
     activity,
     auto: () => current().autoUpdate?.enabled !== false,
     dsh: dshVersion,
