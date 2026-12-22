@@ -566,7 +566,7 @@ window.__ModuleLoader__.load({
       usageCostSub: (n) => (n ? `${n} ${n === 1 ? 'call has' : 'calls have'} no price, not counted` : 'at list prices'),
       usageHit: 'Cache hits',
       usageHitSub: 'cache reads ÷ all input',
-      usageSaved: 'Saved by the cache',
+      usageSaved: 'Cache savings',
       usageSavedSub: 'cache reads billed at the cache price, not the input price',
       usageUnpriced: (n) => `${n} ${n === 1 ? 'call has' : 'calls have'} no price and ${n === 1 ? 'is' : 'are'} not counted`,
       usageChart: 'Usage in range',
@@ -727,7 +727,7 @@ window.__ModuleLoader__.load({
       startWithLabel: (id) => `Start a new conversation with ${id}`,
       startFailed: (id) => `Could not switch the new conversation to ${id}. Choose it in the model picker.`,
       startDone: (id) => `This conversation now uses ${id}. New sessions will use this model too; you can switch back in the model picker.`,
-      usageVsOfficial: 'Saved vs. official prices',
+      usageVsOfficial: 'Saved vs. official',
       usageVsOfficialSub: (calls, left) => (calls ? `Over ${calls} calls with an official price` : 'No calls to compare yet') + (left ? `; ${left} without one not counted` : ''),
     });
 
@@ -867,6 +867,8 @@ window.__ModuleLoader__.load({
       .mgo-usage-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
       .mgo-tile{display:flex;flex-direction:column;gap:2px;min-width:0}
       .mgo-tile .mgo-note{overflow-wrap:anywhere}
+      /* One line per label, so every tile's figure sits on the same line; the full label is the tooltip. */
+      .mgo-usage-tiles .mgo-tile>.mgo-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       /* six totals: one row of six, three and three when narrower, never five and one */
       .mgo-usage-tiles.six{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
       .mgo-usage-tiles.six .mgo-big{font-size:20px}
@@ -2505,7 +2507,7 @@ window.__ModuleLoader__.load({
       };
       const vendors = merge(data.byModel, (row) => familyOf(row.model).key);
       const projects = merge(data.bySession, (row) => { const cwd = row.sessionId && sessionOf(row.sessionId)?.cwd; return cwd ? folderName(cwd) : ''; });
-      const tile = (label, value, sub, wide) => h('div', { className: `mgo-glass mgo-tile${wide ? ' wide' : ''}` }, h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-big' }, value), h('div', { className: 'mgo-note' }, sub));
+      const tile = (label, value, sub, wide) => h('div', { className: `mgo-glass mgo-tile${wide ? ' wide' : ''}` }, h('div', { className: 'mgo-label', title: label }, label), h('div', { className: 'mgo-big' }, value), h('div', { className: 'mgo-note' }, sub));
       const tags = (row) => [
         row.tier ? h('span', { key: 'tier', className: 'mgo-tag plain' }, (t === ZH ? row.tier : row.tierEn) || row.tier) : null,
         row.peak ? h('span', { key: 'peak', className: 'mgo-tag plain' }, `${t.costPeak} ${(t === ZH ? row.peak : row.peakEn) || row.peak}`) : null,
@@ -2751,7 +2753,7 @@ window.__ModuleLoader__.load({
       const sum = data.total;
       const empty = !sum.calls;
       const timing = data.timing ?? {};
-      const tile = (label, value, sub, wide) => h('div', { className: `mgo-glass mgo-tile${wide ? ' wide' : ''}` }, h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-big' }, value), h('div', { className: 'mgo-note' }, sub));
+      const tile = (label, value, sub, wide) => h('div', { className: `mgo-glass mgo-tile${wide ? ' wide' : ''}` }, h('div', { className: 'mgo-label', title: label }, label), h('div', { className: 'mgo-big' }, value), h('div', { className: 'mgo-note' }, sub));
       const box = (key, title, extra, ...body) => h('section', { key, className: `mgo-box mgo-box-${key}` }, h('div', { className: 'mgo-section-head' }, h('h3', { className: 'mgo-box-title mgo-grow' }, title), extra), ...body);
       const est = h('span', { className: 'mgo-est' }, t.usageEst);
       // The host's fold when it has one; the Chat view's chain otherwise, or when it has seen more.

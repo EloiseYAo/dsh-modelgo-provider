@@ -666,7 +666,7 @@ test('the usage page: totals, a chart and activity, vendors and models with logo
 
 test('the usage page in English, empty, and with estimates off', async () => {
   const en = await openUsage({ lang: 'en', answer: usageHost() });
-  for (const words of [/Last 7 days/, /Last 30 days/, /By vendor/, /By model/, /By project/, /By session/, /Latest calls/, /Usage in range/, /Activity/, /Saved by the cache/, /Long-context and peak prices/, /Estimated at list prices, not your actual bill/, /not your actual bill\. Your ModelGo bill is what counts/, /over 200K/]) assert.match(en.page.text(), words);
+  for (const words of [/Last 7 days/, /Last 30 days/, /By vendor/, /By model/, /By project/, /By session/, /Latest calls/, /Usage in range/, /Activity/, /Cache savings/, /Long-context and peak prices/, /Estimated at list prices, not your actual bill/, /not your actual bill\. Your ModelGo bill is what counts/, /over 200K/]) assert.match(en.page.text(), words);
   assert.doesNotMatch(en.page.text(), /20 万以上/, 'a band is named in the page language');
 
   const empty = await openUsage({ lang: 'zh', answer: usageHost({ usage: { enabled: true, currency: 'USD', ...summarize([], { now: NOW }) } }) });
@@ -1163,7 +1163,7 @@ test('"New chat" shows only with the host\'s New Session and model choice; it op
 
 test('the usage totals say how much was saved against official prices, and how many calls were left out', async () => {
   const official = (row) => officialCost(OFFICIAL_LIST.models[row.m], row);
-  for (const [lang, line] of [['zh', /比官方价省 \$0\.0220 按 2 次有官方价的调用计；2 次没有官方价，未计入/], ['en', /Saved vs\. official prices \$0\.0220 Over 2 calls with an official price; 2 without one not counted/]]) {
+  for (const [lang, line] of [['zh', /比官方价省 \$0\.0220 按 2 次有官方价的调用计；2 次没有官方价，未计入/], ['en', /Saved vs\. official \$0\.0220 Over 2 calls with an official price; 2 without one not counted/]]) {
     const { page } = await openUsage({ lang, answer: usageHost({ usage: USAGE('7d', { official }) }) });
     assert.match(page.text(), line, lang);
     const rows = page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''));
