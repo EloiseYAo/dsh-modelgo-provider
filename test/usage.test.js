@@ -231,3 +231,17 @@ test('a custom range: both days included, inside retention, oldest first', () =>
   assert.equal(one.series.points.find((p) => p.calls).calls, 1);
   assert.equal(one.activity.length, 13 * 7, 'activity still shows its weeks');
 });
+
+test('calls two processes append out of time order are read oldest first', async () => {
+  const file = fileFor();
+  const now = Date.now();
+  const page = new UsageLog({ file });
+  page.record(row(now - 3000, 'gpt-5', { s: 'mine' }));
+  await page.rows();
+  await page.settled();
+  // The other process finishes a call that started earlier, after one that started later.
+  fs.appendFileSync(file, `${JSON.stringify(row(now - 1000, 'gpt-5', { s: 'theirs' }))}\n${JSON.stringify(row(now - 2000, 'gpt-5', { s: 'theirs' }))}\n`);
+  assert.deepEqual((await page.rows()).map((r) => r.t), [now - 3000, now - 2000, now - 1000]);
+  // And a fresh start reads them the same way.
+  assert.deepEqual((await new UsageLog({ file }).rows()).map((r) => r.t), [now - 3000, now - 2000, now - 1000]);
+});
