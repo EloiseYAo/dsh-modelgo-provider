@@ -3562,9 +3562,11 @@ window.__ModuleLoader__.load({
       const missing = rows.filter((row) => !row.estimate).length;
       // Turns are numbered from 1; an earlier one missing means older history is not loaded here.
       const whole = first.turn <= 1;
+      // Not one call with a price: no amount, not $0.
+      const amount = (list) => (list.some((row) => row.estimate) ? money(sum(list), currency) : t.usageNoPrice);
       const parts = [
-        t.costTurn(money(sum(rows), currency)),
-        (whole ? t.costSession : t.costLoaded)(money(sum(allRows), currency)),
+        t.costTurn(amount(rows)),
+        (whole ? t.costSession : t.costLoaded)(amount(allRows)),
         ...(missing ? [t.costMissing(missing)] : []),
       ];
       return h('div', { className: 'mgo-cost' },

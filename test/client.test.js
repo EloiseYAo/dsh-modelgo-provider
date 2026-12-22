@@ -1703,3 +1703,26 @@ test('usage page, some calls priced: the estimate as before, the rest said to be
   assert.doesNotMatch(page.text(), /未定价/);
   assert.ok(button(page, /^估算费用$/), 'the cost chart is there');
 });
+
+test('under a turn whose calls have no price: "not priced", never $0', async () => {
+  for (const [lang, line] of [['zh', /ModelGo 估算 · 本轮 未定价 · 会话累计 未定价 · 1 次调用无价格/], ['en', /ModelGo estimate · This turn Not priced · Conversation Not priced · 1 call without a price/]]) {
+    const client = loadClient({ lang, answer: host({ pricing: TABLE }) });
+    await ticks();
+    const definition = client.definitions.find((d) => d.kind === 'modelgo-cost');
+    const one = { turn: 1, calls: [{ model: UNLISTED, time: NOW, usage: flashUsage }] };
+    const location = definition.buildLocationData({ state: one }, 'turn', null);
+    const tail = client.mount(TAIL, { turn: { data: new Map([[location.key, location.value]]) } });
+    await tail.settle();
+    assert.match(tail.text(), line, lang);
+    assert.doesNotMatch(tail.text(), /\$0(?!\.)/, lang);
+  }
+  // A priced turn after one without: the conversation sums what has a price.
+  const client = loadClient({ lang: 'en', answer: host({ pricing: TABLE }) });
+  await ticks();
+  const definition = client.definitions.find((d) => d.kind === 'modelgo-cost');
+  const two = { turn: 2, calls: [{ model: 'gpt-5', time: NOW, usage: { inputTokens: 2000, outputTokens: 100 } }], before: { turn: 1, calls: [{ model: UNLISTED, time: NOW, usage: flashUsage }] } };
+  const location = definition.buildLocationData({ state: two }, 'turn', null);
+  const tail = client.mount(TAIL, { turn: { data: new Map([[location.key, location.value]]) } });
+  await tail.settle();
+  assert.match(tail.text(), /This turn \$0\.0035 · Conversation \$0\.0035/);
+});
