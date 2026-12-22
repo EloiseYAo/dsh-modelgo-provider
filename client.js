@@ -205,6 +205,7 @@ window.__ModuleLoader__.load({
       freshTagHint: 'ModelGo 最近上线的模型',
       filterFresh: '新上线',
       freshImage: '去生图页',
+      freshImagesLine: (n, ids) => `另有 ${n} 个新上线的生图模型：${ids.join('、')}`,
       freshImageLabel: (id) => `到生图页选用 ${id}`,
       freshMark: (n) => `新 ${n}`,
       freshMarkLabel: (n) => `${n} 个新上线的模型`,
@@ -217,7 +218,7 @@ window.__ModuleLoader__.load({
       imageIntro: '打开后，直接在对话里说“画一张…”就行。',
       imageFee: '费用按各模型自己的计价方式算（按张或按 token），单价见 ModelGo 官网的模型价格',
       imagePerM: '每百万 token，输入 / 输出',
-      imagePerImage: (price) => `每张 ${price}`,
+      imagePerImage: (price) => ['每张 ', price],
       imageSwitch: '生图工具',
       imageStateOn: '已开启',
       imageStateOff: '未开启',
@@ -507,6 +508,7 @@ window.__ModuleLoader__.load({
       freshTagHint: 'Recently launched on ModelGo',
       filterFresh: 'New',
       freshImage: 'Images tab',
+      freshImagesLine: (n, ids) => `Also ${n} new image model${n === 1 ? '' : 's'}: ${ids.join(', ')}`,
       freshImageLabel: (id) => `Pick ${id} on the Images tab`,
       freshMark: (n) => `${n} new`,
       freshMarkLabel: (n) => `${n} newly launched model${n === 1 ? '' : 's'}`,
@@ -519,7 +521,7 @@ window.__ModuleLoader__.load({
       imageIntro: 'Turn it on, then ask for a picture in any conversation.',
       imageFee: 'Each model charges its own way (per image or per token). Rates are on the ModelGo website\'s model prices.',
       imagePerM: 'per million tokens, input / output',
-      imagePerImage: (price) => `${price} per image`,
+      imagePerImage: (price) => [price, ' per image'],
       imageSwitch: 'Image tool',
       imageStateOn: 'On',
       imageStateOff: 'Off',
@@ -1666,13 +1668,14 @@ window.__ModuleLoader__.load({
      * Read once on mount and again when `version` moves; answers that arrive late
      * are dropped. Without `call` there is nothing to ask.
      */
-    function useLoad(call, name, version) {
+    function useLoad(call, name, version, payloadOf) {
       const [state, setState] = useState({ busy: true });
       const turn = useRef(0);
       const load = () => {
         const mine = turn.current += 1;
         setState((was) => ({ ...was, busy: true, error: undefined }));
-        return call(name).then(
+        // `payloadOf`, when given, says what this one read asks for (the price list's "read again").
+        return call(name, payloadOf?.() ?? {}).then(
           (value) => { if (mine === turn.current) setState({ busy: false, value }); },
           (error) => { if (mine === turn.current) setState({ busy: false, error }); },
         );
@@ -1870,7 +1873,8 @@ window.__ModuleLoader__.load({
      */
     const priceFacts = (prices, id, fallback) => {
       const ok = prices && prices.enabled && !prices.problem;
-      const price = (ok && prices.prices?.[id]) || fallback;
+      // A table that was read is the answer, even when it has no price for this model: the model list's price may be older.
+      const price = ok ? prices.prices?.[id] : fallback;
       const off = ok ? prices.official?.models?.[id] : undefined;
       return {
         price,
@@ -1899,11 +1903,12 @@ window.__ModuleLoader__.load({
       const cur = price.currency;
       const shown = !d && peakNow ? peakNow : price;
       const source = off?.from === 'catalog' ? t.priceFromCatalog : off ? t.priceFromList(off) : undefined;
-      const rate = price.peaks?.find((w) => w.rate !== undefined)?.rate;
+      // The multiplier of the window in force now, as the panel found it; not the first rule's.
+      const rate = peakNow?.rate;
       return h('span', { className: 'mgo-pcell', title: t.priceTitle(unit(shown.input, cur), unit(shown.output, cur), unit(shown.cacheRead ?? price.cacheRead, cur)) },
         d ? h('span', { className: 'mgo-was', title: source }, t.priceCell(unit(off.input, cur), unit(off.output, cur))) : null,
         h('span', { className: 'mgo-now' },
-          peakNow ? h('span', { className: 'mgo-peak-chip', title: d ? t.priceInPeak(t.priceCell(unit(peakNow.input, cur), unit(peakNow.output, cur))) : undefined }, rate !== undefined ? t.peakChipRate(+Number(rate).toFixed(2)) : t.peakChip) : null,
+          peakNow ? h('span', { className: 'mgo-peak-chip', title: t.priceInPeak(t.priceTitle(unit(peakNow.input, cur), unit(peakNow.output, cur), unit(peakNow.cacheRead ?? price.cacheRead, cur))) }, rate !== undefined ? t.peakChipRate(+Number(rate).toFixed(2)) : t.peakChip) : null,
           t.priceCell(unit(shown.input, cur), unit(shown.output, cur))));
     }
 
@@ -2007,12 +2012,51 @@ window.__ModuleLoader__.load({
           [t.priceListNote, t.costIntro, t.costNote, t.costHow, t.costSaving].map((line, i) => h('p', { key: i, className: 'mgo-note' }, line))));
     }
 
-    function ModelsPanel({ t, models, prices, fresh: freshValue, want, call }) {
+    /** One catalog model's price, read only: no switch, no name, no "New chat". */
+    function CatalogRow({ t, id, prices }) {
+      const facts = priceFacts(prices, id);
+      const { price, discount, off, peakNow } = facts;
+      const rule = price ? peakRule(t, price) : undefined;
+      const source = off?.from === 'catalog' ? t.priceFromCatalog : off ? t.priceFromList(off) : undefined;
+      return h('li', { className: 'mgo-item' },
+        h('div', { className: 'mgo-item-main' }, h('span', { className: 'mgo-name', title: id }, h(Logo, { family: familyOf(id), id, size: 24 }), h('span', null, id))),
+        h('span', { className: 'mgo-facts' },
+          h('span', { className: 'mgo-vis' }),
+          h(PriceCell, { t, facts }),
+          h('span', { className: 'mgo-disc-cell' }, h(DiscountBadge, { t, discount, title: source, lite: true })),
+          h('span', { className: 'mgo-context' }),
+          h('span', { 'aria-hidden': true })),
+        rule ? h('p', { className: 'mgo-item-sub' }, h('span', null, rule),
+          peakNow ? h('span', { className: 'mgo-peak-now', role: 'note' }, t.priceInPeak(t.priceCell(unit(peakNow.input, price.currency), unit(peakNow.output, price.currency)))) : null) : null);
+    }
+
+    /** The catalog's prices, by series, for when there are no models of the key's to list. */
+    function CatalogPrices({ t, prices }) {
+      const [query, setQuery] = useState('');
+      if (!prices?.enabled || prices.problem || !prices.prices) return null;
+      const ids = Object.keys(prices.prices).sort();
+      if (!ids.length) return null;
+      const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const found = ids.filter((id) => words.every((w) => `${id} ${familyOf(id).names.join(' ')}`.toLowerCase().includes(w)));
+      const groups = [...FAMILIES, OTHER].map((family) => ({ family, ids: found.filter((id) => familyOf(id) === family) })).filter((g) => g.ids.length);
+      return [
+        h('div', { key: 'find', className: 'mgo-row' }, h('div', { className: 'mgo-find' }, glyph(16, 'M7 2.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zM10.3 10.3l3.2 3.2'),
+          h('input', { className: 'mgo-input mgo-text', type: 'search', value: query, placeholder: t.search, 'aria-label': t.search, onChange: (event) => setQuery(event.target.value) }))),
+        groups.length ? h('div', { key: 'groups', className: 'mgo-groups' }, groups.map(({ family, ids: mine }) => h('div', { key: family.key, className: 'mgo-group' },
+          h('div', { className: 'mgo-group-head' }, h('span', { className: 'mgo-fold' }, h(Logo, { family, size: 32 }), h('b', null, familyName(t, family)), h('span', { className: 'mgo-count' }, String(mine.length)))),
+          h('ul', null, mine.map((id) => h(CatalogRow, { key: id, t, id, prices }))))))
+          : h('p', { key: 'none', className: 'mgo-empty', role: 'status' }, t.none),
+      ];
+    }
+
+    function ModelsPanel({ t, models, prices, fresh: freshValue, want, call, onImages }) {
       const { state, data, draft, edit, locked, message } = models;
       const [query, setQuery] = useState('');
       const [filter, setFilter] = useState('all');
       // "See all" on the new-model notice opens this tab on its filter.
-      useEffect(() => { if (want?.filter) { setFilter(want.filter); setFolded({}); } }, [want?.n]);
+      // It shows that batch exactly (the "New" tag can cover more), with the search cleared.
+      const [batchIds, setBatchIds] = useState(undefined);
+      useEffect(() => { if (want?.filter) { setFilter(want.filter); setBatchIds(want.ids ? new Set(want.ids) : undefined); setQuery(''); setFolded({}); } }, [want?.n]);
       const [noticeMessage, setNoticeMessage] = useState(undefined);
       // Biggest discount first: one list across the series.
       const [byDiscount, setByDiscount] = useState(false);
@@ -2021,22 +2065,26 @@ window.__ModuleLoader__.load({
       const [unfolded, setUnfolded] = useState(undefined);
       const [folded, setFolded] = useState({});
       const [hiddenAt, setHiddenAt] = useState(undefined);
-      if (!data || !draft) return h(Pending, { t, state });
-
-      if (!data.models.length) return h('p', { className: 'mgo-empty' }, t.noModels);
+      if (!data || !draft || !data.models.length) {
+        // Without a key, a model list, or any model in it, the public catalog's prices still show, read only.
+        const why = !data || !draft ? h(Pending, { key: 'why', t, state }) : h('p', { key: 'why', className: 'mgo-empty' }, t.noModels);
+        if (!data && !state.error) return why;
+        return [why, prices ? h(PriceBar, { key: 'prices', t, prices }) : null, h(CatalogPrices, { key: 'catalog', t, prices: prices?.value })];
+      }
 
       const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
       const looking = words.length > 0 || filter !== 'all';
       const discountOf = (m) => priceFacts(prices?.value, m.id, m.price).discount;
       const newIds = freshIds(freshValue);
-      const anyNew = data.models.some((m) => newIds.has(m.id));
+      const freshImages = (Array.isArray(freshValue?.recent) ? freshValue.recent : []).filter((m) => m.image && (!batchIds || batchIds.has(m.id)));
+      const anyNew = data.models.some((m) => newIds.has(m.id)) || freshImages.length > 0;
       const anyDiscount = data.models.some(discountOf);
       const start = sessionStarter();
       const onStart = (id) => { setFailed(undefined); if (!start(id)) setFailed(id); };
       const passes = {
         all: () => true,
         recommended: (m) => m.recommended,
-        fresh: (m) => newIds.has(m.id),
+        fresh: (m) => (batchIds ?? newIds).has(m.id),
         vision: (m) => m.image,
         discount: (m) => Boolean(discountOf(m)),
         // A model turned on here stays in sight until the filter is picked again.
@@ -2056,7 +2104,7 @@ window.__ModuleLoader__.load({
         return { shown };
       });
       const look = (set) => (value) => { set(value); setFolded({}); };
-      const pill = (value, label) => h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': filter === value, onClick: () => { setHiddenAt(new Set(data.models.filter((m) => !draft.shown.has(m.id)).map((m) => m.id))); look(setFilter)(value); } }, label);
+      const pill = (value, label) => h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': filter === value, onClick: () => { setHiddenAt(new Set(data.models.filter((m) => !draft.shown.has(m.id)).map((m) => m.id))); setBatchIds(undefined); look(setFilter)(value); } }, label);
       const bulk = (label, onClick, more = {}) => h('button', { type: 'button', className: 'mgo-btn quiet', disabled: locked || !found.length, onClick, ...more }, label);
 
       const group = ({ family, models: mine }) => {
@@ -2106,6 +2154,10 @@ window.__ModuleLoader__.load({
           data.untouched ? null : bulk(t.reset, () => edit({ shown: new Set(data.models.map((m) => m.id)), names: {}, showNew: true, reset: !data.untouched }), { disabled: locked })),
         message ? h('p', { key: 'failed', className: 'mgo-notice bad mgo-save-failed', role: 'alert' }, message.text) : null,
         draft.shown.size ? null : h('p', { key: 'none-shown', className: 'mgo-notice warn', role: 'status' }, t.allHidden),
+        // The image models of the batch live on the Images tab; under "New" they are named here, so the count matches the notice.
+        filter === 'fresh' && freshImages.length ? h('p', { key: 'fresh-images', className: 'mgo-notice mgo-fresh-images', role: 'status' },
+          h('span', { className: 'mgo-grow' }, t.freshImagesLine(freshImages.length, freshImages.map((m) => m.id))),
+          onImages ? h('button', { type: 'button', className: 'mgo-btn quiet mgo-fresh-go', onClick: onImages }, t.freshImage) : null) : null,
         failed ? h('p', { key: 'start-failed', className: 'mgo-msg bad', role: 'alert' }, t.startFailed(failed)) : null,
         flat ?? (groups.length ? h('div', { key: 'groups', className: 'mgo-groups' }, groups.map(group)) : h('p', { key: 'none', className: 'mgo-empty', role: 'status' }, t.none)),
         // With a list in the config file, what the site adds never arrives here by itself.
@@ -2207,13 +2259,15 @@ window.__ModuleLoader__.load({
         const { off, discount } = priceFacts(prices, id);
         const cur = prices?.currency ?? 'USD';
         const perCall = prices?.shown?.[id]?.perCall;
+        // Per image with a price before the promotion: that one struck out, then the price now.
+        const perCallText = (now, c) => (discount && off?.perCall !== undefined ? [h('span', { key: 'was', className: 'mgo-was', title: source }, unit(off.perCall, c)), ' ', unit(now, c)] : unit(now, c));
         const source = off?.from === 'catalog' ? t.priceFromCatalog : off ? t.priceFromList(off) : undefined;
         return h('label', { key: id, className: 'mgo-pick' },
           h(Logo, { family: familyOf(id), id, size: 28 }), h('span', { className: 'mgo-grow' }, label,
             newIds.has(id) ? h('span', { className: 'mgo-tag mgo-tag-new', title: t.freshTagHint }, t.freshTag) : null,
             // Prices carry their unit: per million tokens (input / output), or per image for a model billed per call.
-            discount ? h('small', { className: 'mgo-pick-price' }, `${t.imagePerM}${t.colon}`, h('span', { className: 'mgo-was', title: source }, t.priceCell(unit(off.input, cur), unit(off.output, cur))), ' ', t.priceCell(unit(discount.input, cur), unit(discount.output, cur)))
-              : perCall !== undefined ? h('small', { className: 'mgo-pick-price' }, t.imagePerImage(unit(perCall, prices.shown[id].currency ?? cur))) : null),
+            discount && off?.perCall === undefined ? h('small', { className: 'mgo-pick-price' }, `${t.imagePerM}${t.colon}`, h('span', { className: 'mgo-was', title: source }, t.priceCell(unit(off.input, cur), unit(off.output, cur))), ' ', t.priceCell(unit(discount.input, cur), unit(discount.output, cur)))
+              : perCall !== undefined ? h('small', { className: 'mgo-pick-price' }, t.imagePerImage(perCallText(perCall, prices.shown[id].currency ?? cur))) : null),
           discount ? h(DiscountBadge, { t, discount, title: source, lite: true }) : null,
           h('input', { type: 'radio', name: 'mgo-image-model', value: id, checked: model === id, onChange: () => image.pick(id) }));
       };
@@ -2394,8 +2448,14 @@ window.__ModuleLoader__.load({
       const image = useImage(t, call, version);
       // The price list, on the Models and Images tabs; "Read prices again" asks the catalog afresh.
       const [priceVersion, setPriceVersion] = useState(0);
-      const pricesState = useLoad(call, 'pricing', `${version}|${priceVersion}`);
-      const prices = { ...pricesState, reload: () => setPriceVersion((n) => n + 1) };
+      // Only the read the button asks for bypasses the Host's held table.
+      const freshPrices = useRef(false);
+      const pricesState = useLoad(call, 'pricing', `${version}|${priceVersion}`, () => {
+        const ask = freshPrices.current;
+        freshPrices.current = false;
+        return ask ? { refresh: true } : {};
+      });
+      const prices = { ...pricesState, reload: () => { freshPrices.current = true; setPriceVersion((n) => n + 1); } };
       const account = useLoad(call, 'account', version);
       const setup = k.known && !k.configured;
       // New models: the notice in the promo strip's place, the tags, and the filter "See all" opens.
@@ -2412,7 +2472,7 @@ window.__ModuleLoader__.load({
       const tabs = [
         setup ? ['setup', t.tabSetup, () => h(SetupPanel, { t, k })] : null,
         ['usage', t.tabUsage, () => h(UsageBoard, { t, call, newSession: hostNav.newSession() })],
-        ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices, fresh: freshValue, want, call })],
+        ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices, fresh: freshValue, want, call, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })],
         image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, prices: prices.value, fresh: freshValue })],
         ['check', t.tabCheck, () => h(CheckPanel, { t, call, version, onDone: () => { void k.check(); void models.refresh(); } })],
       ].filter(Boolean);
@@ -2434,7 +2494,7 @@ window.__ModuleLoader__.load({
           ? h(FreshNotice, {
             key: 'fresh', t, models: batch, start: sessionStarter(), onStart: (id) => sessionStarter()?.(id),
             onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); },
-            onAll: () => { setWant((was) => ({ filter: 'fresh', n: (was?.n ?? 0) + 1 })); setTab('models'); document.getElementById('mgo-tab-models')?.focus(); },
+            onAll: () => { setWant((was) => ({ filter: 'fresh', ids: batch.map((m) => m.id), n: (was?.n ?? 0) + 1 })); setTab('models'); document.getElementById('mgo-tab-models')?.focus(); },
           })
           : h(Promo, { key: 'promo', t }),
         h('div', { className: 'mgo-tabs', role: 'tablist', 'aria-label': t.tabs, onKeyDown: move, style: lensVars(tabs.findIndex(([id]) => id === tab), tabs.length) }, h(GlassLens, { key: 'lens' }), tabs.map(([id, label]) => h('button', {

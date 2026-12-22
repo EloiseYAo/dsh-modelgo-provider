@@ -166,17 +166,51 @@ test('a failed read announces nothing and keeps the stored list as it was', asyn
   assert.equal((await panel.newModels()).firstRun, true);
 });
 
-test('a stored list that cannot be read as one is never written over by a failed read', async () => {
-  const file = tmpFile();
-  fs.writeFileSync(file, '{ not json');
-  const seen = new SeenModels(file);
-  assert.equal(await seen.read(), undefined);
+test('a stored list that cannot be read as one is kept: nothing is announced and nothing is written over it', async () => {
+  for (const text of ['{ not json', JSON.stringify({ format: 99, ids: ['a'] }), JSON.stringify({ format: 1, ids: 'a' })]) {
+    const file = tmpFile();
+    fs.writeFileSync(file, text);
+    const seen = new SeenModels(file);
+    await assert.rejects(seen.read(), { code: 'BAD_LIST' }, text);
+    await assert.rejects(seen.add(['x']), { code: 'BAD_LIST' }, text);
+    const { panel } = rig({ file });
+    const value = await panel.newModels();
+    assert.deepEqual(value.models, [], text);
+    assert.equal(value.firstRun, undefined, `${text}: not a first run`);
+    await assert.rejects(panel.dismissNew({ ids: ['gpt-6.3-astra'] }), undefined, text);
+    assert.equal(fs.readFileSync(file, 'utf8'), text, `${text}: the file is as it was`);
+  }
   // A directory where the file should be: it exists but cannot be opened, so read() throws and nothing is written.
   const dir = tmpFile();
   fs.mkdirSync(dir);
   const { panel } = rig({ file: dir });
   assert.deepEqual((await panel.newModels()).models, []);
   assert.ok(fs.statSync(dir).isDirectory());
+});
+
+test('a catalog that lists nothing, or none of the usable models, is not a reading: no empty list is stored', async () => {
+  for (const catalog of [[], [item('only-elsewhere', { is_new: true })]]) {
+    const { panel, state, stored } = rig({ catalog });
+    const value = await panel.newModels();
+    assert.deepEqual(value.models, []);
+    assert.equal(stored(), undefined, `${catalog.length} items: no list written`);
+    await assert.rejects(panel.dismissNew({ ids: ['gpt-6.3-astra'] }), { code: 'NOT_READY' });
+    assert.equal(stored(), undefined);
+    // The catalog comes back: still a first run, not every model new.
+    state.catalog = CATALOG;
+    const back = await panel.newModels();
+    assert.equal(back.firstRun, true);
+    assert.deepEqual(ids(back.models).sort(), ['flux-3-1-image', 'glm-5.4', 'gpt-6.3-astra', 'quiet-new']);
+  }
+});
+
+test('adding nothing to no list creates no file', async () => {
+  const file = tmpFile();
+  const seen = new SeenModels(file);
+  await seen.add([]);
+  assert.equal(fs.existsSync(file), false);
+  await seen.add(['a']);
+  assert.deepEqual([...await seen.read()], ['a']);
 });
 
 test('with the notice switched off nothing is announced, the tags stay, and the switch writes newModelNotice.enabled', async () => {
