@@ -201,7 +201,9 @@ window.__ModuleLoader__.load({
 
       imageTitle: '在对话里生成图片',
       imageIntro: '打开后，直接在对话里说“画一张…”就行。',
-      imageFee: '按张计费，单价见 ModelGo 官网的模型价格',
+      imageFee: '费用按各模型自己的计价方式算（按张或按 token），单价见 ModelGo 官网的模型价格',
+      imagePerM: '每百万 token，输入 / 输出',
+      imagePerImage: (price) => `每张 ${price}`,
       imageSwitch: '生图工具',
       imageStateOn: '已开启',
       imageStateOff: '未开启',
@@ -487,7 +489,9 @@ window.__ModuleLoader__.load({
 
       imageTitle: 'Generate images in a conversation',
       imageIntro: 'Turn it on, then ask for a picture in any conversation.',
-      imageFee: 'Charged per image. Rates are on the ModelGo website\'s model prices.',
+      imageFee: 'Each model charges its own way (per image or per token). Rates are on the ModelGo website\'s model prices.',
+      imagePerM: 'per million tokens, input / output',
+      imagePerImage: (price) => `${price} per image`,
       imageSwitch: 'Image tool',
       imageStateOn: 'On',
       imageStateOff: 'Off',
@@ -2141,10 +2145,13 @@ window.__ModuleLoader__.load({
       const option = (id, label) => {
         const { off, discount } = priceFacts(prices, id);
         const cur = prices?.currency ?? 'USD';
+        const perCall = prices?.shown?.[id]?.perCall;
         const source = off?.from === 'catalog' ? t.priceFromCatalog : off ? t.priceFromList(off) : undefined;
         return h('label', { key: id, className: 'mgo-pick' },
           h(Logo, { family: familyOf(id), id, size: 28 }), h('span', { className: 'mgo-grow' }, label,
-            discount ? h('small', { className: 'mgo-pick-price' }, h('span', { className: 'mgo-was', title: source }, t.priceCell(unit(off.input, cur), unit(off.output, cur))), ' ', t.priceCell(unit(discount.input, cur), unit(discount.output, cur))) : null),
+            // Prices carry their unit: per million tokens (input / output), or per image for a model billed per call.
+            discount ? h('small', { className: 'mgo-pick-price' }, `${t.imagePerM}${t.colon}`, h('span', { className: 'mgo-was', title: source }, t.priceCell(unit(off.input, cur), unit(off.output, cur))), ' ', t.priceCell(unit(discount.input, cur), unit(discount.output, cur)))
+              : perCall !== undefined ? h('small', { className: 'mgo-pick-price' }, t.imagePerImage(unit(perCall, prices.shown[id].currency ?? cur))) : null),
           discount ? h(DiscountBadge, { t, discount, title: source, lite: true }) : null,
           h('input', { type: 'radio', name: 'mgo-image-model', value: id, checked: model === id, onChange: () => image.pick(id) }));
       };

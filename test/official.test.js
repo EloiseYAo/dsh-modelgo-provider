@@ -142,6 +142,7 @@ test('a picture model\'s struck-out catalog price gives it a discount on the pag
   assert.deepEqual([entry.from, entry.input, entry.output], ['catalog', 5, 30]);
   assert.deepEqual([entry.discount.tenths, entry.discount.off, entry.discount.input, entry.discount.output], [8.4, 16, 4.2, 25.2], 'the website\'s 16% off');
   assert.equal(value.prices['gpt-image-2'], undefined, 'still not a price the estimates use');
+  assert.deepEqual(value.shown['gpt-image-2'], { currency: 'USD', input: 4.2, output: 25.2, original: { input: 5, output: 30 } }, 'the page gets the display price');
 });
 
 test('the official price is the list\'s entry, else the catalog\'s struck-out price when higher, else none', () => {

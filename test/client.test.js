@@ -231,7 +231,7 @@ test('a series is switched as a whole, and only what the filter shows', async ()
 });
 
 test('the image card says only on or off; the price is one grey line under the switch; both start off', async () => {
-  for (const [lang, fee, short] of [['zh', '按张计费，单价见 ModelGo 官网的模型价格', '生图'], ['en', 'Charged per image. Rates are on the ModelGo website\'s model prices.', 'Images']]) {
+  for (const [lang, fee, short] of [['zh', '费用按各模型自己的计价方式算（按张或按 token），单价见 ModelGo 官网的模型价格', '生图'], ['en', 'Each model charges its own way (per image or per token). Rates are on the ModelGo website\'s model prices.', 'Images']]) {
     const { page, calls } = await open({ lang, answer: host() });
     const switches = () => page.find((n) => n.props.role === 'switch' && /^mgo-image/.test(n.props['aria-describedby'] ?? ''));
     assert.equal(switches().length, 2);
@@ -1254,14 +1254,20 @@ test('"Discounted" keeps the models with a badge; "By discount" lists every matc
   assert.equal(plain.page.find((n) => n.type === 'button' && /Discounted|By discount/.test(textOf(n))).length, 0);
 });
 
-test('the Images tab shows a picture model\'s official price and badge when the catalog has them, and nothing made up otherwise', async () => {
-  const pricing = { ...WITH_OFFICIAL, official: { ...WITH_OFFICIAL.official, models: { ...WITH_OFFICIAL.official.models, 'gpt-image-2': { input: 5, output: 30, from: 'catalog', discount: { ratio: 0.84, tenths: 8.4, off: 16, tier: 'clear', input: 4.2, output: 25.2 } } } } };
-  const { page } = await open({ lang: 'zh', answer: host({ pricing, image: { available: true, enabled: false, model: '', dir: '/images', models: ['gpt-image-2', 'doubao-seedream-5.0-pro'], unread: 0 } }) });
-  const cards = within(panel(page, 'image'), (n) => n.props.className === 'mgo-pick');
-  const card = (id) => cards.find((n) => within(n, (m) => m.type === 'input' && m.props.value === id).length);
-  assert.equal(within(card('gpt-image-2'), (n) => /mgo-disc /.test(n.props.className ?? ''))[0].props['aria-label'], '8.4 折，比官方价省 16%');
-  assert.match(textOf(card('gpt-image-2')), /\$5 \/ \$30 \$4\.2 \/ \$25\.2/);
-  assert.equal(within(card('doubao-seedream-5.0-pro'), (n) => /mgo-disc |mgo-was/.test(n.props.className ?? '')).length, 0, 'no official price: no badge, no struck price');
+test('the Images tab shows a picture model\'s official price and badge when the catalog has them, each price with its unit, and nothing made up otherwise', async () => {
+  const pricing = { ...WITH_OFFICIAL, official: { ...WITH_OFFICIAL.official, models: { ...WITH_OFFICIAL.official.models, 'gpt-image-2': { input: 5, output: 30, from: 'catalog', discount: { ratio: 0.84, tenths: 8.4, off: 16, tier: 'clear', input: 4.2, output: 25.2 } } } },
+    shown: { 'gpt-image-2': { currency: 'USD', input: 4.2, output: 25.2, original: { input: 5, output: 30 } }, 'doubao-seedream-5.0-flash': { currency: 'USD', perCall: 0.0111 } } };
+  const models = ['gpt-image-2', 'doubao-seedream-5.0-flash', 'doubao-seedream-5.0-pro'];
+  for (const [lang, perM, perImage] of [['zh', /每百万 token，输入 \/ 输出：\s*\$5 \/ \$30 \$4\.2 \/ \$25\.2/, /每张 \$0\.0111/], ['en', /per million tokens, input \/ output:\s*\$5 \/ \$30 \$4\.2 \/ \$25\.2/, /\$0\.0111 per image/]]) {
+    const { page } = await open({ lang, answer: host({ pricing, image: { available: true, enabled: false, model: '', dir: '/images', models, unread: 0 } }) });
+    const cards = within(panel(page, 'image'), (n) => n.props.className === 'mgo-pick');
+    const card = (id) => cards.find((n) => within(n, (m) => m.type === 'input' && m.props.value === id).length);
+    if (lang === 'zh') assert.equal(within(card('gpt-image-2'), (n) => /mgo-disc /.test(n.props.className ?? ''))[0].props['aria-label'], '8.4 折，比官方价省 16%');
+    assert.match(textOf(card('gpt-image-2')), perM, `${lang}: a token-priced model says per million tokens, input / output`);
+    assert.match(textOf(card('doubao-seedream-5.0-flash')), perImage, `${lang}: a model billed per call says per image`);
+    assert.equal(within(card('doubao-seedream-5.0-flash'), (n) => /mgo-disc |mgo-was/.test(n.props.className ?? '')).length, 0, 'per image: no badge');
+    assert.equal(within(card('doubao-seedream-5.0-pro'), (n) => /mgo-disc |mgo-was|mgo-pick-price/.test(n.props.className ?? '')).length, 0, 'no price: no line at all');
+  }
 });
 
 test('the usage totals say how much was saved against official prices, and how many calls were left out', async () => {

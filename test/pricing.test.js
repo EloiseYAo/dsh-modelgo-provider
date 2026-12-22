@@ -37,7 +37,9 @@ test('a catalog item becomes per-million prices; the struck-out promotion price 
 });
 
 test('per-call, image, video, audio and unpriced models are left out, and say why', () => {
-  assert.equal(parsePrice(item('seedream', { mode: 'per_call', per_call_price: '0.0111', input_per_1m: '0.0111', output_per_1m: '0' }, { output_modalities: ['image'] })).reason, 'per_call');
+  const seedream = parsePrice(item('seedream', { mode: 'per_call', per_call_price: '0.0111', input_per_1m: '0.0111', output_per_1m: '0' }, { output_modalities: ['image'] }));
+  assert.deepEqual([seedream.price, seedream.reason, seedream.shown], [undefined, 'per_call', { currency: 'USD', perCall: 0.0111 }], 'never estimated; the price per image is kept for display');
+  assert.equal(parsePrice(item('flux', { mode: 'per_call', per_call_price: '0', input_per_1m: '0', output_per_1m: '0' }, { output_modalities: ['image'] })).shown, undefined, 'a zero price is no price');
   assert.equal(parsePrice(item('veo', { input_per_1m: '0', output_per_1m: '21' }, { output_modalities: ['video'] })).reason, 'non_text');
   assert.equal(parsePrice(item('nano', { input_per_1m: '0.3', output_per_1m: '30' }, { output_modalities: ['text', 'image'] })).reason, 'non_text');
   assert.equal(parsePrice(item('blank', { input_per_1m: '0', output_per_1m: '0' })).reason, 'no_price');
