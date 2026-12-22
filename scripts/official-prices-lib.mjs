@@ -198,7 +198,7 @@ const round = (n) => (n === undefined ? undefined : Number(n.toPrecision(6)));
  * models whose catalog list price a vendor listing confirmed, so a reader can
  * tell a checked list price from an unchecked one.
  */
-export function buildFile(rows, { date } = {}) {
+export function buildFile(rows, { date, overstated } = {}) {
   const models = {};
   const verified = [];
   for (const row of rows) {
@@ -216,7 +216,9 @@ export function buildFile(rows, { date } = {}) {
       catalog_list: { input: row.list.input, output: row.list.output },
     });
   }
-  return { updated: date, currency: 'USD', models, catalog_verified: verified.sort() };
+  // `catalog_overstated` is kept as the last file had it (0.9.1 does not work it out).
+  const kept = Array.isArray(overstated) ? overstated.filter((id) => typeof id === 'string' && id).sort() : undefined;
+  return { updated: date, currency: 'USD', models, catalog_verified: verified.sort(), ...(kept ? { catalog_overstated: kept } : {}) };
 }
 
 /**

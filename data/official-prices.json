@@ -60,5 +60,8 @@
     "step-3.7-flash",
     "step-5",
     "step-5-preview"
+  ],
+  "catalog_overstated": [
+    "qwen4-max"
   ]
 }

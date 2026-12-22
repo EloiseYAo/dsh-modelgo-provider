@@ -127,10 +127,11 @@ async function main() {
   if (!opts.write) return 0;
 
   const date = opts.date ?? new Date().toISOString().slice(0, 10);
-  const next = buildFile(rows, { date });
   const missing = rows.filter((r) => r.status === 'no_source').map((r) => r.id);
   let prev;
   try { prev = JSON.parse(fs.readFileSync(out, 'utf8')); } catch { /* first generation */ }
+  // The models named as overstated stay named: this script does not work them out yet.
+  const next = buildFile(rows, { date, overstated: prev?.catalog_overstated });
   // The guard sees the supplements wherever they were kept last time.
   let held;
   try { held = JSON.parse(fs.readFileSync(pending, 'utf8')); } catch { /* none pending */ }

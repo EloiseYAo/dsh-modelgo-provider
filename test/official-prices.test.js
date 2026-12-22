@@ -125,6 +125,11 @@ test('discount takes the shallower of input and output, and the four bands split
   assert.deepEqual([1, 0.7, 0.69, 0.4, 0.39, 0.2, 0.19, undefined].map(band), ['≥7折', '≥7折', '4–6.9折', '4–6.9折', '2–3.9折', '2–3.9折', '<2折', 'none']);
 });
 
+test('a regenerated file keeps the models named as overstated', () => {
+  assert.deepEqual(buildFile(rows, { date: '2026-12-22', overstated: ['qwen4-max', 'mimo-v2-6-pro'] }).catalog_overstated, ['mimo-v2-6-pro', 'qwen4-max']);
+  assert.equal(Object.hasOwn(buildFile(rows, { date: '2026-12-22', overstated: 'odd' }), 'catalog_overstated'), false, 'nothing usable, nothing written');
+});
+
 test('the file holds only supplements, and names the confirmed catalog prices', () => {
   const file = buildFile(rows, { date: '2026-12-21' });
   assert.deepEqual(file, {
