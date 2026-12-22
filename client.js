@@ -193,7 +193,7 @@ window.__ModuleLoader__.load({
 
       imageTitle: '在对话里生成图片',
       imageIntro: '打开后，直接在对话里说“画一张…”就行。',
-      imageFee: '按张计费，价格见价格页',
+      imageFee: '按张计费，单价见 ModelGo 官网的模型价格',
       imageSwitch: '生图工具',
       imageStateOn: '已开启',
       imageStateOff: '未开启',
@@ -480,7 +480,7 @@ window.__ModuleLoader__.load({
 
       imageTitle: 'Generate images in a conversation',
       imageIntro: 'Turn it on, then ask for a picture in any conversation.',
-      imageFee: 'Charged per image. See the Prices tab for rates.',
+      imageFee: 'Charged per image. Rates are on the ModelGo website\'s model prices.',
       imageSwitch: 'Image tool',
       imageStateOn: 'On',
       imageStateOff: 'Off',

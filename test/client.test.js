@@ -217,7 +217,7 @@ test('a series is switched as a whole, and only what the filter shows', async ()
 });
 
 test('the image card says only on or off; the price is one grey line under the switch; both start off', async () => {
-  for (const [lang, fee, short] of [['zh', '按张计费，价格见价格页', '生图'], ['en', 'Charged per image. See the Prices tab for rates.', 'Images']]) {
+  for (const [lang, fee, short] of [['zh', '按张计费，单价见 ModelGo 官网的模型价格', '生图'], ['en', 'Charged per image. Rates are on the ModelGo website\'s model prices.', 'Images']]) {
     const { page, calls } = await open({ lang, answer: host() });
     const switches = () => page.find((n) => n.props.role === 'switch' && /^mgo-image/.test(n.props['aria-describedby'] ?? ''));
     assert.equal(switches().length, 2);
