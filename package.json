@@ -38,6 +38,7 @@
   ],
   "scripts": {
     "test": "node --test test/*.test.js",
+    "test:clock": "node scripts/test-clock.mjs",
     "smoke:e2e": "node scripts/smoke-e2e.mjs",
     "smoke:install": "node scripts/smoke-install.mjs",
     "smoke:live": "node scripts/smoke-live.mjs",

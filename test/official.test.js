@@ -102,11 +102,28 @@ test('the price list the page reads carries the official price and discount of e
   assert.equal(value.official.models['gpt-5'].discount.tenths, 5);
   assert.equal(value.official.models['gpt-5'].input, 2.5);
   assert.deepEqual([value.official.models['peak-demo'].discount.tenths, value.official.models['peak-demo'].discount.peak], [1.7, undefined], 'at the usual price, even inside the peak window');
-  const none = await createPanel({ ...panel, site: () => ({ id: 'modelgo', models: [] }), requireKey: async () => { throw Object.assign(new Error('x'), { code: 'MISSING_CREDENTIAL' }); }, pricing: async () => ({ enabled: true, url: 'http://x/', table }) }).pricing({});
+  assert.deepEqual(value.peakNow, { 'peak-demo': { input: 1, output: 4 } }, 'a discounted model in its peak window also gets the price it costs right now');
+  // The same list without the official prices, at a fixed time inside and outside the peak window (never the system clock).
+  const listless = (time) => createPanel({
+    site: () => ({ id: 'modelgo', models: [] }),
+    requireKey: async () => { throw Object.assign(new Error('x'), { code: 'MISSING_CREDENTIAL' }); },
+    pricing: async () => ({ enabled: true, url: 'http://x/', table }),
+    peakHint: { enabled: () => true, now: () => time },
+  }).pricing({});
+  const none = await listless(PEAK);
   assert.deepEqual(Object.keys(none.official.models), ['gpt-5'], 'without a list, only the catalog\'s struck-out price is left');
   assert.deepEqual([none.official.models['gpt-5'].from, none.official.models['gpt-5'].discount.tenths], ['catalog', 5]);
   assert.deepEqual(none.peakNow, { 'peak-demo': { input: 1, output: 4 } }, 'in its peak window with no discount, the list gets the peak price');
-  assert.deepEqual(value.peakNow, { 'peak-demo': { input: 1, output: 4 } }, 'a discounted model in its peak window also gets the price it costs right now');
+  assert.deepEqual((await listless(CALM)).peakNow, {}, 'outside the window nothing is in peak');
+  const calm = await createPanel({
+    site: () => ({ id: 'modelgo', models: [] }),
+    requireKey: async () => { throw Object.assign(new Error('no key'), { code: 'MISSING_CREDENTIAL' }); },
+    pricing: async () => ({ enabled: true, url: 'http://127.0.0.1:1/api/v1/catalog/models', table }),
+    peakHint: { enabled: () => true, now: () => CALM },
+    official: () => list,
+  }).pricing({});
+  assert.deepEqual(calm.peakNow, {}, 'with the list, outside the window: nothing is in peak');
+  assert.equal(calm.official.models['peak-demo'].discount.tenths, 1.7, 'and the discount is the same as inside it');
 });
 
 test('the official price is the list\'s entry, else the catalog\'s struck-out price when higher, else none', () => {
