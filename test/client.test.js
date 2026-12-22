@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { loadClient } from './support/browser.js';
-import { summarize } from '../lib/usage.js';
+import { callOf, summarize } from '../lib/usage.js';
 
 const PAGE = 'plugins.bundle.config#@model-go/dsh-modelgo-provider';
 const TOOL = 'tool.call.toolview#modelgo_generate_image';
@@ -778,7 +778,7 @@ const VIEW = 'conversation.view#modelgo-session';
 const sessionAnswer = (sessionId) => {
   const rows = usageRows.filter((row) => row.s === sessionId);
   const s = summarize(rows, { now: NOW, range: 'all' });
-  return { enabled: true, currency: 'USD', sessionId, total: s.total, byModel: s.byModel, shareBy: s.shareBy, timing: s.timing, recent: s.recent, since: s.since };
+  return { enabled: true, currency: 'USD', sessionId, total: s.total, byModel: s.byModel, shareBy: s.shareBy, timing: s.timing, recent: s.recent, since: s.since, calls: rows.map((row) => callOf(row)), catalog: 'ok' };
 };
 const openSession = async (options, sessionId = 'sess-b') => {
   const client = loadClient(options);
@@ -1598,8 +1598,7 @@ const unpricedRows = (n, session = (i) => `s-${i % 4}`) => Array.from({ length: 
 const answerOf = (rows, sessionId) => {
   const mine = rows.filter((row) => row.s === sessionId);
   const s = summarize(mine, { now: NOW, range: 'all' });
-  const aux = summarize(mine.filter((row) => row.p), { now: NOW, range: 'all' });
-  return { enabled: true, currency: 'USD', sessionId, total: s.total, byModel: s.byModel, shareBy: s.shareBy, timing: s.timing, recent: s.recent, since: s.since, aux: { total: aux.total, byModel: aux.byModel } };
+  return { enabled: true, currency: 'USD', sessionId, total: s.total, byModel: s.byModel, shareBy: s.shareBy, timing: s.timing, recent: s.recent, since: s.since, calls: mine.map((row) => callOf(row)), catalog: 'ok' };
 };
 const tilesOf = (view) => view.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''))[0];
 const textIn = (node) => (Array.isArray(node) ? node.map(textIn).join(' ') : node && typeof node === 'object' ? textIn(node.children) : typeof node === 'string' || typeof node === 'number' ? String(node) : '').replace(/\s+/g, ' ').trim();
@@ -1630,7 +1629,7 @@ test('session tab: only later turns loaded — the totals say they cover the loa
   const view = client.mount(VIEW, { sessionId: 'sess-c' });
   await view.settle();
   const hero = view.find((n) => n.props.className === 'mgo-hero mgo-usage-hero')[0];
-  assert.match(textIn(hero), /只列出对话里已加载的轮次/);
+  assert.match(textIn(hero), /对话只加载了后面几轮；更早的调用按用量文件计入/);
 });
 
 test('session tab: calls made outside the conversation (titles, compaction) still come from the usage file, on top', async () => {
@@ -1725,4 +1724,96 @@ test('under a turn whose calls have no price: "not priced", never $0', async () 
   const tail = client.mount(TAIL, { turn: { data: new Map([[location.key, location.value]]) } });
   await tail.settle();
   assert.match(tail.text(), /This turn \$0\.0035 · Conversation \$0\.0035/);
+});
+
+// ------------------------------------------- the session tab: events and the usage file, call by call (review of PR #16)
+const G5 = { inputTokens: 2000, outputTokens: 100, cacheReadTokens: 0, cacheWriteTokens: 0 };
+const g5Event = (turn, time, usage = G5, model = 'gpt-5') => ({ type: 'assistant/message', time, data: { turn, step: 1, message: { source: { provider: 'modelgo', model } }, usage } });
+// A file row for the same call: it started `d` ms before the event was written.
+const g5Row = (time, more = {}) => ({ t: time - 1000, m: 'gpt-5', s: 'sess-r', i: 2000, o: 100, cr: 0, cw: 0, c: 0.0035, d: 1000, ft: 300, ...more });
+const openTab = async ({ lang = 'zh', events = [], rows = [], pricing = TABLE, sessionId = 'sess-r', more = {} } = {}) => {
+  const asked = [];
+  const answer = host({ pricing, links: LINKS, sessionUsage: { ...answerOf(rows, sessionId), ...more } });
+  const client = loadClient({ lang, events: { [sessionId]: events }, answer: async (name, payload) => { asked.push(name); return answer(name, payload); } });
+  await ticks();
+  const view = client.mount(VIEW, { sessionId });
+  await view.settle();
+  return { view, asked, text: () => view.text() };
+};
+
+test('session tab: a call only the usage file has (a stream cut off after it reported usage) is counted, and calls, failures and cost agree', async () => {
+  const at = NOW - 60_000;
+  const rows = [g5Row(at), g5Row(at + 10_000, { x: 'aborted' }), g5Row(at + 20_000, { x: 'aborted' })];
+  const { view, text } = await openTab({ events: [turnStart(1), g5Event(1, at)], rows });
+  const tiles = tileTexts(view);
+  assert.match(tiles.find((s) => /^调用/.test(s)), /^调用 3 0 次出错 · 2 次中断|^调用 3 .*2 次中断/);
+  assert.match(tiles.find((s) => /本会话估算花费/.test(s)), /\$0\.0105/);
+  assert.match(text(), /对话事件里 1 次 · 只在用量文件里 2 次/);
+});
+
+test('session tab: the estimate saved with a call is used, as on the usage page', async () => {
+  const at = NOW - 60_000;
+  const { view } = await openTab({ events: [turnStart(1), g5Event(1, at)], rows: [g5Row(at, { c: 0.007 })] });
+  assert.match(tileTexts(view).find((s) => /本会话估算花费/.test(s)), /\$0\.0070/);
+  assert.match(boxText(view, 'turns'), /\$0\.0070/, 'the turn too');
+});
+
+test('session tab: with the catalog out of reach it says so, never that the model has no price; saved estimates still count', async () => {
+  const at = NOW - 60_000;
+  for (const lang of ['zh', 'en']) {
+    // One call matched to its saved estimate, one only in the conversation.
+    const { view, text } = await openTab({ lang, pricing: { enabled: true, problem: { code: 'TIMEOUT' } }, events: [turnStart(1), g5Event(1, at), turnStart(2), g5Event(2, at + 30_000, { ...G5, outputTokens: 7 })], rows: [g5Row(at)], more: { catalog: 'unavailable' } });
+    const cost = tileTexts(view).find((s) => /本会话估算花费|Estimated cost/.test(s));
+    assert.match(cost, /\$0\.0035/, `${lang}: the saved estimate`);
+    assert.match(cost, lang === 'zh' ? /价格目录暂时读不到/ : /price catalog cannot be read right now/, lang);
+    assert.doesNotMatch(text(), /没有标价|no list price/, lang);
+  }
+});
+
+test('session tab: Refresh asks for prices again too', async () => {
+  const { view, asked } = await openTab({ events: [turnStart(1), g5Event(1, NOW - 60_000)], rows: [] });
+  const before = asked.filter((n) => n === 'pricing').length;
+  await button(view, /^刷新$/).props.onClick();
+  await view.settle();
+  await ticks();
+  assert.ok(asked.filter((n) => n === 'pricing').length > before, 'prices asked for again');
+});
+
+test('session tab: only purposes DSH never writes as an answer count apart; any other line matches its answer once', async () => {
+  const at = NOW - 60_000;
+  // Same model and tokens as the answer: a line marked as a title is still a call of its own, one marked otherwise is that answer.
+  const title = await openTab({ events: [turnStart(1), g5Event(1, at)], rows: [g5Row(at), g5Row(at + 500, { p: 'session-title' })] });
+  assert.match(tileTexts(title.view).find((s) => /^调用/.test(s)), /^调用 2 /);
+  const chat = await openTab({ events: [turnStart(1), g5Event(1, at)], rows: [g5Row(at, { p: 'chat' })] });
+  assert.match(tileTexts(chat.view).find((s) => /^调用/.test(s)), /^调用 1 /);
+  assert.match(tileTexts(chat.view).find((s) => /本会话估算花费/.test(s)), /\$0\.0035/);
+});
+
+test('session tab: only later turns loaded — earlier calls come from the usage file, and the line says where each count comes from', async () => {
+  const at = NOW - 60_000;
+  const rows = [g5Row(at - 600_000, { c: 1 }), g5Row(at - 500_000, { p: 'session-title', c: 0.02 }), g5Row(at)];
+  const { view, text } = await openTab({ events: [turnStart(4), g5Event(4, at)], rows });
+  assert.match(tileTexts(view).find((s) => /本会话估算花费/.test(s)), /\$1\.02/);
+  assert.match(text(), /对话只加载了后面几轮；更早的调用按用量文件计入/);
+  assert.match(text(), /对话事件里 1 次 · 只在用量文件里 2 次/);
+});
+
+test('usage page: with the catalog out of reach it says so, never that a model has no price', async () => {
+  const all = { enabled: true, currency: 'USD', file: '/x', catalog: 'unavailable', ...summarize(unpricedRows(4), { now: NOW, range: '7d' }) };
+  for (const lang of ['zh', 'en']) {
+    const { page } = await openUsage({ lang, answer: usageHost({ usage: all, links: LINKS }) });
+    const cost = tileTexts(page).find((s) => /估算费用|Estimated cost/.test(s));
+    assert.match(cost, lang === 'zh' ? /暂时无法估算.*价格目录暂时读不到/ : /No estimate right now.*price catalog cannot be read right now/, lang);
+    assert.doesNotMatch(page.text(), /没有标价|no list price/, lang);
+  }
+  // Some calls keep the estimate saved with them; the rest wait for the catalog.
+  const some = { enabled: true, currency: 'USD', file: '/x', catalog: 'unavailable', ...summarize([...usageRows, ...unpricedRows(2)], { now: NOW, range: '7d' }) };
+  const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage: some, links: LINKS }) });
+  assert.match(tileTexts(page)[0], /^估算费用 \$\d.* 价格目录暂时读不到，3 次调用未计入/);
+});
+
+test('session tab: a model this key is no longer served is still priced from the catalog', async () => {
+  const pricing = { ...TABLE, prices: { 'gpt-5': TABLE.prices['gpt-5'] }, others: { 'claude-sonnet-5': TABLE.prices['claude-sonnet-5'] } };
+  const { view } = await openTab({ pricing, events: [turnStart(1), g5Event(1, NOW - 60_000, G5, 'claude-sonnet-5')] });
+  assert.match(tileTexts(view).find((s) => /本会话估算花费/.test(s)), /\$0\.0075/);
 });

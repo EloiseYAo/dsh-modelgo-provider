@@ -336,6 +336,8 @@ test('models carry the site\'s list price once the catalog is read, and the cata
   assert.equal(answer.value.currency, 'USD');
   assert.deepEqual(Object.keys(answer.value.prices), ['gpt-5', 'long-context-demo']);
   assert.deepEqual(answer.value.unpriced, [{ id: 'not-in-catalog', reason: 'unlisted' }]);
+  // Models this key is not served (another key used them before) keep a price for estimates only.
+  assert.deepEqual(Object.keys(answer.value.others).sort(), ['claude-sonnet-5', 'peak-demo']);
   assert.equal(answer.value.url, `${mock.origin}/api/v1/catalog/models`);
   assert.deepEqual(answer.value.source, { kind: 'custom', host: new URL(mock.origin).host }, 'a catalog other than the website\'s is named by its host');
   assert.deepEqual(await costOf(plugin, 'gpt-5'), { input: 1.25, output: 10, cacheRead: 0.125, cacheWrite: 0 });
@@ -347,6 +349,14 @@ test('models carry the site\'s list price once the catalog is read, and the cata
   const catalogCalls = mock.seen.filter((s) => s.catalog);
   assert.ok(catalogCalls.length > 0 && catalogCalls.every((s) => s.authorization === undefined));
   assert.doesNotMatch(answer.raw, /mgk_/);
+}));
+
+test('with the catalog out of reach, the usage page and the session tab say so, not that a model has no price', withMock({ catalog: null }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 5 } });
+  await settle();
+  assert.equal((await plugin.call('usage', { range: 'today' })).value.catalog, 'unavailable');
+  assert.equal((await plugin.call('sessionUsage', { sessionId: 'sess-1' })).value.catalog, 'unavailable');
 }));
 
 test('an unreachable catalog costs nothing but the estimate', withMock({ catalog: null }, async (mock) => {
@@ -480,10 +490,12 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   assert.equal(one.total.calls, 1);
   assert.deepEqual(one.byModel.map((m) => m.model), ['claude-sonnet-5']);
   assert.ok(Number.isFinite(one.timing.totalAvg), 'with timing');
-  // Calls the conversation's own events do not hold (a title, a compaction), counted apart for the tab.
-  assert.equal(one.aux.total.calls, 1, 'the title call');
-  assert.deepEqual(one.aux.byModel.map((m) => m.model), ['claude-sonnet-5']);
-  assert.equal((await plugin.call('sessionUsage', { sessionId: 'sess-1' })).value.aux.total.calls, 0, 'a chat call is in the conversation already');
+  // Every call of the session, one by one, with the estimate the usage page uses: the tab matches them to the conversation's events.
+  assert.equal(one.catalog, 'ok');
+  assert.deepEqual(one.calls.map((c) => [c.model, c.purpose, c.input, c.output, c.cost]), [['claude-sonnet-5', 'title', 10, 5, lines[1].c]]);
+  assert.ok(Number.isFinite(one.calls[0].time) && Number.isFinite(one.calls[0].durationMs));
+  const mine = (await plugin.call('sessionUsage', { sessionId: 'sess-1' })).value;
+  assert.equal(mine.calls[0].cost, lines[0].c, 'the estimate saved with the call, not one made again');
   assert.equal((await plugin.call('sessionUsage', { sessionId: 'never-seen' })).value.total.calls, 0, 'a session without calls is all zeros');
   assert.equal((await plugin.call('sessionUsage', {})).ok, false, 'no session id, no answer');
 

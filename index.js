@@ -35,7 +35,7 @@ import { loadOfficial, officialCost, officialFor } from './lib/official.js';
 import { Pricing, catalogUrlFor, estimateCall, priceRow } from './lib/pricing.js';
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
 import { SITES, resolveSites, consoleLink } from './lib/sites.js';
-import { UsageLog, summarize, usageRow } from './lib/usage.js';
+import { SESSION_CALLS, UsageLog, callOf, summarize, usageRow } from './lib/usage.js';
 import { Activity, DEFAULT_AUTO, PACKAGE, QUIET_MS, UpdateStore, Updater, profileKeyOf, profileOf } from './lib/updates.js';
 import { redact, siteRoot } from './lib/util.js';
 
@@ -478,8 +478,8 @@ export function apply(ctx, config) {
         const url = pricesUrl(site);
         if (url) await pricing.get(site.id, url).catch(() => undefined);
         const kept = await usageLog.rows();
-        // One session's rows, for that session's tab; `aux`, only its calls outside the conversation (titles, compaction).
-        const rows = options?.sessionId ? kept.filter((row) => row.s === options.sessionId && (!options.aux || row.p)) : kept;
+        // One session's rows, for that session's tab.
+        const rows = options?.sessionId ? kept.filter((row) => row.s === options.sessionId) : kept;
         const table = pricesFor(site);
         const price = (row) => {
           const listed = table?.prices[row.m];
@@ -487,7 +487,12 @@ export function apply(ctx, config) {
         };
         const vendors = officialPrices();
         const official = (row) => (table?.prices[row.m] ? officialCost(officialFor(row.m, table.prices[row.m], vendors), row) : undefined);
-        return summarize(rows, { ...options, price, official });
+        // Whether prices could be read at all: a model without one is then told apart from a catalog out of reach.
+        const catalog = table ? 'ok' : 'unavailable';
+        const summary = summarize(rows, { ...options, price, official });
+        // One session's calls one by one, for its tab to match against the conversation's events.
+        if (options?.sessionId) return { ...summary, catalog, calls: rows.slice(-SESSION_CALLS).map((row) => callOf(row, price(row))) };
+        return { ...summary, catalog };
       },
       clear: () => usageLog.clear(),
       file: usageLog.file,
