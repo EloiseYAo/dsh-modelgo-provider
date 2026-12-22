@@ -685,12 +685,16 @@ window.__ModuleLoader__.load({
       discSub: (d) => `省 ${d.off}%`,
       discLabel: (d) => `${d.tenths} 折，比官方价省 ${d.off}%`,
       priceListTitle: '各模型价格',
-      priceListNote: '每百万 token 的输入 / 输出价格。划线的是官方价；折扣 = ModelGo 实际价 ÷ 官方价，按输入和输出里省得少的一边算，高峰时段按高峰价算。没有官方价、或不比官方价便宜的模型不显示折扣。',
+      priceListNote: '每百万 token 的输入 / 输出价格。划线的是官方价；折扣 = ModelGo 实际价 ÷ 官方价，按输入和输出里省得少的一边算，按平时价算。有高峰时段的模型另外写明高峰时段和倍率，正在高峰时写出此刻的价格。没有官方价、或不比官方价便宜的模型不显示折扣。',
       priceListUpdated: (day) => `官方价更新于 ${day}`,
       priceOfficial: (i, o) => `官方 ${i} / ${o}`,
       priceFromList: (o) => [`${o.vendor ?? ''} ${o.vendorModel ?? ''}`.trim(), '官方价', o.source ? `来源：${o.source}` : ''].filter(Boolean).join(' · '),
       priceFromCatalog: 'ModelGo 价格目录里的折前标价',
       pricePeakNow: '高峰价',
+      priceInPeak: (cell) => `现在是高峰时段：${cell}`,
+      pricePeakRule: (days, ranges, how, zone) => `${days} ${ranges} 高峰 ${how}（${zone}）`,
+      pricePeakDays: (days) => (days.length === 5 && WEEKDAYS.slice(0, 5).every((d) => days.includes(d)) ? '工作日' : dayNames(ZH_DAYS, days, '每天', '、', '至')),
+      listSep: '、',
       startWith: '用它开会话',
       startWithLabel: (id) => `用 ${id} 开一个新会话`,
       startFailed: (id) => `没能把新会话切换到 ${id}，请在模型选择器里手动选择。`,
@@ -703,12 +707,16 @@ window.__ModuleLoader__.load({
       discSub: () => '',
       discLabel: (d) => `${d.off}% below the official price`,
       priceListTitle: 'Model prices',
-      priceListNote: 'Input / output prices per million tokens. Struck out is the official price; the discount is ModelGo\'s actual price ÷ the official price, on whichever of input and output saves less, at the peak price during peak hours. Models with no official price, or not cheaper than it, show no discount.',
+      priceListNote: 'Input / output prices per million tokens. Struck out is the official price; the discount is ModelGo\'s actual price ÷ the official price, on whichever of input and output saves less, at the usual price. A model with peak hours has them written under it, with the price it costs right now during them. Models with no official price, or not cheaper than it, show no discount.',
       priceListUpdated: (day) => `Official prices as of ${day}`,
       priceOfficial: (i, o) => `Official ${i} / ${o}`,
       priceFromList: (o) => [`${o.vendor ?? ''} ${o.vendorModel ?? ''}`.trim(), 'official price', o.source ? `source: ${o.source}` : ''].filter(Boolean).join(' · '),
       priceFromCatalog: 'the pre-promotion price in the ModelGo price catalog',
       pricePeakNow: 'peak',
+      priceInPeak: (cell) => `Peak hours now: ${cell}`,
+      pricePeakRule: (days, ranges, how, zone) => `Peak hours ${days} ${ranges}: ${how} (${zone})`,
+      pricePeakDays: (days) => (days.length === 5 && WEEKDAYS.slice(0, 5).every((d) => days.includes(d)) ? 'weekdays' : dayNames(EN_DAYS, days, 'every day', ', ', '–')),
+      listSep: ', ',
       startWith: 'New chat',
       startWithLabel: (id) => `Start a new conversation with ${id}`,
       startFailed: (id) => `Could not switch the new conversation to ${id}. Choose it in the model picker.`,
@@ -1229,6 +1237,8 @@ window.__ModuleLoader__.load({
       .mgo-was{font-size:12px;color:var(--mgo-ink3);text-decoration:line-through;font-variant-numeric:tabular-nums;white-space:nowrap}
       .mgo-now{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
       .mgo-now small{margin-left:3px;font-size:11px;font-weight:500;color:var(--mgo-ink3)}
+      .mgo-peak-now{margin-top:2px;padding:1px 7px;border-radius:6px;background:var(--mgo-warn-soft);color:var(--mgo-warn);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+      .mgo-prow-peak{grid-column:2/-1;margin:-2px 0 0;font-size:12px;color:var(--mgo-ink3);font-variant-numeric:tabular-nums}
       .mgo-disc-cell{display:flex;justify-content:center}
       .mgo-prow .mgo-btn{height:30px;padding:0 12px;font-size:12px}
       @container mgo (max-width:640px){
@@ -1670,6 +1680,22 @@ window.__ModuleLoader__.load({
       return jan && jan === offset(6) ? t.zoneNamed(/^GMT([+-]0)?$/.test(jan) ? 'UTC' : jan.replace(/^GMT/, 'UTC')) : t.zoneNamed(timeZone);
     };
     const ruleLabel = (t, rule) => (t === ZH ? rule.label : rule.labelEn) || rule.label || '';
+    const clockText = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    /**
+     * A model's peak hours in one line, as the catalog's rules give them:
+     * "工作日 09:00–12:00、14:00–18:00 高峰 ×2（北京时间）". Windows sharing days, zone
+     * and multiplier are written together; a window with its own prices shows them.
+     */
+    const peakRule = (t, price) => {
+      const groups = new Map();
+      for (const w of price.peaks ?? []) {
+        const how = w.rate !== undefined ? `×${+Number(w.rate).toFixed(2)}` : t.priceCell(unit(w.input, price.currency), unit(w.output, price.currency));
+        const key = `${(w.days ?? []).join(',')}|${w.timeZone}|${how}`;
+        if (!groups.has(key)) groups.set(key, { days: w.days ?? WEEKDAYS.slice(0, 5), timeZone: w.timeZone, how, ranges: [] });
+        groups.get(key).ranges.push(`${clockText(w.start)}–${clockText(w.end)}`);
+      }
+      return [...groups.values()].map((g) => t.pricePeakRule(t.pricePeakDays(g.days), g.ranges.join(t.listSep), g.how, zoneName(t, g.timeZone))).join(t === ZH ? '；' : '; ') || undefined;
+    };
 
     const glyph = (size, d) => h('svg', { width: size, height: size, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true }, h('path', { d }));
 
@@ -1925,22 +1951,28 @@ window.__ModuleLoader__.load({
           const price = data.prices[id];
           const off = official[id];
           const d = off?.discount;
-          // In a peak window: the discount's own rates, else the peak price the host worked out.
-          const now = d ?? data.peakNow?.[id];
-          const peak = d ? d.peak : Boolean(now);
+          // The price a call pays right now, when that is a peak price.
+          const peakNow = data.peakNow?.[id];
           const cur = price.currency;
+          // With a discount the row keeps the usual price, the struck-out official one and
+          // the badge, and says apart what peak hours cost now; without one, the peak price
+          // takes the usual price's place, marked.
+          const shown = !d && peakNow ? peakNow : price;
+          const rule = peakRule(t, price);
           const source = off?.from === 'catalog' ? t.priceFromCatalog : off ? t.priceFromList(off) : undefined;
           return h('li', { key: id, className: 'mgo-prow' },
             h('span', { className: 'mgo-glass-tile' }, h(Logo, { family: familyOf(id), id, size: 22 })),
             h('div', { className: 'mgo-prow-name' }, h('strong', null, id), h('small', null, off?.vendor ? [off.vendor, off.vendorModel].filter(Boolean).join(' · ') : familyName(t, familyOf(id)))),
             h('div', { className: 'mgo-prow-price' },
               d ? h('span', { className: 'mgo-was', title: source }, t.priceOfficial(unit(off.input, cur), unit(off.output, cur))) : null,
-              h('span', { className: 'mgo-now' }, t.priceCell(unit(now ? now.input : price.input, cur), unit(now ? now.output : price.output, cur)), peak ? h('small', null, t.pricePeakNow) : null)),
+              h('span', { className: 'mgo-now' }, t.priceCell(unit(shown.input, cur), unit(shown.output, cur)), !d && peakNow ? h('small', null, t.pricePeakNow) : null),
+              d && peakNow ? h('span', { className: 'mgo-peak-now', role: 'note' }, t.priceInPeak(t.priceCell(unit(peakNow.input, cur), unit(peakNow.output, cur)))) : null),
             h('div', { className: 'mgo-disc-cell' }, h(DiscountBadge, { t, discount: d, title: source })),
             start ? h('button', {
               type: 'button', className: 'mgo-btn mgo-go', 'aria-label': t.startWithLabel(id), title: failed === id ? t.startFailed(id) : undefined,
               onClick: () => { setFailed(undefined); if (!start(id)) setFailed(id); },
-            }, t.startWith) : h('span', { 'aria-hidden': true }));
+            }, t.startWith) : h('span', { 'aria-hidden': true }),
+            rule ? h('p', { className: 'mgo-prow-peak' }, rule) : null);
         })),
         failed ? h('p', { className: 'mgo-msg bad', role: 'alert' }, t.startFailed(failed)) : null);
     }

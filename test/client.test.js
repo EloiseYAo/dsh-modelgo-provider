@@ -1025,6 +1025,50 @@ test('the price list shows the peak price, marked, for a model in its peak windo
   assert.doesNotMatch(textOf(rowOf(page, 'gpt-5')), /高峰价/, 'other rows unchanged');
 });
 
+const NO_PEAK_DEMO_OFFICIAL = { ...WITH_OFFICIAL, official: { ...WITH_OFFICIAL.official, models: Object.fromEntries(Object.entries(WITH_OFFICIAL.official.models).filter(([id]) => id !== 'peak-demo')) } };
+const PEAK_DEMO_NOW = { 'peak-demo': { input: 1, output: 4 } };
+const PEAK_RULE_ZH = '工作日 09:00–12:00、14:00–18:00 高峰 ×2（北京时间）';
+const PEAK_RULE_EN = 'Peak hours weekdays 09:00–12:00, 14:00–18:00: ×2 (Beijing time, UTC+8)';
+
+test('a discounted model in its peak window keeps the usual price, the struck-out price and the badge, and says what it costs now', async () => {
+  const { page } = await open({ lang: 'zh', answer: host({ pricing: { ...WITH_OFFICIAL, peakNow: PEAK_DEMO_NOW } }) });
+  const row = rowOf(page, 'peak-demo');
+  assert.match(textOf(row), /官方 /);
+  assert.ok(within(row, (n) => /mgo-disc /.test(n.props.className ?? '')).length, 'the badge stays');
+  assert.match(textOf(within(row, (n) => n.props.className === 'mgo-now')[0]), /^\$0\.5 \/ \$2$/, 'the usual price stays the main price');
+  assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-peak-now')[0]), '现在是高峰时段：$1 / $4');
+  assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-prow-peak')[0]), PEAK_RULE_ZH);
+  const en = await open({ lang: 'en', answer: host({ pricing: { ...WITH_OFFICIAL, peakNow: PEAK_DEMO_NOW } }) });
+  assert.equal(textOf(within(rowOf(en.page, 'peak-demo'), (n) => n.props.className === 'mgo-peak-now')[0]), 'Peak hours now: $1 / $4');
+  assert.equal(textOf(within(rowOf(en.page, 'peak-demo'), (n) => n.props.className === 'mgo-prow-peak')[0]), PEAK_RULE_EN);
+});
+
+test('a discounted model outside its peak window shows the discount and its peak hours in a small line', async () => {
+  for (const [lang, rule] of [['zh', PEAK_RULE_ZH], ['en', PEAK_RULE_EN]]) {
+    const { page } = await open({ lang, answer: host({ pricing: WITH_OFFICIAL }) });
+    const row = rowOf(page, 'peak-demo');
+    assert.ok(within(row, (n) => /mgo-disc /.test(n.props.className ?? '')).length);
+    assert.match(textOf(row), lang === 'zh' ? /官方 / : /Official /);
+    assert.equal(within(row, (n) => n.props.className === 'mgo-peak-now').length, 0, 'nothing about now');
+    assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-prow-peak')[0]), rule);
+    assert.equal(within(rowOf(page, 'gpt-5'), (n) => n.props.className === 'mgo-prow-peak').length, 0, 'no line for a model without peak hours');
+  }
+});
+
+test('a model with peak hours and no discount: the peak price, marked, in its window; the usual price and the peak line outside', async () => {
+  for (const [lang, rule, mark] of [['zh', PEAK_RULE_ZH, '高峰价'], ['en', PEAK_RULE_EN, 'peak']]) {
+    const inPeak = await open({ lang, answer: host({ pricing: { ...NO_PEAK_DEMO_OFFICIAL, peakNow: PEAK_DEMO_NOW } }) });
+    const row = rowOf(inPeak.page, 'peak-demo');
+    assert.match(textOf(within(row, (n) => n.props.className === 'mgo-now')[0]), new RegExp(`^\\$1 / \\$4 ${mark}$`));
+    assert.equal(within(row, (n) => /mgo-disc |mgo-was|mgo-peak-now/.test(n.props.className ?? '')).length, 0);
+    assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-prow-peak')[0]), rule);
+    const calm = await open({ lang, answer: host({ pricing: NO_PEAK_DEMO_OFFICIAL }) });
+    const quiet = rowOf(calm.page, 'peak-demo');
+    assert.match(textOf(within(quiet, (n) => n.props.className === 'mgo-now')[0]), /^\$0\.5 \/ \$2$/);
+    assert.equal(textOf(within(quiet, (n) => n.props.className === 'mgo-prow-peak')[0]), rule);
+  }
+});
+
 test('the price list: official price struck out, ModelGo price, a badge in its tier, none without a cheaper official price', async () => {
   const { page } = await open({ lang: 'zh', answer: host({ pricing: WITH_OFFICIAL }) });
   const badge = (id) => within(rowOf(page, id), (n) => /mgo-disc /.test(n.props.className ?? ''))[0];
