@@ -282,3 +282,11 @@ test('versions: no leading zeros, large prerelease numbers compare exactly, buil
   assert.equal(compare('1.0.0+build.5', '1.0.0'), 0);
   assert.ok(RETRY_AFTER_MS >= 24 * HOUR);
 });
+
+test('3. a record made while another version ran (reinstalled, downgraded, updated elsewhere) is looked at again', async () => {
+  const state = { seen: '0.9.4', context: { dsh: '0.3.0-rc.4', mode: 'host' }, latest: null, checkedAt: T0 - HOUR, nextCheckAt: T0 + 20 * HOUR };
+  const { updater, calls } = rig({ state });
+  await updater.check();
+  assert.equal(calls.list, 1);
+  assert.equal((await updater.view()).latest, '0.9.1');
+});

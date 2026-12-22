@@ -83,7 +83,7 @@ test('without live reload: installed for the next start, and the record is told'
 test('a failed install the host undid, one it could not undo, and a dropped connection each say what is true now', async () => {
   for (const [answer, said] of [
     [{ ok: true, value: { step: 'install', result: { application: 'failed', error: { code: 'operation-error' } }, restore: { application: 'applied' } } }, /Could not update to v0\.9\.1\. DSH put v0\.9\.0 back, and it works as before\./],
-    [{ ok: true, value: { step: 'install', result: { application: 'failed' }, restore: { application: 'failed' } } }, /the old version could not be put back\. Install ModelGo again from the Plugins page\./],
+    [{ ok: true, value: { step: 'install', result: { application: 'failed' }, restore: { application: 'failed' } } }, /the old version could not be put back; ModelGo may be gone from the Plugins page\. Use Add plugin to install @model-go\/dsh-modelgo-provider again, then turn it on\./],
     [{ ok: true, value: { step: 'check', result: { changed: false, application: 'failed', error: { code: 'invalid-spec' } } } }, /Could not update to v0\.9\.1\. Nothing was changed; v0\.9\.0 keeps working\./],
     [{ ok: false, error: { message: 'socket closed' } }, /The connection to DSH dropped, so the result is unknown\./],
   ]) {
@@ -212,7 +212,7 @@ test('a version newer than the one just installed is offered, instead of "update
 test('5. a failure says what it left: nothing changed, ModelGo stopped mid-way, or unknown; never a blanket "kept"', async () => {
   const cases = [
     [{ step: 'check', result: { changed: false, application: 'failed', error: { code: 'invalid-spec' } } }, /Could not update to v0\.9\.1\. Nothing was changed; v0\.9\.0 keeps working\./],
-    [{ step: 'remove', result: { changed: true, application: 'failed', error: { code: 'operation-error' } } }, /DSH stopped ModelGo but could not finish\. Open ModelGo under Plugins: turn it back on, or install it again\./],
+    [{ step: 'remove', result: { changed: true, application: 'failed', error: { code: 'operation-error' } } }, /DSH stopped ModelGo but could not finish; ModelGo is now off and its files may be gone\. On the Plugins page, turn ModelGo on if it is listed; if not, use Add plugin to install @model-go\/dsh-modelgo-provider again, then turn it on\./],
     [{ step: 'install', result: { changed: true, application: 'failed' } }, /Could not confirm how the update to v0\.9\.1 ended\. Open ModelGo under Plugins to see its version and whether it is on/],
   ];
   for (const [answer, said] of cases) {
@@ -228,7 +228,12 @@ test('5. a failure says what it left: nothing changed, ModelGo stopped mid-way, 
 
 test('5. a failure the record kept, after the page was gone, gives the same guidance', async () => {
   const { page } = await open({ lang: 'zh', answer: host(offer({ latest: undefined, lastFailure: { version: '0.9.1', outcome: 'stopped', auto: true } })) });
-  assert.match(page.text(), /自动更新到 v0\.9\.1 没有完成：DSH 停下了 ModelGo，但没能完成更新。请到「插件」页查看 ModelGo，必要时重新启用或重装。/);
+  assert.match(page.text(), /自动更新到 v0\.9\.1 没有完成：DSH 停下了 ModelGo，但没能完成更新，ModelGo 现在是停用的，文件也可能已被删掉。请到「插件」页：列表里有 ModelGo 就打开它的开关；没有就点「添加插件」重新安装 @model-go\/dsh-modelgo-provider，装好后打开开关。/);
+});
+
+test('5. when the old version could not be put back, it says how to install ModelGo again (it may be gone from the list)', async () => {
+  const { page } = await open({ answer: host(offer({ latest: undefined, lastFailure: { version: '0.9.1', outcome: 'broken', auto: true } })) });
+  assert.match(page.text(), /The automatic update to v0\.9\.1 did not finish, and the old version could not be put back; ModelGo may be gone from the Plugins page\. Use Add plugin to install @model-go\/dsh-modelgo-provider again, then turn it on\./);
 });
 
 test('6. an update under way says who began it', async () => {
