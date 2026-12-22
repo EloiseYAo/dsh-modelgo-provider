@@ -1944,3 +1944,13 @@ test('a hidden model\'s price is not used past its expiry, on the session tab an
   const stale = await openTab({ pricing: hidden(Date.now() - 1), events: [turnStart(1), flashCall(1)] });
   assert.match(tileTexts(stale.view).find((s) => /本会话估算花费/.test(s)), /未定价/);
 });
+
+test('the price line says when the hidden models\' prices were read, apart from the public list', async () => {
+  const at = Date.parse('2026-12-22T09:30:00+08:00');
+  const pricing = { ...TABLE, hidden: { ids: [UNLISTED], at, expiresAt: at + 24 * 3600_000 } };
+  const { page } = await open({ lang: 'zh', answer: host({ pricing }) });
+  await ticks();
+  await page.settle();
+  const when = new Date(at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  assert.match(page.text(), new RegExp(`编程客户端专用模型的价格读取于 ${when.replace(/[/]/g, '\\/')}`));
+});

@@ -172,6 +172,7 @@ window.__ModuleLoader__.load({
       priceAbout: '价格说明',
       pricedOf: (a, b) => `${a} / ${b} 个模型有价格`,
       priceRead: (when) => `读取于 ${when}`,
+      priceHiddenRead: (when) => `编程客户端专用模型的价格读取于 ${when}`,
       peakChip: '高峰',
       peakChipRate: (rate) => `高峰 ×${rate}`,
       priceTieredHint: '按上下文长度分档计价，点开看各档价格',
@@ -541,6 +542,7 @@ window.__ModuleLoader__.load({
       priceAbout: 'About prices',
       pricedOf: (a, b) => `${a} of ${b} models priced`,
       priceRead: (when) => `read ${when}`,
+      priceHiddenRead: (when) => `prices of the models kept for coding tools read ${when}`,
       peakChip: 'peak',
       peakChipRate: (rate) => `peak ×${rate}`,
       priceTieredHint: 'Priced by context length; open to see each band',
@@ -2154,13 +2156,16 @@ window.__ModuleLoader__.load({
           h('button', { type: 'button', className: 'mgo-btn', disabled: prices.busy, onClick: prices.reload }, t.retry));
       }
       const priced = Object.keys(data.prices).length;
-      const when = data.fetchedAt ? new Date(data.fetchedAt).toLocaleString(t === ZH ? 'zh-CN' : 'en', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+      const stamp = (time) => new Date(time).toLocaleString(t === ZH ? 'zh-CN' : 'en', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const when = data.fetchedAt ? stamp(data.fetchedAt) : '—';
       return h('div', { className: 'mgo-pricebar' },
         stale,
         h('div', { className: 'mgo-row' },
           h('p', { className: 'mgo-grow mgo-note' },
             h(CatalogSource, { t, source: data.source, url: data.url }),
             ` · ${data.currency ?? 'USD'} · ${t.pricedOf(priced, priced + data.unpriced.length)} · ${t.priceRead(when)}`,
+            // The models kept off the public list are read apart, and may be older.
+            Number.isFinite(data.hidden?.at) ? ` · ${t.priceHiddenRead(stamp(data.hidden.at))}` : '',
             data.official?.updated ? ` · ${t.priceListUpdated(data.official.updated)}` : ''),
           again),
         data.keyed ? null : h('p', { className: 'mgo-note' }, data.listFailed ? t.costListFailed : t.costKeyless),

@@ -431,3 +431,91 @@ test('a catalog address with its own query keeps it, and the page size is a para
   }
   assert.ok(seen.some((url) => url.searchParams.get('include_hidden') === 'true' && url.searchParams.get('coding_tool') === 'claude-code'));
 });
+
+// ------------------------------------------- second review of PR #16: only a whole public list, only well-formed prices
+test('a public list that stops short (more pages, no cursor) is a failed read: the last whole list stays, and no public model turns "hidden"', async () => {
+  let clock = Date.parse('2026-12-22T00:00:00Z');
+  const A = item('A', { input_per_1m: '1', output_per_1m: '2' });
+  const B = item('B', { input_per_1m: '1', output_per_1m: '2' });
+  let pub = () => page([A, B], false, null);
+  const errors = [];
+  const fetchImpl = async (url) => (hiddenRead(url) ? page([A, { ...B, pricing: { ...B.pricing, input_per_1m: '90' } }], false, null) : pub());
+  const pricing = new Pricing({ now: () => clock, fetchImpl, wait: async () => {}, retryDelays: [], onError: (_s, e) => errors.push(e.code) });
+  const url = 'http://mock/api/v1/catalog/models';
+  assert.equal((await pricing.get('modelgo', url)).prices.B.input, 1);
+  pub = () => page([A], true, null);
+  clock += 7 * 3600_000;
+  await assert.rejects(pricing.get('modelgo', url, { force: true }), (e) => e.code === 'INCOMPLETE');
+  const held = pricing.peek('modelgo', url);
+  assert.equal(held.prices.B.input, 1, 'B keeps its public price, never the hidden read\'s 90');
+  assert.deepEqual(held.hidden, []);
+  assert.ok(errors.includes('INCOMPLETE'));
+});
+
+test('prices are numbers or plain decimal strings; a malformed entry keeps the price it had, a missing one is "no price"', async () => {
+  assert.equal(parsePrice(item('t', { input_per_1m: true, output_per_1m: '2' })).reason, 'bad', 'a boolean is not a price');
+  assert.equal(parsePrice(item('t', { input_per_1m: '1e3', output_per_1m: '2' })).reason, 'bad');
+  assert.equal(parsePrice(item('t', { input_per_1m: '-1', output_per_1m: '2' })).reason, 'bad');
+  assert.equal(parsePrice({ model_id: 't' }).reason, 'bad', 'no pricing at all');
+  assert.equal(parsePrice(item('t', { input_per_1m: '', output_per_1m: null })).reason, 'no_price', 'listed without a price');
+  assert.equal(parsePrice(item('t', { input_per_1m: 1.5, output_per_1m: '2.25' })).price.output, 2.25);
+  let clock = Date.parse('2026-12-22T00:00:00Z');
+  let hidden = [HIDDEN_FLASH];
+  let pub = CATALOG;
+  const fetchImpl = async (url) => (hiddenRead(url) ? page(hidden, false, null) : page(pub, false, null));
+  const pricing = new Pricing({ now: () => clock, fetchImpl, wait: async () => {}, retryDelays: [] });
+  const url = 'http://mock/api/v1/catalog/models';
+  await pricing.get('modelgo', url);
+  for (const [label, next] of [
+    ['no pricing', [{ model_id: 'deepseek-v4.1-flash' }]],
+    ['a boolean price', [{ ...HIDDEN_FLASH, pricing: { ...HIDDEN_FLASH.pricing, input_per_1m: true } }]],
+  ]) {
+    hidden = next;
+    clock += 7 * 3600_000;
+    const table = await pricing.get('modelgo', url, { force: true });
+    assert.equal(table.prices['deepseek-v4.1-flash']?.input, 0.0672, label);
+    assert.ok(table.hiddenAt < clock, `${label}: and not passed off as just read`);
+  }
+  // The public list: an entry gone bad keeps its price; a null among the entries is a list not whole, and the last one stays.
+  pub = CATALOG.map((i) => (i.model_id === 'gpt-5' ? { ...i, pricing: { ...i.pricing, input_per_1m: 'n/a' } } : i));
+  clock += 7 * 3600_000;
+  assert.equal((await pricing.get('modelgo', url, { force: true })).prices['gpt-5'].input, 1.25);
+  pub = [...CATALOG, null];
+  clock += 7 * 3600_000;
+  await assert.rejects(pricing.get('modelgo', url, { force: true }), (e) => e.code === 'INCOMPLETE');
+  assert.equal(pricing.peek('modelgo', url).prices['gpt-5'].input, 1.25);
+});
+
+test('reading prices again by hand reads the hidden models too; each part keeps the time it was really read', async () => {
+  let clock = Date.parse('2026-12-22T00:00:00Z');
+  let hiddenInput = '0.0672';
+  let hiddenUp = true;
+  const fetchImpl = async (url) => {
+    if (!hiddenRead(url)) return page(CATALOG, false, null);
+    return hiddenUp ? page([{ ...HIDDEN_FLASH, pricing: { ...HIDDEN_FLASH.pricing, input_per_1m: hiddenInput } }], false, null) : new Response('{}', { status: 503 });
+  };
+  const pricing = new Pricing({ now: () => clock, fetchImpl, wait: async () => {}, retryDelays: [] });
+  const url = 'http://mock/api/v1/catalog/models';
+  const first = await pricing.get('modelgo', url);
+  hiddenInput = '0.5';
+  clock += 1000;
+  const again = await pricing.get('modelgo', url, { force: true });
+  assert.equal(again.prices['deepseek-v4.1-flash'].input, 0.5);
+  assert.deepEqual([again.fetchedAt, again.hiddenAt], [clock, clock]);
+  hiddenUp = false;
+  clock += 1000;
+  const failed = await pricing.get('modelgo', url, { force: true });
+  assert.deepEqual([failed.fetchedAt, failed.hiddenAt], [clock, clock - 1000], 'the hidden prices keep their own read time');
+  assert.ok(first.fetchedAt < failed.fetchedAt);
+});
+
+test('a caller that gives up does not wait for a hanging hidden read', async () => {
+  const fetchImpl = async (url) => (hiddenRead(url) ? new Promise(() => {}) : page(CATALOG, false, null));
+  const pricing = new Pricing({ fetchImpl, wait: async () => {} });
+  const ctl = new AbortController();
+  const started = Date.now();
+  setTimeout(() => ctl.abort(), 30);
+  const table = await pricing.get('modelgo', 'http://mock/api/v1/catalog/models', { signal: ctl.signal });
+  assert.ok(table.prices['gpt-5']);
+  assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+});
