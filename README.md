@@ -18,10 +18,12 @@ Current version **0.8.0** · Works with **DSH 0.2.1 – 0.3.x** · New in this r
 
 </div>
 
+<div>
 <a href="https://modelgo.ai/?utm_source=dsh-market&amp;utm_medium=sponsorship&amp;utm_content=market_first_plugin&amp;campaign_id=dsh-market&amp;ad_group_id=market_first_plugin"><picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/sponsors/modelgo-en.webp" />
-  <img src="docs/images/sponsors/modelgo-en-motion.webp" width="100%" alt="ModelGo enterprise LLM API · 50% off DeepSeek V4.1 Flash (12.14)" />
+<source media="(prefers-reduced-motion: reduce)" srcset="docs/images/sponsors/modelgo-en.webp" />
+<img src="docs/images/sponsors/modelgo-en-motion.webp" width="100%" alt="ModelGo enterprise LLM API · 50% off DeepSeek V4.1 Flash (12.14)" />
 </picture></a>
+</div>
 
 [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) model provider for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh): adds ModelGo models to the DSH model picker. Install it, paste a key, and pick a model in any conversation. ModelGo speaks OpenAI, Anthropic, Google Gemini and more protocols; see [Protocols ModelGo supports](#protocols-modelgo-supports).
 
