@@ -49,9 +49,17 @@ const copy = ({ store, installed = '0.9.0', answers, update, hmr = true, auto = 
 
 // ------------------------------------------------------------------ default
 
-test('the default of "Update automatically" is one constant', () => {
+test('the default of "Update automatically" is one constant, and it is off (0.9.0: the hint and the button only)', () => {
   assert.equal(typeof DEFAULT_AUTO, 'boolean');
-  assert.equal(DEFAULT_AUTO, true, 'on until the product decision says otherwise');
+  assert.equal(DEFAULT_AUTO, false);
+});
+
+test('the READMEs give the same default, in the setting table and under Automatic updates', () => {
+  for (const file of ['README.md', 'README.zh.md']) {
+    const text = fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+    assert.match(text, /\| `autoUpdate\.enabled` \| `false`/, file);
+    assert.doesNotMatch(text, /自动更新是\*\*开\*\*|Automatic updates are \*\*on\*\*/, file);
+  }
 });
 
 // ------------------------------------------------------------------ M1

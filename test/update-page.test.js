@@ -156,16 +156,16 @@ test('nothing to say: no line at all', async () => {
   assert.equal(notice(none.page), undefined);
 });
 
-test('the check tab: the version, "Check now", and "Update automatically", on by default and stored when switched', async () => {
-  let auto = true;
+test('the check tab: the version, "Check now", and "Update automatically", off by default and stored when switched on', async () => {
+  let auto = false;
   const { page, calls } = await open({ answer: host(() => offer({ auto }), { saveAutoUpdate: (payload) => { auto = payload.enabled; return { ok: true, value: {} }; } }) });
   assert.match(page.text(), /Plugin updates Version v0\.9\.0 · v0\.9\.1 is available/);
   const toggle = () => page.find((n) => n.type === 'input' && n.props['aria-label'] === 'Update automatically')[0];
-  assert.equal(toggle().props.checked, true);
-  toggle().props.onChange({ target: { checked: false } });
-  await page.settle();
-  assert.deepEqual(calls.filter((c) => c.method === 'modelgo.saveAutoUpdate').map((c) => c.payload), [{ enabled: false }]);
   assert.equal(toggle().props.checked, false);
+  toggle().props.onChange({ target: { checked: true } });
+  await page.settle();
+  assert.deepEqual(calls.filter((c) => c.method === 'modelgo.saveAutoUpdate').map((c) => c.payload), [{ enabled: true }]);
+  assert.equal(toggle().props.checked, true);
   await click(page, /^Check now$/);
   assert.ok(calls.some((c) => c.method === 'modelgo.updateCheck'));
 

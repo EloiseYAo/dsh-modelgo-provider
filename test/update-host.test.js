@@ -23,6 +23,8 @@ const manager = (calls = []) => ({
   updateBundle: async (...args) => { calls.push(['update', ...args]); return { step: 'install', result: { application: 'restart-required' } }; },
 });
 const idle = { list: () => [{ status: 'idle' }] };
+/** "Update automatically" switched on (it is off by default, lib/updates.js DEFAULT_AUTO), for the tests of what it does. */
+const AUTO = { autoUpdate: { enabled: true } };
 /** DSH's live reload, as far as the plugin looks at it: a transaction it can leave. */
 const hmr = () => ({ executing: new AsyncLocalStorage() });
 
@@ -38,9 +40,11 @@ test('the page reads the offer from the host\'s list, and says why an automatic 
   assert.equal(value.mode, 'host');
   assert.equal(value.latest, '99.0.0');
   assert.equal(value.registry, 'https://registry.example/');
-  assert.equal(value.auto, true, 'on by default');
+  assert.equal(value.auto, false, 'off by default: only the hint and the button');
   assert.equal(value.hmr, true);
-  assert.equal(value.waiting, 'busy:session');
+  assert.equal(value.waiting, 'off');
+  plugin.configure({ autoUpdate: { enabled: true } });
+  assert.equal((await plugin.call('updates')).value.waiting, 'busy:session', 'switched on, it waits for idle');
   await plugin.call('updates');
   assert.equal(pm.calls.filter(([what]) => what === 'list').length, 1, 'the day\'s look is not repeated');
   assert.deepEqual(pm.calls[0], ['list', PACKAGE]);
@@ -51,7 +55,7 @@ test('a ModelGo call in flight, and the quiet time after it, hold the automatic 
   fresh();
   const mock = await startMockGateway({});
   try {
-    const plugin = startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: mock.origin } } }, extra: { pluginManager: manager(), agents: idle, hmr: hmr() } });
+    const plugin = startPlugin({ key: MOCK_KEY, config: { ...AUTO, sites: { modelgo: { baseURL: mock.origin } } }, extra: { pluginManager: manager(), agents: idle, hmr: hmr() } });
     const realNow = Date.now;
     Date.now = () => realNow() + 11 * 60 * 1000; // loaded more than the quiet time ago
     t.after(() => { Date.now = realNow; });
@@ -81,7 +85,7 @@ test('switched off: stored in the plugin\'s settings, and the automatic update s
 
 test('the page\'s update: begun, then the host\'s answer; a bad version is refused', async () => {
   fresh();
-  const plugin = startPlugin({ extra: { pluginManager: manager(), agents: idle, hmr: hmr() } });
+  const plugin = startPlugin({ config: AUTO, extra: { pluginManager: manager(), agents: idle, hmr: hmr() } });
   await plugin.call('updates');
   assert.equal((await plugin.call('updateBegin', { to: '../../x' })).error.code, 'modelgo/BAD_REQUEST');
   const begun = await plugin.call('updateBegin', { to: '99.0.0' });
@@ -101,7 +105,7 @@ test('a host without a plugin manager reads the public registry for the hint alo
   try {
     globalThis.mockDshProfile = 'web';
     fs.writeFileSync(path.join(profile, 'package.json'), JSON.stringify({ dependencies: { [PACKAGE]: installed } }));
-    const { value } = await startPlugin({}).call('updates');
+    const { value } = await startPlugin({ config: AUTO }).call('updates');
     assert.equal(value.mode, 'registry');
     assert.equal(value.latest, '99.0.0');
     assert.equal(value.waiting, 'unsupported');
@@ -109,14 +113,14 @@ test('a host without a plugin manager reads the public registry for the hint alo
     // 11. A copy from a folder (or Git, or a tarball): no "uninstall and install again", and the registry is not asked.
     fresh();
     fs.writeFileSync(path.join(profile, 'package.json'), JSON.stringify({ dependencies: { [PACKAGE]: 'file:../../dev/dsh-modelgo-provider' } }));
-    assert.equal((await startPlugin({}).call('updates')).value.latest, undefined);
+    assert.equal((await startPlugin({ config: AUTO }).call('updates')).value.latest, undefined);
     assert.equal(seen.length, 1);
   } finally { delete globalThis.mockDshProfile; fs.rmSync(path.join(home, 'profiles'), { recursive: true, force: true }); }
 });
 
 test('1. a freshly loaded plugin waits the quiet time too: a reload forgets the calls before it, so it counts its own start as one', async () => {
   fresh();
-  const plugin = startPlugin({ extra: { pluginManager: manager(), agents: idle, hmr: hmr() } });
+  const plugin = startPlugin({ config: AUTO, extra: { pluginManager: manager(), agents: idle, hmr: hmr() } });
   assert.equal((await plugin.call('updates')).value.waiting, 'busy:recent');
 });
 
@@ -148,7 +152,7 @@ test('10. the page\'s confirmation is checked against a fresh answer from the ho
 
 test('1. a chat call counts from its first step: reading the key and the models, before any answer streams', async () => {
   fresh();
-  const plugin = startPlugin({ extra: { pluginManager: manager(), agents: idle, hmr: hmr() } });
+  const plugin = startPlugin({ config: AUTO, extra: { pluginManager: manager(), agents: idle, hmr: hmr() } });
   const host = plugin.adapter.host;
   const capture = host.capture.bind(host);
   for (const start of [
@@ -171,7 +175,7 @@ test('12. DSH\'s live-reload field is not what the plugin expects: it starts, sa
   for (const odd of [{}, { executing: { exit: () => { throw new Error('changed'); }, getStore: () => undefined } }]) {
     fresh();
     let plugin;
-    assert.doesNotThrow(() => { plugin = startPlugin({ extra: { pluginManager: manager(), agents: idle, hmr: odd } }); });
+    assert.doesNotThrow(() => { plugin = startPlugin({ config: AUTO, extra: { pluginManager: manager(), agents: idle, hmr: odd } }); });
     const { value } = await plugin.call('updates');
     assert.equal(value.latest, '99.0.0', 'the offer is still shown');
     assert.equal(value.waiting, 'unsupported');
@@ -206,7 +210,7 @@ test('M3. live reload: DSH stops the running copy (its disposers run) before it 
     // As DSH 0.3: the plugin is switched off and unloaded first, then removing it fails.
     updateBundle: async () => { handed += 1; plugin.dispose(); return { step: 'remove', result: { changed: true, application: 'failed', error: { code: 'operation-error' } } }; },
   };
-  plugin = startPlugin({ extra: { pluginManager: pm, agents: idle, hmr: hmr() } });
+  plugin = startPlugin({ config: AUTO, extra: { pluginManager: pm, agents: idle, hmr: hmr() } });
   // The first round after a minute, then every five; the quiet time from the load is ten minutes.
   for (const ms of [60_000, 5 * 60_000, 5 * 60_000]) {
     t.mock.timers.tick(ms);
