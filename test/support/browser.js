@@ -8,7 +8,43 @@ import vm from 'node:vm';
 
 const same = (a, b) => a && b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace } = {}) {
+/**
+ * A small stand-in for the host's per-session fold (uiConversation.binding →
+ * target): every Definition of the target runs over the session's events in
+ * order, and the target's builder gets the nodes they build. `events` maps a
+ * session id to its loaded events; `fold: false` is a host without targets.
+ */
+const conversationHost = (definitions, viewDefs, events, fold) => {
+  const service = { events: { register: (definition) => definitions.push(definition) } };
+  if (fold === false) return service;
+  service.views = { register: (definition) => viewDefs.push(definition) };
+  service.binding = (sessionId) => ({
+    target(target) {
+      const view = viewDefs.find((v) => v.target === target);
+      const builder = view.create();
+      const build = () => {
+        const contexts = new Map();
+        for (const definition of definitions.filter((d) => d.target === target)) {
+          for (const event of events?.[sessionId] ?? []) {
+            const match = definition.match(event);
+            if (!match) continue;
+            const key = `${definition.kind}:${match.id}`;
+            const context = contexts.get(key);
+            if (match.role === 'start' || !context) {
+              contexts.set(key, { definition, key, kind: definition.kind, id: match.id, state: definition.start({}, { event }, { previous: () => undefined }) });
+            } else context.state = definition.update({ state: context.state }, { event });
+          }
+        }
+        return builder.replace({ nodes: [...contexts.values()].map((c) => c.definition.buildViewNode(c)).filter(Boolean), timeline: { turnOrder: [], turns: new Map() } });
+      };
+      let snapshot = build();
+      return { getSnapshot: () => snapshot, subscribe: () => { snapshot = build(); return () => {}; } };
+    },
+  });
+  return service;
+};
+
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -28,6 +64,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
 
   const slots = new Map();
   const definitions = [];
+  const viewDefs = [];
   const calls = [];
   // What the plugin asked of the host's navigation (layout, uiWorkspace), when a test offers them.
   const nav = [];
@@ -48,7 +85,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
       ...(session ? { session } : {}),
     },
     connection: { rpc: { call: async (_channel, method, payload) => { calls.push({ method, payload: structuredClone(payload) }); return answer(method.replace('modelgo.', ''), payload); } } },
-    uiConversation: { events: { register: (definition) => definitions.push(definition) } },
+    uiConversation: conversationHost(definitions, viewDefs, events, fold),
     layout: { selectPanel: (id) => nav.push(['selectPanel', id]) },
     uiWorkspace: { startSession: (...args) => nav.push(['startSession', ...args]) },
     // The host's public session list, with the titles a test gives.
@@ -78,7 +115,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
       for (const run of effects) run();
       return expanded;
     };
-    const settle = async () => { for (let i = 0; i < 12; i += 1) { tree = expand({ type: component, props: { ...options.inject?.(), ...props } }, ''); await new Promise((done) => setImmediate(done)); } };
+    const settle = async () => { for (let i = 0; i < 12; i += 1) { tree = expand({ type: component, props: { ...options.inject?.(props.sessionId), ...props } }, ''); await new Promise((done) => setImmediate(done)); } };
     const walk = (node, visit) => { if (Array.isArray(node)) node.forEach((child) => walk(child, visit)); else if (node && typeof node === 'object') { visit(node); walk(node.children, visit); } };
     const text = (node) => (Array.isArray(node) ? node.map(text).join(' ') : node && typeof node === 'object' ? text(node.children) : typeof node === 'string' || typeof node === 'number' ? String(node) : '');
     return {

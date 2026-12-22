@@ -737,7 +737,8 @@ test('the session\'s "ModelGo" tab: this session\'s cost, models, cache hits and
   const models = within(view.find((n) => n.props.className === 'mgo-box mgo-box-models')[0], (n) => n.type === 'strong').map((n) => n.children.join(''));
   assert.deepEqual(models, ['claude-sonnet-5', 'deepseek-flash']);
   assert.doesNotMatch(text, /gpt-5|odd-one/, 'other sessions are left out');
-  assert.match(text, /在“对话”页签里看过这个会话后/, 'turns wait for the Chat view');
+  assert.match(text, /正在读取这个会话的轮次/, 'turns come from the host\'s fold, not the Chat view');
+  assert.doesNotMatch(text, /在“对话”页签里看过/);
   const settings = button(view, /设置/);
   assert.ok(settings);
   settings.props.onClick();
@@ -777,6 +778,52 @@ test('the session tab lists the cost of each turn the Chat view has loaded', asy
   const other = client.mount(VIEW, { sessionId: 'sess-other' });
   await other.settle();
   assert.doesNotMatch(other.text(), /Turn 3/);
+});
+
+test('opened straight away, the session tab lists each turn from the host\'s fold, with no Chat view drawn', async () => {
+  const time = Date.parse('2026-12-21T05:00:00Z');
+  const start = (turn) => ({ type: 'turn/start', time, data: { turn } });
+  const message = (turn, model, usage) => ({ type: 'assistant/message', time, data: { turn, step: 1, message: { source: { provider: 'modelgo', model } }, usage } });
+  const other = (turn) => ({ type: 'assistant/message', time, data: { turn, step: 1, message: { source: { provider: 'deepseek', model: 'x' } }, usage: { inputTokens: 1 } } });
+  const events = { 'sess-t': [
+    start(1), message(1, 'gpt-5', { inputTokens: 1000, outputTokens: 100 }),
+    start(2), other(2),
+    start(3), message(3, 'gpt-5', { inputTokens: 2000, outputTokens: 200 }), message(3, 'odd-one', { inputTokens: 5, outputTokens: 5 }),
+  ] };
+  for (const lang of ['zh', 'en']) {
+    const client = loadClient({ lang, events, answer: host({ pricing: TABLE, sessionUsage: sessionAnswer('sess-t') }) });
+    await ticks();
+    assert.ok(client.definitions.some((d) => d.target === 'modelgo-turns'), 'a target of its own');
+    const view = client.mount(VIEW, { sessionId: 'sess-t' });
+    await view.settle();
+    const turns = within(view.find((n) => n.props.className === 'mgo-box mgo-box-turns')[0], (n) => n.type === 'strong').map((n) => n.children.join(''));
+    assert.deepEqual(turns, lang === 'zh' ? ['第 3 轮', '第 1 轮'] : ['Turn 3', 'Turn 1'], 'latest first; a turn without ModelGo calls is left out');
+    const cost = (input, output) => estimateCall(TABLE.prices['gpt-5'], { inputTokens: input, outputTokens: output }, time).cost;
+    assert.match(view.text(), new RegExp(`\\$${cost(2000, 200).toFixed(4)}`));
+    assert.match(view.text(), new RegExp(`\\$${cost(1000, 100).toFixed(4)}`));
+    assert.doesNotMatch(view.text(), /Only the turns loaded|只列出对话里已加载/, 'turn 1 is loaded');
+  }
+  // Only later turns loaded: listed, and said to be partial.
+  const later = loadClient({ lang: 'en', events: { 'sess-t': events['sess-t'].slice(4) }, answer: host({ pricing: TABLE, sessionUsage: sessionAnswer('sess-t') }) });
+  await ticks();
+  const view = later.mount(VIEW, { sessionId: 'sess-t' });
+  await view.settle();
+  assert.match(view.text(), /Turn 3 .*Only the turns loaded in the conversation are listed/);
+  // Loaded turns without any ModelGo call: says why the list is empty.
+  const none = loadClient({ lang: 'en', events: { 'sess-b': [start(7), other(7)] }, answer: host({ pricing: TABLE, sessionUsage: sessionAnswer('sess-b') }) });
+  await ticks();
+  const quiet = none.mount(VIEW, { sessionId: 'sess-b' });
+  await quiet.settle();
+  assert.match(quiet.text(), /The loaded turns made no ModelGo calls/);
+});
+
+test('on a host without per-session folds the tab still waits for the Chat view', async () => {
+  const client = loadClient({ lang: 'zh', fold: false, answer: host({ pricing: TABLE, sessionUsage: sessionAnswer('sess-b') }) });
+  await ticks();
+  assert.equal(client.definitions.some((d) => d.target === 'modelgo-turns'), false);
+  const view = client.mount(VIEW, { sessionId: 'sess-b' });
+  await view.settle();
+  assert.match(view.text(), /在“对话”页签里看过这个会话后/);
 });
 
 test('a session without ModelGo calls: zeros and a line on how to start', async () => {

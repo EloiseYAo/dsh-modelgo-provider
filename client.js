@@ -45,6 +45,8 @@ window.__ModuleLoader__.load({
     const SESSION_VIEW = 'modelgo-session';
     const TURN_IMAGES = 'modelgo-images';
     const TURN_COST = 'modelgo-cost';
+    // The session tab's own fold of the same calls, one node per turn, read without the Chat view.
+    const TURN_ROWS = 'modelgo-turns';
     // Peak-hour days as lib/pricing.js resolves them, and their names.
     const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
     const ZH_DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
@@ -321,6 +323,8 @@ window.__ModuleLoader__.load({
       sessionTurn: (n) => `第 ${n} 轮`,
       sessionTurnsLoaded: '只列出对话里已加载的轮次。',
       sessionTurnsWait: '在“对话”页签里看过这个会话后，这里按轮列出花费。',
+      sessionTurnsReading: '正在读取这个会话的轮次…',
+      sessionTurnsOlder: '已加载的轮次里没有经 ModelGo 的调用；更早的轮次在“对话”页签往上翻可以加载。',
       sessionModels: '用到的模型',
       sessionEmpty: '这个会话还没有经 ModelGo 的调用。用 ModelGo 的模型发一条消息，这里会显示花费、每轮费用和用到的模型。',
       sessionAux: '含生成标题、压缩上下文等辅助调用。',
@@ -608,6 +612,8 @@ window.__ModuleLoader__.load({
       sessionTurn: (n) => `Turn ${n}`,
       sessionTurnsLoaded: 'Only the turns loaded in the conversation are listed.',
       sessionTurnsWait: 'Once this session has been open in the Chat tab, its cost per turn is listed here.',
+      sessionTurnsReading: 'Reading this session\'s turns…',
+      sessionTurnsOlder: 'The loaded turns made no ModelGo calls; scroll up in the Chat tab to load older ones.',
       sessionModels: 'Models used',
       sessionEmpty: 'No ModelGo calls in this session yet. Send a message with a ModelGo model to see its cost, the cost of each turn and the models used.',
       sessionAux: 'Includes helper calls such as titles and context compaction.',
@@ -2634,13 +2640,27 @@ window.__ModuleLoader__.load({
       },
     };
 
-    /**
-     * The turns of one TURN_COST chain that used ModelGo, oldest first, with their
-     * estimate at the current prices; `whole` when the chain starts at turn 1.
-     */
-    const turnsOf = (latest, table) => {
+    /** A TURN_COST chain as a list, oldest first. */
+    const chainOf = (latest) => {
       const turns = [];
       for (let at = latest; at; at = at.before) turns.unshift(at);
+      return turns;
+    };
+
+    /**
+     * Where the session tab reads its turns from, filled in by apply(): the
+     * host's per-session fold of the loaded events (uiConversation.binding →
+     * target), which runs whichever view is open. Undefined on a host without
+     * it; the tab then falls back to the turns the Chat view has drawn.
+     */
+    let turnSource;
+
+    /**
+     * The turns that used ModelGo, oldest first, with their estimate at the
+     * current prices; `whole` when the loaded turns start at turn 1.
+     * @param turns - { turn, calls } per loaded turn, oldest first, turns without ModelGo calls included.
+     */
+    const turnsOf = (turns, table) => {
       const whole = !turns.length || turns[0].turn <= 1;
       const price = (call) => {
         const known = table?.prices?.[call.model];
@@ -2663,7 +2683,8 @@ window.__ModuleLoader__.load({
      * "ModelGo" at the top of a session, next to Chat: what this session has
      * cost, turn by turn, the models it used, cache hits and timing. The
      * figures come from the plugin's usage records for this session id; the
-     * turns from what the Chat view has loaded. "Settings" opens the
+     * turns from the host's fold of the session's loaded events (or, on a
+     * host without it, from what the Chat view has drawn). "Settings" opens the
      * sidebar's ModelGo page.
      */
     function SessionUsageView({ sessionId, modelgo }) {
@@ -2674,7 +2695,24 @@ window.__ModuleLoader__.load({
       const [version, setVersion] = useState(0);
       const [state, setState] = useState({ busy: true });
       const [latest, setLatest] = useState(() => turnLedger.bySession.get(sessionId));
+      // The host's fold of this session's loaded events: turns are there without the Chat view.
+      const source = useRef(undefined);
+      if (source.current?.sessionId !== sessionId) source.current = { sessionId, value: openTurnSource(sessionId) };
+      const folded = source.current.value;
+      const [rows, setRows] = useState(() => folded?.getSnapshot());
       const turn = useRef(0);
+      useEffect(() => {
+        if (!folded) return undefined;
+        setRows(folded.getSnapshot());
+        let last;
+        const off = folded.subscribe(() => {
+          const next = folded.getSnapshot();
+          if (next === last) return;
+          last = next;
+          setRows(next);
+        });
+        return () => { if (typeof off === 'function') off(); };
+      }, [folded]);
       useEffect(() => {
         setLatest(turnLedger.bySession.get(sessionId));
         const listener = (id) => { if (id === sessionId) { setLatest(turnLedger.bySession.get(sessionId)); setVersion((n) => n + 1); } };
@@ -2716,7 +2754,10 @@ window.__ModuleLoader__.load({
       const tile = (label, value, sub, wide) => h('div', { className: `mgo-glass mgo-tile${wide ? ' wide' : ''}` }, h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-big' }, value), h('div', { className: 'mgo-note' }, sub));
       const box = (key, title, extra, ...body) => h('section', { key, className: `mgo-box mgo-box-${key}` }, h('div', { className: 'mgo-section-head' }, h('h3', { className: 'mgo-box-title mgo-grow' }, title), extra), ...body);
       const est = h('span', { className: 'mgo-est' }, t.usageEst);
-      const { rows: turns, whole } = turnsOf(latest, table?.enabled ? table : undefined);
+      // The host's fold when it has one; the Chat view's chain otherwise, or when it has seen more.
+      const loaded = folded ? (rows ?? []) : [];
+      const drawn = chainOf(latest);
+      const { rows: turns, whole } = turnsOf(drawn.length > loaded.length ? drawn : loaded, table?.enabled ? table : undefined);
       const whole$ = sum.cost > 0 ? sum.cost : 0;
       const turnBox = box('turns', t.sessionTurns, null,
         turns.length ? h('ul', { className: 'mgo-rules' }, turns.slice().reverse().map((row) => h(ShareRow, {
@@ -2727,7 +2768,7 @@ window.__ModuleLoader__.load({
           share: whole$ ? Math.min(1, row.cost / whole$) : 0,
           value: row.priced ? row.cost : undefined,
           currency,
-        }))) : h('p', { className: 'mgo-note' }, empty ? t.usageNone : t.sessionTurnsWait),
+        }))) : h('p', { className: 'mgo-note' }, empty ? t.usageNone : !folded ? t.sessionTurnsWait : loaded.length ? t.sessionTurnsOlder : t.sessionTurnsReading),
         turns.length && !whole ? h('p', { className: 'mgo-note' }, t.sessionTurnsLoaded) : null, est);
       const whole2 = data.shareBy === 'cost' ? sum.cost : sum.tokens;
       const modelBox = box('models', t.sessionModels, h('span', { className: 'mgo-note' }, t.usageShare(data.shareBy)),
@@ -2961,6 +3002,62 @@ window.__ModuleLoader__.load({
       },
     };
 
+    /**
+     * The same calls folded for the session tab: one node per turn, ModelGo
+     * calls or not, in a target of its own. The host folds a target whenever
+     * the session's events are loaded and someone subscribes to it, whichever
+     * view is showing, so the tab lists turns without the Chat view.
+     */
+    const turnRows = {
+      kind: TURN_ROWS,
+      target: TURN_ROWS,
+      match: turnCost.match,
+      start: (_context, { event }) => ({ turn: event.data.turn, calls: [] }),
+      update: turnCost.update,
+      buildViewNode(context) {
+        const state = context.state;
+        if (!state || !Number.isFinite(state.turn)) return null;
+        return { key: context.key, kind: context.kind, id: context.id, target: TURN_ROWS, data: state };
+      },
+    };
+
+    /** The session tab's snapshot: { turn, calls } per loaded turn, oldest first. */
+    const EMPTY_TURNS = Object.freeze([]);
+    const turnRowsView = {
+      target: TURN_ROWS,
+      create() {
+        const nodes = new Map();
+        let current = EMPTY_TURNS;
+        const snapshot = () => {
+          current = [...nodes.values()].map((node) => node.data).sort((a, b) => a.turn - b.turn);
+          return current;
+        };
+        return {
+          empty: EMPTY_TURNS,
+          replace({ nodes: all }) {
+            nodes.clear();
+            for (const node of all) nodes.set(node.key, node);
+            return snapshot();
+          },
+          apply({ upserts }) {
+            let changed = false;
+            for (const node of upserts) {
+              if (nodes.get(node.key) === node) continue;
+              nodes.set(node.key, node);
+              changed = true;
+            }
+            return changed ? snapshot() : current;
+          },
+        };
+      },
+    };
+
+    /** This session's TURN_ROWS source, or undefined on a host without per-session targets. */
+    const openTurnSource = (sessionId) => {
+      if (!sessionId || !turnSource) return undefined;
+      try { return turnSource(sessionId); } catch { return undefined; }
+    };
+
     /** The price table, read once for the whole page and again after a while. */
     const PRICES_TTL = 10 * 60 * 1000;
     const prices = { at: 0, value: undefined, inflight: undefined, listeners: new Set() };
@@ -3169,6 +3266,17 @@ window.__ModuleLoader__.load({
           if (typeof scope.uiConversation?.events?.register !== 'function') return;
           scope.uiConversation.events.register(turnImages);
           scope.uiConversation.events.register(turnCost);
+          // The session tab's turns, folded by the host without the Chat view (DSH 0.2.1 and later).
+          const conversation = scope.uiConversation;
+          if (typeof conversation.views?.register === 'function' && typeof conversation.binding === 'function') {
+            conversation.views.register(turnRowsView);
+            conversation.events.register(turnRows);
+            turnSource = (sessionId) => {
+              const target = conversation.binding(sessionId)?.target?.(TURN_ROWS);
+              return typeof target?.getSnapshot === 'function' && typeof target.subscribe === 'function' ? target : undefined;
+            };
+            scope.effect(() => () => { turnSource = undefined; });
+          }
           scope.slots.inject('conversation.chat.turnTail', () => scope.slots.register({
             name: 'conversation.chat.turnTail',
             id: PACKAGE,
