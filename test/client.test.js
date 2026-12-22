@@ -1579,3 +1579,120 @@ test('when the plugin cannot say where the console is (no connection, or the cal
     assert.equal(link?.props['aria-disabled'], undefined, label);
   }
 });
+
+// ------------------------------------------- calls without a price; the session tab's two sources
+// A model the price catalog does not list (Devin, 12-22): its calls have tokens but no estimate.
+const UNLISTED = 'deepseek-v4.1-flash';
+const flashUsage = { inputTokens: 3400, outputTokens: 260, cacheReadTokens: 40000 };
+const turnStart = (turn) => ({ type: 'turn/start', time: NOW, data: { turn } });
+const flashCall = (turn, model = UNLISTED, usage = flashUsage) => ({ type: 'assistant/message', time: NOW, data: { turn, step: 1, message: { source: { provider: 'modelgo', model } }, usage } });
+const flashTurns = (from = 1) => [turnStart(from), flashCall(from), turnStart(from + 1), ...Array.from({ length: 7 }, () => flashCall(from + 1))];
+const unpricedRows = (n, session = (i) => `s-${i % 4}`) => Array.from({ length: n }, (_, i) => ({ t: NOW - (n - i) * 60_000, m: UNLISTED, s: session(i), i: 3400, o: 260, cr: 40000, cw: 0, ft: 900, d: 6000 }));
+const answerOf = (rows, sessionId) => {
+  const mine = rows.filter((row) => row.s === sessionId);
+  const s = summarize(mine, { now: NOW, range: 'all' });
+  const aux = summarize(mine.filter((row) => row.p), { now: NOW, range: 'all' });
+  return { enabled: true, currency: 'USD', sessionId, total: s.total, byModel: s.byModel, shareBy: s.shareBy, timing: s.timing, recent: s.recent, since: s.since, aux: { total: aux.total, byModel: aux.byModel } };
+};
+const tilesOf = (view) => view.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''))[0];
+const textIn = (node) => (Array.isArray(node) ? node.map(textIn).join(' ') : node && typeof node === 'object' ? textIn(node.children) : typeof node === 'string' || typeof node === 'number' ? String(node) : '').replace(/\s+/g, ' ').trim();
+const tileTexts = (view) => within(tilesOf(view), (n) => /mgo-tile/.test(n.props.className ?? '')).map(textIn);
+const boxText = (view, key) => {
+  return textIn(view.find((n) => n.props.className === `mgo-box mgo-box-${key}`)[0]);
+};
+
+test('session tab: the conversation has ModelGo calls the usage file never recorded — counted from the conversation, no "no calls" line', async () => {
+  for (const lang of ['zh', 'en']) {
+    const client = loadClient({ lang, events: { 'sess-c': flashTurns() }, answer: host({ pricing: TABLE, links: LINKS, sessionUsage: answerOf([], 'sess-c') }) });
+    await ticks();
+    const view = client.mount(VIEW, { sessionId: 'sess-c' });
+    await view.settle();
+    const text = view.text();
+    assert.doesNotMatch(text, /还没有经 ModelGo 的调用|No ModelGo calls in this session yet/, `${lang}: the conversation has calls`);
+    assert.match(text, lang === 'zh' ? /调用 8 / : /Calls 8 /);
+    assert.match(text, lang === 'zh' ? /Token 349\.3K 输入 27\.2K · 输出 2,080 · 缓存读 320K/ : /Tokens 349\.3K input 27\.2K · output 2,080 · cache read 320K/);
+    assert.match(text, lang === 'zh' ? /缓存命中 92%/ : /Cache hits 92%/);
+    assert.doesNotMatch(boxText(view, 'models'), /这段时间没有调用|No calls in this period/, `${lang}: the models used are listed`);
+    assert.match(boxText(view, 'models'), new RegExp(`${UNLISTED}.*8`));
+  }
+});
+
+test('session tab: only later turns loaded — the totals say they cover the loaded turns', async () => {
+  const client = loadClient({ lang: 'zh', events: { 'sess-c': flashTurns(4) }, answer: host({ pricing: TABLE, sessionUsage: answerOf([], 'sess-c') }) });
+  await ticks();
+  const view = client.mount(VIEW, { sessionId: 'sess-c' });
+  await view.settle();
+  const hero = view.find((n) => n.props.className === 'mgo-hero mgo-usage-hero')[0];
+  assert.match(textIn(hero), /只列出对话里已加载的轮次/);
+});
+
+test('session tab: calls made outside the conversation (titles, compaction) still come from the usage file, on top', async () => {
+  const rows = [...unpricedRows(2, () => 'sess-c'), { t: NOW - 1000, m: 'gpt-5', s: 'sess-c', p: 'session-title', i: 100, o: 10, cr: 0, cw: 0, c: 0.0002, d: 400 }];
+  const client = loadClient({ lang: 'zh', events: { 'sess-c': [turnStart(1), flashCall(1), flashCall(1)] }, answer: host({ pricing: TABLE, sessionUsage: answerOf(rows, 'sess-c') }) });
+  await ticks();
+  const view = client.mount(VIEW, { sessionId: 'sess-c' });
+  await view.settle();
+  assert.match(view.text(), /调用 3 /, 'two in the conversation, one title');
+  assert.match(boxText(view, 'models'), /gpt-5/);
+  assert.match(view.text(), /平均首字 /, 'timing still from the usage file');
+});
+
+test('session tab: no calls anywhere — then, and only then, the line on how to start', async () => {
+  const client = loadClient({ lang: 'zh', events: { 'sess-n': [turnStart(1)] }, answer: host({ pricing: TABLE, sessionUsage: answerOf([], 'sess-n') }) });
+  await ticks();
+  const view = client.mount(VIEW, { sessionId: 'sess-n' });
+  await view.settle();
+  assert.match(view.text(), /这个会话还没有经 ModelGo 的调用/);
+});
+
+test('every call without a price: "not priced", which model, tokens only, the bill counts; no $0 anywhere', async () => {
+  // Session tab, rows recorded under this session (state B), and the conversation's own events.
+  for (const lang of ['zh', 'en']) {
+    const rows = unpricedRows(3, () => 'sess-u');
+    const client = loadClient({ lang, events: { 'sess-u': [turnStart(1), flashCall(1), flashCall(1), flashCall(1)] }, answer: host({ pricing: TABLE, links: LINKS, sessionUsage: answerOf(rows, 'sess-u') }) });
+    await ticks();
+    const view = client.mount(VIEW, { sessionId: 'sess-u' });
+    await view.settle();
+    const tiles = tileTexts(view);
+    assert.match(tiles[0], /^Token/, `${lang}: tokens first`);
+    const cost = tiles.find((s) => /本会话估算花费|Estimated cost/.test(s));
+    assert.match(cost, lang === 'zh' ? /未定价/ : /Not priced/);
+    assert.match(cost, new RegExp(UNLISTED));
+    assert.match(cost, lang === 'zh' ? /只按 token 统计.*ModelGo 账单/ : /tokens only.*ModelGo bill/);
+    assert.doesNotMatch(view.text(), /\$0(?!\.)/, `${lang}: no $0`);
+    assert.equal(within(tilesOf(view), (n) => n.type === 'a')[0]?.props.href, LINKS[lang].billing, `${lang}: the bill, in the console`);
+    assert.match(view.text(), lang === 'zh' ? /92% 的输入读的是缓存/ : /92% of the input was read from the cache/);
+  }
+});
+
+test('usage page, every call without a price: tokens, calls and cache hits first; savings say why there is no figure; no cost chart', async () => {
+  const rows = unpricedRows(79, (i) => `s-${i % 16}`);
+  const usage = { enabled: true, currency: 'USD', file: '/x', ...summarize(rows, { now: NOW, range: '7d' }) };
+  for (const lang of ['zh', 'en']) {
+    const { page } = await openUsage({ lang, answer: usageHost({ usage, links: LINKS }) });
+    const tiles = tileTexts(page);
+    assert.match(tiles[0], /^Token/, `${lang}: tokens first`);
+    assert.match(tiles[1], lang === 'zh' ? /^会话 16 79 次调用/ : /^Sessions 16 79 calls/);
+    assert.match(tiles[2], lang === 'zh' ? /^缓存命中 92%/ : /^Cache hits 92%/);
+    const cost = tiles.find((s) => /估算费用|Estimated cost/.test(s));
+    assert.match(cost, lang === 'zh' ? /未定价/ : /Not priced/);
+    assert.match(cost, new RegExp(UNLISTED));
+    const saved = tiles.find((s) => /缓存省下|Cache savings/.test(s));
+    assert.match(saved, lang === 'zh' ? /— .*没有价格/ : /— .*no price/i);
+    const official = tiles.find((s) => /比官方价省|Saved vs\. official/.test(s));
+    assert.match(official, lang === 'zh' ? /— .*没有 ModelGo 价格/ : /— .*no ModelGo price/i);
+    assert.doesNotMatch(tiles.join(' '), /\$0(?!\.)/, `${lang}: no $0 in the totals`);
+    assert.equal(within(tilesOf(page), (n) => n.type === 'a')[0]?.props.href, LINKS[lang].billing);
+    assert.equal(button(page, lang === 'zh' ? /^估算费用$/ : /^Estimated cost$/), undefined, `${lang}: nothing to chart by cost`);
+    assert.match(page.text(), lang === 'zh' ? /92% 的输入读的是缓存/ : /92% of the input was read from the cache/);
+    assert.doesNotMatch(page.text(), /专属/);
+  }
+});
+
+test('usage page, some calls priced: the estimate as before, the rest said to be left out', async () => {
+  const { page } = await openUsage({ lang: 'zh', answer: usageHost({ links: LINKS }) });
+  const tiles = tileTexts(page);
+  assert.match(tiles[0], /^估算费用 \$0\.0518 1 次调用没有价格，未计入/, 'the estimate stays first');
+  assert.doesNotMatch(page.text(), /未定价/);
+  assert.ok(button(page, /^估算费用$/), 'the cost chart is there');
+});

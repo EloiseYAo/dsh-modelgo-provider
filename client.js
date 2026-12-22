@@ -295,6 +295,12 @@ window.__ModuleLoader__.load({
       usageSaved: '缓存省下',
       usageSavedSub: '缓存读按缓存价、而不是输入价计费省下的钱',
       usageUnpriced: (n) => `${n} 次调用没有价格，未计入`,
+      usageNoPrice: '未定价',
+      usageNoPriceSub: (models) => `${models} 在 ModelGo 价格目录里没有标价，这里只按 token 统计；实际扣费以 ModelGo 账单为准。`,
+      usageBill: '查看账单',
+      usageSavedNone: '这些调用没有价格，算不出缓存省了多少',
+      usageVsOfficialNone: '这些调用没有 ModelGo 价格，无法和官方价对比',
+      usageHitFact: (p) => `${p} 的输入读的是缓存。`,
       usageChart: '范围用量',
       usageChartTokens: 'Token',
       usageChartCost: '估算费用',
@@ -644,6 +650,12 @@ window.__ModuleLoader__.load({
       usageSaved: 'Cache savings',
       usageSavedSub: 'cache reads billed at the cache price, not the input price',
       usageUnpriced: (n) => `${n} ${n === 1 ? 'call has' : 'calls have'} no price and ${n === 1 ? 'is' : 'are'} not counted`,
+      usageNoPrice: 'Not priced',
+      usageNoPriceSub: (models, n) => `${models} ${n === 1 ? 'has' : 'have'} no list price in the ModelGo price catalog, so this counts tokens only; your ModelGo bill shows what was charged.`,
+      usageBill: 'View bill',
+      usageSavedNone: 'These calls have no price, so there is no saving to work out',
+      usageVsOfficialNone: 'These calls have no ModelGo price to compare with the official one',
+      usageHitFact: (p) => `${p} of the input was read from the cache.`,
       usageChart: 'Usage in range',
       usageChartTokens: 'Tokens',
       usageChartCost: 'Estimated cost',
@@ -2616,6 +2628,19 @@ window.__ModuleLoader__.load({
     const when = (t, time) => new Date(time).toLocaleString(t === ZH ? 'zh-CN' : 'en', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     /** A group's estimate, or nothing when none of its calls had a price. */
     const costOf = (sum) => (sum.calls && sum.unpriced === sum.calls ? undefined : sum.cost);
+    /** Calls, and not one of them with a price: the figures are tokens, and the bill says what was charged. */
+    const noPrice = (sum) => sum.calls > 0 && sum.unpriced === sum.calls;
+    /** The models without a price, by name: up to three, then how many more. */
+    const unpricedNames = (t, rows) => {
+      const names = rows.filter((row) => row.unpriced).map((row) => row.model);
+      const shown = names.slice(0, 3).join(t === ZH ? '、' : ', ');
+      return names.length > 3 ? (t === ZH ? `${shown} 等 ${names.length} 个模型` : `${shown} and ${names.length - 3} more`) : shown;
+    };
+    /** Why a cost tile says "not priced", with the way to the bill. */
+    const NoPriceNote = ({ t, rows }) => h('span', null, t.usageNoPriceSub(unpricedNames(t, rows), rows.filter((row) => row.unpriced).length), ' ',
+      h(ConsoleLink, { t, place: 'billing', className: 'mgo-link' }, t.usageBill));
+    /** Only a fact, never an amount: how much of the input came from the cache. */
+    const hitFact = (t, sum) => (sum.cacheRead > 0 ? h('p', { key: 'fact', className: 'mgo-note mgo-hit-fact' }, t.usageHitFact(percent(sum.hitRate))) : null);
     /** Every amount on the page says what it is, on hover and to a screen reader. */
     const Amount = ({ t, value, currency }) => h('span', { className: 'mgo-amt', title: t.usageEst, 'aria-label': value === undefined ? undefined : `${money(value, currency)}, ${t.usageEst}` }, value === undefined ? '—' : money(value, currency));
 
@@ -2771,6 +2796,9 @@ window.__ModuleLoader__.load({
         typeof newSession === 'function' ? h('button', { type: 'button', className: 'mgo-btn primary', onClick: () => newSession() }, t.usageNewSession) : null) : null;
 
       const sum = data.total;
+      const unpriced = noPrice(sum);
+      const chartMetric = unpriced ? 'tokens' : metric;
+      const tokensSub = t.usageTokensSub(shortTokens(sum.input), shortTokens(sum.output), shortTokens(sum.cacheRead), sum.cacheWrite ? shortTokens(sum.cacheWrite) : '');
       const nothing = h('p', { className: 'mgo-note' }, t.usageNone);
       const whole = data.shareBy === 'cost' ? sum.cost : sum.tokens;
       const shareOf = (row) => (whole ? (data.shareBy === 'cost' ? row.cost : row.tokens) / whole : 0);
@@ -2830,18 +2858,30 @@ window.__ModuleLoader__.load({
         note,
         h('div', { key: 'hero', className: 'mgo-hero mgo-usage-hero' },
           h('div', { className: data.vsOfficial ? 'mgo-usage-tiles six' : 'mgo-usage-tiles' },
-            tile(t.usageCost, h(Amount, { t, value: costOf(sum), currency }), t.usageCostSub(sum.unpriced), true),
-            tile(t.usageTokens, shortTokens(sum.tokens), t.usageTokensSub(shortTokens(sum.input), shortTokens(sum.output), shortTokens(sum.cacheRead), sum.cacheWrite ? shortTokens(sum.cacheWrite) : '')),
-            tile(t.usageSessionsN, sum.sessions.toLocaleString(), t.usageSessionsSub(sum.calls)),
-            tile(t.usageHit, percent(empty ? 0 : sum.hitRate), t.usageHitSub),
-            tile(t.usageSaved, h(Amount, { t, value: sum.saved, currency }), t.usageSavedSub),
-            data.vsOfficial ? tile(t.usageVsOfficial, h(Amount, { t, value: data.vsOfficial.calls ? data.vsOfficial.saved : undefined, currency }), t.usageVsOfficialSub(data.vsOfficial.calls, data.vsOfficial.uncounted)) : null)),
+            // Not one call with a price: what was used leads, and no amount is made up for the rest.
+            ...(unpriced ? [
+              tile(t.usageTokens, shortTokens(sum.tokens), tokensSub, true),
+              tile(t.usageSessionsN, sum.sessions.toLocaleString(), t.usageSessionsSub(sum.calls)),
+              tile(t.usageHit, percent(sum.hitRate), t.usageHitSub),
+              tile(t.usageCost, t.usageNoPrice, h(NoPriceNote, { t, rows: data.byModel })),
+              tile(t.usageSaved, '—', t.usageSavedNone),
+              data.vsOfficial ? tile(t.usageVsOfficial, '—', t.usageVsOfficialNone) : null,
+            ] : [
+              tile(t.usageCost, h(Amount, { t, value: costOf(sum), currency }), t.usageCostSub(sum.unpriced), true),
+              tile(t.usageTokens, shortTokens(sum.tokens), tokensSub),
+              tile(t.usageSessionsN, sum.sessions.toLocaleString(), t.usageSessionsSub(sum.calls)),
+              tile(t.usageHit, percent(empty ? 0 : sum.hitRate), t.usageHitSub),
+              tile(t.usageSaved, h(Amount, { t, value: sum.saved, currency }), t.usageSavedSub),
+              data.vsOfficial ? tile(t.usageVsOfficial, h(Amount, { t, value: data.vsOfficial.calls ? data.vsOfficial.saved : undefined, currency }), t.usageVsOfficialSub(data.vsOfficial.calls, data.vsOfficial.uncounted)) : null,
+            ])),
+          unpriced ? hitFact(t, sum) : null),
         h('div', { key: 'row1', className: 'mgo-usage-grid' },
           box('chart', t.usageChart,
-            h('div', { className: 'mgo-row', role: 'group', 'aria-label': t.usageChart },
+            // Nothing to chart by cost when no call has a price.
+            unpriced ? null : h('div', { className: 'mgo-row', role: 'group', 'aria-label': t.usageChart },
               h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': metric === 'tokens', onClick: () => setMetric('tokens') }, t.usageChartTokens),
               h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': metric === 'cost', onClick: () => setMetric('cost') }, t.usageChartCost)),
-            h(UsageChart, { t, series: data.series, metric, currency }), metric === 'cost' ? est : null),
+            h(UsageChart, { t, series: data.series, metric: chartMetric, currency }), chartMetric === 'cost' ? est : null),
           box('activity', t.usageActivity, h('span', { className: 'mgo-note' }, t.usageActivitySub(Math.round(data.activity.length / 7))), h(Activity, { t, days: data.activity }))),
         timingBox,
         h('div', { key: 'row2', className: 'mgo-usage-grid even' },
@@ -2960,6 +3000,47 @@ window.__ModuleLoader__.load({
     };
 
     /**
+     * What the loaded turns' ModelGo calls add up to, by the same measure as
+     * lib/usage.js, plus `aux` (the session's calls outside the conversation:
+     * titles, compaction) from the usage file. Undefined when the turns hold
+     * no ModelGo call; the tab then reads the usage file alone.
+     * @param turns - { turn, calls } per loaded turn.
+     * @param aux - { total, byModel } from sessionUsage, or undefined.
+     */
+    const sessionSum = (turns, table, aux) => {
+      const calls = turns.flatMap((turn) => turn.calls);
+      if (!calls.length) return undefined;
+      const blank = () => ({ calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, unpriced: 0 });
+      const add = (to, from) => { for (const key of Object.keys(to)) to[key] += from[key] ?? 0; return to; };
+      const total = blank();
+      const models = new Map();
+      for (const call of calls) {
+        const known = table?.prices?.[call.model];
+        const estimate = known ? estimateCall(known, call.usage, call.time) : undefined;
+        const one = {
+          calls: 1,
+          input: call.usage?.inputTokens ?? 0,
+          output: call.usage?.outputTokens ?? 0,
+          cacheRead: call.usage?.cacheReadTokens ?? 0,
+          cacheWrite: call.usage?.cacheWriteTokens ?? 0,
+          cost: estimate?.cost ?? 0,
+          unpriced: estimate ? 0 : 1,
+        };
+        add(total, one);
+        add(models.get(call.model) ?? models.set(call.model, blank()).get(call.model), one);
+      }
+      if (aux?.total) add(total, aux.total);
+      for (const row of aux?.byModel ?? []) add(models.get(row.model) ?? models.set(row.model, blank()).get(row.model), row);
+      const finish = (sum) => {
+        const prompt = sum.input + sum.cacheRead + sum.cacheWrite;
+        return { ...sum, tokens: sum.input + sum.output + sum.cacheRead + sum.cacheWrite, hitRate: prompt ? sum.cacheRead / prompt : undefined };
+      };
+      const byModel = [...models].map(([model, sum]) => finish({ model, ...sum }))
+        .sort((a, b) => (b.cost - a.cost) || (b.tokens - a.tokens) || a.model.localeCompare(b.model));
+      return { total: finish(total), byModel, shareBy: total.cost > 0 ? 'cost' : 'tokens' };
+    };
+
+    /**
      * "ModelGo" at the top of a session, next to Chat: what this session has
      * cost, turn by turn, the models it used, cache hits and timing. The
      * figures come from the plugin's usage records for this session id; the
@@ -3028,8 +3109,6 @@ window.__ModuleLoader__.load({
       if (!data.enabled) return shell(h('p', { key: 'off', className: 'mgo-notice' }, t.usageOff));
 
       const currency = data.currency ?? 'USD';
-      const sum = data.total;
-      const empty = !sum.calls;
       const timing = data.timing ?? {};
       const tile = (label, value, sub, wide) => h('div', { className: `mgo-glass mgo-tile${wide ? ' wide' : ''}` }, h('div', { className: 'mgo-label', title: label }, label), h('div', { className: 'mgo-big' }, value), h('div', { className: 'mgo-note' }, sub));
       const box = (key, title, extra, ...body) => h('section', { key, className: `mgo-box mgo-box-${key}` }, h('div', { className: 'mgo-section-head' }, h('h3', { className: 'mgo-box-title mgo-grow' }, title), extra), ...body);
@@ -3037,7 +3116,17 @@ window.__ModuleLoader__.load({
       // The host's fold when it has one; the Chat view's chain otherwise, or when it has seen more.
       const loaded = folded ? (rows ?? []) : [];
       const drawn = chainOf(latest);
-      const { rows: turns, whole } = turnsOf(drawn.length > loaded.length ? drawn : loaded, table?.enabled ? table : undefined);
+      const shown = drawn.length > loaded.length ? drawn : loaded;
+      const prices = table?.enabled ? table : undefined;
+      const { rows: turns, whole } = turnsOf(shown, prices);
+      // The conversation's own record of its calls leads; the usage file adds the calls outside it
+      // (titles, compaction) and timing, and stands alone only when the loaded turns hold no call.
+      const counted = sessionSum(shown, prices, data.aux);
+      const sum = counted?.total ?? data.total;
+      const byModel = counted?.byModel ?? data.byModel;
+      const shareBy = counted?.shareBy ?? data.shareBy;
+      const empty = !sum.calls;
+      const unpriced = noPrice(sum);
       const whole$ = sum.cost > 0 ? sum.cost : 0;
       const turnBox = box('turns', t.sessionTurns, null,
         turns.length ? h('ul', { className: 'mgo-rules' }, turns.slice().reverse().map((row) => h(ShareRow, {
@@ -3050,20 +3139,30 @@ window.__ModuleLoader__.load({
           currency,
         }))) : h('p', { className: 'mgo-note' }, empty ? t.usageNone : !folded ? t.sessionTurnsWait : loaded.length ? t.sessionTurnsOlder : t.sessionTurnsReading),
         turns.length && !whole ? h('p', { className: 'mgo-note' }, t.sessionTurnsLoaded) : null, est);
-      const whole2 = data.shareBy === 'cost' ? sum.cost : sum.tokens;
-      const modelBox = box('models', t.sessionModels, h('span', { className: 'mgo-note' }, t.usageShare(data.shareBy)),
-        data.byModel.length ? h('ul', { className: 'mgo-rules' }, data.byModel.map((row) => h(ShareRow, { key: row.model, t, mark: h(Logo, { family: familyOf(row.model), id: row.model, size: 28 }), name: row.model, note: `${t.usageCallsN(row.calls)} · ${shortTokens(row.tokens)}`, share: whole2 ? (data.shareBy === 'cost' ? row.cost : row.tokens) / whole2 : 0, value: costOf(row), currency }))) : h('p', { className: 'mgo-note' }, t.usageNone), est);
+      const whole2 = shareBy === 'cost' ? sum.cost : sum.tokens;
+      const modelBox = box('models', t.sessionModels, h('span', { className: 'mgo-note' }, t.usageShare(shareBy)),
+        byModel.length ? h('ul', { className: 'mgo-rules' }, byModel.map((row) => h(ShareRow, { key: row.model, t, mark: h(Logo, { family: familyOf(row.model), id: row.model, size: 28 }), name: row.model, note: `${t.usageCallsN(row.calls)} · ${shortTokens(row.tokens)}`, share: whole2 ? (shareBy === 'cost' ? row.cost : row.tokens) / whole2 : 0, value: costOf(row), currency }))) : h('p', { className: 'mgo-note' }, t.usageNone), est);
+      const tokensTile = (wide) => tile(t.usageTokens, shortTokens(sum.tokens), t.usageTokensSub(shortTokens(sum.input), shortTokens(sum.output), shortTokens(sum.cacheRead), sum.cacheWrite ? shortTokens(sum.cacheWrite) : ''), wide);
+      const callsTile = tile(t.sessionCalls, sum.calls.toLocaleString(), t.usageFailSub(timing.failed ?? 0, timing.aborted ?? 0));
+      const hitTile = tile(t.usageHit, percent(empty ? 0 : sum.hitRate), t.usageHitSub);
+      const timeTile = tile(t.sessionFirst, duration(timing.firstAvg), t.sessionTotal(duration(timing.totalAvg)));
       return shell(
         empty ? h('div', { key: 'start', className: 'mgo-start', role: 'status' },
           h('span', { className: 'mgo-start-mark', 'aria-hidden': true }, glyph(16, 'M2.5 8.2 13.5 3l-3.6 10.5-2.3-4.4-5.1-.9z')),
           h('div', { className: 'mgo-grow' }, h('strong', null, t.sessionEmpty))) : null,
         h('div', { key: 'hero', className: 'mgo-hero mgo-usage-hero' },
           h('div', { className: 'mgo-usage-tiles' },
-            tile(t.sessionCost, h(Amount, { t, value: costOf(sum), currency }), sum.unpriced ? t.usageUnpriced(sum.unpriced) : t.sessionAux, true),
-            tile(t.usageTokens, shortTokens(sum.tokens), t.usageTokensSub(shortTokens(sum.input), shortTokens(sum.output), shortTokens(sum.cacheRead), sum.cacheWrite ? shortTokens(sum.cacheWrite) : '')),
-            tile(t.sessionCalls, sum.calls.toLocaleString(), t.usageFailSub(timing.failed ?? 0, timing.aborted ?? 0)),
-            tile(t.usageHit, percent(empty ? 0 : sum.hitRate), t.usageHitSub),
-            tile(t.sessionFirst, duration(timing.firstAvg), t.sessionTotal(duration(timing.totalAvg))))),
+            // Not one call with a price: what was used leads, and the cost says why there is none.
+            ...(unpriced ? [
+              tokensTile(true), callsTile, hitTile,
+              tile(t.sessionCost, t.usageNoPrice, h(NoPriceNote, { t, rows: byModel })),
+              timeTile,
+            ] : [
+              tile(t.sessionCost, h(Amount, { t, value: costOf(sum), currency }), sum.unpriced ? t.usageUnpriced(sum.unpriced) : t.sessionAux, true),
+              tokensTile(false), callsTile, hitTile, timeTile,
+            ])),
+          counted && !whole ? h('p', { key: 'loaded', className: 'mgo-note' }, t.sessionTurnsLoaded) : null,
+          unpriced ? hitFact(t, sum) : null),
         h('div', { key: 'grid', className: 'mgo-usage-grid even' }, turnBox, modelBox),
         h('p', { key: 'note', className: 'mgo-note' }, t.usageNote));
     }

@@ -478,8 +478,8 @@ export function apply(ctx, config) {
         const url = pricesUrl(site);
         if (url) await pricing.get(site.id, url).catch(() => undefined);
         const kept = await usageLog.rows();
-        // One session's rows, for that session's tab.
-        const rows = options?.sessionId ? kept.filter((row) => row.s === options.sessionId) : kept;
+        // One session's rows, for that session's tab; `aux`, only its calls outside the conversation (titles, compaction).
+        const rows = options?.sessionId ? kept.filter((row) => row.s === options.sessionId && (!options.aux || row.p)) : kept;
         const table = pricesFor(site);
         const price = (row) => {
           const listed = table?.prices[row.m];

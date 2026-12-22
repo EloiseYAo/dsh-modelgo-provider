@@ -439,6 +439,10 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   assert.equal(one.total.calls, 1);
   assert.deepEqual(one.byModel.map((m) => m.model), ['claude-sonnet-5']);
   assert.ok(Number.isFinite(one.timing.totalAvg), 'with timing');
+  // Calls the conversation's own events do not hold (a title, a compaction), counted apart for the tab.
+  assert.equal(one.aux.total.calls, 1, 'the title call');
+  assert.deepEqual(one.aux.byModel.map((m) => m.model), ['claude-sonnet-5']);
+  assert.equal((await plugin.call('sessionUsage', { sessionId: 'sess-1' })).value.aux.total.calls, 0, 'a chat call is in the conversation already');
   assert.equal((await plugin.call('sessionUsage', { sessionId: 'never-seen' })).value.total.calls, 0, 'a session without calls is all zeros');
   assert.equal((await plugin.call('sessionUsage', {})).ok, false, 'no session id, no answer');
 
