@@ -322,6 +322,10 @@ window.__ModuleLoader__.load({
       usageTierCalls: '按长上下文档计价的调用',
       usagePeakCalls: '在高峰时段的调用',
       usageExtra: '比基础价多出',
+      usageExtraNone: (n) => `${n} 次没有价格，算不出多出多少`,
+      usageUnpricedShort: (n) => `${n} 次未定价`,
+      usageRulesNoPrice: '这些调用没有价格，看不出是否落在长上下文档或高峰时段。',
+      usageRulesSome: (n) => `有价格的调用都没有落在长上下文档或高峰时段，按基础价计价；另有 ${n} 次没有价格，看不出。`,
       usagePurpose: { 'session-title': '生成标题', compaction: '压缩上下文' },
       usageRulesNone: '这段时间没有调用落在长上下文档或高峰时段，全部按基础价计价。',
       usageProjects: '按项目',
@@ -456,6 +460,7 @@ window.__ModuleLoader__.load({
       costSession: (v) => `会话累计 ${v}`,
       costLoaded: (v) => `已加载部分累计 ${v}`,
       costMissing: (n) => `${n} 次调用无价格`,
+      costEarlierMissing: (n) => `（之前 ${n} 次无价格，未计入）`,
       costDetail: (n) => `明细（${n} 次调用）`,
       costRow: (i, c, o, w) => `输入 ${i} · 缓存读 ${c}${w ? ` · 缓存写 ${w}` : ''} · 输出 ${o}`,
       costNoPrice: '无价格',
@@ -683,6 +688,10 @@ window.__ModuleLoader__.load({
       usageTierCalls: 'Calls billed at a long-context band',
       usagePeakCalls: 'Calls in peak hours',
       usageExtra: 'over the base price',
+      usageExtraNone: (n) => `${n} without a price; the extra cannot be worked out`,
+      usageUnpricedShort: (n) => `${n} not priced`,
+      usageRulesNoPrice: 'These calls have no price, so there is no telling whether any fell in a long-context band or peak hours.',
+      usageRulesSome: (n) => `No priced call fell in a long-context band or peak hours; they were billed at the base price. ${n} more have no price and cannot be told.`,
       usagePurpose: { 'session-title': 'session title', compaction: 'compaction' },
       usageRulesNone: 'No call in this period fell in a long-context band or peak hours; all were billed at the base price.',
       usageProjects: 'By project',
@@ -817,6 +826,7 @@ window.__ModuleLoader__.load({
       costSession: (v) => `Conversation ${v}`,
       costLoaded: (v) => `Loaded part ${v}`,
       costMissing: (n) => `${n} ${n === 1 ? 'call' : 'calls'} without a price`,
+      costEarlierMissing: (n) => ` (${n} earlier ${n === 1 ? 'call' : 'calls'} without a price not counted)`,
       costDetail: (n) => `Details (${n} ${n === 1 ? 'call' : 'calls'})`,
       costRow: (i, c, o, w) => `input ${i} · cache read ${c}${w ? ` · cache write ${w}` : ''} · output ${o}`,
       costNoPrice: 'no price',
@@ -2695,12 +2705,14 @@ window.__ModuleLoader__.load({
       const value = (p) => (metric === 'cost' ? p.cost : p.tokens);
       const max = Math.max(0, ...points.map(value));
       const label = (v) => (metric === 'cost' ? money(v, currency) : shortTokens(v));
+      // By cost, a bar's figure leaves out its calls without a price, and says so; none priced is no figure at all.
+      const shown = (p) => (metric !== 'cost' || !p.unpriced ? label(value(p)) : p.unpriced === p.calls ? t.usageNoPrice : `${label(value(p))} · ${t.usageUnpricedShort(p.unpriced)}`);
       const name = (p) => (series.unit === 'hour' ? `${String(new Date(p.start).getHours()).padStart(2, '0')}:00` : p.day.slice(5).replace('-', '/'));
       const slot = (W - left) / points.length;
       const bw = Math.max(2, Math.min(28, slot * 0.7));
       const plot = H - top - bottom;
       const ticks = points.length <= 8 ? points.map((_, i) => i) : [0, Math.floor((points.length - 1) / 2), points.length - 1];
-      return h('svg', { className: 'mgo-chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${t.usageChart}: ${points.filter((p) => p.calls).map((p) => `${name(p)} ${label(value(p))}`).join(', ') || t.usageNone}` },
+      return h('svg', { className: 'mgo-chart', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${t.usageChart}: ${points.filter((p) => p.calls).map((p) => `${name(p)} ${shown(p)}`).join(', ') || t.usageNone}` },
         [0, 0.5].map((f) => h('line', { key: f, className: 'grid', x1: 0, x2: W, y1: top + plot * f, y2: top + plot * f })),
         h('line', { className: 'base', x1: 0, x2: W, y1: top + plot, y2: top + plot }),
         h('text', { x: 0, y: top - 6 }, max ? label(max) : ''),
@@ -2709,7 +2721,7 @@ window.__ModuleLoader__.load({
           const height = max ? Math.max(v > 0 ? 2 : 0, (v / max) * plot) : 0;
           const x = left + i * slot + (slot - bw) / 2;
           return h('g', { key: p.start, className: 'day' },
-            h('title', null, t.usageBar(name(p), label(v), t.usageCallsN(p.calls))),
+            h('title', null, t.usageBar(name(p), shown(p), t.usageCallsN(p.calls))),
             h('rect', { className: 'hit', x: left + i * slot, y: 0, width: slot, height: H - bottom }),
             height ? h('path', { className: 'bar', d: barPath(x, top + plot - height, bw, height, 4) }) : null);
         }),
@@ -2843,7 +2855,9 @@ window.__ModuleLoader__.load({
       ];
       const rule = (label, r) => h('li', { className: 'mgo-rule' },
         h('div', { className: 'mgo-grow' }, h('strong', null, label), h('div', { className: 'mgo-note' }, t.usageCallsN(r.calls))),
-        h('div', { className: 'mgo-right' }, r.calls ? h(Amount, { t, value: r.extra, currency }) : '—', r.calls ? h('div', { className: 'mgo-note' }, t.usageExtra) : null));
+        // Calls without a price have no extra to show: none priced is "—", some priced say how many were left out.
+        h('div', { className: 'mgo-right' }, r.calls && r.unpriced !== r.calls ? h(Amount, { t, value: r.extra, currency }) : '—',
+          r.calls ? h('div', { className: 'mgo-note' }, r.unpriced === r.calls ? t.usageExtraNone(r.unpriced) : r.unpriced ? `${t.usageExtra} · ${t.usageUnpricedShort(r.unpriced)}` : t.usageExtra) : null));
       const sessionsShown = data.bySession.slice(0, 8);
       const timing = data.timing;
       const timingBox = timing ? box('timing', t.usageTiming, h('span', { className: 'mgo-note' }, t.usageTimingNote),
@@ -2918,7 +2932,7 @@ window.__ModuleLoader__.load({
           box('rules', t.usageRules, null,
             data.rules.tier.calls || data.rules.peak.calls
               ? h('ul', { className: 'mgo-rules' }, rule(t.usageTierCalls, data.rules.tier), rule(t.usagePeakCalls, data.rules.peak))
-              : h('p', { className: 'mgo-note' }, t.usageRulesNone), est),
+              : h('p', { className: 'mgo-note' }, unpriced ? t.usageRulesNoPrice : sum.unpriced ? t.usageRulesSome(sum.unpriced) : t.usageRulesNone), est),
           box('projects', t.usageProjects, null,
             projects.length ? h('ul', { className: 'mgo-rules' }, projects.slice(0, 8).map((p) => h(ShareRow, { key: p.key || '-', t, mark: h('span', { className: 'mgo-folder', 'aria-hidden': true }, '▤'), name: p.key || t.usageNoProject, note: `${t.usageSessionsSub(p.calls)}`, share: shareOf(p), value: costOf(p), currency }))) : nothing, est)),
         box('sessions', t.usageSessions, data.sessionCount > sessionsShown.length ? h('span', { className: 'mgo-note' }, t.usageSessionsOf(sessionsShown.length, data.sessionCount)) : null,
@@ -3637,13 +3651,15 @@ window.__ModuleLoader__.load({
       const allRows = all.map((call) => ({ call, estimate: price(call) }));
       const currency = table.currency;
       const missing = rows.filter((row) => !row.estimate).length;
+      const earlier = allRows.filter((row) => !row.estimate).length - missing;
       // Turns are numbered from 1; an earlier one missing means older history is not loaded here.
       const whole = first.turn <= 1;
       // Not one call with a price: no amount, not $0.
       const amount = (list) => (list.some((row) => row.estimate) ? money(sum(list), currency) : t.usageNoPrice);
       const parts = [
         t.costTurn(amount(rows)),
-        (whole ? t.costSession : t.costLoaded)(amount(allRows)),
+        // Earlier turns' calls without a price are left out of the sum so far: said, not hidden.
+        `${(whole ? t.costSession : t.costLoaded)(amount(allRows))}${earlier && allRows.some((row) => row.estimate) ? t.costEarlierMissing(earlier) : ''}`,
         ...(missing ? [t.costMissing(missing)] : []),
       ];
       return h('div', { className: 'mgo-cost' },

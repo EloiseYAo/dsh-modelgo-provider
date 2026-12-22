@@ -133,7 +133,7 @@ test('the summary: one range at a time, by model and session, a chart, activity,
   assert.equal(s.total.unpriced, 1);
   assert.equal(s.total.hitRate, 0.75);
   assert.ok(Math.abs(s.total.saved - 0.03) < 1e-12);
-  assert.deepEqual(s.rules, { tier: { calls: 1, extra: 0.3 }, peak: { calls: 1, extra: 0 } });
+  assert.deepEqual(s.rules, { tier: { calls: 1, extra: 0.3, unpriced: 0 }, peak: { calls: 1, extra: 0, unpriced: 1 } }, 'the peak call has no price: its extra is not known');
   assert.deepEqual(s.byModel.map((m) => m.model), ['claude-sonnet-5', 'gpt-5', 'deepseek-flash']);
   assert.equal(s.shareBy, 'cost');
   assert.deepEqual(s.bySession.map((x) => x.sessionId), [undefined, 'b'], 'latest first; calls outside a session together');

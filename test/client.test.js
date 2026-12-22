@@ -1817,3 +1817,45 @@ test('session tab: a model this key is no longer served is still priced from the
   const { view } = await openTab({ pricing, events: [turnStart(1), g5Event(1, NOW - 60_000, G5, 'claude-sonnet-5')] });
   assert.match(tileTexts(view).find((s) => /本会话估算花费/.test(s)), /\$0\.0075/);
 });
+
+test('usage chart by cost: a day whose calls all lack a price says so, not $0; a mixed day says how many were left out', async () => {
+  const rows = [
+    { t: NOW - DAY, m: UNLISTED, s: 's1', i: 100, o: 10, cr: 0, cw: 0 },
+    { t: NOW - 60_000, m: 'gpt-5', s: 's2', i: 2000, o: 100, cr: 0, cw: 0, c: 0.0035 },
+    { t: NOW - 50_000, m: UNLISTED, s: 's2', i: 100, o: 10, cr: 0, cw: 0 },
+  ];
+  const usage = { enabled: true, currency: 'USD', file: '/x', catalog: 'ok', ...summarize(rows, { now: NOW, range: '7d' }) };
+  const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage }) });
+  await button(page, /^估算费用$/).props.onClick();
+  await page.settle();
+  const tips = page.find((n) => n.type === 'title').map((n) => textIn(n));
+  const day = (time) => { const d = new Date(time); return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`; };
+  assert.match(tips.find((s) => s.startsWith(day(NOW - DAY))), /未定价/);
+  assert.doesNotMatch(tips.find((s) => s.startsWith(day(NOW - DAY))), /\$0(?!\.)/);
+  assert.match(tips.find((s) => s.startsWith(day(NOW))), /\$0\.0035 · 1 次未定价/);
+  const chart = page.find((n) => n.props.className === 'mgo-chart')[0];
+  assert.doesNotMatch(chart.props['aria-label'], /\$0(?!\.)/, 'nor to a screen reader');
+});
+
+test('long-context and peak rules: no "all at the base price" when calls lack a price, no "$0 over the base" for a peak row with none', async () => {
+  const all = { enabled: true, currency: 'USD', file: '/x', catalog: 'ok', ...summarize(unpricedRows(3), { now: NOW, range: '7d' }) };
+  const one = await openUsage({ lang: 'zh', answer: usageHost({ usage: all }) });
+  assert.doesNotMatch(boxText(one.page, 'rules'), /全部按基础价计价/);
+  assert.match(boxText(one.page, 'rules'), /没有价格/);
+  // A 0.6.0 peak row (no pv) of a model with no price now.
+  const old = { enabled: true, currency: 'USD', file: '/x', catalog: 'ok', ...summarize([...usageRows, { t: NOW - 70_000, m: UNLISTED, s: 'x', i: 10, o: 1, cr: 0, cw: 0, c: 0.4, peak: '09:00–12:00' }], { now: NOW, range: '7d' }) };
+  const two = await openUsage({ lang: 'zh', answer: usageHost({ usage: old }) });
+  assert.doesNotMatch(boxText(two.page, 'rules'), /\$0 比基础价多出/);
+  assert.match(boxText(two.page, 'rules'), /在高峰时段的调用 2 次调用 — 2 次没有价格/);
+});
+
+test('under a turn: the conversation so far says when earlier turns had calls without a price', async () => {
+  const client = loadClient({ lang: 'en', answer: host({ pricing: TABLE }) });
+  await ticks();
+  const definition = client.definitions.find((d) => d.kind === 'modelgo-cost');
+  const two = { turn: 2, calls: [{ model: 'gpt-5', time: NOW, usage: { inputTokens: 2000, outputTokens: 100 } }], before: { turn: 1, calls: [{ model: UNLISTED, time: NOW, usage: flashUsage }] } };
+  const location = definition.buildLocationData({ state: two }, 'turn', null);
+  const tail = client.mount(TAIL, { turn: { data: new Map([[location.key, location.value]]) } });
+  await tail.settle();
+  assert.match(tail.text(), /This turn \$0\.0035 · Conversation \$0\.0035 \(1 earlier call without a price not counted\)/);
+});
