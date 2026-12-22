@@ -1289,3 +1289,131 @@ test('the glass strings exist in both languages', () => {
   assert.ok(keys('ZH').length >= 10);
   assert.deepEqual(keys('ZH'), keys('EN'));
 });
+
+// ------------------------------------------------------------ new models
+const MARK = 'sidebar.panellist.trailing#modelgo-usage';
+const freshRow = (id, more = {}) => ({ id, image: false, ...more });
+const FRESH_MODELS = [model('gpt-6.3-astra'), model('glm-5.4'), model('minimax-m4'), model('step-5'), model('claude-old')];
+/** A Host with new models: `batch` announced, `recent` tagged; records what the page sends. */
+const freshHost = ({ batch, recent = batch, notice = true, sent = [], images = ['gpt-image-2', 'flux-3-1-image'] } = {}) => {
+  const state = { batch: [...batch], notice };
+  const base = host({ models: { models: FRESH_MODELS, showNew: true, untouched: true, pinned: 0, writable: true }, image: { available: true, enabled: false, model: '', dir: '/images', models: images, unread: 0 } });
+  state.answer = async (name, payload) => {
+    if (name === 'newModels') return { ok: true, value: { available: true, notice: state.notice, writable: true, models: state.notice ? state.batch : [], recent } };
+    if (name === 'dismissNew') { sent.push(['dismissNew', payload]); state.batch = state.batch.filter((m) => !payload.ids.includes(m.id)); return { ok: true, value: {} }; }
+    if (name === 'saveNewNotice') { sent.push(['saveNewNotice', payload]); state.notice = payload.enabled; return { ok: true, value: {} }; }
+    return base(name, payload);
+  };
+  return state;
+};
+const notice = (page) => page.find((n) => n.type === 'aside' && /mgo-fresh/.test(n.props.className ?? ''))[0];
+const promo = (page) => page.find((n) => n.type === 'aside' && n.props.className === 'mgo-promo')[0];
+
+test('new models: a line where the promo strip sits, each model with a way to use it; image models go to the Images tab', async () => {
+  for (const [lang, title, chat, pic] of [['zh', /新上线 2 个模型：/, /^用它开会话$/, /^去生图页$/], ['en', /2 new models on ModelGo: /, /^New chat$/, /^Images tab$/]]) {
+    const started = [];
+    const state = freshHost({ batch: [freshRow('gpt-6.3-astra', { releasedAt: '2026-12-11' }), freshRow('flux-3-1-image', { image: true })] });
+    const { page } = await open({ lang, answer: state.answer, session: { selectModel: async () => ({ ok: true }) }, workspace: { startSession: (...args) => started.push(args) } });
+    const line = notice(page);
+    assert.ok(line, lang);
+    assert.equal(promo(page), undefined, `${lang}: one strip, not two`);
+    const text = within(line, () => true).map((n) => [n.children].flat().filter((c) => typeof c === 'string').join('')).join(' ');
+    assert.match(text, title);
+    assert.match(text, /gpt-6\.3-astra/);
+    const buttons = within(line, (n) => n.type === 'button');
+    const go = buttons.find((n) => chat.test(n.children.join('')));
+    assert.ok(go, lang);
+    go.props.onClick();
+    assert.equal(started.length, 1, `${lang}: the same New chat as the Models tab`);
+    buttons.find((n) => pic.test(n.children.join(''))).props.onClick();
+    await page.settle();
+    assert.equal(panel(page, 'image').props.hidden, false, lang);
+    assert.doesNotMatch(page.text(), /专属/);
+  }
+});
+
+test('new models: more than three fold into "See all", which opens the Models tab on its "New" filter', async () => {
+  for (const [lang, all, pill] of [['zh', /^查看全部$/, '新上线'], ['en', /^See all$/, 'New']]) {
+    const batch = ['gpt-6.3-astra', 'glm-5.4', 'minimax-m4', 'step-5'].map((id) => freshRow(id));
+    const { page } = await open({ lang, answer: freshHost({ batch }).answer });
+    const line = notice(page);
+    assert.equal(within(line, (n) => n.type === 'button' && /mgo-fresh-go/.test(n.props.className)).length, 1, `${lang}: one button, "See all"`);
+    assert.match(page.text(), lang === 'zh' ? /新上线 4 个模型： gpt-6\.3-astra、glm-5\.4、minimax-m4 等/ : /4 new models on ModelGo: gpt-6\.3-astra, glm-5\.4, minimax-m4 and more/);
+    button(page, all).props.onClick();
+    await page.settle();
+    assert.equal(panel(page, 'models').props.hidden, false, lang);
+    const pressed = within(panel(page, 'models'), (n) => n.type === 'button' && n.props['aria-pressed'] === true && /mgo-pill/.test(n.props.className))[0];
+    assert.equal(pressed.children.join(''), pill, lang);
+    const rows = page.find((n) => n.type === 'li' && /^mgo-item\b/.test(n.props.className ?? ''));
+    assert.equal(rows.length, 4, `${lang}: the four new models only`);
+  }
+});
+
+test('new models: closing stores the batch, brings the promo strip back and clears the sidebar mark', async () => {
+  const sent = [];
+  const state = freshHost({ batch: [freshRow('gpt-6.3-astra'), freshRow('glm-5.4')], sent });
+  const client = await open({ lang: 'zh', answer: state.answer });
+  const mark = client.mount(MARK, { wide: true });
+  await mark.settle();
+  assert.equal(mark.text(), '2 个新上线的模型 新 2');
+  const rail = client.mount(MARK, { wide: false });
+  await rail.settle();
+  assert.equal(rail.text(), '2 个新上线的模型', 'the collapsed rail shows a dot; the count is for assistive technology');
+  assert.equal(rail.find((n) => /mgo-fresh-mark dot/.test(n.props.className ?? '')).length, 1);
+  const close = within(notice(client.page), (n) => n.type === 'button' && n.props.className === 'mgo-promo-close')[0];
+  assert.equal(close.props['aria-label'], '关闭，这批模型不再提示');
+  close.props.onClick();
+  await client.page.settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [['dismissNew', { ids: ['gpt-6.3-astra', 'glm-5.4'] }]]);
+  assert.equal(notice(client.page), undefined);
+  assert.ok(promo(client.page), 'the promo strip is back');
+  await mark.settle();
+  assert.equal(mark.text(), '');
+  // Opened again later: the Host no longer announces them.
+  const later = await open({ lang: 'zh', answer: state.answer });
+  assert.equal(notice(later.page), undefined);
+});
+
+test('new models: "New" tags on the Models and Images tabs, in the lightweight tag style', async () => {
+  for (const [lang, word] of [['zh', '新'], ['en', 'New']]) {
+    const recent = [freshRow('gpt-6.3-astra'), freshRow('flux-3-1-image', { image: true })];
+    const { page } = await openModels({ lang, answer: freshHost({ batch: [], recent }).answer });
+    const tagged = (row) => within(row, (n) => /mgo-tag-new/.test(n.props.className ?? '')).map((n) => n.children.join(''));
+    assert.deepEqual(tagged(rowOf(page, 'gpt-6.3-astra')), [word], lang);
+    assert.deepEqual(tagged(rowOf(page, 'glm-5.4')), [], lang);
+    assert.match(page.find((n) => /mgo-tag-new/.test(n.props.className ?? ''))[0].props.className, /^mgo-tag mgo-tag-new$/);
+    const picks = within(panel(page, 'image'), (n) => n.type === 'label' && n.props.className === 'mgo-pick');
+    const flux = picks.find((n) => within(n, (m) => m.props.value === 'flux-3-1-image').length);
+    assert.equal(within(flux, (n) => /mgo-tag-new/.test(n.props.className ?? '')).length, 1, lang);
+    const plain = picks.find((n) => within(n, (m) => m.props.value === 'gpt-image-2').length);
+    assert.equal(within(plain, (n) => /mgo-tag-new/.test(n.props.className ?? '')).length, 0, lang);
+    assert.equal(notice(page), undefined, `${lang}: nothing to announce, no line`);
+  }
+});
+
+test('new models: the switch turns the notice off; the tags and filter stay', async () => {
+  const sent = [];
+  const state = freshHost({ batch: [freshRow('gpt-6.3-astra')], sent });
+  const { page } = await open({ lang: 'zh', answer: state.answer });
+  assert.ok(notice(page));
+  const toggle = page.find((n) => n.type === 'input' && n.props['aria-label'] === '新模型上线提示')[0];
+  assert.equal(toggle.props.checked, true, 'on by default');
+  toggle.props.onChange({ target: { checked: false } });
+  await page.settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [['saveNewNotice', { enabled: false }]]);
+  assert.equal(notice(page), undefined);
+  assert.equal(page.find((n) => n.type === 'input' && n.props['aria-label'] === '新模型上线提示')[0].props.checked, false);
+  assert.ok(page.find((n) => n.type === 'button' && n.children.join('') === '新上线').length, 'the filter stays');
+});
+
+test('new models: nothing is shown when the Host has nothing to say, or no notice at all', async () => {
+  const { page } = await open({ lang: 'zh', answer: host() });
+  assert.equal(notice(page), undefined);
+  assert.ok(promo(page));
+  assert.equal(page.find((n) => n.type === 'input' && n.props['aria-label'] === '新模型上线提示').length, 0, 'an older Host has no switch to show');
+  const failing = await open({ lang: 'zh', answer: async (name) => (name === 'newModels' ? { ok: false, error: { code: 'modelgo/FAILED', message: 'boom' } } : host()(name)) });
+  assert.equal(notice(failing.page), undefined);
+  assert.ok(promo(failing.page));
+  const bare = loadClient({ undeclared: ['sidebar.panellist.trailing'] });
+  assert.equal(bare.slots.has(MARK), false, 'a host without trailing row content gets no mark');
+});

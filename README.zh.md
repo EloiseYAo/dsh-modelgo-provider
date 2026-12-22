@@ -189,6 +189,16 @@ DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没
 
 金额按官网标价估算，不是实际账单；实际以 ModelGo 账单为准。用 ModelGo 最高省 70%（相对厂商官方价）。价格有疑问，请写信到 feedback@modelgo.com。
 
+### 新模型上线提示
+
+ModelGo 上线了新模型时，插件页顶部会出现一行提示，占的是宣传横幅的位置，两者不会同时出现。提示写“新上线 N 个模型”，每个模型后面有**用它开会话**（生图模型是**去生图页**）。超过 3 个时只列前 3 个，点**查看全部**会跳到模型页签并打开**新上线**筛选。侧栏 ModelGo 旁边同时标出数量（需要 DSH 支持侧栏条目的附加内容）。点 **×** 后，这批模型不再提示。模型页签和生图页签里，新上线的模型挂一个“新”标识。
+
+<img alt="ModelGo 页面顶部，宣传横幅的位置换成一行提示：新上线 7 个模型：gpt-6.3-astra、qwen4-35b-a3b、flux-3-1-image 等，旁边是「查看全部」和关闭按钮；侧栏 ModelGo 旁标着“新 7”" src="docs/images/screenshot-new-models-zh.png" width="100%">
+
+怎么算“新”：只看你的 Key 能用、并且官网价格目录里列出的模型。插件在本机记下已经提示过的模型，不在这份记录里的就算新上线。第一次运行（新装，或刚升级到带这项提示的版本）时还没有记录，插件不会把所有模型都当成新的，而是看目录的 `is_new` 标记；目录没给这个标记的模型，`released_at` 在最近 30 天内的才算。其余模型直接记为已提示。读不到模型列表或价格目录时不提示，也不改动这份记录。
+
+用模型页签底部的**新模型上线提示**开关，或配置项 `newModelNotice.enabled: false`，可以关掉提示和侧栏数量；“新”标识和筛选保留。提示要读价格目录，所以 `pricing.enabled` 关闭时也不出现。新模型在模型选择器里是否直接出现，仍由模型页签的**站点新上的模型**决定，默认自动显示。
+
 ### 工作方式
 
 <picture>
@@ -272,6 +282,7 @@ ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 
 - **本机存了什么。** 都在 `~/.dsh` 下（设置了 `DSH_HOME` 时在它下面）：
   - `plugin-data/dsh-modelgo-provider/models-modelgo.json`，文件权限 `600`：模型列表和 Key 的单向摘要（用来判断缓存是否属于当前 Key），没有 Key 本身；
   - `plugin-data/dsh-modelgo-provider/prices-modelgo.json`，文件权限 `600`：官网价格目录的副本；
+  - `plugin-data/dsh-modelgo-provider/seen-models-modelgo.json`，文件权限 `600`：已经提示过的新模型 ID，用来判断下次哪些算新上线；
   - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`，文件权限 `600`：用量记录（时间、会话 ID、模型、token 数、估算费用、耗时和出错类别；不含对话、报错原文和密钥），保留 90 天、最多 5 万条，可在看板里清空；
   - `plugin-data/dsh-modelgo-provider/images/`：生图工具生成的图片，文件权限 `600`，由你自己删除；
   - profile 的 `cordis.patch.yml`：你在插件页做的选择（显示哪些模型、显示名称、生图工具），没有 Key。
@@ -305,6 +316,7 @@ ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 
 | `imageTool.model` | 无 | 生图模型；不填则不提供工具 |
 | `pricing.enabled` | `true` | 是否读取官网价格、估算每次调用的费用并记录用量（关闭后用量页签不记录，会话顶部的 ModelGo 页签不显示） |
 | `peakHint.enabled` | `true` | 是否在输入框上方显示高峰省钱提示（`pricing.enabled` 关闭时也不显示） |
+| `newModelNotice.enabled` | `true` | 是否在插件页顶部提示新上线的模型，并在侧栏标出数量（`pricing.enabled` 关闭时也不显示） |
 | `pricing.catalogURL` | 按站点 | 价格目录地址；不填时按站点地址选择 |
 | `catalogTtlMs` | `600000` | 模型列表的缓存时长 |
 | `streamIdleTimeoutMs` | `300000` | 流式响应静默超过该时长则中止 |

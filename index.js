@@ -27,6 +27,7 @@ import { clientHeaders } from './lib/client-id.js';
 import { Catalog, DEFAULT_TTL_MS, isChatModel } from './lib/catalog.js';
 import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
 import { generateImages, imageProtocol, imageRequest, saveImages } from './lib/images.js';
+import { SeenModels } from './lib/new-models.js';
 import { createPanel, panelRoutes } from './lib/panel.js';
 import { normalizePicker, presentModels } from './lib/picker.js';
 import { loadOfficial, officialCost, officialFor } from './lib/official.js';
@@ -89,6 +90,9 @@ export const Config = z.object({
   peakHint: z.object({
     enabled: z.boolean().default(true).description('Above the message box, say when the conversation\'s model is in its peak hours: how many times the base price, when they end, and which of your shown models cost less now. Needs cost estimates on.'),
   }).description('Peak-hour hint.'),
+  newModelNotice: z.object({
+    enabled: z.boolean().default(true).description('At the top of the plugin page, say which models ModelGo has launched since you last looked, each with a button to start a chat, and mark the plugin\'s sidebar entry until the notice is closed. Read from the site\'s public catalog; needs cost estimates on.'),
+  }).description('New-model notice.'),
   catalogTtlMs: z.number().min(10_000).default(DEFAULT_TTL_MS).description('How long a fetched model list is reused before the site is asked again.'),
   streamIdleTimeoutMs: z.number().min(1000).max(2147483647).default(300_000).description('Abort a model stream that stays silent this long.'),
   retryPolicy: RetryPolicySchema,
@@ -385,6 +389,12 @@ export function apply(ctx, config) {
     },
     peakHint: { enabled: () => pricingConfig().enabled && current().peakHint?.enabled !== false, now: () => Date.now() },
     official: officialPrices,
+    // The models already announced, one list per site, beside the price cache.
+    newModels: {
+      enabled: () => current().newModelNotice?.enabled !== false,
+      seen: new SeenModels(path.join(dataDir, `seen-models-${sites()[0].id}.json`)),
+      now: () => Date.now(),
+    },
     usage: {
       enabled: () => pricingConfig().enabled,
       summary: async (options) => {

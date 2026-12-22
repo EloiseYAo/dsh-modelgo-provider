@@ -187,6 +187,16 @@ It is never a dialog and never takes focus. Each session is told once per peak p
 
 Estimated at list prices, not your actual bill. Your ModelGo bill is what counts. Save up to 70% with ModelGo (compared with the vendors' official prices). Questions about a price: feedback@modelgo.com.
 
+### New-model notice
+
+When ModelGo launches a model, a line at the top of the plugin page says so. It takes the place of the promo strip; the two never show together. It reads "N new models on ModelGo", with **New chat** after each model (**Images tab** for an image model). With more than three it names the first three, and **See all** opens the Models tab on its **New** filter. ModelGo in the sidebar shows the count too (on DSH builds whose sidebar rows take extra content). **×** closes the batch for good. On the Models and Images tabs, newly launched models carry a "New" tag.
+
+<img alt="The top of the ModelGo page: instead of the promo strip, one line says 7 new models on ModelGo: gpt-6.3-astra, qwen4-35b-a3b, flux-3-1-image and more, with See all and a close button; ModelGo in the sidebar shows 7 new" src="docs/images/screenshot-new-models-en.png" width="100%">
+
+What counts as new: only models your key can use and the website's price catalog lists. The plugin keeps the models it has already announced on this computer; one not on that list is new. The first time (a new install, or the first start after upgrading to a version with the notice) there is no list yet. Rather than calling every model new, the plugin goes by the catalog's `is_new` flag, and for a model the catalog gives no flag, by a `released_at` within the last 30 days. Every other model goes straight onto the list. While the model list or the price catalog cannot be read, nothing is announced and the list is left as it is.
+
+The **New-model notice** switch at the bottom of the Models tab, or `newModelNotice.enabled: false`, turns off the notice and the sidebar count; the "New" tags and filter stay. The notice reads the price catalog, so it is also off while `pricing.enabled` is off. Whether a new model appears in the model picker by itself is still up to **Models the site adds later** on the Models tab (shown automatically by default).
+
 ### How it works
 
 <picture>
@@ -270,6 +280,7 @@ In DSH conversations the plugin uses the first three chat protocols, and the ima
 - **What is kept on disk.** Under `~/.dsh` (or `DSH_HOME` when it is set):
   - `plugin-data/dsh-modelgo-provider/models-modelgo.json`, mode `600`: the model list and a one-way digest of the key, used to tell whether the cache belongs to the current key. It never holds the key itself;
   - `plugin-data/dsh-modelgo-provider/prices-modelgo.json`, mode `600`: a copy of the website's price catalog;
+  - `plugin-data/dsh-modelgo-provider/seen-models-modelgo.json`, mode `600`: the ids of the new models already announced, to tell what is new next time;
   - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`, mode `600`: usage records (time, session ID, model, token counts, estimated cost, timing and failure category; no conversation, error text or key), kept for 90 days and at most 50,000 calls, cleared from the dashboard;
   - `plugin-data/dsh-modelgo-provider/images/`: images made with the image tool, each file mode `600`, kept until you delete them;
   - your profile's `cordis.patch.yml`: the choices you make on the plugin page (models shown, names, image tool). Never the key.
@@ -303,6 +314,7 @@ Everything is optional. Override the plugin row in your profile's `cordis.patch.
 | `imageTool.model` | none | Image model; without one the tool is not offered |
 | `pricing.enabled` | `true` | Read list prices, estimate what each call costs and record usage (off records no usage and hides the session's ModelGo tab) |
 | `peakHint.enabled` | `true` | Show the peak-hour hint above the message box (also off while `pricing.enabled` is off) |
+| `newModelNotice.enabled` | `true` | Announce newly launched models at the top of the plugin page and count them beside ModelGo in the sidebar (also off while `pricing.enabled` is off) |
 | `pricing.catalogURL` | by site | Price catalog address; empty picks the one matching the site address |
 | `catalogTtlMs` | `600000` | How long a fetched model list is reused |
 | `streamIdleTimeoutMs` | `300000` | Abort a stream that stays silent this long |

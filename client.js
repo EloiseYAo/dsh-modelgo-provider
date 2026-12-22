@@ -196,6 +196,20 @@ window.__ModuleLoader__.load({
       newShowHint: '站点上新后，直接出现在选择器里。',
       newHide: '先不显示',
       newHideHint: '留在这个列表里，等你打开后才出现。',
+      freshLabel: '新上线的模型',
+      freshTitle: (n) => `新上线 ${n} 个模型`,
+      freshSome: (ids) => `${ids.join('、')} 等`,
+      freshAll: '查看全部',
+      freshClose: '关闭，这批模型不再提示',
+      freshTag: '新',
+      freshTagHint: 'ModelGo 最近上线的模型',
+      filterFresh: '新上线',
+      freshImage: '去生图页',
+      freshImageLabel: (id) => `到生图页选用 ${id}`,
+      freshMark: (n) => `新 ${n}`,
+      freshMarkLabel: (n) => `${n} 个新上线的模型`,
+      freshSetting: '新模型上线提示',
+      freshSettingHint: 'ModelGo 上线新模型时，在这个页面顶部提示，并在侧栏 ModelGo 旁标出数量。关掉后，“新”标识和“新上线”筛选仍然保留。',
       allHidden: '所有模型都关掉了，选择器里不会出现 ModelGo。',
       reset: '恢复默认',
 
@@ -484,6 +498,20 @@ window.__ModuleLoader__.load({
       newShowHint: 'They appear in the picker right away.',
       newHide: 'Keep hidden',
       newHideHint: 'They wait in this list until you turn them on.',
+      freshLabel: 'Newly launched models',
+      freshTitle: (n) => `${n} new model${n === 1 ? '' : 's'} on ModelGo`,
+      freshSome: (ids) => `${ids.join(', ')} and more`,
+      freshAll: 'See all',
+      freshClose: 'Close; these models won\'t be announced again',
+      freshTag: 'New',
+      freshTagHint: 'Recently launched on ModelGo',
+      filterFresh: 'New',
+      freshImage: 'Images tab',
+      freshImageLabel: (id) => `Pick ${id} on the Images tab`,
+      freshMark: (n) => `${n} new`,
+      freshMarkLabel: (n) => `${n} newly launched model${n === 1 ? '' : 's'}`,
+      freshSetting: 'New-model notice',
+      freshSettingHint: 'When ModelGo launches a model, say so at the top of this page and show a count beside ModelGo in the sidebar. With it off, the "New" tags and filter stay.',
       allHidden: 'Every model is off, so ModelGo does not appear in the picker.',
       reset: 'Restore defaults',
 
@@ -978,6 +1006,16 @@ window.__ModuleLoader__.load({
       .mgo-promo-close{flex:none;width:24px;height:24px;border:0;border-radius:6px;background:none;color:var(--mgo-ink3);font:inherit;font-size:16px;line-height:1;cursor:pointer}
       .mgo-promo-close:hover{background:var(--mgo-hover);color:var(--mgo-ink)}
       .mgo-promo-close:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:1px}
+      .mgo-fresh-body{display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;min-width:0;padding:2px 0}
+      .mgo-fresh-title{font-weight:600;color:var(--mgo-ink)}
+      .mgo-fresh-item{display:inline-flex;align-items:center;gap:2px;min-width:0}
+      .mgo-fresh-id{color:var(--mgo-ink);font-weight:500;overflow-wrap:anywhere}
+      .mgo-page .mgo-fresh-go{height:24px;padding:0 7px;color:var(--mgo-blue-text)}
+      .mgo-pick .mgo-tag-new{display:inline-block;margin-left:8px;vertical-align:1px}
+      .mgo-fresh-mark{flex:none;display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:99px;font-size:11px;font-weight:500;line-height:1;color:#fff;background:var(--mgo-blue,#2f5bff);white-space:nowrap}
+      .mgo-fresh-mark.dot{width:7px;height:7px;padding:0;border-radius:50%;box-shadow:0 0 0 2px var(--mgo-card)}
+      .mgo-fresh-setting{margin-top:6px}
+      .mgo-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
       .mgo-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
       .mgo-glass{padding:12px 16px;border:1px solid var(--mgo-glass-line);border-radius:14px;background:var(--mgo-glass)}
       .mgo-big{display:flex;align-items:center;gap:8px;min-height:34px;font-size:22px;font-weight:600;line-height:1.5;font-variant-numeric:tabular-nums}
@@ -1869,7 +1907,7 @@ window.__ModuleLoader__.load({
           t.priceCell(unit(shown.input, cur), unit(shown.output, cur))));
     }
 
-    function ModelRow({ t, m, family, models, prices, start, onStart }) {
+    function ModelRow({ t, m, family, models, prices, start, onStart, isNew }) {
       const { draft, edit, locked } = models;
       const [renaming, setRenaming] = useState(undefined);
       const [open, setOpen] = useState(false);
@@ -1896,6 +1934,7 @@ window.__ModuleLoader__.load({
             ? [
               h('label', { key: 'name', className: 'mgo-name', htmlFor: switchId, title: label }, h(Logo, { family, id: m.id, size: 24 }), h('span', null, label)),
               label === m.id ? null : h('span', { key: 'id', className: 'mgo-id', title: m.id }, m.id),
+              isNew ? h('span', { key: 'new', className: 'mgo-tag mgo-tag-new', title: t.freshTagHint }, t.freshTag) : null,
               m.recommended ? h('span', { key: 'tag', className: 'mgo-tag', title: t.recommendedHint }, t.recommended) : null,
               rules.length ? h('button', { key: 'rules', type: 'button', className: 'mgo-tag plain mgo-tag-btn', 'aria-expanded': open, 'aria-controls': open ? detailsId : undefined, title: t.priceTieredHint, onClick: () => setOpen(!open) },
                 t.priceTiered, glyph(10, open ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4')) : null,
@@ -1968,10 +2007,13 @@ window.__ModuleLoader__.load({
           [t.priceListNote, t.costIntro, t.costNote, t.costHow, t.costSaving].map((line, i) => h('p', { key: i, className: 'mgo-note' }, line))));
     }
 
-    function ModelsPanel({ t, models, prices }) {
+    function ModelsPanel({ t, models, prices, fresh: freshValue, want, call }) {
       const { state, data, draft, edit, locked, message } = models;
       const [query, setQuery] = useState('');
       const [filter, setFilter] = useState('all');
+      // "See all" on the new-model notice opens this tab on its filter.
+      useEffect(() => { if (want?.filter) { setFilter(want.filter); setFolded({}); } }, [want?.n]);
+      const [noticeMessage, setNoticeMessage] = useState(undefined);
       // Biggest discount first: one list across the series.
       const [byDiscount, setByDiscount] = useState(false);
       const [failed, setFailed] = useState(undefined);
@@ -1986,12 +2028,15 @@ window.__ModuleLoader__.load({
       const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
       const looking = words.length > 0 || filter !== 'all';
       const discountOf = (m) => priceFacts(prices?.value, m.id, m.price).discount;
+      const newIds = freshIds(freshValue);
+      const anyNew = data.models.some((m) => newIds.has(m.id));
       const anyDiscount = data.models.some(discountOf);
       const start = sessionStarter();
       const onStart = (id) => { setFailed(undefined); if (!start(id)) setFailed(id); };
       const passes = {
         all: () => true,
         recommended: (m) => m.recommended,
+        fresh: (m) => newIds.has(m.id),
         vision: (m) => m.image,
         discount: (m) => Boolean(discountOf(m)),
         // A model turned on here stays in sight until the filter is picked again.
@@ -2027,12 +2072,12 @@ window.__ModuleLoader__.load({
             h(GroupSwitch, { id: all, label: t.groupSwitch(name), some: on > 0, all: on === mine.length, disabled: locked, onChange: (next) => tick(() => next, mine) }),
             // The whole heading folds; this is the same action for a pointer aiming at the arrow.
             h('span', { className: `mgo-chevron${open ? ' open' : ''}`, 'aria-hidden': true, onClick: () => fold(family.key) }, glyph(16, 'M4 6l4 4 4-4'))),
-          open ? h('ul', { id: list }, mine.map((m) => h(ModelRow, { key: m.id, t, m, family, models, prices: prices?.value, start, onStart }))) : null);
+          open ? h('ul', { id: list }, mine.map((m) => h(ModelRow, { key: m.id, t, m, family, models, prices: prices?.value, start, onStart, isNew: newIds.has(m.id) }))) : null);
       };
       // Sorted by discount the series give way to one list, the biggest saving on top.
       const sorted = byDiscount ? found.map((m) => ({ m, d: discountOf(m) })).sort((a, b) => (a.d?.tenths ?? 11) - (b.d?.tenths ?? 11) || a.m.id.localeCompare(b.m.id)).map(({ m }) => m) : [];
       const flat = byDiscount && found.length ? h('div', { key: 'groups', className: 'mgo-groups' }, h('div', { className: 'mgo-group' },
-        h('ul', { 'aria-label': t.sortDiscount }, sorted.map((m) => h(ModelRow, { key: m.id, t, m, family: familyOf(m.id), models, prices: prices?.value, start, onStart }))))) : null;
+        h('ul', { 'aria-label': t.sortDiscount }, sorted.map((m) => h(ModelRow, { key: m.id, t, m, family: familyOf(m.id), models, prices: prices?.value, start, onStart, isNew: newIds.has(m.id) }))))) : null;
       const choice = (value, title, hint) => h('label', { className: 'mgo-pick' },
         h('span', { className: 'mgo-grow' }, title, h('small', null, hint)),
         h('input', { type: 'radio', name: 'mgo-new-models', checked: draft.showNew === value, disabled: locked, onChange: () => edit({ showNew: value }) }));
@@ -2047,6 +2092,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mgo-row', role: 'group', 'aria-label': t.filters },
             pill('all', t.filterAll),
             data.models.some((m) => m.recommended) ? pill('recommended', t.recommended) : null,
+            anyNew || filter === 'fresh' ? pill('fresh', t.filterFresh) : null,
             pill('vision', t.vision),
             anyDiscount ? pill('discount', t.filterDiscount) : null,
             pill('hidden', t.filterHidden)),
@@ -2065,6 +2111,20 @@ window.__ModuleLoader__.load({
         // With a list in the config file, what the site adds never arrives here by itself.
         data.pinned ? null : h('fieldset', { key: 'new', className: 'mgo-choices' },
           h('legend', null, t.newModels), h('div', { className: 'mgo-cards' }, choice(true, t.newShow, t.newShowHint), choice(false, t.newHide, t.newHideHint))),
+        // The new-model notice's switch (`newModelNotice.enabled`), on a Host that has the notice.
+        freshValue?.available ? h('div', { key: 'fresh-setting', className: 'mgo-row mgo-fresh-setting' },
+          h('div', { className: 'mgo-grow' }, h('h3', { id: 'mgo-fresh-setting', className: 'mgo-title' }, t.freshSetting), h('p', { id: 'mgo-fresh-hint', className: 'mgo-note' }, t.freshSettingHint)),
+          h('input', {
+            type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.freshSetting, 'aria-describedby': 'mgo-fresh-hint', checked: freshValue.notice === true, disabled: freshValue.writable === false || !call,
+            onChange: (event) => {
+              const enabled = event.target.checked;
+              setNoticeMessage(undefined);
+              fresh.value = { ...freshValue, notice: enabled };
+              freshChanged();
+              call('saveNewNotice', { enabled }).then(() => loadFresh(true), (error) => { setNoticeMessage(t.saveFailed(describe(t, error))); void loadFresh(true); });
+            },
+          })) : null,
+        noticeMessage ? h('p', { key: 'fresh-failed', className: 'mgo-notice bad', role: 'alert' }, noticeMessage) : null,
         h('p', { key: 'hint', className: 'mgo-note' }, t.modelsHint),
       ];
     }
@@ -2139,8 +2199,9 @@ window.__ModuleLoader__.load({
       checked: image.enabled, disabled: image.blocked, onChange: (event) => { image.toggle(event.target.checked); onToggle?.(event.target.checked); },
     });
 
-    function ImagePanel({ t, image, prices }) {
+    function ImagePanel({ t, image, prices, fresh: freshValue }) {
       const { data, state, model, problem, gone } = image;
+      const newIds = freshIds(freshValue);
       // A picture model the catalog gives an official price for shows it struck out, with the same badge as on the Models tab.
       const option = (id, label) => {
         const { off, discount } = priceFacts(prices, id);
@@ -2149,6 +2210,7 @@ window.__ModuleLoader__.load({
         const source = off?.from === 'catalog' ? t.priceFromCatalog : off ? t.priceFromList(off) : undefined;
         return h('label', { key: id, className: 'mgo-pick' },
           h(Logo, { family: familyOf(id), id, size: 28 }), h('span', { className: 'mgo-grow' }, label,
+            newIds.has(id) ? h('span', { className: 'mgo-tag mgo-tag-new', title: t.freshTagHint }, t.freshTag) : null,
             // Prices carry their unit: per million tokens (input / output), or per image for a model billed per call.
             discount ? h('small', { className: 'mgo-pick-price' }, `${t.imagePerM}${t.colon}`, h('span', { className: 'mgo-was', title: source }, t.priceCell(unit(off.input, cur), unit(off.output, cur))), ' ', t.priceCell(unit(discount.input, cur), unit(discount.output, cur)))
               : perCall !== undefined ? h('small', { className: 'mgo-pick-price' }, t.imagePerImage(unit(perCall, prices.shown[id].currency ?? cur))) : null),
@@ -2336,6 +2398,10 @@ window.__ModuleLoader__.load({
       const prices = { ...pricesState, reload: () => setPriceVersion((n) => n + 1) };
       const account = useLoad(call, 'account', version);
       const setup = k.known && !k.configured;
+      // New models: the notice in the promo strip's place, the tags, and the filter "See all" opens.
+      const freshValue = useFresh();
+      useEffect(() => { if (version) void loadFresh(true); }, [version]);
+      const [want, setWant] = useState(undefined);
       const hero = h(Hero, {
         key: 'hero', t, k, account, models: { ...models, retry: () => setVersion((n) => n + 1) }, image, onImageOn: () => setTab('image'),
         onSetup: call ? () => { setTab('setup'); document.getElementById('mgo-key')?.focus(); } : undefined,
@@ -2346,10 +2412,11 @@ window.__ModuleLoader__.load({
       const tabs = [
         setup ? ['setup', t.tabSetup, () => h(SetupPanel, { t, k })] : null,
         ['usage', t.tabUsage, () => h(UsageBoard, { t, call, newSession: hostNav.newSession() })],
-        ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices })],
-        image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, prices: prices.value })],
+        ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices, fresh: freshValue, want, call })],
+        image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, prices: prices.value, fresh: freshValue })],
         ['check', t.tabCheck, () => h(CheckPanel, { t, call, version, onDone: () => { void k.check(); void models.refresh(); } })],
       ].filter(Boolean);
+      const batch = freshBatch(freshValue);
       // Without a key the page opens on setting one; with one, on usage.
       const tab = tabs.some(([id]) => id === picked) ? picked : setup ? 'setup' : 'usage';
       const move = (event) => {
@@ -2363,7 +2430,13 @@ window.__ModuleLoader__.load({
       };
       return h('div', { ref: glass, className: 'mgo-page' },
         hero,
-        h(Promo, { key: 'promo', t }),
+        batch.length
+          ? h(FreshNotice, {
+            key: 'fresh', t, models: batch, start: sessionStarter(), onStart: (id) => sessionStarter()?.(id),
+            onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); },
+            onAll: () => { setWant((was) => ({ filter: 'fresh', n: (was?.n ?? 0) + 1 })); setTab('models'); document.getElementById('mgo-tab-models')?.focus(); },
+          })
+          : h(Promo, { key: 'promo', t }),
         h('div', { className: 'mgo-tabs', role: 'tablist', 'aria-label': t.tabs, onKeyDown: move, style: lensVars(tabs.findIndex(([id]) => id === tab), tabs.length) }, h(GlassLens, { key: 'lens' }), tabs.map(([id, label]) => h('button', {
           key: id, id: `mgo-tab-${id}`, type: 'button', className: 'mgo-tab', role: 'tab', 'aria-selected': tab === id, 'aria-controls': `mgo-panel-${id}`, tabIndex: tab === id ? 0 : -1, onClick: () => setTab(id),
         }, label))),
@@ -3133,6 +3206,76 @@ window.__ModuleLoader__.load({
       return prices.value;
     }
 
+    // ---------------------------------------------------------- new models
+    /**
+     * New models (lib/panel.js `newModels`), read once for the page and the
+     * sidebar mark alike. Closing the notice hides its models at once and asks
+     * the Host to remember them; if that fails they stay hidden for this page.
+     */
+    const FRESH_TTL = 10 * 60 * 1000;
+    const fresh = { at: 0, value: undefined, inflight: undefined, closed: new Set(), listeners: new Set() };
+    const freshChanged = () => { for (const listener of fresh.listeners) listener(); };
+    const loadFresh = (force = false) => {
+      if (!pageConnection || fresh.inflight || (!force && fresh.value && Date.now() - fresh.at < FRESH_TTL)) return fresh.inflight;
+      fresh.inflight = caller(pageConnection)('newModels').then(
+        (value) => { fresh.value = value; },
+        () => { /* nothing to announce this time */ },
+      ).finally(() => { fresh.at = Date.now(); fresh.inflight = undefined; freshChanged(); });
+      return fresh.inflight;
+    };
+    function useFresh() {
+      const [, setTick] = useState(0);
+      useEffect(() => {
+        const listener = () => setTick((n) => n + 1);
+        fresh.listeners.add(listener);
+        loadFresh();
+        return () => fresh.listeners.delete(listener);
+      }, []);
+      return fresh.value;
+    }
+    /** The models the notice announces now. */
+    const freshBatch = (value) => (value?.notice && Array.isArray(value.models) ? value.models.filter((m) => !fresh.closed.has(m.id)) : []);
+    /** Every usable model to tag "New". */
+    const freshIds = (value) => new Set((Array.isArray(value?.recent) ? value.recent : []).map((m) => m.id));
+    const closeFresh = (ids) => {
+      for (const id of ids) fresh.closed.add(id);
+      freshChanged();
+      if (!pageConnection) return Promise.resolve();
+      return caller(pageConnection)('dismissNew', { ids }).then(() => loadFresh(true), () => { /* hidden for this page's life */ });
+    };
+
+    /**
+     * One line where the promo strip sits, in its place while there is
+     * something new: up to three models each with a way to use it, more folded
+     * into "See all". × closes this batch for good.
+     */
+    function FreshNotice({ t, models, start, onStart, onImages, onAll }) {
+      const few = models.length <= 3;
+      const go = (m) => (m.image
+        ? h('button', { type: 'button', className: 'mgo-btn quiet mgo-fresh-go', 'aria-label': t.freshImageLabel(m.id), onClick: () => onImages(m.id) }, t.freshImage)
+        : start ? h('button', { type: 'button', className: 'mgo-btn quiet mgo-fresh-go', 'aria-label': t.startWithLabel(m.id), onClick: () => onStart(m.id) }, t.startWith) : null);
+      return h('aside', { className: 'mgo-promo mgo-fresh', 'aria-label': t.freshLabel },
+        h('div', { className: 'mgo-grow mgo-fresh-body' },
+          h('b', { className: 'mgo-fresh-title' }, `${t.freshTitle(models.length)}${t.colon}`),
+          few
+            ? models.map((m) => h('span', { key: m.id, className: 'mgo-fresh-item' }, h('span', { className: 'mgo-fresh-id' }, m.id), go(m)))
+            : [
+              h('span', { key: 'names', className: 'mgo-fresh-item mgo-fresh-id' }, t.freshSome(models.slice(0, 3).map((m) => m.id))),
+              h('button', { key: 'all', type: 'button', className: 'mgo-btn quiet mgo-fresh-go', onClick: onAll }, t.freshAll),
+            ]),
+        h('button', { type: 'button', className: 'mgo-promo-close', 'aria-label': t.freshClose, title: t.freshClose, onClick: () => void closeFresh(models.map((m) => m.id)) }, '×'));
+    }
+
+    /** Beside "ModelGo" in the sidebar while a batch waits: the count, or a dot on the collapsed rail. Never interactive. */
+    function FreshMark({ wide = true }) {
+      const t = strings();
+      const n = freshBatch(useFresh()).length;
+      if (!n) return null;
+      return h('span', { className: `mgo-fresh-mark${wide ? '' : ' dot'}` },
+        h('span', { className: 'mgo-sr' }, t.freshMarkLabel(n)),
+        wide ? h('span', { 'aria-hidden': true }, t.freshMark(n)) : null);
+    }
+
     /** One turn's estimate, and the conversation's up to it. */
     function TurnCost({ t, value }) {
       const table = usePrices();
@@ -3258,6 +3401,11 @@ window.__ModuleLoader__.load({
               order: 30,
               label: () => strings().usageEntry,
             }, UsageIcon)),
+            // The count of newly launched models beside the entry, on hosts whose panel rows take trailing content.
+            scope.slots.inject('sidebar.panellist.trailing', () => scope.slots.register({
+              name: 'sidebar.panellist.trailing',
+              id: USAGE_PANEL,
+            }, FreshMark)),
           ].filter((off) => typeof off === 'function');
           // "ModelGo" among the session's views (next to Chat), while cost
           // estimates are on: it shows only this session's costs. A host
@@ -3291,6 +3439,8 @@ window.__ModuleLoader__.load({
           if (typeof off === 'function') scope.effect(() => off);
           prices.listeners.add(syncSessionTab);
           loadPrices();
+          // Read at start, so the sidebar can show the count before the page is opened.
+          loadFresh();
           syncSessionTab();
           scope.effect(() => () => {
             prices.listeners.delete(syncSessionTab);
