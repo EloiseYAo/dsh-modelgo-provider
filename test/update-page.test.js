@@ -47,7 +47,7 @@ test('a new version: "Update", then a confirmation naming both versions and what
   assert.equal(manager.calls.length, 0);
   await click(page, /^Update$/);
   await click(page, /^Update now$/);
-  assert.deepEqual(calls.filter((c) => /^modelgo\.update(Begin|Finish)$/.test(c.method)).map((c) => [c.method, c.payload]), [['modelgo.updateBegin', { to: '0.9.1' }]]);
+  assert.deepEqual(calls.filter((c) => /^modelgo\.update(Begin|Finish)$/.test(c.method)).map((c) => [c.method, { ...c.payload, id: /^[a-f0-9]{16}$/.test(c.payload.id) }]), [['modelgo.updateBegin', { to: '0.9.1', id: true }]]);
   assert.equal(manager.calls.length, 1);
   const [name, version, options] = manager.calls[0];
   assert.equal(name, PACKAGE);
@@ -79,7 +79,7 @@ test('without live reload: installed for the next start, and the record is told'
   await click(page, /^确认更新$/);
   assert.match(page.text(), /已安装 v0\.9\.1，重启 DSH 后生效。/);
   const finish = calls.find((c) => c.method === 'modelgo.updateFinish');
-  assert.deepEqual(finish.payload, { to: '0.9.1', application: 'restart-required', step: 'install', changed: true });
+  assert.deepEqual(finish.payload, { id: calls.find((c) => c.method === 'modelgo.updateBegin').payload.id, to: '0.9.1', application: 'restart-required', step: 'install', changed: true });
 });
 
 test('a failed install the host undid, one it could not undo, and a dropped connection each say what is true now', async () => {
@@ -87,7 +87,7 @@ test('a failed install the host undid, one it could not undo, and a dropped conn
     [{ ok: true, value: { step: 'install', result: { application: 'failed', error: { code: 'operation-error' } }, restore: { application: 'applied' } } }, /Could not update to v0\.9\.1\. DSH put v0\.9\.0 back, and it works as before\./],
     [{ ok: true, value: { step: 'install', result: { application: 'failed' }, restore: { application: 'failed' } } }, /the old version could not be put back; ModelGo may be gone from the Plugins page\. Use Add plugin to install @model-go\/dsh-modelgo-provider again, then turn it on\./],
     [{ ok: true, value: { step: 'check', result: { changed: false, application: 'failed', error: { code: 'invalid-spec' } } } }, /Could not update to v0\.9\.1\. Nothing was changed; v0\.9\.0 keeps working\./],
-    [{ ok: false, error: { message: 'socket closed' } }, /The connection to DSH dropped, so the result is unknown\./],
+    [{ ok: false, error: { message: 'socket closed' } }, /The connection to DSH dropped, so the result is unknown; DSH may still be installing\. Do not quit DSH;/],
   ]) {
     const manager = managerWith(() => answer);
     const { page, calls } = await open({ answer: host(offer()), pluginManager: manager });
@@ -106,7 +106,7 @@ test('another update already running: said plainly, the host is not asked', asyn
   const { page } = await open({ answer: host(offer(), { updateBegin: () => ({ ok: false, error: { code: 'modelgo/BUSY', message: 'an update is already running' } }) }), pluginManager: manager });
   await click(page, /^Update$/);
   await click(page, /^Update now$/);
-  assert.match(page.text(), /Another update is running\. Try again shortly\./);
+  assert.match(page.text(), /The last update has not been answered yet, so another cannot begin\./);
 });
 
 test('where the page cannot update: DSH 0.2.1, no plugin-manager call, or no right to use it. It says where to update, without a button or an error', async () => {
@@ -215,7 +215,7 @@ test('5. a failure says what it left: nothing changed, ModelGo stopped mid-way, 
   const cases = [
     [{ step: 'check', result: { changed: false, application: 'failed', error: { code: 'invalid-spec' } } }, /Could not update to v0\.9\.1\. Nothing was changed; v0\.9\.0 keeps working\./],
     [{ step: 'remove', result: { changed: true, application: 'failed', error: { code: 'operation-error' } } }, /DSH stopped ModelGo but could not finish; ModelGo is now off and its files may be gone\. On the Plugins page, turn ModelGo on if it is listed; if not, use Add plugin to install @model-go\/dsh-modelgo-provider again, then turn it on\./],
-    [{ step: 'install', result: { changed: true, application: 'failed' } }, /Could not confirm how the update to v0\.9\.1 ended\. Open ModelGo under Plugins to see its version and whether it is on/],
+    [{ step: 'install', result: { changed: true, application: 'failed' } }, /Could not confirm how the update to v0\.9\.1 ended; DSH may still be installing\. Do not quit DSH; later, open ModelGo under Plugins to see its version and whether it is on\./],
   ];
   for (const [answer, said] of cases) {
     const manager = managerWith(() => ({ ok: true, value: answer }));
@@ -285,7 +285,7 @@ test('1. the wording does not promise that no conversation is ever cut off', asy
     const { page } = await open({ lang, answer: host(offer()), pluginManager: managerWith(() => ({})) });
     await click(page, lang === 'zh' ? /^自检$/ : /^Self-check$/);
     assert.doesNotMatch(page.text(), /不会打断|no conversation is cut off/);
-    assert.match(page.text(), lang === 'zh' ? /刚好在更新的几秒内开始的对话可能需要重发/ : /a conversation started in the few seconds of the update may need to be sent again/);
+    assert.match(page.text(), lang === 'zh' ? /刚好在这时开始的对话可能需要重发/ : /a conversation started just then may need to be sent again/);
   }
 });
 
@@ -301,6 +301,7 @@ test('M1. the confirmation is refused when the version cannot be looked up now',
 });
 
 test('M3/S3. every answer goes back with the update\'s id, applied included; one that cannot be delivered is kept and sent next time', async () => {
+  let sent;
   const store = new Map();
   const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   {
@@ -310,22 +311,25 @@ test('M3/S3. every answer goes back with the update\'s id, applied included; one
     await click(page, /^Update now$/);
     const finish = calls.filter((c) => c.method === 'modelgo.updateFinish');
     assert.equal(finish.length, 1);
-    assert.equal(finish[0].payload.id, 'a1b2c3d4e5f60718');
+    sent = calls.find((c) => c.method === 'modelgo.updateBegin').payload.id;
+    assert.match(sent, /^[a-f0-9]{16}$/);
+    assert.equal(finish[0].payload.id, sent);
     assert.equal(finish[0].payload.application, 'applied');
   }
   {
     // The plugin is gone when the answer comes (its removal failed): the answer waits in the browser.
     const manager = managerWith(() => ({ ok: true, value: { step: 'remove', result: { changed: true, application: 'failed' } } }));
-    const { page } = await open({ localStorage, answer: host(offer(), { updateBegin: (p) => ({ ok: true, value: { id: '0011223344556677', to: p.to, registry: REGISTRY } }), updateFinish: () => ({ ok: false, error: { code: 'NOT_FOUND' } }) }), pluginManager: manager });
+    const { page, calls } = await open({ localStorage, answer: host(offer(), { updateBegin: (p) => ({ ok: true, value: { id: p.id, to: p.to, registry: REGISTRY } }), updateFinish: () => ({ ok: false, error: { code: 'NOT_FOUND' } }) }), pluginManager: manager });
     await click(page, /^Update$/);
     await click(page, /^Update now$/);
     assert.equal(store.size, 1);
+    sent = calls.find((c) => c.method === 'modelgo.updateBegin').payload.id;
   }
   {
     const { calls } = await open({ localStorage, answer: host(offer({ latest: undefined })) });
     const finish = calls.filter((c) => c.method === 'modelgo.updateFinish');
     assert.equal(finish.length, 1, 'sent when the page opens again');
-    assert.equal(finish[0].payload.id, '0011223344556677');
+    assert.equal(finish[0].payload.id, sent);
     assert.equal(finish[0].payload.step, 'remove');
     assert.equal(store.size, 0, 'and forgotten once delivered');
   }
