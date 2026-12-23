@@ -465,13 +465,29 @@ window.__ModuleLoader__.load({
       costTier: '按上下文分档',
       colon: '：',
       updLabel: 'ModelGo 插件更新',
+      updFloatNote: '更新期间 ModelGo 会从页面上暂时消失，装好后自动回来。通常一两分钟，网络慢时更久。请不要退出 DSH：中途退出，ModelGo 会处于被卸载的状态，需要重新安装。',
+      updElapsed: (s) => (s < 60 ? `已用 ${s} 秒` : `已用 ${Math.floor(s / 60)} 分 ${s % 60} 秒`),
+      updPreparing: '确认新版本',
+      updFloatReplacing: '停下当前版本，再安装新版本',
+      updWhy: {
+        network: '原因：连接 npm 源时网络出错。', timeout: '原因：npm 源太久没有响应。',
+        'no-matching-version': '原因：下载用的 npm 源上缺少需要的版本，可能还没同步，过一会儿再试。',
+        'not-found': '原因：npm 源上找不到要下载的一个包（ModelGo 或它的依赖）。',
+        'disk-full': '原因：磁盘空间不足，清理后再试。', permission: '原因：没有权限写入 DSH 的插件目录。',
+        integrity: '原因：下载的文件没有通过校验，过一会儿再试。', 'pnpm-missing': '原因：DSH 找不到它用来安装插件的 pnpm。',
+      },
+      updHide: '收起',
+      updCommand: '也可以先退出 DSH，在终端运行下面的命令，再打开 DSH：',
+      updWasInterrupted: (to, auto, now) => `上次${auto ? '自动' : ''}更新到 v${to} 没有完成：更新途中 DSH 被关闭了。现在运行的是 v${now}。`,
+      updWaiting: (to) => `更新到 v${to} 的结果待确认：还没有收到 DSH 的回答，它可能仍在安装。请不要退出 DSH，稍后到「插件」页确认 ModelGo 的版本。`,
+      updAwaitRuns: (v) => `v${v} 已经在运行，还在等 DSH 确认更新结果。`,
+      updAwaitNote: '请不要退出 DSH，稍后在这里查看结果。',
       updAvailable: (v) => `ModelGo 插件有新版本 v${v}`,
       updRetry: '上次没能更新到这个版本。',
-      updRetryUnknown: '上次更新到这个版本的结果没能确认。',
       updNow: '更新',
       updNowLabel: (v) => `把 ModelGo 插件更新到 v${v}`,
       updConfirm: (from, to, live) => (live
-        ? `将从 v${from} 更新到 v${to}。DSH 会先停下 ModelGo 再装新版本，进行中的 ModelGo 对话可能被打断；装不上时 DSH 会尝试装回 v${from}，但不能保证成功。`
+        ? `将从 v${from} 更新到 v${to}。DSH 会先停下 ModelGo 再装新版本，进行中的 ModelGo 对话可能被打断；装不上时 DSH 会尝试装回 v${from}，但不能保证成功。通常一两分钟，网络慢时更久；完成前请不要退出 DSH。`
         : `将从 v${from} 更新到 v${to}。DSH 会把新版本装在当前版本旁边，重启 DSH 后生效，不会停下正在运行的对话。`),
       updConfirmGo: '确认更新',
       updCancel: '取消',
@@ -490,7 +506,7 @@ window.__ModuleLoader__.load({
       updBroken: (to) => `没能更新到 v${to}，原版本也没能装回，ModelGo 可能已从「插件」页消失。请点「插件」页的「添加插件」重新安装 @model-go/dsh-modelgo-provider，装好后打开开关。`,
       updFailed: (to, from) => `没能更新到 v${to}，什么都没有改动，当前的 v${from} 照常使用。`,
       updStopped: (to) => `没能更新到 v${to}：DSH 停下了 ModelGo，但没能完成更新，ModelGo 现在是停用的，文件也可能已被删掉。请到「插件」页：列表里有 ModelGo 就打开它的开关；没有就点「添加插件」重新安装 @model-go/dsh-modelgo-provider，装好后打开开关。`,
-      updUnknown: (to) => `没能确认更新到 v${to} 的结果。请到「插件」页查看 ModelGo 的版本和是否启用，必要时重新启用或重装。`,
+      updUnknown: (to) => `没能确认更新到 v${to} 的结果，DSH 可能仍在安装。请不要退出 DSH，稍后到「插件」页确认 ModelGo 的版本和是否启用。`,
       updStale: '可更新的版本有变化，请再看一下再更新。',
       updWasStopped: (to, auto) => `${auto ? '自动更新' : '更新'}到 v${to} 没有完成：DSH 停下了 ModelGo，但没能完成更新，ModelGo 现在是停用的，文件也可能已被删掉。请到「插件」页：列表里有 ModelGo 就打开它的开关；没有就点「添加插件」重新安装 @model-go/dsh-modelgo-provider，装好后打开开关。`,
       updWasBroken: (to, auto) => `${auto ? '自动更新' : '更新'}到 v${to} 没有完成，原版本也没能装回，ModelGo 可能已从「插件」页消失。请点「插件」页的「添加插件」重新安装 @model-go/dsh-modelgo-provider，装好后打开开关。`,
@@ -500,17 +516,20 @@ window.__ModuleLoader__.load({
       updAutoBroken: '这个 DSH 的实时重载和插件预期的不一致，自动更新暂不可用；有新版本时请点“更新”。',
       updRestartShort: (v) => `v${v} 重启 DSH 后生效`,
       updNeedRight: '只有能管理这台 DSH 插件的人可以改这项设置。',
-      updLost: '与 DSH 的连接中断，无法确认更新结果。请到「插件」页查看 ModelGo 的版本和是否启用。',
-      updBusy: '另一次更新正在进行，请稍后再试。',
+      updLost: '与 DSH 的连接中断，无法确认更新结果，DSH 可能仍在安装。请不要退出 DSH，稍后到「插件」页确认 ModelGo 的版本和是否启用。',
+      updBusy: '上一次更新还没有回话，现在不能再开始一次。请不要退出 DSH，稍后再看。',
+      updUnanswered: '上一次更新还没有回话，等 DSH 答复后才能再更新。请不要退出 DSH。',
+      updUnsaved: '没能开始更新：更新记录写不进磁盘。什么都没有改动，请检查磁盘空间和权限后再试。',
       updDoneAuto: (v) => `已自动更新到 v${v}。`,
       updDone: (v) => `已更新到 v${v}。`,
       updClose: '关闭',
       updSetting: '自动更新',
-      updSettingHint: '有新版本时由 DSH 自动安装，只在空闲时进行：没有会话在跑，并且 10 分钟内没有 ModelGo 请求。DSH 更新时会短暂停下 ModelGo，极少数情况下，刚好在更新的几秒内开始的对话可能需要重发。没开实时重载的 DSH 装好后重启生效。关掉后只在这里提示，由你点“更新”。',
+      updSettingHint: '有新版本时由 DSH 自动安装，只在空闲时进行：没有会话在跑，并且 10 分钟内没有 ModelGo 请求。发布满一天的版本才自动装。DSH 更新时会停下 ModelGo，通常一两分钟，网络慢时更久；刚好在这时开始的对话可能需要重发。没开实时重载的 DSH 装好后重启生效。关掉后只在这里提示，由你点“更新”。',
       updTitle: '插件更新',
       updVersion: (v) => `当前版本 v${v}`,
       updLatest: (v) => `可以更新到 v${v}`,
       updUpToDate: '已是最新版本',
+      updSoon: (v) => `v${v} 刚发布，满一小时后可以更新`,
       updChecked: (when) => `上次检查：${when}`,
       updCheckFailed: '上次没能检查新版本，稍后会再试。',
       updCheckNow: '立即检查',
@@ -915,13 +934,29 @@ window.__ModuleLoader__.load({
       costTier: 'By context length',
       colon: ': ',
       updLabel: 'ModelGo plugin update',
+      updFloatNote: 'ModelGo leaves the page during the update and comes back by itself. It usually takes a minute or two, longer on a slow network. Do not quit DSH: quitting half-way leaves ModelGo uninstalled, to be installed again.',
+      updElapsed: (s) => (s < 60 ? `${s} s so far` : `${Math.floor(s / 60)} min ${s % 60} s so far`),
+      updPreparing: 'Confirming the version',
+      updFloatReplacing: 'Stopping the current version, then installing the new one',
+      updWhy: {
+        network: 'Reason: the network failed while reaching the npm registry.', timeout: 'Reason: the npm registry did not answer for too long.',
+        'no-matching-version': 'Reason: the npm registry used lacks a version that is needed, perhaps not synced yet; try again later.',
+        'not-found': 'Reason: the npm registry does not have one of the packages to download (ModelGo or something it depends on).',
+        'disk-full': 'Reason: the disk is full; free some space and try again.', permission: 'Reason: no permission to write to DSH\'s plugin folder.',
+        integrity: 'Reason: a downloaded file did not pass its check; try again later.', 'pnpm-missing': 'Reason: DSH could not find pnpm, which it installs plugins with.',
+      },
+      updHide: 'Hide',
+      updCommand: 'Or quit DSH, run this in a terminal, and open DSH again:',
+      updWasInterrupted: (to, auto, now) => `The last ${auto ? 'automatic ' : ''}update to v${to} did not finish: DSH was closed half-way. v${now} is running now.`,
+      updWaiting: (to) => `The result of the update to v${to} is not known yet: DSH has not answered and may still be installing. Do not quit DSH; check ModelGo's version on the Plugins page later.`,
+      updAwaitRuns: (v) => `v${v} is running; DSH has not confirmed the update yet.`,
+      updAwaitNote: 'Do not quit DSH; look here again later for the result.',
       updAvailable: (v) => `ModelGo plugin v${v} is available`,
       updRetry: 'The last try to update to it did not go through.',
-      updRetryUnknown: 'How the last try to update to it ended could not be confirmed.',
       updNow: 'Update',
       updNowLabel: (v) => `Update the ModelGo plugin to v${v}`,
       updConfirm: (from, to, live) => (live
-        ? `Update from v${from} to v${to}. DSH stops ModelGo before installing the new version, so a ModelGo conversation in progress may be cut off. If the install fails, DSH tries to put v${from} back; that is not guaranteed.`
+        ? `Update from v${from} to v${to}. DSH stops ModelGo before installing the new version, so a ModelGo conversation in progress may be cut off. If the install fails, DSH tries to put v${from} back; that is not guaranteed. It usually takes a minute or two, longer on a slow network; do not quit DSH before it is done.`
         : `Update from v${from} to v${to}. DSH installs it beside the running version; it takes effect when DSH restarts, and nothing running is stopped.`),
       updConfirmGo: 'Update now',
       updCancel: 'Cancel',
@@ -940,7 +975,7 @@ window.__ModuleLoader__.load({
       updBroken: (to) => `Could not update to v${to}, and the old version could not be put back; ModelGo may be gone from the Plugins page. Use Add plugin to install @model-go/dsh-modelgo-provider again, then turn it on.`,
       updFailed: (to, from) => `Could not update to v${to}. Nothing was changed; v${from} keeps working.`,
       updStopped: (to) => `Could not update to v${to}: DSH stopped ModelGo but could not finish; ModelGo is now off and its files may be gone. On the Plugins page, turn ModelGo on if it is listed; if not, use Add plugin to install @model-go/dsh-modelgo-provider again, then turn it on.`,
-      updUnknown: (to) => `Could not confirm how the update to v${to} ended. Open ModelGo under Plugins to see its version and whether it is on; turn it back on or install it again if needed.`,
+      updUnknown: (to) => `Could not confirm how the update to v${to} ended; DSH may still be installing. Do not quit DSH; later, open ModelGo under Plugins to see its version and whether it is on.`,
       updStale: 'The version on offer has changed; look again before updating.',
       updWasStopped: (to, auto) => `The ${auto ? 'automatic ' : ''}update to v${to} did not finish: DSH stopped ModelGo but could not finish; ModelGo is now off and its files may be gone. On the Plugins page, turn ModelGo on if it is listed; if not, use Add plugin to install @model-go/dsh-modelgo-provider again, then turn it on.`,
       updWasBroken: (to, auto) => `The ${auto ? 'automatic ' : ''}update to v${to} did not finish, and the old version could not be put back; ModelGo may be gone from the Plugins page. Use Add plugin to install @model-go/dsh-modelgo-provider again, then turn it on.`,
@@ -950,17 +985,20 @@ window.__ModuleLoader__.load({
       updAutoBroken: 'Automatic updates are not available on this DSH: its live reload is not what the plugin expects. Use Update when a new version is announced.',
       updRestartShort: (v) => `v${v} takes effect when DSH restarts`,
       updNeedRight: 'Only someone who may manage plugins on this DSH can change this.',
-      updLost: 'The connection to DSH dropped, so the result is unknown. Open ModelGo under Plugins to see its version and whether it is on.',
-      updBusy: 'Another update is running. Try again shortly.',
+      updLost: 'The connection to DSH dropped, so the result is unknown; DSH may still be installing. Do not quit DSH; later, open ModelGo under Plugins to see its version and whether it is on.',
+      updBusy: 'The last update has not been answered yet, so another cannot begin. Do not quit DSH; look again later.',
+      updUnanswered: 'The last update has not been answered yet; another can begin once DSH has answered it. Do not quit DSH.',
+      updUnsaved: 'The update could not be started: its record could not be written to disk. Nothing was changed; check the disk space and permissions, then try again.',
       updDoneAuto: (v) => `Updated automatically to v${v}.`,
       updDone: (v) => `Updated to v${v}.`,
       updClose: 'Close',
       updSetting: 'Update automatically',
-      updSettingHint: 'DSH installs a new version by itself, only while idle: no session running and no ModelGo request for 10 minutes. DSH stops ModelGo briefly while it updates; rarely, a conversation started in the few seconds of the update may need to be sent again. On a DSH without live reload it takes effect at the next restart. Off, a new version is only announced here for you to update.',
+      updSettingHint: 'DSH installs a new version by itself, only while idle: no session running and no ModelGo request for 10 minutes. Only a version at least a day old is installed by itself. DSH stops ModelGo while it updates, usually for a minute or two, longer on a slow network; a conversation started just then may need to be sent again. On a DSH without live reload it takes effect at the next restart. Off, a new version is only announced here for you to update.',
       updTitle: 'Plugin updates',
       updVersion: (v) => `Version v${v}`,
       updLatest: (v) => `v${v} is available`,
       updUpToDate: 'Up to date',
+      updSoon: (v) => `v${v} was just published and can be installed an hour after that`,
       updChecked: (when) => `Last checked ${when}`,
       updCheckFailed: 'The last check for a new version failed; it is tried again later.',
       updCheckNow: 'Check now',
@@ -2077,8 +2115,8 @@ window.__ModuleLoader__.load({
     // ------------------------------------------------------- the plugin's own calls
 
     /** Call one endpoint of lib/panel.js; a refusal is thrown with its code. */
-    const caller = (connection) => async (name, payload = {}) => {
-      const result = await connection.rpc.call('/api', `modelgo.${name}`, payload);
+    const caller = (connection) => async (name, payload = {}, signal) => {
+      const result = await connection.rpc.call('/api', `modelgo.${name}`, payload, ...(signal ? [signal] : []));
       if (!result.ok) throw Object.assign(new Error(result.error?.message ?? ''), { code: String(result.error?.code ?? '').replace('modelgo/', '') });
       return result.value;
     };
@@ -4456,8 +4494,9 @@ window.__ModuleLoader__.load({
 
     // ---------------------------------------------------------- plugin updates
     /**
-     * This plugin's own updates (lib/updates.js, lib/panel.js `updates`): read
-     * once for every page, like the new-model notice. "Update" hands the
+     * This plugin's own updates (lib/updates.js, lib/panel.js `updates`; the
+     * table at the top of lib/updates.js lists every state): read once for
+     * every page, like the new-model notice. "Update" hands the
      * version to the host's plugin manager (`pluginManager.updateBundle`) and
      * follows its steps (`plugin-manager/update-state`); the plugin page never
      * installs anything itself. Without that call, or without the right to use
@@ -4468,11 +4507,23 @@ window.__ModuleLoader__.load({
     let pluginManagerRemote;
     let remoteEvents;
     const updChanged = () => { for (const listener of upd.listeners) listener(); };
+    /**
+     * An update of this page whose answer never came ("not known yet", "the connection dropped") gives way
+     * once the plugin's record has ended the same update: the page then shows that end, the version running
+     * and the button. An answer that still comes to this page is shown after all.
+     */
+    const matchRun = () => {
+      const { run, value } = upd;
+      if (!run?.id || !['waiting', 'lost'].includes(run.phase) || value?.last?.id !== run.id) return;
+      const { outcome } = value.last;
+      run.float?.end({ to: run.to, from: run.from, phase: { kept: 'failed', interrupted: 'unknown' }[outcome] ?? outcome });
+      upd.run = undefined;
+    };
     const loadUpdates = (method = 'updates') => {
       if (!pageConnection) return Promise.resolve();
       if (upd.inflight && method === 'updates') return upd.inflight;
       const read = caller(pageConnection)(method).then(
-        (value) => { upd.value = value; },
+        (value) => { upd.value = value; matchRun(); },
         () => { /* nothing to say about updates this time */ },
       ).finally(() => { if (upd.inflight === read) upd.inflight = undefined; updChanged(); });
       upd.inflight = read;
@@ -4503,11 +4554,12 @@ window.__ModuleLoader__.load({
         () => keepAnswer(payload),
       );
     };
-    // While an update is under way, read again now and then (the plugin's own record, not the registry).
+    // While an update is under way, or its call unanswered, read again now and then.
     let followTimer;
     const follow = () => {
-      if (followTimer !== undefined || !upd.value?.pending) return;
-      followTimer = setTimeout(() => { followTimer = undefined; void loadUpdates(); }, 5000);
+      const { pending, awaiting, unanswered } = upd.value ?? {};
+      if (followTimer !== undefined || !(pending || awaiting || unanswered)) return;
+      followTimer = setTimeout(() => { followTimer = undefined; void loadUpdates(); }, pending || awaiting ? 5000 : 60_000);
     };
     upd.listeners.add(follow);
     function useUpdates() {
@@ -4516,7 +4568,9 @@ window.__ModuleLoader__.load({
         const listener = () => setTick((n) => n + 1);
         upd.listeners.add(listener);
         // Read again each time the page opens, and when it comes back into view: the timer may have
-        // looked, updated or failed meanwhile. Only the plugin's own record; no registry is asked.
+        // looked, updated or failed meanwhile. This reads the plugin's record; the plugin asks for the
+        // versions again only when its last look is out of date (a day old, or due within the hour: a
+        // version just published, one that went missing, a look that failed).
         void deliverKeptAnswer().finally(() => loadUpdates());
         const onVisible = () => { if (globalThis.document?.visibilityState !== 'hidden') void loadUpdates(); };
         globalThis.document?.addEventListener?.('visibilitychange', onVisible);
@@ -4547,56 +4601,154 @@ window.__ModuleLoader__.load({
       if (result.changed === false) return 'failed';
       return value?.step === 'remove' ? 'stopped' : 'unknown';
     };
-    const runUpdate = async (to, registry) => {
+    /** What the end of an update says, and its tone. */
+    const runSays = (t, run) => {
+      const [text, tone] = {
+        applied: [t.updApplied(run.to), 'ok'], restart: [t.updRestart(run.to), 'ok'], overridden: [t.updOverridden(run.to), ''],
+        restored: [t.updRestored(run.to, run.from), 'bad'], reinstalled: [t.updReinstalled(run.to, run.from), 'bad'], broken: [t.updBroken(run.to), 'bad'], failed: [t.updFailed(run.to, run.from), 'bad'],
+        stopped: [t.updStopped(run.to), 'bad'], unknown: [t.updUnknown(run.to), 'bad'], stale: [t.updStale, 'bad'],
+        lost: [t.updLost, 'bad'], waiting: [t.updWaiting(run.to), ''], busy: [t.updBusy, 'bad'], unsaved: [t.updUnsaved, 'bad'], unchecked: [t.updUnchecked, 'bad'], restartFirst: [t.updRestartFirst, 'bad'],
+      }[run.phase];
+      const why = tone === 'bad' && Object.hasOwn(t.updWhy, run.kind ?? '') ? t.updWhy[run.kind] : undefined;
+      return [why ? `${text}${t === ZH ? '' : ' '}${why}` : text, tone];
+    };
+    /**
+     * The update's progress, outside this plugin's pages: DSH takes those away with the old version, and
+     * its own Plugins page then looks as if nothing were happening. Plain DOM with its own styles, so it
+     * outlives the plugin's page, its style sheet and the switch to the new version.
+     */
+    const FLOAT_ID = 'mgo-update-float';
+    /** Without the host's answer for this long the panel stops counting and says the result is not known yet: as long as DSH itself waits for a silent pnpm. */
+    const FLOAT_WAIT_MS = 10 * 60 * 1000;
+    /** Confirming the version asks the registries through DSH, 20 s each; after this, all told, the update is given up before it begins. */
+    const BEGIN_WAIT_MS = 90 * 1000;
+    const openFloat = (t, to, live) => {
+      const doc = globalThis.document;
+      if (typeof doc?.body?.appendChild !== 'function') return { step() {}, end() {} };
+      doc.getElementById(FLOAT_ID)?.remove();
+      const el = (tag, css, text = '') => { const node = doc.createElement(tag); node.style.cssText = css; node.textContent = text; return node; };
+      const muted = 'margin:6px 0 0;color:var(--dsw-alias-label-secondary,#57606a)';
+      const box = el('div', 'position:fixed;right:20px;bottom:20px;z-index:1000;box-sizing:border-box;width:380px;max-width:calc(100vw - 40px);padding:14px 16px;border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.1));border-radius:12px;background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#17191d);box-shadow:0 8px 28px rgba(0,0,0,.16);font-size:13px;line-height:1.55;overflow-wrap:anywhere');
+      box.id = FLOAT_ID;
+      box.setAttribute('role', 'status');
+      box.setAttribute('aria-label', t.updLabel);
+      let shown = false;
+      const show = () => { if (!shown) { doc.getElementById(FLOAT_ID)?.remove(); doc.body.appendChild(box); shown = true; } };
+      const hide = () => { if (shown) { box.remove(); shown = false; } };
+      // Put away while the update runs, the panel comes back with news.
+      const button = (label, text) => {
+        const node = el('button', 'position:absolute;top:8px;right:8px;width:24px;height:24px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;font-size:16px;line-height:1;cursor:pointer', text);
+        node.type = 'button';
+        node.title = label;
+        node.setAttribute('aria-label', label);
+        node.onclick = hide;
+        return node;
+      };
+      const title = el('div', 'font-weight:600;padding-right:24px', `${t.updRunning(to)}…`);
+      const doing = el('span', '', t.updPreparing);
+      // The seconds are for the eye only: read aloud, they would never stop.
+      const clock = el('span', 'margin-left:8px;font-variant-numeric:tabular-nums;opacity:.75');
+      clock.setAttribute('aria-hidden', 'true');
+      const line = el('div', muted);
+      line.append(doing, clock);
+      box.append(title, line);
+      if (live) box.append(el('div', muted, t.updFloatNote));
+      box.append(button(t.updHide, '–'));
+      show();
+      const from = Date.now();
+      let timer;
+      const tick = () => { clock.textContent = t.updElapsed(Math.round((Date.now() - from) / 1000)); timer = setTimeout(tick, 1000); };
+      tick();
+      return {
+        // DSH's progress events stop reaching this plugin once it is stopped, so this step also names what follows it.
+        step(name) { doing.textContent = name === 'removing' ? t.updFloatReplacing : t.updStep[name]; },
+        /** How it ended, or, for `waiting`, that nobody can say yet: the end may still come. */
+        end(run) {
+          clearTimeout(timer);
+          const [text, tone] = runSays(t, run);
+          box.setAttribute('role', tone === 'bad' ? 'alert' : 'status');
+          box.replaceChildren(el('div', 'padding-right:24px', text), button(t.updClose, '×'));
+          // Only after a failure DSH has undone: quitting DSH while it may still be installing would leave ModelGo uninstalled.
+          if (run.phase === 'restored' && run.command) box.append(el('div', muted, t.updCommand), el('code', 'display:block;margin-top:6px;padding:8px;border-radius:8px;background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06));font:12px ui-monospace,SFMono-Regular,Menlo,monospace;user-select:all', run.command));
+          show();
+          if (tone !== 'bad' && run.phase !== 'waiting') setTimeout(hide, 15_000);
+        },
+      };
+    };
+    /** `work(signal)`, or an error once `ms` have passed (by the clock too: timers stand still while a computer sleeps); what it answers after that is dropped. */
+    const within = (ms, work) => new Promise((resolve, reject) => {
+      const stop = typeof globalThis.AbortController === 'function' ? new globalThis.AbortController() : undefined;
+      const until = Date.now() + ms;
+      const late = () => { reject(Object.assign(new Error('no answer'), { code: 'TIMEOUT' })); stop?.abort(); };
+      const timer = setTimeout(late, ms);
+      work(stop?.signal).then((value) => { if (Date.now() > until) late(); else resolve(value); }, reject).finally(() => clearTimeout(timer));
+    });
+    /** This page's own id for one update: with it, the page can take the update back even when the plugin's go-ahead never reached it. */
+    const updateId = () => Array.from({ length: 16 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+    let runs = 0;
+    const runUpdate = async (t, to) => {
       if (upd.run?.phase === 'running' || !pageConnection) return;
+      const float = openFloat(t, to, upd.value?.hmr !== false);
+      // Once the person began another update, a late answer to this one only goes to the record.
+      const mine = (runs += 1);
+      let shown;
+      const put = (run) => { upd.run = shown = run; updChanged(); };
+      const ended = (run) => { if (mine === runs) { put(run); float.end(run); } };
       const from = upd.value?.installed;
+      const id = updateId();
       const call = caller(pageConnection);
-      upd.run = { phase: 'running', to, from, steps: [] };
-      updChanged();
+      put({ phase: 'running', id, to, from, steps: [] });
       // The plugin asks the host again: a button drawn earlier may offer a version no longer on offer.
+      // Its answer is the go-ahead, written down before it is given; DSH is asked right after it, or never.
       let begun;
-      try { begun = await call('updateBegin', { to }); } catch (error) {
+      try {
+        begun = await within(BEGIN_WAIT_MS, (signal) => call('updateBegin', { to, id }, signal));
+      } catch (error) {
         const code = error?.code ?? '';
-        upd.run = { phase: /BUSY/.test(code) ? 'busy' : /STALE/.test(code) ? 'stale' : /UNCHECKED/.test(code) ? 'unchecked' : /RESTART/.test(code) ? 'restartFirst' : 'failed', to, from };
-        updChanged();
+        ended({ phase: /BUSY/.test(code) ? 'busy' : /STALE/.test(code) ? 'stale' : /UNSAVED/.test(code) ? 'unsaved' : /UNCHECKED|TIMEOUT|CANCELLED/.test(code) ? 'unchecked' : /RESTART/.test(code) ? 'restartFirst' : 'failed', to, from });
+        // Not refused by the plugin: it may have given a go-ahead this page did not hear. DSH was not asked, and only this page knows.
+        if (!/^(BUSY|STALE|UNSAVED|UNCHECKED|RESTART|CANCELLED|DISPOSED|BAD_REQUEST)$/.test(code)) await call('updateCancel', { id }).catch(() => {});
         void loadUpdates();
         return;
       }
       to = typeof begun?.to === 'string' ? begun.to : to;
-      const id = typeof begun?.id === 'string' ? begun.id : undefined;
-      registry = typeof begun?.registry === 'string' ? begun.registry : undefined;
-      upd.run = { ...upd.run, to };
+      const registry = typeof begun?.registry === 'string' ? begun.registry : undefined;
+      const command = typeof begun?.command === 'string' ? begun.command : undefined;
+      put({ ...shown, to });
       const requestId = `modelgo-update-${Date.now().toString(36)}`;
       let off;
+      const unlisten = () => { const stop = off; off = undefined; try { if (typeof stop === 'function') stop(); } catch { /* already gone */ } };
       try {
         off = remoteEvents?.('plugin-manager/update-state', (progress) => {
-          if (progress?.requestId !== requestId || upd.run?.phase !== 'running' || !UPDATE_STEPS.includes(progress.step) || upd.run.steps.includes(progress.step)) return;
-          upd.run = { ...upd.run, steps: [...upd.run.steps, progress.step] };
-          updChanged();
+          if (progress?.requestId !== requestId || mine !== runs || shown.phase !== 'running' || !UPDATE_STEPS.includes(progress.step) || shown.steps.includes(progress.step)) return;
+          put({ ...shown, steps: [...shown.steps, progress.step] });
+          float.step(progress.step);
         });
       } catch { /* progress is a nicety */ }
+      // Not an end: DSH may still be installing. Its answer, should it come, replaces this.
+      const patience = setTimeout(() => { unlisten(); ended({ phase: 'waiting', id, to, from, float }); void loadUpdates(); }, FLOAT_WAIT_MS);
       let answer;
       try {
         answer = await pluginManagerRemote.updateBundle(PACKAGE, to, { requestId, ...(registry ? { registry } : {}) });
       } catch (error) {
         answer = { ok: false, error };
       } finally {
-        try { if (typeof off === 'function') off(); } catch { /* already gone */ }
+        clearTimeout(patience);
+        unlisten();
       }
-      if (!answer?.ok) { upd.run = { phase: 'lost', to, from }; updChanged(); return; }
-      const phase = outcomeOf(answer.value);
-      upd.run = { phase, to, from };
-      updChanged();
+      if (!answer?.ok) { ended({ phase: 'lost', id, to, from, float }); void loadUpdates(); return; }
+      const kind = answer.value?.result?.packageResult?.kind;
+      ended({ phase: outcomeOf(answer.value), to, from, kind, command });
       // Every answer goes back with the update's id, to this copy or to the one DSH loaded meanwhile;
       // when no copy can take it now, it waits in this browser for the next time the page opens.
       const result = answer.value?.result;
       const code = result?.error?.code;
       const restore = answer.value?.restore;
       void sendAnswer({
-        ...(id ? { id } : {}), to, application: result?.application ?? 'failed',
+        id, to, application: result?.application ?? 'failed',
         ...(typeof answer.value?.step === 'string' ? { step: answer.value.step } : {}),
         ...(typeof result?.changed === 'boolean' ? { changed: result.changed } : {}),
-        ...(typeof code === 'string' ? { code } : {}),
+        ...(typeof code === 'string' ? { code } : {}), ...(typeof kind === 'string' ? { kind } : {}),
         ...(typeof restore?.application === 'string' ? { restore: restore.application } : restore !== undefined && restore !== null ? { restore: '' } : {}),
       });
     };
@@ -4622,22 +4774,21 @@ window.__ModuleLoader__.load({
           const dismissed = recorded && pageConnection ? caller(pageConnection)('updateDismiss').catch(() => {}) : Promise.resolve();
           void dismissed.finally(() => loadUpdates());
         };
-        const say = {
-          applied: [t.updApplied(run.to), 'ok'], restart: [t.updRestart(run.to), 'ok'], overridden: [t.updOverridden(run.to), ''],
-          restored: [t.updRestored(run.to, run.from), 'bad'], reinstalled: [t.updReinstalled(run.to, run.from), 'bad'], broken: [t.updBroken(run.to), 'bad'], failed: [t.updFailed(run.to, run.from), 'bad'],
-          stopped: [t.updStopped(run.to), 'bad'], unknown: [t.updUnknown(run.to), 'bad'], stale: [t.updStale, 'bad'],
-          lost: [t.updLost, 'bad'], busy: [t.updBusy, 'bad'], unchecked: [t.updUnchecked, 'bad'], restartFirst: [t.updRestartFirst, 'bad'],
-        }[run.phase];
+        const say = runSays(t, run);
         return line(say[0], { tone: say[1], role: say[1] === 'bad' ? 'alert' : 'status', actions: [close(done)] });
       }
       if (!value || value.mode === 'none') return null;
+      const gap = t === ZH ? '' : ' ';
       // Installed for the next start comes first: nothing else happens until DSH restarts.
       if (value.restart) return line(t.updRestart(value.restart), { tone: 'ok' });
       if (value.pending) {
         const to = typeof value.pending === 'object' ? value.pending.to : value.pending;
-        return line(value.pending?.auto === false ? `${t.updRunning(to)}…` : t.updRunningAuto(to, value.hmr !== false));
+        return line(value.pending?.auto === false ? `${t.updRunning(to)}…${gap}${t.updAwaitNote}` : t.updRunningAuto(to, value.hmr !== false));
       }
+      // Handed to DSH before this page was loaded, and not answered: no "Update" that could only be refused.
+      if (value.awaiting) return line((value.awaiting.to === value.installed ? t.updAwaitRuns : t.updWaiting)(value.awaiting.to));
       const failure = value.lastFailure;
+      const why = Object.hasOwn(t.updWhy, failure?.kind ?? '') ? `${gap}${t.updWhy[failure.kind]}` : '';
       const dismiss = () => {
         upd.value = { ...upd.value, done: undefined, lastFailure: undefined };
         updChanged();
@@ -4648,30 +4799,29 @@ window.__ModuleLoader__.load({
         const text = failure.outcome === 'stopped' ? t.updWasStopped(failure.version, failure.auto) : t.updWasBroken(failure.version, failure.auto);
         return line(text, { tone: 'bad', role: 'alert', actions: [close(dismiss)] });
       }
-      // A newer version on offer says more than how the last update went.
-      if (value.done && !value.latest) {
-        return line(value.done.auto ? t.updDoneAuto(value.done.to) : t.updDone(value.done.to), { tone: 'ok', actions: [close(dismiss)] });
-      }
+      // How the last update failed comes before anything else; only what is known, and the version running now.
+      const failed = !failure ? undefined : `${failure.outcome === 'unknown' ? t.updWasUnknown(failure.version, failure.auto, value.installed)
+        : failure.outcome === 'interrupted' ? t.updWasInterrupted(failure.version, failure.auto, value.installed)
+        : failure.outcome === 'reinstalled' ? t.updWasReinstalled(failure.version, failure.auto, value.installed)
+        : t.updWasFailed(failure.version, failure.auto, value.installed)}${why}`;
       if (!value.latest) {
-        if (!failure) return null;
-        // Only what is known: for an update whose end nobody could confirm, the version running now.
-        const text = failure.outcome === 'unknown' ? t.updWasUnknown(failure.version, failure.auto, value.installed)
-          : failure.outcome === 'reinstalled' ? t.updWasReinstalled(failure.version, failure.auto, value.installed)
-            : t.updWasFailed(failure.version, failure.auto, value.installed);
-        return line(text, { tone: 'bad', actions: [close(dismiss)] });
+        if (failed) return line(failed, { tone: 'bad', actions: [close(dismiss)] });
+        // A newer version on offer says more than that the last update went well.
+        if (value.done) return line(value.done.auto ? t.updDoneAuto(value.done.to) : t.updDone(value.done.to), { tone: 'ok', actions: [close(dismiss)] });
+        return null;
       }
-      if (!canUpdateHere(value, allowed)) return line(value.mode === 'registry' ? t.updOldHost(value.latest) : t.updElsewhere(value.latest));
-      const retry = failure?.version === value.latest && failure.outcome === 'unknown' ? ` ${t.updRetryUnknown}`
-        : value.failed === value.latest || failure?.version === value.latest ? ` ${t.updRetry}` : '';
+      const before = failed ? `${failed}${gap}` : '';
+      if (value.unanswered) return line(`${before}${t.updUnanswered}`, { tone: failed ? 'bad' : '', actions: failed ? [close(dismiss)] : [] });
+      if (!canUpdateHere(value, allowed)) return line(`${before}${value.mode === 'registry' ? t.updOldHost(value.latest) : t.updElsewhere(value.latest)}`);
       if (confirming) {
         return line(t.updConfirm(value.installed, value.latest, value.hmr !== false), {
           actions: [
-            h('button', { key: 'go', type: 'button', className: 'mgo-btn primary', onClick: () => { setConfirming(false); void runUpdate(value.latest, value.registry); } }, t.updConfirmGo),
+            h('button', { key: 'go', type: 'button', className: 'mgo-btn primary', onClick: () => { setConfirming(false); void runUpdate(t, value.latest); } }, t.updConfirmGo),
             h('button', { key: 'cancel', type: 'button', className: 'mgo-btn', onClick: () => setConfirming(false) }, t.updCancel),
           ],
         });
       }
-      return line(`${t.updAvailable(value.latest)}${retry}`, {
+      return line(`${before}${t.updAvailable(value.latest)}${!failed && value.failed === value.latest ? ` ${t.updRetry}` : ''}`, {
         actions: [h('button', { key: 'update', type: 'button', className: 'mgo-btn primary', 'aria-label': t.updNowLabel(value.latest), onClick: () => setConfirming(true) }, t.updNow)],
       });
     }
@@ -4682,7 +4832,7 @@ window.__ModuleLoader__.load({
       const [checking, setChecking] = useState(false);
       const [message, setMessage] = useState(undefined);
       if (!value || value.mode === 'none') return null;
-      const status = [t.updVersion(value.installed), value.restart ? t.updRestartShort(value.restart) : value.latest ? t.updLatest(value.latest) : value.checkedAt ? t.updUpToDate : null].filter(Boolean).join(t === ZH ? '，' : ' · ');
+      const status = [t.updVersion(value.installed), value.restart ? t.updRestartShort(value.restart) : value.latest ? t.updLatest(value.latest) : value.soon ? t.updSoon(value.soon) : value.checkedAt ? t.updUpToDate : null].filter(Boolean).join(t === ZH ? '，' : ' · ');
       const check = () => {
         if (checking) return;
         setChecking(true);
