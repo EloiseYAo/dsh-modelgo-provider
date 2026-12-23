@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { mock as mocks } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,6 +11,7 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-recommend-'));
 process.env.DSH_HOME = home;
 delete process.env.MODELGO_API_KEY;
 const { startPlugin } = await import('./support/host.js');
+const { loadClient } = await import('./support/browser.js');
 test.after(() => fs.rmSync(home, { recursive: true, force: true }));
 
 const FILE = new URL('../data/recommendations.json', import.meta.url);
@@ -83,6 +84,17 @@ test('long documents: a million tokens as the plugin resolves it, and no higher 
   assert.deepEqual(shownBy((s) => { s.table.prices.b.tiers = [band(0, 2)]; }), ALL, 'one band is one price');
 });
 
+test('a longer context costs more: told by what a call pays on each side of a boundary, cache writes included', () => {
+  const head = { input: 2, output: 8, cacheRead: 0.2, cacheWrite: 2 };
+  const flat = (...bands) => { const tiers = bands.map(([min, max, more]) => ({ min, max, ...head, ...more })); return factsOf({ model: {}, price: { ...head, tiers }, facts: ['flat'] })[0]; };
+  assert.deepEqual(flat([0, 99, {}], [100, undefined, { cacheWrite: 4 }]), { step: 100 }, 'only cache writes go up');
+  assert.deepEqual(flat([0, 99, { input: 1 }], [100, undefined, {}]), { step: 100 }, 'a first band below the head price, a second one at it');
+  assert.deepEqual(flat([0, 99, { input: 3 }], [100, undefined, { input: 3 }]), { flat: true }, 'both above the head price, and the same');
+  assert.deepEqual(flat([0, 99, {}], [100, 199, {}], [200, undefined, { output: 9 }]), { step: 200 }, 'the boundary that costs more, not the first one');
+  assert.deepEqual(flat([0, 98, { input: 1 }], [100, undefined, {}]), { step: 100 }, 'a gap between the bands');
+  assert.deepEqual(flat([0, 99, {}], [100, undefined, { input: 1 }]), { flat: true }, 'cheaper further on');
+});
+
 test('what is said of a price comes from the price of the moment, asked for or not when it costs more', () => {
   const model = { contextWindow: 128_000 };
   const of = (more, facts) => factsOf({ model, price: { input: 1, output: 4, ...more }, facts });
@@ -142,10 +154,14 @@ const priced = (id, extra = {}) => {
   return { ...item, model_id: id, input_price: String(input), output_price: String(output), pricing: { ...item.pricing, input_per_1m: String(input), output_per_1m: String(output) }, ...extra };
 };
 const everyId = Object.keys(shipped.prices);
-const withPlugin = (options, run) => async () => {
-  const mock = await startMockGateway({ models: [...everyId, 'gpt-5'], catalog: [...everyId.map((id) => priced(id)), CATALOG[0]], ...options });
+/** The clock stands a day after the shipped list's check (or `days`): what is asserted here never depends on today. */
+const withPlugin = ({ days = 1, ...options }, run) => async () => {
+  mocks.timers.enable({ apis: ['Date'], now: Date.parse(`${shipped.checked}T00:00:00Z`) + days * DAY });
+  const given = { models: [...everyId, 'gpt-5'], listing: {}, catalog: [...everyId.map((id) => priced(id)), CATALOG[0]], ...options };
+  // The gateway reads both arrays live: a test changes what it lists by changing them.
+  const mock = Object.assign(await startMockGateway(given), { models: given.models, listing: given.listing });
   fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
-  try { await run(startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: mock.origin, ...(options.site ?? {}) } } } }), mock); } finally { mock.close(); }
+  try { await run(startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: mock.origin, ...(options.site ?? {}) } } } }), mock); } finally { mock.close(); mocks.timers.reset(); }
 };
 const uses = (value) => Object.fromEntries((value.byUse?.scenes ?? []).map((s) => [s.id, s.models.map((m) => m.id)]));
 
@@ -164,6 +180,12 @@ for (const [what, fields, expected] of [
   test(`the price answer carries the scenes: every model ${what}`, withPlugin(listingOf(fields), async (plugin, mock) => {
     assert.deepEqual(uses((await plugin.call('pricing')).value), expected);
     assert.ok(mock.seen.every((s) => s.method === 'GET'), 'reading only');
+  }));
+}
+
+for (const [days, shown] of [[90, true], [91, false]]) {
+  test(`the shipped list on day ${days} after its check is ${shown ? 'shown' : 'not shown'}`, withPlugin({ days, ...listingOf({}) }, async (plugin) => {
+    assert.deepEqual(uses((await plugin.call('pricing')).value), shown ? { ...REST, vision: VISION } : {});
   }));
 }
 
@@ -213,6 +235,76 @@ test('a choice already stored is left exactly as it was by the new list', withPl
   assert.deepEqual(plugin.writes, []);
 }));
 
+// ------------------------------------------------ the page on the plugin's own answers
+/** The real page on the real plugin; `gate.pricing`, when set, holds each price answer until it resolves. */
+const openPage = async (plugin) => {
+  const gate = {};
+  const calls = [];
+  const client = loadClient({ lang: 'zh', answer: async (name, payload) => {
+    calls.push([name, structuredClone(payload)]);
+    const answer = await plugin.call(name, payload);
+    if (name === 'pricing' && gate.pricing) await gate.pricing;
+    return answer;
+  } });
+  const page = client.mount('plugins.bundle.config#@model-go/dsh-modelgo-provider', { view: 'page' });
+  const until = async (test, what) => { for (let i = 0; i < 200; i += 1) { await page.settle(); if (test()) return; await new Promise((done) => { setTimeout(done, 5); }); } assert.fail(`never: ${what}`); };
+  const button = (label) => page.find((n, text) => n.type === 'button' && label.test(text))[0];
+  const words = (node) => (Array.isArray(node) ? node.map(words).join(' ') : node && typeof node === 'object' ? words(node.children) : typeof node === 'string' ? node : '');
+  const block = () => page.find((n) => n.props.className === 'mgo-use')[0];
+  const marks = () => [Boolean(block()), page.find((n) => n.props.className === 'mgo-tag' && words(n) === '推荐').length > 0, Boolean(button(/^推荐$/)), Boolean(button(/^只留推荐$/))];
+  return { page, gate, calls, until, button, block, marks, text: () => words(block()), count: (name) => calls.filter(([n]) => n === name).length };
+};
+const [ON, OFF] = [[true, true, true, true], [false, false, false, false]];
+/** Self-check, with the price answer held: what the page shows in between, then what it ends on. */
+const selfCheck = async (ui, changed) => {
+  let release;
+  ui.gate.pricing = new Promise((done) => { release = done; });
+  const before = ui.count('pricing');
+  ui.button(/^开始自检$/).props.onClick();
+  await ui.until(changed, 'the list read again');
+  await ui.until(() => ui.count('pricing') > before, 'prices asked again');
+  assert.deepEqual(ui.marks(), OFF, 'nothing recommended until the new answer is here');
+  release();
+  ui.gate.pricing = undefined;
+};
+
+test('a self-check that finds the same models with less: the recommendations follow the new list', withPlugin(listingOf({ input_modalities: ['text', 'image'] }), async (plugin, mock) => {
+  const ui = await openPage(plugin);
+  await ui.until(() => ui.block(), 'the scenes');
+  assert.deepEqual(ui.marks(), ON);
+  assert.match(ui.text(), /上下文 1M/);
+  assert.match(ui.text(), /长文档 .*看图 \/ 拍照/);
+  const reads = mock.seen.filter((s) => s.catalog).length;
+  for (const id of everyId) Object.assign(mock.listing[id], { context_length: 64_000, input_modalities: ['text'] });
+  await selfCheck(ui, () => ui.page.find((n) => n.props.className === 'mgo-context' && /64K/.test(n.children.join(''))).length > 0);
+  await ui.until(() => ui.block(), 'the scenes again');
+  assert.deepEqual(ui.marks(), ON);
+  assert.match(ui.text(), /上下文 64K/);
+  assert.doesNotMatch(ui.text(), /上下文 1M|长文档|看图/);
+  assert.equal(mock.seen.filter((s) => s.catalog).length, reads, 'the held price table is used');
+  const settled = ui.count('pricing');
+  for (let i = 0; i < 5; i += 1) await ui.page.settle();
+  assert.equal(ui.count('pricing'), settled, 'asked once');
+}));
+
+test('a self-check that finds a model of a fixed list no longer served: it is not recommended, nor kept by "Recommended only"', withPlugin({
+  models: ['gpt-6.2-sol', 'claude-opus-5.5'], site: { models: [{ id: 'gpt-6.2-sol' }, { id: 'claude-opus-5.5' }] },
+}, async (plugin, mock) => {
+  const ui = await openPage(plugin);
+  await ui.until(() => ui.block(), 'the scenes');
+  ui.page.find((n, text) => n.props.className === 'mgo-fold' && /GPT/.test(text))[0].props.onClick();
+  await ui.page.settle();
+  assert.deepEqual(ui.marks(), ON);
+  mock.models.splice(0, 2, 'claude-opus-5.5');
+  const before = ui.count('models');
+  await selfCheck(ui, () => ui.count('models') > before && !ui.block());
+  await ui.until(() => !ui.button(/^正在读取/), 'the new answer');
+  for (let i = 0; i < 5; i += 1) await ui.page.settle();
+  assert.ok(ui.page.find((n) => n.props.id === 'mgo-show-gpt-6.2-sol').length, 'still listed: the configuration names it');
+  assert.deepEqual(ui.marks(), OFF);
+  assert.deepEqual(plugin.writes, []);
+}));
+
 // ------------------------------------------------------------------ the script
 const item = (id, input, output, more = {}) => ({ model_id: id, vendor: 'V', input_price: String(input), output_price: String(output), output_modalities: ['text'], input_modalities: ['text'], context_length: 1_000_000, coding_tools: ['codex'], pricing: { mode: 'token', currency: 'USD', input_per_1m: String(input), output_per_1m: String(output), cache_read_per_1m: '0' }, pricing_rules: [], description: '', ...more });
 const ranked = (id, score, cost) => ({ modelgo_id: id, primary_score: score, cost_value: cost, model_variant: '' });
@@ -255,4 +347,10 @@ test('the script reads and compares prices as the plugin does', () => {
   const { problems, notices } = staleness(LIST, both(3, { input_price: '1' }), CHECKED);
   assert.match(problems.join(), /a: the price rose from 1 \/ 4 to 3 \/ 4/);
   assert.match(notices.join(), /a: the catalog gives two input prices, input_price 1 and pricing\.input_per_1m 3/);
+});
+
+test('an embedding model is no conversation model, whether or not the catalog says what it puts out', () => {
+  const embedding = (id, more) => item(id, 0.02, 0, more);
+  const items = [embedding('text-embedding-3-small', { output_modalities: undefined }), embedding('bge-m3', { output_modalities: undefined }), embedding('vectors', { output_modalities: ['embedding'] }), item('x', 1, 1), item('images-only', 0.1, 0.1, { protocols: ['openai_images'] })];
+  assert.deepEqual(candidates(items, { code: [], chat: [] }).bulk.map((m) => m.id), ['x']);
 });

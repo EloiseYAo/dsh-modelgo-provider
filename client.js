@@ -2027,7 +2027,8 @@ window.__ModuleLoader__.load({
      * are dropped. Without `call` there is nothing to ask.
      */
     /** @param keep - on a failed read, keep the value last read (with the error beside it) instead of dropping it. */
-    // `of`: the version the last finished read was for; `failed`: it failed, still said while the next one runs.
+    // `at`: its place among all finished reads; `of`: the version the last finished read was for; `failed`: it failed, still said while the next one runs.
+    let reads = 0;
     function useLoad(call, name, version, payloadOf, keep = false) {
       const [state, setState] = useState({ busy: true });
       const turn = useRef(0);
@@ -2036,15 +2037,15 @@ window.__ModuleLoader__.load({
         setState((was) => ({ ...was, busy: true, error: undefined }));
         // `payloadOf`, when given, says what this one read asks for (the price list's "read again").
         return call(name, payloadOf?.() ?? {}).then(
-          (value) => { if (mine === turn.current) setState({ busy: false, value, of: version }); },
-          (error) => { if (mine === turn.current) setState((was) => ({ busy: false, error, failed: true, of: version, ...(keep && was.value !== undefined ? { value: was.value } : {}) })); },
+          (value) => { if (mine === turn.current) setState({ busy: false, value, of: version, at: reads += 1 }); },
+          (error) => { if (mine === turn.current) setState((was) => ({ busy: false, error, failed: true, of: version, at: reads += 1, ...(keep && was.value !== undefined ? { value: was.value } : {}) })); },
         );
       };
       useEffect(() => { if (call) void load(); return () => { turn.current += 1; }; }, [version, Boolean(call)]);
       /** Reads again behind what is on screen; a failed read, or one `keep` objects to, changes nothing. */
       const refresh = (keep) => {
         const mine = turn.current;
-        return call(name).then((value) => { if (mine === turn.current && !keep()) setState({ busy: false, value }); }, () => {});
+        return call(name).then((value) => { if (mine === turn.current && !keep()) setState({ busy: false, value, of: version, at: reads += 1 }); }, () => {});
       };
       return { ...state, load, refresh };
     }
@@ -2484,8 +2485,8 @@ window.__ModuleLoader__.load({
 
     function ModelsPanel({ t, models: given, prices, fresh: freshValue, call, onImages, focus, onModel }) {
       // One set for the block, the "recommended" mark, its filter and "Recommended only": the scenes of the
-      // last price reading, `prices.byUse`. A reading that failed, refused or answered with a problem, leaves
-      // it empty until one works: nothing is recommended on prices or a key that could not be checked.
+      // last price reading, `prices.byUse`. A reading that failed, refused or answered with a problem, or one
+      // made from another model list than this, leaves it empty until one works: nothing is recommended on prices or a key that could not be checked.
       // A use this page has no name for (a newer list) and a model it does not list are left out.
       const byUse = prices?.byUse;
       const ids = new Set((given.data?.models ?? []).map((m) => m.id));
@@ -3002,9 +3003,23 @@ window.__ModuleLoader__.load({
         freshPrices.current = false;
         return ask ? { refresh: true } : {};
       }, true);
-      // Only from the last finished read, when it worked and was for this credential; kept while the prices are read again.
-      const current = !pricesState.failed && pricesState.value?.enabled && !pricesState.value.problem && String(pricesState.of).split('|')[0] === String(version);
-      const prices = { ...pricesState, byUse: current ? pricesState.value.byUse : undefined, reload: () => { freshPrices.current = true; setPriceVersion((n) => n + 1); } };
+      // Only from the last finished read, when it worked, was for this credential and was worked out from the
+      // very model list on screen (`stamp`); kept while the prices alone are read again.
+      const pricesOk = !pricesState.failed && Boolean(pricesState.value?.enabled) && !pricesState.value.problem && String(pricesState.of).split('|')[0] === String(version);
+      const [listStamp, priceStamp] = [models.data?.stamp, pricesState.value?.stamp];
+      const apart = Boolean(pricesOk && models.data && listStamp !== priceStamp);
+      // The list changed under them (a self-check, a save, another key): whichever answered first is asked again,
+      // the prices from the Host's held table. Once for each pair, so two answers that never agree do not go round.
+      const tried = useRef(undefined);
+      const settled = !pricesState.busy && !models.state.busy;
+      useEffect(() => {
+        if (!apart) { if (pricesOk && models.data) tried.current = undefined; return; }
+        const pair = `${listStamp} ${priceStamp}`;
+        if (!settled || tried.current === pair) return;
+        tried.current = pair;
+        if (models.state.at > pricesState.at) setPriceVersion((n) => n + 1); else void models.refresh();
+      }, [apart, settled, listStamp, priceStamp]);
+      const prices = { ...pricesState, byUse: pricesOk && !apart ? pricesState.value.byUse : undefined, reload: () => { freshPrices.current = true; setPriceVersion((n) => n + 1); } };
       const account = useLoad(call, 'account', version);
       const setup = k.known && !k.configured;
       // New models: the sidebar count, the "New" tags and filter; no notice on the page itself.

@@ -2,6 +2,7 @@
  * The figures behind scripts/recommend-models.mjs: candidates for each use on
  * the Models tab, and what is out of date in data/recommendations.json.
  */
+import { isChatModel } from '../lib/catalog.js';
 import { parseCatalog, parsePrice } from '../lib/pricing.js';
 import { NEEDS, REFRESH_DAYS, ageInDays, recommendationProblems, refusal } from '../lib/recommend.js';
 
@@ -19,8 +20,10 @@ const modelOf = (item) => ({ id: item.model_id, input: item.input_modalities ?? 
 
 const has = (list, value) => Array.isArray(list) && list.includes(value);
 export const isRetiring = (item) => RETIRING.test(`${item.description ?? ''} ${item.description_en ?? ''}`);
+/** What the plugin would offer for a conversation; an item that does not say what it puts out is left out, not guessed at. */
+const isChat = (item) => item.output_modalities?.length > 0 && isChatModel({ id: item.model_id, output: item.output_modalities, protocols: item.protocols });
 /** Public conversation models billed per token with a price, not announced to retire. */
-export const chatModels = (items) => items.filter((item) => priceOf(item)?.input > 0 && !NOT_CHAT.test(item.model_id) && !isRetiring(item));
+export const chatModels = (items) => items.filter((item) => isChat(item) && priceOf(item)?.input > 0 && !NOT_CHAT.test(item.model_id) && !isRetiring(item));
 
 /** The best row of each model in a ranking: a model is ranked once per reasoning level. */
 function bestRows(rows) {
