@@ -298,9 +298,11 @@ window.__ModuleLoader__.load({
       inputsTotal: (tokens) => `合计 ≈${tokens} token`,
       inputsCovered: (n, since) => `按 ${n.toLocaleString()} 次调用估算（${since} 起记录）。只算有输入的调用。`,
       inputsPartly: (n, rest, since) => `其中 ${n.toLocaleString()} 次调用有构成数据（${since} 起记录），其余 ${rest.toLocaleString()} 次没有构成数据，未计入。只算有输入的调用。`,
-      inputsCostPartly: (n, rest) => `金额按其中 ${n.toLocaleString()} 次调用计：其余 ${rest.toLocaleString()} 次没有调用当时记下的估算费用（或是别的币种），只计 token；标 ≥ 的类含有这些调用，金额不全。`,
-      inputsNoCost: '这些调用没有调用当时记下的估算费用，只显示 token。',
-      inputsMethod: '≈ 都是估算：先按内容长度估出各类占比，各类的量再按实际输入 token（输入 + 缓存读 + 缓存写）摊开；费用是每次调用当时记下的输入部分估算费用，按同样比例分摊，不按现在的价格重算。缓存命中只有总数，分不到各类。',
+      inputsCostPartly: (calls, priced, currency) => `${calls.toLocaleString()} 次调用有构成，其中 ${priced.toLocaleString()} 次有 ${currency} 输入费用；下面的金额是这 ${priced.toLocaleString()} 次的已知小计，其余调用只计 token。`,
+      inputsSubtotal: '已知小计',
+      inputsNoCost: '这些调用没有调用当时记下的输入费用，只显示 token。',
+      inputsNoCostCurrency: (currency) => `这些调用没有 ${currency} 的输入费用，只显示 token。`,
+      inputsMethod: '≈ 都是估算：先按内容长度估出各类占比，各类的量再按实际输入 token（输入 + 缓存读 + 缓存写）摊开；费用是每次调用当时记下的输入部分估算费用，按同样比例分摊，不按现在的价格重算；没有缓存写入价的模型按输入价估，没有缓存读取价的模型读过缓存时不记金额。缓存命中只有总数，分不到各类。',
       inputsCache: (rate) => `这些调用的输入有 ${rate} 读自缓存，按缓存价计费。`,
       inputsCacheNone: '这些调用没有命中缓存。',
       inputsNone: '这段时间还没有带输入构成的调用。插件更新到记录输入构成的版本之后，新的调用才会有。',
@@ -711,9 +713,11 @@ window.__ModuleLoader__.load({
       inputsTotal: (tokens) => `Total ≈${tokens} tokens`,
       inputsCovered: (n, since) => `Based on ${n.toLocaleString()} ${n === 1 ? 'call' : 'calls'} with input, recorded since ${since}.`,
       inputsPartly: (n, rest, since) => `Based on ${n.toLocaleString()} of ${(n + rest).toLocaleString()} calls with input: those with a breakdown (recorded since ${since}). The other ${rest.toLocaleString()} ${rest === 1 ? 'has' : 'have'} no breakdown and ${rest === 1 ? 'is' : 'are'} left out.`,
-      inputsCostPartly: (n, rest) => `Amounts come from ${n.toLocaleString()} of these calls: the other ${rest.toLocaleString()} ${rest === 1 ? 'has' : 'have'} no estimate recorded with the call (or one in another currency) and count in tokens only; a class marked ≥ includes them, so its amount is not complete.`,
-      inputsNoCost: 'These calls have no estimate recorded with the call; tokens only.',
-      inputsMethod: '≈ means estimated: each class\'s share comes from the length of its content, then the real input tokens (input + cache read + cache write) are spread by those shares; the cost is the input part of each call\'s estimate as recorded with the call, spread the same way, never priced again. Cache hits are known only as a total, not by class.',
+      inputsCostPartly: (calls, priced, currency) => `${calls.toLocaleString()} ${calls === 1 ? 'call has' : 'calls have'} a breakdown; ${priced.toLocaleString()} of them ${priced === 1 ? 'has' : 'have'} an input cost in ${currency}. The amounts below are the known subtotal of ${priced === 1 ? 'that call' : 'those calls'}; the others count in tokens only.`,
+      inputsSubtotal: 'known subtotal',
+      inputsNoCost: 'These calls have no input cost recorded with the call; tokens only.',
+      inputsNoCostCurrency: (currency) => `These calls have no input cost in ${currency}; tokens only.`,
+      inputsMethod: '≈ means estimated: each class\'s share comes from the length of its content, then the real input tokens (input + cache read + cache write) are spread by those shares; the cost is the input part of each call\'s estimate as recorded with the call, spread the same way, never priced again; a model with no cache-write price is estimated at its input price, and a call that read from the cache of a model with no cache-read price has no amount. Cache hits are known only as a total, not by class.',
       inputsCache: (rate) => `${rate} of these calls' input was read from the cache, billed at the cache price.`,
       inputsCacheNone: 'These calls had no cache hits.',
       inputsNone: 'No call in this period has an input breakdown yet. Calls made after the plugin starts recording it will.',
@@ -3085,71 +3089,91 @@ window.__ModuleLoader__.load({
       for (const [, i] of order) { if (left <= 0) break; out[i] += 1; left -= 1; }
       return out;
     };
-    /** Shares in tenths of a percent that add up to 100%, as text: 61%, 0.6%, and <0.1% for a sliver. */
-    const shareTexts = (values) => apportion(values, 1000).map((u, i) => (u ? `${u % 10 ? (u / 10).toFixed(1) : u / 10}%` : values[i] > 0 ? '<0.1%' : '0%'));
-    /** Token counts in one unit, the total's, rounded so they add up to the total shown. */
+    /**
+     * Shares in tenths of a percent that add up to 100%, as shown: 61%, 0.6%,
+     * and 0% for a sliver too small to get a tenth (its true share goes in
+     * `exact`, for a tooltip). `units` are the tenths, for judging ties as shown.
+     */
+    const shareView = (values) => {
+      const sum = values.reduce((a, b) => a + b, 0);
+      const units = apportion(values, 1000);
+      const text = (u) => `${u % 10 ? (u / 10).toFixed(1) : u / 10}%`;
+      return { units, parts: units.map(text), exact: values.map((v) => (sum > 0 ? `${+((v / sum) * 100).toPrecision(2)}%` : '0%')) };
+    };
+    /** Token counts in one unit, the total's, rounded so they add up to the total shown; a sliver shows its allocated 0. */
     const tokenTexts = (values, total) => {
       const [unit, suffix, digits] = total >= 1e9 ? [1e9, 'B', 2] : total >= 1e6 ? [1e6, 'M', 2] : total >= 1e4 ? [1e3, 'K', 1] : [1, '', 0];
       const step = unit / 10 ** digits;
       const text = (u) => (unit === 1 ? u.toLocaleString() : `${+(u * step / unit).toFixed(digits)}${suffix}`);
       const units = Math.round(total / step);
-      return { total: text(units), parts: apportion(values, units).map((u, i) => (u || !(values[i] > 0) ? text(u) : `<${text(1)}`)) };
+      return { total: text(units), parts: apportion(values, units).map(text) };
     };
-    /** Amounts at the total's precision (4 places under 1, else 2), rounded so they add up to the total shown. */
-    const moneyTexts = (values, currency) => {
-      const total = values.reduce((a, b) => a + b, 0);
-      const digits = total < 1 ? 4 : 2;
-      const units = Math.round(total * 10 ** digits);
+    const COST_UNITS = 1e8; // lib/usage.js COMPARE_UNITS
+    /**
+     * Amounts from a total in fixed point (`totalUnits`, 10⁻⁸ of the currency, as
+     * the host added the stored costs): the total rounded half up to 4 places
+     * under 1 (else 2), then spread over the classes by their weights so the parts
+     * add up to it. Nothing is $0; a positive amount below the precision reads
+     * "<$0.0001" on its own line only, never with ≈ or another sign.
+     */
+    const moneyView = (weights, totalUnits, currency) => {
+      const digits = totalUnits < COST_UNITS ? 4 : 2;
+      const div = 10 ** (8 - digits);
+      const units = Math.floor((totalUnits + div / 2) / div);
       const sym = SYMBOLS[currency];
-      const text = (u) => { const n = (u / 10 ** digits).toFixed(digits); return sym ? `${sym}${n}` : `${n} ${currency}`; };
-      const tiny = `<${text(1)}`;
-      return { total: units ? text(units) : tiny, parts: apportion(values, units).map((u, i) => (u ? text(u) : values[i] > 0 ? tiny : text(0))) };
+      const fixed = (u) => { const n = (u / 10 ** digits).toFixed(digits); return sym ? `${sym}${n}` : `${n} ${currency}`; };
+      const zero = sym ? `${sym}0` : `0 ${currency}`;
+      const show = (u, positive) => (u ? `≈${fixed(u)}` : positive ? `<${fixed(1)}` : zero);
+      return { total: show(units, totalUnits > 0), parts: apportion(weights, units).map((u, i) => show(u, weights[i] > 0)) };
     };
+    /** A share on its own (not one of parts to add up): a real sliver is "<0.1%", never 0.0%. */
+    const fraction = (x) => (x > 0 && x < 0.0005 ? '<0.1%' : percent(x));
 
     /**
      * "Where your input goes": the real input tokens of calls with a breakdown,
      * spread over the classes by their estimated shares, each with its share of
      * the input cost recorded with the calls (never priced again); the cache hit
      * rate on those calls; one tip for the largest class when it holds; and what
-     * the figures rest on. Shares, tokens and amounts are rounded so the parts
-     * add up to the totals shown. `inputs` is lib/usage.js `inputsOf`; absent
-     * (an older host) or empty, the card says so.
+     * the figures rest on. The totals come from the host (input tokens, and the
+     * stored costs added in fixed point) and are spread over the classes so the
+     * parts add up to the totals shown. When only some calls have an input cost
+     * in the page's currency, the card says so first and the amounts are a known
+     * subtotal. `inputs` is lib/usage.js `inputsOf`; absent (an older host) or
+     * empty, the card says so.
      */
     function InputsBox({ t, inputs, currency, session }) {
       const title = h('div', { className: 'mgo-section-head' }, h('h3', { className: 'mgo-box-title mgo-grow' }, t.inputsTitle), h('span', { className: 'mgo-note' }, session ? t.inputsScopeSession : t.inputsScope));
       const shell = (...body) => h('section', { key: 'inputs', className: 'mgo-box mgo-box-inputs' }, title, ...body);
       if (!inputs?.calls || !(inputs.input > 0)) return shell(h('p', { className: 'mgo-note' }, session ? t.inputsNoneSession : t.inputsNone));
       const costCalls = inputs.costCalls ?? 0;
-      const partial = new Set(inputs.partial ?? []);
-      const rows = INPUT_KEYS.filter((key) => inputs.tokens?.[key] > 0).map((key) => ({ key, tokens: inputs.tokens[key], share: inputs.tokens[key] / inputs.input, cost: costCalls ? inputs.cost?.[key] : undefined }))
+      const page = currency ?? 'USD';
+      const rows = INPUT_KEYS.filter((key) => inputs.tokens?.[key] > 0).map((key) => ({ key, tokens: inputs.tokens[key], share: inputs.tokens[key] / inputs.input, cost: inputs.cost?.[key] }))
         .sort((a, b) => b.tokens - a.tokens);
-      const shares = shareTexts(rows.map((row) => row.tokens));
+      const shares = shareView(rows.map((row) => row.tokens));
       const tokens = tokenTexts(rows.map((row) => row.tokens), inputs.input);
-      const priced = rows.filter((row) => row.cost !== undefined);
-      const amounts = moneyTexts(priced.map((row) => row.cost), currency);
-      const amountOf = new Map(priced.map((row, i) => [row.key, amounts.parts[i]]));
-      // One tip, for a largest class that is clearly the largest at the precision shown.
+      const totalUnits = Number.isSafeInteger(inputs.costUnits) ? inputs.costUnits : Math.round(rows.reduce((a, row) => a + (row.cost ?? 0), 0) * COST_UNITS);
+      const money = costCalls ? moneyView(rows.map((row) => row.cost ?? 0), totalUnits, page) : undefined;
+      const partly = costCalls > 0 && costCalls < inputs.calls;
+      // One tip, for a largest class that is the largest as shown: a tie in the shares shown gets none.
       const top = rows[0];
-      const tie = rows.length > 1 && Math.round(rows[1].share * 1000) >= Math.round(top.share * 1000);
+      const tie = rows.length > 1 && shares.units[1] >= shares.units[0];
       const tip = top && top.share >= TIP_SHARE && !tie ? t.inputTips[top.key] : undefined;
-      const amount = (row) => {
-        const text = amountOf.get(row.key);
-        if (text === undefined) return h('span', { className: 'mgo-amt' }, '—');
-        // A sliver reads "<$0.0001" on its own; ≥ marks a class whose money misses some of its calls.
-        return h('span', { className: 'mgo-amt', title: t.usageEst }, `${partial.has(row.key) ? '≥' : text.startsWith('<') ? '' : '≈'}${text}`);
-      };
+      const costNote = !costCalls ? (inputs.otherCurrency ? t.inputsNoCostCurrency(page) : t.inputsNoCost) : partly ? t.inputsCostPartly(inputs.calls, costCalls, page) : null;
       return shell(
-        h('p', { className: 'mgo-note mgo-inputs-total' }, t.inputsTotal(tokens.total), costCalls ? ` · ${partial.size ? '≥' : '≈'}${amounts.total}` : null),
+        costNote ? h('p', { className: 'mgo-note mgo-inputs-cover' }, costNote) : null,
+        h('p', { className: 'mgo-note mgo-inputs-total' }, t.inputsTotal(tokens.total), money ? ` · ${partly ? `${t.inputsSubtotal} ` : ''}${money.total}` : null),
         h('ul', { className: 'mgo-rules' }, rows.map((row, i) => h('li', { key: row.key, className: 'mgo-rule' },
           h('span', { className: 'mgo-part-mark', 'aria-hidden': true }, INPUT_MARKS[row.key]),
           h('div', { className: 'mgo-grow' },
-            h('div', { className: 'mgo-row' }, h('strong', { className: 'mgo-ellipsis', title: t.inputHints[row.key] }, t.inputNames[row.key]), h('span', { className: 'mgo-note' }, t.inputsTokens(tokens.parts[i]))),
+            h('div', { className: 'mgo-row' }, h('strong', { className: 'mgo-ellipsis', title: t.inputHints[row.key] }, t.inputNames[row.key]), h('span', { className: 'mgo-note', title: `${Math.round(row.tokens).toLocaleString()} token` }, t.inputsTokens(tokens.parts[i]))),
             // The true ratio; a sliver keeps a hairline so it is not lost.
             h('div', { className: 'mgo-share', role: 'presentation' }, h('span', { style: { width: `${row.share * 100}%`, minWidth: '1px' } }))),
-          h('div', { className: 'mgo-right' }, amount(row), h('div', { className: 'mgo-note' }, shares[i]))))),
+          h('div', { className: 'mgo-right' },
+            // A class none of whose calls has an input cost: no amount, not $0.
+            money && row.cost !== undefined ? h('span', { className: 'mgo-amt', title: partly ? t.inputsSubtotal : t.usageEst }, money.parts[i]) : h('span', { className: 'mgo-amt' }, '—'),
+            h('div', { className: 'mgo-note', title: shares.exact[i] }, shares.parts[i]))))),
         tip ? h('p', { className: 'mgo-tip', role: 'note' }, h('span', { className: 'mgo-tip-mark', 'aria-hidden': true }, '↓'), h('span', null, tip)) : null,
-        costCalls < inputs.calls ? h('p', { className: 'mgo-note' }, costCalls ? t.inputsCostPartly(costCalls, inputs.calls - costCalls) : t.inputsNoCost) : null,
-        h('p', { className: 'mgo-note' }, inputs.cacheRead > 0 ? t.inputsCache(percent(inputs.cacheRead / inputs.input)) : t.inputsCacheNone),
+        h('p', { className: 'mgo-note' }, inputs.cacheRead > 0 ? t.inputsCache(fraction(inputs.cacheRead / inputs.input)) : t.inputsCacheNone),
         h('p', { className: 'mgo-note' }, inputs.uncovered ? t.inputsPartly(inputs.calls, inputs.uncovered, localDay(inputs.since)) : t.inputsCovered(inputs.calls, localDay(inputs.since))),
         h('p', { className: 'mgo-note' }, t.inputsMethod));
     }
@@ -3159,14 +3183,14 @@ window.__ModuleLoader__.load({
       const phases = timing?.phases;
       if (!phases?.calls || !(phases.total > 0)) return null;
       const keys = ['wait', 'reasoning', 'text', 'toolArgs', 'other'];
-      const shares = shareTexts(keys.map((key) => phases[key]));
+      const shares = shareView(keys.map((key) => phases[key]));
       // Thinking tokens over the same calls as the bar (older hosts sent them beside it).
       const reasoned = phases.reasoningTokens ?? timing.reasoningTokens;
       return h('div', { key: 'phases', className: 'mgo-stack' },
         h('h4', { className: 'mgo-label' }, t.phasesTitle),
-        h('div', { className: 'mgo-phase-bar', role: 'img', 'aria-label': keys.map((key, i) => `${t.phaseNames[key]} ${shares[i]}`).join(', ') },
+        h('div', { className: 'mgo-phase-bar', role: 'img', 'aria-label': keys.map((key, i) => `${t.phaseNames[key]} ${shares.parts[i]}`).join(', ') },
           keys.filter((key) => phases[key] > 0).map((key) => h('span', { key, className: `mgo-ph-${key}`, style: { width: `${(phases[key] / phases.total) * 100}%` } }))),
-        h('div', { className: 'mgo-legend' }, keys.map((key, i) => h('span', { key, className: 'mgo-legend-item' }, h('span', { className: `mgo-swatch mgo-ph-${key}`, 'aria-hidden': true }), t.phaseNames[key], ' ', h('strong', null, shares[i])))),
+        h('div', { className: 'mgo-legend' }, keys.map((key, i) => h('span', { key, className: 'mgo-legend-item', title: shares.exact[i] }, h('span', { className: `mgo-swatch mgo-ph-${key}`, 'aria-hidden': true }), t.phaseNames[key], ' ', h('strong', null, shares.parts[i])))),
         h('p', { className: 'mgo-note' }, t.phasesNote(phases.calls)),
         reasoned?.calls ? h('p', { className: 'mgo-note' }, t.phasesReasoning(reasoned.calls, shortTokens(reasoned.tokens))) : null);
     }

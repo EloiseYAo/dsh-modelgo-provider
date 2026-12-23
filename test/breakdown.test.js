@@ -47,7 +47,8 @@ test('what the plugin does not recognise is still counted: an unknown kind is in
     ],
   });
   assert.ok(parts.ij >= 40);
-  assert.ok(parts.un >= 20 + 10, 'an unknown block and an unknown role');
+  // An unknown block weighs its framing (its fields are not walked); an unknown role its text.
+  assert.ok(parts.un >= 4 + 10, 'an unknown block and an unknown role');
   assert.ok(parts.td > 0, 'a tool-removal belongs to the tool declarations');
   assert.ok(parts.um <= 4, 'no text of the user\'s own, only the message framing');
 });

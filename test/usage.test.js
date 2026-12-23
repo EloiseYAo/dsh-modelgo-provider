@@ -597,11 +597,11 @@ test('where the input went: each class\'s estimate spreads the call\'s real inpu
   assert.equal(b.since, t);
   assert.equal(b.input, 4000 + 1000);
   assert.deepEqual(b.tokens, { tr: 3000, sp: 1000, td: 500, um: 500 });
-  // The stored $1.3, spread 3:1; the call without one adds no cost and marks its classes partial.
+  // The stored $1.3 is the total, in fixed point; spread 3:1 as weights. The call without one adds no cost.
   assert.ok(Math.abs(b.cost.tr - 0.975) < 1e-12 && Math.abs(b.cost.sp - 0.325) < 1e-12);
   assert.equal(b.cost.td, undefined);
   assert.equal(b.costCalls, 1);
-  assert.deepEqual(b.partial, ['td', 'um']);
+  assert.equal(b.costUnits, 130_000_000);
   assert.equal(b.cacheRead, 3000);
   // Every allocated token adds up to the real input.
   assert.equal(Object.values(b.tokens).reduce((x, y) => x + y, 0), b.input);

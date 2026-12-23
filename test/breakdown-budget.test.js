@@ -11,9 +11,8 @@ test('a count that fails anywhere gives no breakdown at all, never a part of one
   const loop = {}; loop.self = loop;
   const cases = {
     'a tool list with a cycle': { tools: [loop], system: 'a' },
-    'an unknown block with a cycle': { messages: [user([{ type: 'unknown', loop }])] },
     'a BigInt in a tool schema': { tools: [{ name: 'demo', parameters: { a: 1n } }], system: 'a' },
-    'a getter that throws in a block': { messages: [user([text('x'), { type: 'odd', get data() { throw new Error('no'); } }])] },
+    'a getter that throws in a block': { messages: [user([text('x'), { type: 'text', get text() { throw new Error('no'); } }])] },
     'a getter that throws in a tool': { tools: [{ name: 'x', get parameters() { throw new Error('no'); } }], system: 'a' },
     'content that is a string, not blocks': { messages: [user('abc'.repeat(5000))], system: 'a' },
     'a message that is not an object': { messages: [null, user([text('x')])] },
@@ -94,7 +93,7 @@ test('the card\'s money is the input cost stored with each call in the page\'s c
   const mixed = inputs([row(), row({ c: undefined, cur: undefined, ic: undefined, b: { um: 1 } }), row({ ic: undefined, b: { um: 1 } })]);
   assert.equal(mixed.costCalls, 1);
   assert.deepEqual(mixed.cost, { tr: 1 });
-  assert.deepEqual(mixed.partial.sort(), ['um']);
+  assert.equal(mixed.costUnits, 100_000_000, 'only the stored cost, in fixed point');
   // An input cost above the call's cost, or not a number, is not believed.
   assert.equal(inputs([row({ ic: 2 })]).costCalls, 0);
   assert.equal(inputs([row({ ic: 'x' })]).costCalls, 0);

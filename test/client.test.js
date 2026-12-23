@@ -2445,7 +2445,7 @@ test('the input card adds only input costs stored with the calls, says how many,
   // A call in another currency and one without a stored estimate: their tokens count, their money does not.
   const box = await cardOf([cardRow(), cardRow({ m: 'other', cur: 'CNY', c: 7, ic: 7, b: { um: 1 } }), cardRow({ c: undefined, cur: undefined, ic: undefined, cr: 9_000_000, b: { um: 1 } })]);
   const text = textOf(box);
-  assert.match(text, /金额按其中 1 次调用计/);
+  assert.match(text, /3 次调用有构成，其中 1 次有 USD 输入费用/);
   assert.doesNotMatch(text, /≈\$0(?![.\d])|\$0\.0000/);
   assert.doesNotMatch(text, /缓存帮你省下/, 'no cache amount on this card');
   assert.match(text, /读自缓存/, 'the hit rate stays');
@@ -2495,4 +2495,52 @@ test('the time bar\'s legend adds up to 100%, and its thinking tokens are of the
 test('the tip box keeps its own spacing and colours against the page\'s resets', () => {
   const css = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
   assert.match(css, /\.mgo-page \.mgo-tip|\.mgo-box \.mgo-tip|p\.mgo-tip/, 'a rule specific enough to win over the resets');
+});
+
+// Review round 2 of the input card.
+const card2 = async (rows, lang = 'zh') => textOf(await cardOf(rows, lang));
+
+test('round 2: the input card\'s money total is fixed by the stored costs, not by how they split', async () => {
+  for (const [ic, want] of [[1.015, /≈\$1\.02/], [0.00015, /≈\$0\.0002/]]) {
+    const totals = [];
+    for (const b of [{ tr: 1 }, { tr: 7, um: 11 }, { tr: 1, um: 5 }]) {
+      const text = await card2([cardRow({ i: 812_000, c: ic, ic, b })]);
+      totals.push(text.match(/合计[^ ]* ≈[^ ]+ token · ([^ ]+)/)?.[1]);
+    }
+    assert.equal(new Set(totals).size, 1, `${ic}: ${totals}`);
+    assert.match(totals[0], want);
+  }
+});
+
+test('round 2: a card with money for only some calls says so up front, with a known subtotal and no inequality signs', async () => {
+  const falseBound = await card2([cardRow({ i: 1_006_000, c: 1.006, ic: 1.006 }), cardRow({ i: 1000, c: 0.001, ic: undefined })]);
+  assert.doesNotMatch(falseBound, /[≥≤]/);
+  assert.match(falseBound, /2 次调用有构成，其中 1 次有 USD 输入费用/);
+  assert.match(falseBound, /已知小计 ≈\$1\.01/);
+  const tiny = await card2([cardRow({ i: 9, c: 0.000129, ic: 0.000009, b: { um: 1 } }), cardRow({ i: 30, c: undefined, cur: undefined, ic: undefined, b: { um: 1 } })]);
+  assert.doesNotMatch(tiny, /[≥≤]|≈</);
+  assert.match(tiny, /<\$0\.0001/);
+  const zero = await card2([cardRow({ i: 9000, c: 0, ic: 0, b: { um: 1 } })]);
+  assert.doesNotMatch(zero, /<|0\.0000/);
+  assert.match(zero, /合计 ≈9,000 token · \$0/);
+  const euro = await card2([cardRow({ cur: 'EUR', b: { um: 1 } })]);
+  assert.match(euro, /没有 USD 的输入费用/);
+  assert.doesNotMatch(euro, /没有调用当时记下/);
+  const en = await card2([cardRow({ i: 1_006_000, c: 1.006, ic: 1.006 }), cardRow({ i: 1000, c: 0.001, ic: undefined })], 'en');
+  assert.match(en, /2 calls have a breakdown; 1 of them has an input cost in USD/);
+  assert.match(en, /known subtotal/i);
+  // The method says how a missing cache-write price is estimated.
+  assert.match(zero, /没有缓存写入价的模型按输入价估/);
+});
+
+test('round 2: the largest class and ties are judged as shown, and a sliver shows its allocated share', async () => {
+  const tie = await card2([cardRow({ i: 100_000, b: { tr: 30051, um: 30049, sk: 15060, td: 15060, sp: 9780 } })]);
+  assert.doesNotMatch(tie, /占得最多/);
+  const sliver = await cardOf([cardRow({ i: 999_999, cr: 1, b: { tr: 999_999, td: 1 } })]);
+  const text = textOf(sliver);
+  const rules = ruleTexts(sliver).join(' | ');
+  assert.doesNotMatch(rules, /<0\.1%/);
+  assert.match(rules, /100% \| .* 0%$/);
+  assert.match(text, /读自缓存/);
+  assert.doesNotMatch(text, /有 0\.0% 读自缓存/, 'a real hit is not shown as none');
 });

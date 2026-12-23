@@ -924,3 +924,57 @@ test('a call keeps its input cost in its own currency, and the card adds only th
     assert.equal(value.inputs.cost.um, 0.06875, op);
   }
 }));
+
+test('round 2: a failure whose details cannot be read is still a failure, and a large attachment or block list does not hold up the end of the stream', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await plugin.call('pricing');
+  const { inner } = await plugin.adapter.bind('modelgo');
+  const delta = { type: 'text-delta', index: 0, text: 'x' };
+  const usage = { type: 'usage', usage: { inputTokens: 20, outputTokens: 2 } };
+  const run = async (chunks, extra = {}, fail) => {
+    inner.stream = async function* () { for (const chunk of chunks) yield chunk; if (fail) throw fail; };
+    let last, caught;
+    try { for await (const chunk of plugin.adapter.stream({ provider: 'modelgo', model: 'gpt-5', sessionId: 's', signal, messages: [{ role: 'user', content: [{ type: 'text', text: 'q' }] }], ...extra })) { void chunk; last = performance.now(); } } catch (error) { caught = error; }
+    return { end: performance.now() - last, caught };
+  };
+  const unreadable = { type: 'finish', reason: { kind: 'error', get failure() { throw new Error('no'); } } };
+  await run([delta, usage, unreadable]);
+  const failure = new Error('upstream');
+  Object.defineProperty(failure, 'code', { get() { throw new Error('no code'); } });
+  const { caught } = await run([delta, usage], {}, failure);
+  assert.equal(caught, failure, 'the caller gets the error the stream threw');
+  for (const extra of [
+    { messages: [{ role: 'tool', content: [{ type: 'file', attachment: { name: 'a', data: new Uint8Array(1024 * 1024) } }] }] },
+    { messages: [{ role: 'assistant', content: new Array(8_000_000) }] },
+  ]) {
+    const { end } = await run([delta, usage, { type: 'finish', reason: { kind: 'stop' } }], extra);
+    assert.ok(end < 5, `end held ${end} ms`);
+  }
+  await written(4);
+  const rows = fs.readFileSync(usageFile(), 'utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
+  assert.equal(rows[0].x, 'error', 'unreadable failure details');
+  assert.equal(rows[1].x, 'error', 'a thrown error with an unreadable code');
+  assert.ok(rows[2].b.tr > 0, 'a file attachment counts as its name and handle; its bytes are never walked');
+  assert.equal(rows[3].b, undefined, 'eight million block slots: over budget');
+}));
+
+test('round 2: a call that read from a cache with no cache-read price keeps no input cost; an assumed cache-write price keeps one', withMock({ catalog: (() => {
+  const c = structuredClone(CATALOG);
+  const claude = c[1];
+  return [...c, { ...claude, model_id: 'missing-read', pricing: { ...claude.pricing, cache_read_per_1m: undefined } }, { ...claude, model_id: 'missing-write', cache_write_5m_per_1m: undefined }];
+})(), models: ['gpt-5', 'claude-sonnet-5', 'missing-read', 'missing-write'] }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await plugin.call('pricing');
+  const { inner } = await plugin.adapter.bind('modelgo');
+  const send = async (model, u) => {
+    inner.stream = async function* () { yield { type: 'text-delta', index: 0, text: 'a' }; yield { type: 'usage', usage: u }; yield { type: 'finish', reason: { kind: 'stop' } }; };
+    for await (const chunk of plugin.adapter.stream({ provider: 'modelgo', model, sessionId: 's', signal, messages: [{ role: 'user', content: [{ type: 'text', text: 'q' }] }] })) void chunk;
+  };
+  await send('missing-read', { inputTokens: 0, cacheReadTokens: 123_456, outputTokens: 23 });
+  await send('missing-write', { inputTokens: 0, cacheWriteTokens: 65_432, outputTokens: 3 });
+  await written(2);
+  const [read, write] = fs.readFileSync(usageFile(), 'utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
+  assert.ok(Number.isFinite(read.c), 'the estimate itself is as before');
+  assert.equal(read.ic, undefined);
+  assert.equal(write.ic, 0.196296);
+}));
