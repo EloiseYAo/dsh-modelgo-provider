@@ -385,3 +385,21 @@ test('a catalog_overstated or catalog_verified of the wrong type makes the file 
     assert.equal(loadOfficial(file).broken, true, name);
   }
 });
+
+test('a call is compared at the band it actually hit: an open-ended first band does not hide a higher one, a recorded higher band stays out, and an unknown service tier shows no discount', () => {
+  const official = { input: 5, output: 25 };
+  const row = { i: 1_000_000, o: 0, cr: 0, cw: 0 };
+  // The first band has no max; the second starts at 100K: a million-token prompt hits the second.
+  const open = { currency: 'USD', input: 4, output: 20, cacheRead: 0.4, cacheWrite: 4, tiers: [{ min: 0, input: 4, output: 20, cacheRead: 0.4, cacheWrite: 4 }, { min: 100_000, input: 4.5, output: 20, cacheRead: 0.45, cacheWrite: 4.5, label: 'higher' }] };
+  assert.equal(officialCallCost(open, official, row), undefined);
+  assert.equal(officialCallCost(open, official, { ...row, i: 50_000 }), 0.25, 'under 100K: the first band, compared');
+  // The call was recorded at a higher band; the catalog is flat now: still not compared.
+  const flat = { currency: 'USD', input: 4, output: 20, cacheRead: 0.4, cacheWrite: 4 };
+  assert.equal(officialCallCost(flat, official, { ...row, tier: 'higher' }), undefined);
+  assert.equal(officialCallCost(flat, official, row), 5);
+  // A service-tier matrix whose head is the cheapest tier: which tier a call used is not known.
+  const unknown = { ...flat, lowestTier: true };
+  assert.equal(officialCallCost(unknown, official, row), undefined);
+  assert.equal(discountFor(unknown, official, { currency: 'USD' }), undefined, 'no definite discount either');
+  assert.ok(discountFor(flat, official, { currency: 'USD' }));
+});
