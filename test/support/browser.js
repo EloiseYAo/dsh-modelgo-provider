@@ -89,7 +89,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
       },
     },
     remote: {
-      credentials: { status: async () => ({ ok: true, value: {} }) },
+      credentials: { status: async () => ({ ok: true, value: {} }), set: async () => ({ ok: true, value: {} }), unset: async () => ({ ok: true, value: {} }) },
       llm: { discoverModels: discover },
       // The host's Session calls, when a test gives them (`selectModel`).
       ...(session ? { session } : {}),

@@ -103,7 +103,7 @@ window.__ModuleLoader__.load({
     const familyOf = (id) => FAMILIES.find((family) => family.match.test(id.replace(/^.*\//, ''))) ?? OTHER;
 
     const ZH = {
-      ready: (n) => `已配置，可用 ${n} 个模型。`,
+      ready: (n) => (n === null ? '已配置。' : `已配置，可用 ${n} 个模型。`),
       checking: '正在读取模型列表…',
       missing: '粘贴 API 密钥后，模型会出现在模型选择器里。',
       label: 'API 密钥',
@@ -121,7 +121,7 @@ window.__ModuleLoader__.load({
       network: '无法连接 ModelGo，请检查网络后重试。',
       notSaved: (m) => `${m}密钥没有保存。`,
       storedBroken: (m) => `已保存的密钥无法读取模型列表：${m}`,
-      saved: (n) => `已保存，可用 ${n} 个模型。`,
+      saved: (n) => (n === null ? '已保存。' : `已保存，可用 ${n} 个模型。`),
       savedEmpty: '已保存，但这个密钥目前没有可用的对话模型。请在 ModelGo 控制台检查它的模型权限。',
       removed: '密钥已移除。',
       refused: 'DSH 拒绝了这次操作。',
@@ -166,13 +166,18 @@ window.__ModuleLoader__.load({
       filters: '筛选',
       filterAll: '全部',
       filterHidden: '已隐藏',
+      filterUnlisted: '未在广场展示',
+      unlistedTag: '未在模型广场展示',
+      unlistedNote: '这些模型未在模型广场展示，默认不列出。需要的话在这里打开，就会出现在选择器里。',
+      unlistedFound: (n) => `另有 ${n} 个匹配的模型未在模型广场展示。`,
+      unlistedLook: '查看',
       filterDiscount: '有折扣',
       sortDiscount: '按折扣排序',
       sortDiscountHint: '折扣从大到小排成一列，不分系列',
       priceAbout: '价格说明',
       pricedOf: (a, b) => `${a} / ${b} 个模型有价格`,
       priceRead: (when) => `读取于 ${when}`,
-      priceHiddenRead: (when) => `编程客户端专用模型的价格读取于 ${when}`,
+      priceHiddenRead: (when) => `未在模型广场展示的模型，价格读取于 ${when}`,
       peakChip: '高峰',
       peakChipRate: (rate) => `高峰 ×${rate}`,
       priceTieredHint: '按上下文长度分档计价，点开看各档价格',
@@ -530,7 +535,7 @@ window.__ModuleLoader__.load({
       priceTiered: '分档',
     };
     const EN = {
-      ready: (n) => `Configured — ${n} models available.`,
+      ready: (n) => (n === null ? 'Configured.' : `Configured — ${n} models available.`),
       checking: 'Reading the model list…',
       missing: 'Paste your API key and the models appear in the model picker.',
       label: 'API key',
@@ -548,7 +553,7 @@ window.__ModuleLoader__.load({
       network: 'Could not reach ModelGo. Check your network and try again.',
       notSaved: (m) => `${m} The key was not saved.`,
       storedBroken: (m) => `The saved key cannot read the model list: ${m}`,
-      saved: (n) => `Saved — ${n} models available.`,
+      saved: (n) => (n === null ? 'Saved.' : `Saved — ${n} models available.`),
       savedEmpty: 'Saved, but this key has no chat models available yet. Check its model permissions in the ModelGo console.',
       removed: 'Key removed.',
       refused: 'DSH refused this operation.',
@@ -593,13 +598,18 @@ window.__ModuleLoader__.load({
       filters: 'Filter',
       filterAll: 'All',
       filterHidden: 'Hidden',
+      filterUnlisted: 'Not in marketplace',
+      unlistedTag: 'Not shown in the model marketplace',
+      unlistedNote: 'The model marketplace does not show these models, so they are not listed by default. Turn one on here and it appears in the picker.',
+      unlistedFound: (n) => `${n} more matching model${n === 1 ? ' is' : 's are'} not shown in the model marketplace.`,
+      unlistedLook: 'View',
       filterDiscount: 'Discounted',
       sortDiscount: 'By discount',
       sortDiscountHint: 'Biggest discount first, in one list across the series',
       priceAbout: 'About prices',
       pricedOf: (a, b) => `${a} of ${b} models priced`,
       priceRead: (when) => `read ${when}`,
-      priceHiddenRead: (when) => `prices of the models kept for coding tools read ${when}`,
+      priceHiddenRead: (when) => `prices of models not shown in the model marketplace read ${when}`,
       peakChip: 'peak',
       peakChipRate: (rate) => `peak ×${rate}`,
       priceTieredHint: 'Priced by context length; open to see each band',
@@ -1462,9 +1472,11 @@ window.__ModuleLoader__.load({
         .mgo-group-all{display:none}
         .mgo-hero-head>.mgo-grow{flex-basis:100%}
         .mgo-item{position:relative;gap:4px 8px;padding:8px 60px 8px 19px}
-        .mgo-item-main{flex-basis:100%;flex-wrap:wrap}
+        .mgo-item>.mgo-item-main{flex-basis:100%;flex-wrap:wrap}
         .mgo-item-main .mgo-name{flex-basis:100%}
         .mgo-item .mgo-rename{order:1}
+        /* Over the end of the name's line, not on a line of its own that stays empty until the row is pointed at. */
+        @media (hover:hover){.mgo-item .mgo-rename{position:absolute;right:60px;top:9px}}
         .mgo-facts,.mgo-facts.go{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-left:36px}
         .mgo-facts>.mgo-vis:empty{display:none}
         .mgo-facts .mgo-pcell{flex-direction:row;align-items:baseline;gap:6px}
@@ -1858,9 +1870,10 @@ window.__ModuleLoader__.load({
     /**
      * The stored key as one place on screen sees it: whether there is one, whether
      * it still works, and replacing or removing it.
+     * @param options.call - the plugin's own calls, where the Host has them.
      * @param options.keyConfigured - what the Models page knows; left out elsewhere, where asking the Host answers it.
      */
-    function useKey({ remote, t, keyConfigured, mine = true, onChange }) {
+    function useKey({ remote, call, t, keyConfigured, mine = true, onChange }) {
       const [key, setKey] = useState('');
       const [busy, setBusy] = useState(false);
       // What was learned here since it opened; the Models page's own join catches up afterwards.
@@ -1881,13 +1894,22 @@ window.__ModuleLoader__.load({
         return { ok: true, count: Array.isArray(response.value) ? response.value.length : 0 };
       };
 
+      /**
+       * The list leaves out models the marketplace does not show, so with none in it the stored key may still have
+       * some: how many it can use at all, which is what "check its permissions" is about. `null` when that cannot be asked.
+       */
+      const usable = async (count) => {
+        if (count > 0) return count;
+        try { const all = (await call?.('usable'))?.count; return Number.isInteger(all) ? all : null; } catch { return null; }
+      };
+
       /** Read with the stored key: says whether it works and, where nobody told us, whether there is one. */
       const check = async () => {
         const mineNow = turn.current += 1;
         setCount(undefined);
         setProblem(undefined);
         let answer;
-        try { answer = await listModels(); } catch (error) { answer = { ok: false, message: error?.message }; }
+        try { answer = await listModels(); if (answer.ok) answer.count = await usable(answer.count); } catch (error) { answer = { ok: false, message: error?.message }; }
         if (mineNow !== turn.current) return;
         if (answer.ok) { setProbed(true); setCount(answer.count); return; }
         if (!told && /MISSING_CREDENTIAL|no key set/i.test(String(answer.message))) { setProbed(false); return; }
@@ -1917,9 +1939,10 @@ window.__ModuleLoader__.load({
           setKey('');
           setOverride(true);
           setProblem(undefined);
-          setCount(answer.count);
+          const count = await usable(answer.count);
+          setCount(count);
           onChange?.();
-          setResult(answer.count > 0 ? { kind: 'ok', text: t.saved(answer.count) } : { kind: 'warn', text: t.savedEmpty });
+          setResult(count !== 0 ? { kind: 'ok', text: t.saved(count) } : { kind: 'warn', text: t.savedEmpty });
           return true;
         } catch (error) {
           return refused(error?.message);
@@ -1993,7 +2016,8 @@ window.__ModuleLoader__.load({
     function ModelGoCard(props) {
       const t = strings();
       const mine = props.provider === undefined || props.provider.provider === ROUTE;
-      const k = useKey({ remote: props.modelgo.remote, t, keyConfigured: props.keyConfigured, mine, onChange: props.onKeyChange });
+      const connection = props.modelgo.connection?.();
+      const k = useKey({ remote: props.modelgo.remote, call: connection && caller(connection), t, keyConfigured: props.keyConfigured, mine, onChange: props.onKeyChange });
       if (!mine) return null;
 
       // One line of state at a time: the outcome of what was just done, else where things stand.
@@ -2032,12 +2056,20 @@ window.__ModuleLoader__.load({
     function useLoad(call, name, version, payloadOf, keep = false) {
       const [state, setState] = useState({ busy: true });
       const turn = useRef(0);
+      // Reads asked for, and the latest of them that has answered: one asked earlier that answers after it is older news.
+      const order = useRef({ asked: 0, answered: 0 }).current;
       const load = () => {
         const mine = turn.current += 1;
+        const nth = order.asked += 1;
         setState((was) => ({ ...was, busy: true, error: undefined }));
         // `payloadOf`, when given, says what this one read asks for (the price list's "read again").
         return call(name, payloadOf?.() ?? {}).then(
-          (value) => { if (mine === turn.current) setState({ busy: false, value, of: version, at: reads += 1 }); },
+          (value) => {
+            if (mine !== turn.current) return;
+            if (nth < order.answered) { setState((was) => ({ ...was, busy: false })); return; }
+            order.answered = nth;
+            setState({ busy: false, value, of: version, at: reads += 1 });
+          },
           (error) => { if (mine === turn.current) setState((was) => ({ busy: false, error, failed: true, of: version, at: reads += 1, ...(keep && was.value !== undefined ? { value: was.value } : {}) })); },
         );
       };
@@ -2045,7 +2077,12 @@ window.__ModuleLoader__.load({
       /** Reads again behind what is on screen; a failed read, or one `keep` objects to, changes nothing. */
       const refresh = (keep) => {
         const mine = turn.current;
-        return call(name).then((value) => { if (mine === turn.current && !keep()) setState({ busy: false, value, of: version, at: reads += 1 }); }, () => {});
+        const nth = order.asked += 1;
+        return call(name).then((value) => {
+          if (mine !== turn.current || nth < order.answered || keep()) return;
+          order.answered = nth;
+          setState({ busy: false, value, of: version, at: reads += 1 });
+        }, () => {});
       };
       return { ...state, load, refresh };
     }
@@ -2185,12 +2222,25 @@ window.__ModuleLoader__.load({
       showNew: from.showNew,
       reset: false,
     });
+    /** What a save says: only what was changed here since the last one, never the list as drawn (lib/panel.js saveModels). */
+    const noChanges = () => ({ reset: false, changes: {}, names: {}, showNew: undefined });
+    /** Notes in `changed` how `next` differs from `was`. */
+    const noteChanges = (changed, was, next) => {
+      for (const id of new Set([...was.shown, ...next.shown])) if (was.shown.has(id) !== next.shown.has(id)) changed.changes[id] = next.shown.has(id);
+      for (const id of new Set([...Object.keys(was.names), ...Object.keys(next.names)])) if ((was.names[id] ?? '') !== (next.names[id] ?? '')) changed.names[id] = next.names[id] ?? '';
+      if (was.showNew !== next.showNew) changed.showNew = next.showNew;
+    };
+    const saveOf = ({ reset, changes, names, showNew }) => ({
+      ...(reset ? { reset } : {}), ...(Object.keys(changes).length ? { changes } : {}), ...(Object.keys(names).length ? { names } : {}), ...(showNew === undefined ? {} : { showNew }),
+    });
+    /** Whether a model is left out of the ordinary list: only the marketplace keeps it off, and it was not turned on here. */
+    const isAside = (m, shown) => m.heldBack === true && !shown.has(m.id);
 
     /**
      * The stored choice and what is on screen, which every change stores at once.
      * Held by the page, so it outlives a tab. Writes go one at a time and each
-     * carries the whole choice as it stands, so quick changes in a row all arrive
-     * and the last one wins; a failed write puts back what is stored.
+     * carries every change made since the one before, so quick changes in a row all
+     * arrive and the last one wins; a failed write puts back what is stored.
      */
     function useModels(t, call, version) {
       const state = useLoad(call, 'models', version);
@@ -2198,7 +2248,7 @@ window.__ModuleLoader__.load({
       const [message, setMessage] = useState(undefined);
       const data = state.value;
       // `wanted` counts changes; `done` the ones stored or given up. Refs, because handlers can fire before a render.
-      const ref = useRef({ wanted: 0, done: 0, intent: undefined, stored: undefined, queue: Promise.resolve() }).current;
+      const ref = useRef({ wanted: 0, done: 0, intent: undefined, stored: undefined, changed: noChanges(), queue: Promise.resolve() }).current;
       const held = () => ref.wanted !== ref.done;
       // What the Host reads back replaces the screen only while nothing is on its way.
       useEffect(() => { if (data && !held()) { ref.stored = ref.intent = draftOf(data); setDraft(ref.intent); } }, [data]);
@@ -2206,11 +2256,15 @@ window.__ModuleLoader__.load({
       const store = () => {
         ref.queue = ref.queue.then(async () => {
           if (!held()) return;
-          const [mine, body] = [ref.wanted, ref.intent];
+          const [mine, body, payload] = [ref.wanted, ref.intent, saveOf(ref.changed)];
+          ref.changed = noChanges();
+          // A button that changed nothing (all of them were on already).
+          if (!Object.keys(payload).length) { ref.done = mine; return; }
           try {
-            await call('saveModels', body.reset ? { reset: true } : { shown: [...body.shown], names: body.names, showNew: body.showNew });
+            await call('saveModels', payload);
           } catch (error) {
             ref.done = ref.wanted;
+            ref.changed = noChanges();
             ref.intent = ref.stored;
             setDraft(ref.stored);
             setMessage({ kind: 'bad', text: t.saveFailed(describe(t, error)) });
@@ -2229,7 +2283,10 @@ window.__ModuleLoader__.load({
         locked: !data?.writable,
         /** `change` is the fields to change, or makes them from the choice as it stands. `local` waits for `commit`. */
         edit: (change, local = false) => {
-          ref.intent = { ...ref.intent, reset: false, ...(typeof change === 'function' ? change(ref.intent) : change) };
+          const was = ref.intent;
+          ref.intent = { ...was, reset: false, ...(typeof change === 'function' ? change(was) : change) };
+          // "Restore defaults" drops what was changed before it; what is changed after it goes on top.
+          if (ref.intent.reset) ref.changed = { ...noChanges(), reset: true }; else noteChanges(ref.changed, was, ref.intent);
           setDraft(ref.intent);
           setMessage(undefined);
           ref.wanted += 1;
@@ -2354,6 +2411,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'mgo-context', title: t.context(tokens(m.contextWindow)) }, tokens(m.contextWindow)),
           start ? h('button', { type: 'button', className: 'mgo-btn mgo-go', 'aria-label': t.startWithLabel(m.id), onClick: () => onStart(m.id) }, t.startWith) : null,
           h('input', { id: switchId, type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.modelSwitch(m.id), checked: shown, disabled: locked, onChange: toggle })),
+        m.unlisted ? h('p', { className: 'mgo-item-sub mgo-unlisted' }, h('span', null, t.unlistedTag)) : null,
         rule ? h('p', { className: 'mgo-item-sub' },
           h('span', null, rule),
           // During a peak window, what a call costs right now, as the price tab said it.
@@ -2545,8 +2603,14 @@ window.__ModuleLoader__.load({
         discount: (m) => Boolean(discountOf(m)),
         // A model turned on here stays in sight until the filter is picked again.
         hidden: (m) => hiddenAt?.has(m.id) || !draft.shown.has(m.id),
+        unlisted: (m) => m.unlisted,
       }[filter];
-      const found = data.models.filter((m) => passes(m) && words.every((w) => `${m.id} ${draft.names[m.id] || m.defaultName} ${familyOf(m.id).names.join(' ')}`.toLowerCase().includes(w)));
+      // Models off only because the marketplace does not show them have their own filter; every other view goes without them.
+      const usual = data.models.filter((m) => !isAside(m, draft.shown));
+      const anyUnlisted = data.models.some((m) => m.unlisted);
+      const matches = (m) => words.every((w) => `${m.id} ${draft.names[m.id] || m.defaultName} ${familyOf(m.id).names.join(' ')}`.toLowerCase().includes(w));
+      const found = (filter === 'unlisted' ? data.models : usual).filter((m) => passes(m) && matches(m));
+      const elsewhere = filter === 'all' && (words.length || !usual.length) ? data.models.filter((m) => isAside(m, draft.shown) && matches(m)).length : 0;
       const groups = [...FAMILIES, OTHER].map((family) => {
         const mine = found.filter((m) => familyOf(m.id) === family);
         return { family, models: [...mine.filter((m) => m.recommended), ...mine.filter((m) => !m.recommended)] };
@@ -2560,7 +2624,7 @@ window.__ModuleLoader__.load({
         return { shown };
       });
       const look = (set) => (value) => { set(value); setFolded({}); };
-      const pill = (value, label) => h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': filter === value, onClick: () => { setHiddenAt(new Set(data.models.filter((m) => !draft.shown.has(m.id)).map((m) => m.id))); look(setFilter)(value); } }, label);
+      const pill = (value, label) => h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': filter === value, onClick: () => { setHiddenAt(new Set(data.models.filter((m) => !draft.shown.has(m.id) && !isAside(m, draft.shown)).map((m) => m.id))); look(setFilter)(value); } }, label);
       const bulk = (label, onClick, more = {}) => h('button', { type: 'button', className: 'mgo-btn quiet', disabled: locked || !found.length, onClick, ...more }, label);
 
       const group = ({ family, models: mine }) => {
@@ -2600,20 +2664,24 @@ window.__ModuleLoader__.load({
             anyNew || filter === 'fresh' ? pill('fresh', t.filterFresh) : null,
             pill('vision', t.vision),
             anyDiscount ? pill('discount', t.filterDiscount) : null,
-            pill('hidden', t.filterHidden)),
+            pill('hidden', t.filterHidden),
+            anyUnlisted || filter === 'unlisted' ? pill('unlisted', t.filterUnlisted) : null),
           anyDiscount ? h('button', { type: 'button', className: 'mgo-pill mgo-sort', 'aria-pressed': byDiscount, title: t.sortDiscountHint, onClick: () => setByDiscount(!byDiscount) },
             glyph(14, 'M5 3v10M2.5 10.5 5 13l2.5-2.5M9 4h5M9 7.5h3.5M9 11h2'), t.sortDiscount) : null),
         h('div', { key: 'bulk', className: 'mgo-row' },
-          h('span', { className: 'mgo-count mgo-grow', role: 'status' }, t.modelsCount(draft.shown.size, data.models.length)),
+          h('span', { className: 'mgo-count mgo-grow', role: 'status' }, t.modelsCount(draft.shown.size, usual.length)),
           bulk(t.tickAll, () => tick(() => true)),
           bulk(t.tickNone, () => tick(() => false)),
           data.models.some((m) => m.recommended) ? bulk(t.tickRecommended, () => tick((m) => m.recommended), { disabled: locked || !found.some((m) => m.recommended), title: t.recommendedHint }) : null,
-          data.untouched ? null : bulk(t.reset, () => edit({ shown: new Set(data.models.map((m) => m.id)), names: {}, showNew: true, reset: !data.untouched }), { disabled: locked })),
+          data.untouched ? null : bulk(t.reset, () => edit({ shown: new Set(data.models.filter((m) => m.byDefault !== false).map((m) => m.id)), names: {}, showNew: true, reset: !data.untouched }), { disabled: locked })),
         message ? h('p', { key: 'failed', className: 'mgo-notice bad mgo-save-failed', role: 'alert' }, message.text) : null,
-        draft.shown.size ? null : h('p', { key: 'none-shown', className: 'mgo-notice warn', role: 'status' }, t.allHidden),
+        draft.shown.size || !usual.length ? null : h('p', { key: 'none-shown', className: 'mgo-notice warn', role: 'status' }, t.allHidden),
         imagesLine,
+        filter === 'unlisted' ? h('p', { key: 'unlisted-note', className: 'mgo-note' }, t.unlistedNote) : null,
         failed ? h('p', { key: 'start-failed', className: 'mgo-msg bad', role: 'alert' }, t.startFailed(failed)) : null,
         flat ?? (groups.length ? h('div', { key: 'groups', className: 'mgo-groups' }, groups.map(group)) : imagesLine ? null : h('p', { key: 'none', className: 'mgo-empty', role: 'status' }, t.none)),
+        elsewhere ? h('p', { key: 'unlisted-found', className: 'mgo-row mgo-note', role: 'status' }, h('span', null, t.unlistedFound(elsewhere)),
+          h('button', { type: 'button', className: 'mgo-btn quiet', onClick: () => look(setFilter)('unlisted') }, t.unlistedLook)) : null,
         // With a list in the config file, what the site adds never arrives here by itself.
         data.pinned ? null : h('fieldset', { key: 'new', className: 'mgo-choices' },
           h('legend', null, t.newModels), h('div', { className: 'mgo-cards' }, choice(true, t.newShow, t.newShowHint), choice(false, t.newHide, t.newHideHint))),
@@ -2972,8 +3040,8 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-stats' },
           h(KeyStat, { t, k, account }),
           setup ? null : stat(t.connection, h('span', { className: `mgo-dot ${tone}` }), word),
-          setup ? null : data ? stat(t.shownLabel, String(data.models.filter((m) => m.shown).length), h('small', null, t.shownOf(data.models.length)))
-            : k.count === undefined ? null : stat(t.available, String(k.count)),
+          setup ? null : data ? stat(t.shownLabel, String(data.models.filter((m) => m.shown).length), h('small', null, t.shownOf(data.models.filter((m) => !m.heldBack).length)))
+            : k.count === undefined || k.count === null ? null : stat(t.available, String(k.count)),
           !setup && image.data?.available ? stat(h('span', { id: 'mgo-image-short' }, t.imageShort), image.enabled ? t.imageStateOn : t.imageStateOff,
             h(ImageSwitch, { t, image, feeId: 'mgo-image-short', onToggle: (on) => { if (on) onImageOn(); } })) : null));
     }
@@ -2990,7 +3058,7 @@ window.__ModuleLoader__.load({
       const [focus, setFocus] = useState(undefined);
       const connection = modelgo.connection();
       const call = connection && caller(connection);
-      const k = useKey({ remote: modelgo.remote, t, onChange: () => setVersion((n) => n + 1) });
+      const k = useKey({ remote: modelgo.remote, call, t, onChange: () => setVersion((n) => n + 1) });
       const glass = useRefraction();
       const models = useModels(t, call, version);
       const image = useImage(t, call, version);
@@ -3012,13 +3080,34 @@ window.__ModuleLoader__.load({
       // the prices from the Host's held table. Once for each pair, so two answers that never agree do not go round.
       const tried = useRef(undefined);
       const settled = !pricesState.busy && !models.state.busy;
+      const pair = `${listStamp} ${priceStamp}`;
+      // Which models are off by default can change behind the list on screen: the catalog was read again, or its second list
+      // came in later. The list and the prices each say how it was for them (`marks`). Where they differ the list is read
+      // again, whichever arrived last: that does not tell which was worked out first. Once for each two that differ and
+      // each price answer, so it ends. While the lists themselves differ, after the prices were asked for again (below).
+      const marks = pricesState.failed ? undefined : pricesState.value?.marks;
+      const listMarks = models.data?.marks;
+      const matched = useRef(undefined);
+      useEffect(() => {
+        if (!settled || !marks || listMarks === undefined || listMarks === marks.version || (apart && tried.current !== pair)) return;
+        const two = `${pricesState.at} ${listMarks} ${marks.version}`;
+        if (matched.current === two) return;
+        matched.current = two;
+        void models.refresh();
+      }, [settled, apart, pair, listMarks, marks?.version, pricesState.at]);
       useEffect(() => {
         if (!apart) { if (pricesOk && models.data) tried.current = undefined; return; }
-        const pair = `${listStamp} ${priceStamp}`;
         if (!settled || tried.current === pair) return;
         tried.current = pair;
         if (models.state.at > pricesState.at) setPriceVersion((n) => n + 1); else void models.refresh();
       }, [apart, settled, listStamp, priceStamp]);
+      // A catalog read still on its way when the prices were answered: told when it ends, they are asked for again from the Host's table.
+      useEffect(() => {
+        if (!call || pricesState.busy || !marks?.pending) return undefined;
+        let left = false;
+        call('catalogRest').then(() => { if (!left) setPriceVersion((n) => n + 1); }, () => {});
+        return () => { left = true; };
+      }, [pricesState.busy, pricesState.at]);
       const prices = { ...pricesState, byUse: pricesOk && !apart ? pricesState.value.byUse : undefined, reload: () => { freshPrices.current = true; setPriceVersion((n) => n + 1); } };
       const account = useLoad(call, 'account', version);
       const setup = k.known && !k.configured;
@@ -3040,7 +3129,7 @@ window.__ModuleLoader__.load({
       // A DSH without a tool registry has nothing to switch on.
       const tabs = [
         setup ? ['setup', t.tabSetup, () => h(SetupPanel, { t, k })] : null,
-        ['usage', t.tabUsage, () => h(UsageBoard, { t, call, newSession: hostNav.newSession() })],
+        ['usage', t.tabUsage, () => h(UsageBoard, { t, call, newSession: hostNav.newSession(), onCleared: () => void models.refresh() })],
         ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices, fresh: freshValue, call, focus, onModel: showModel, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })],
         image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, prices: prices.value, fresh: freshValue })],
         ['check', t.tabCheck, () => [h(CheckPanel, { key: 'check', t, call, version, onDone: () => { void k.check(); void models.refresh(); } }), h(UpdateSettings, { key: 'updates', t, call, allowed: updateAllowed })]],
@@ -3315,7 +3404,7 @@ window.__ModuleLoader__.load({
         reasoned?.calls ? h('p', { className: 'mgo-note' }, t.phasesReasoning(reasoned.calls, shortTokens(reasoned.tokens))) : null);
     }
 
-    function UsageBoard({ t, call, newSession }) {
+    function UsageBoard({ t, call, newSession, onCleared }) {
       const [range, setRange] = useState('7d');
       const [span, setSpan] = useState({ from: localDay(daysBack(6)), to: localDay(Date.now()) });
       const [outside, setOutside] = useState(false);
@@ -3382,7 +3471,7 @@ window.__ModuleLoader__.load({
         clearFailed ? h('p', { className: 'mgo-msg bad', role: 'alert' }, t.usageClearFailed(clearFailed)) : null,
         data.kept ? h('div', { className: 'mgo-row' },
           confirming
-            ? [h('button', { key: 'yes', type: 'button', className: 'mgo-btn danger', onClick: () => { setConfirming(false); setClearFailed(undefined); void call('usageClear').then((value) => { if (value?.cleared === false && value.problem) { setClearFailed(value.problem.code); setVersion((n) => n + 1); return; } setCleared(true); setVersion((n) => n + 1); }, (error) => setClearFailed(String(error?.code ?? 'FAILED'))); } }, t.usageClearSure),
+            ? [h('button', { key: 'yes', type: 'button', className: 'mgo-btn danger', onClick: () => { setConfirming(false); setClearFailed(undefined); void call('usageClear').then((value) => { onCleared?.(); if (value?.cleared === false && value.problem) { setClearFailed(value.problem.code); setVersion((n) => n + 1); return; } setCleared(true); setVersion((n) => n + 1); }, (error) => setClearFailed(String(error?.code ?? 'FAILED'))); } }, t.usageClearSure),
               h('button', { key: 'no', type: 'button', className: 'mgo-btn', onClick: () => setConfirming(false) }, t.usageClearCancel)]
             : h('button', { type: 'button', className: 'mgo-btn danger', onClick: () => { setCleared(false); setConfirming(true); } }, t.usageClear)) : null);
 
@@ -4581,7 +4670,8 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('settings.models.provider-card', () => ctx.slots.register({
           name: 'settings.models.provider-card',
           key: NS,
-          inject: () => ({ modelgo: { remote: ctx.remote } }),
+          // The plugin's own calls, where the Host has them: for how many models a key can use at all.
+          inject: () => ({ modelgo: { remote: ctx.remote, connection: () => pageConnection } }),
         }, ModelGoCard));
         // Optional: the host's public Session calls, for the peak hint's one-click switch.
         // Read only through an inject; a host without them gets a hint that only informs.
