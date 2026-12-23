@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { imageBytesBudget, imageProfileFields, REQUEST_IMAGE_BUDGET_COUNT } from '../lib/image-limits.js';
 import { normalizeApiKey } from '../lib/util.js';
-import { acceptsSchemastery, npmSemver, outsideDsh, SCHEMASTERY, schemasteryOf } from '../scripts/check-dsh-range.mjs';
+import { acceptsSchemastery, globalRoot, npmSemver, outsideDsh, SCHEMASTERY, schemasteryOf } from '../scripts/check-dsh-range.mjs';
 
 const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const pkg = JSON.parse(read('package.json'));
@@ -88,4 +90,76 @@ test('the range check finds the Schemastery a DSH version uses, or says it canno
   assert.throws(() => schemasteryOf('0.3.0', { semver, root, view: registry({}) }), /names no/);
   assert.throws(() => schemasteryOf('0.3.0', { semver, root, view: registry(undefined) }), /names no/);
   assert.throws(() => schemasteryOf('0.3.0', { semver, root, view: registry({ [SCHEMASTERY]: '^9.0.0' }) }), /no published/);
+});
+
+const SCRIPT = fileURLToPath(new URL('../scripts/check-dsh-range.mjs', import.meta.url));
+const SECRET = 'https://user:marker@registry.internal/';
+
+/** Run the script with a stand-in for npm: `used` is the Schemastery the registry names, or none to fail the lookup. */
+function runCheck(t, args, { used, script = SCRIPT, root = globalRoot() } = {}) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'modelgo-npm-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(path.join(dir, 'npm'), `#!${process.execPath}
+const [command, , field] = process.argv.slice(2);
+const used = ${JSON.stringify(used ?? null)};
+if (command === 'root') console.log(${JSON.stringify(root)});
+else if (!used) { console.error('npm error ${SECRET}'); process.exit(1); }
+else console.log(JSON.stringify(field === 'versions' ? [used] : { ${JSON.stringify(SCHEMASTERY)}: used }));
+`, { mode: 0o755 });
+  return spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}` } });
+}
+
+// Versions that are never installed globally, so the stand-in is what answers.
+const INSIDE = '0.4.998';
+const OUTSIDE = '0.5.999';
+const posix = { skip: process.platform === 'win32' && 'the stand-in for npm is a shebang script' };
+
+test('the range check exits 0, 1 or 3, and --json prints only publishable fields', posix, (t) => {
+  const cases = [
+    [INSIDE, '3.20.1', 0],
+    [INSIDE, '4.0.0', 1],
+    [OUTSIDE, '3.20.1', 1],
+    [INSIDE, undefined, 3],
+    [OUTSIDE, undefined, 1], // known to be outside, whatever the lookup says
+  ];
+  for (const [dsh, used, exitCode] of cases) {
+    const label = `DSH ${dsh}, Schemastery ${used}`;
+    const plain = runCheck(t, [dsh], { used });
+    assert.equal(plain.status, exitCode, `${label}: ${plain.stderr}`);
+    assert.equal(plain.stdout.includes('NOT CHECKED'), !used, label);
+
+    const run = runCheck(t, [dsh, '--json'], { used });
+    assert.equal(run.status, exitCode, label);
+    const { [SCHEMASTERY]: peer, ...peers } = pkg.peerDependencies;
+    const declared = Object.fromEntries(Object.entries(peers).filter(([name]) => name.startsWith('@deepseek-ai/dsh-')));
+    assert.deepEqual(JSON.parse(run.stdout), {
+      dsh,
+      declared: { ...declared, 'engines.dsh': pkg.engines.dsh, [SCHEMASTERY]: peer },
+      dependency: { name: SCHEMASTERY, version: used ?? null, source: 'registry' },
+      exitCode,
+    }, label);
+    assert.equal(run.stderr, plain.stdout, 'the readable lines move to stderr');
+    if (!used) assert.ok(run.stderr.includes(SECRET) && !run.stdout.includes('marker'), 'the reason is only in the log');
+  }
+});
+
+test('a check that breaks, or is called wrongly, does not pass for "outside"', posix, (t) => {
+  const broken = runCheck(t, [INSIDE, '--json'], { used: '3.20.1', root: path.join(os.tmpdir(), 'modelgo-no-such-root') });
+  assert.deepEqual([broken.status, broken.stdout], [2, '']);
+  for (const args of [[], ['--json'], ['--jsno', INSIDE], [INSIDE, OUTSIDE]]) {
+    const run = runCheck(t, args, { used: '3.20.1' });
+    assert.deepEqual([run.status, run.stdout], [2, ''], args.join(' '));
+  }
+});
+
+test('the range check also runs when it is started through a symlink', posix, (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'modelgo-link-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  symlinkSync(SCRIPT, path.join(dir, 'check.mjs'));
+  symlinkSync(path.dirname(SCRIPT), path.join(dir, 'scripts'));
+  for (const script of [path.join(dir, 'check.mjs'), path.join(dir, 'scripts', 'check-dsh-range.mjs')]) {
+    const run = runCheck(t, [OUTSIDE], { used: '3.20.1', script });
+    assert.equal(run.status, 1, script);
+    assert.match(run.stdout, /is outside engines\.dsh/);
+  }
 });

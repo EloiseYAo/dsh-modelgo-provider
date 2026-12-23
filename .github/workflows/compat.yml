@@ -60,39 +60,49 @@ jobs:
       - run: npm install --global pnpm "@deepseek-ai/dsh@$DSH"
       - run: dsh --version
       # Recorded here, enforced after the e2e run so both results are visible.
-      # Also fails when the Schemastery this DSH uses is refused, or could not be found out.
+      # code: 1 outside a declared range, 3 the Schemastery this DSH uses could not
+      # be found out, 2 no usable result. Why a lookup failed is only in this log.
       - name: Check the version against the declared ranges
         id: range
         continue-on-error: true
-        shell: bash # with pipefail, so the script's exit code counts
-        run: node scripts/check-dsh-range.mjs "$DSH" 2>&1 | tee "$RUNNER_TEMP/range.txt"
+        run: |
+          code=0
+          node scripts/check-dsh-range.mjs "$DSH" --json > "$RUNNER_TEMP/range.json" || code=$?
+          jq -e --argjson code "$code" '.exitCode == $code' "$RUNNER_TEMP/range.json" > /dev/null || code=2
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          exit "$code"
       - id: install
         run: npm run smoke:install
       - id: e2e
         run: npm run smoke:e2e
 
       # One open issue per title: a later run that fails the same way does not open another.
-      - name: Open a tracking issue when DSH is outside the declared range
-        if: always() && steps.range.outcome == 'failure'
+      # Issues are public, so the body is built from the fields of range.json, never from output.
+      - name: Open a tracking issue when the range check did not pass
+        if: always() && (steps.range.outputs.code == '1' || steps.range.outputs.code == '3')
         env:
           GH_TOKEN: ${{ github.token }}
-          TITLE: DSH ${{ matrix.dsh }} 超出插件声明的支持范围
-          SMOKE: 'smoke:install ${{ steps.install.outcome }}, smoke:e2e ${{ steps.e2e.outcome }}'
+          CODE: ${{ steps.range.outputs.code }}
         run: |
+          case "$CODE" in
+            1) export TITLE="DSH $DSH 超出插件声明的支持范围" ;;
+            3) export TITLE="DSH ${DSH}：没能核对依赖版本" ;;
+          esac
           if [ -z "$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json title --jq '.[] | select(.title == env.TITLE) | .title')" ]; then
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$(printf '%s\n\n%s\n\n%s\n\n%s' \
-              "The daily compat run tested DSH \`$DSH\` (dist-tags: $TAGS), which did not pass the check against the ranges declared in package.json:"$'\n\n```\n'"$(cat "$RUNNER_TEMP/range.txt")"$'\n```' \
-              "End-to-end result: $SMOKE." \
-              "Even if the plugin works on it, installs may be refused or warn about an unmet peer until the range is widened and a release is published." \
-              "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
+            jq -r '
+              "- DSH 版本：`\(.dsh)`",
+              "- 插件声明的范围：",
+              (.declared | to_entries | group_by(.value)[] | "  - \(map("`\(.key)`") | join("、"))：`\(.[0].value)`"),
+              "- 依赖：`\(.dependency.name)`，\(.dependency.version | if . then "查到的版本 `\(.)`" else "没查到版本" end)",
+              "- 查询来源：\(.dependency.source)",
+              "- 退出码：\(.exitCode)",
+              "- 运行记录：\(env.GITHUB_SERVER_URL)/\(env.GITHUB_REPOSITORY)/actions/runs/\(env.GITHUB_RUN_ID)"
+            ' "$RUNNER_TEMP/range.json" > "$RUNNER_TEMP/issue.md"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file "$RUNNER_TEMP/issue.md"
           fi
-      - name: Fail when DSH is outside the declared range
-        if: always() && steps.range.outcome == 'failure'
-        run: |
-          echo "::error::DSH $DSH did not pass the check against the ranges in package.json (see that step)"
-          exit 1
+      # Outside the range, a failing e2e run is expected and gets no issue of its own.
       - name: Open a tracking issue on failure
-        if: failure() && steps.range.outcome != 'failure'
+        if: failure() && steps.range.outputs.code != '1' || steps.range.outputs.code == '2'
         env:
           GH_TOKEN: ${{ github.token }}
           TITLE: Compat check failed on DSH ${{ matrix.dsh }}
@@ -101,3 +111,14 @@ jobs:
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" \
               --body "The daily end-to-end run failed on DSH \`$DSH\` (dist-tags: $TAGS; \`dsh --version\`: \`$(dsh --version 2>/dev/null || echo unknown)\`): $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           fi
+      - name: Fail when the range check did not pass
+        if: always() && steps.range.outcome == 'failure'
+        env:
+          CODE: ${{ steps.range.outputs.code }}
+        run: |
+          case "$CODE" in
+            1) echo "::error::DSH $DSH is outside a range declared in package.json (see the range check step)" ;;
+            3) echo "::error::Could not find out which Schemastery DSH $DSH uses, so it was not checked (see the range check step)" ;;
+            *) echo "::error::The range check itself failed on DSH $DSH (see that step)" ;;
+          esac
+          exit 1

@@ -1121,7 +1121,7 @@ window.__ModuleLoader__.load({
       zh: {
         dsh: ['DSH 版本', {
           OK: (d) => [`${d.version}，在支持范围内。`],
-          UNSUPPORTED: (d) => [`${d.version} 不在支持范围（${d.from} 起，低于 ${d.below}）。`, '请把 DSH 或本插件更新到最新版。'],
+          UNSUPPORTED: (d) => [`${d.version} 不在支持范围（${d.from} 起，不含 ${d.below} 及其预发布版）。`, '请把 DSH 或本插件更新到最新版。'],
           UNKNOWN: (d) => ['读不到 DSH 版本。', `本插件支持 ${d.from} 起、低于 ${d.below} 的版本，请在 DSH 的“关于”里核对。`],
         }],
         site: ['连接 ModelGo', {
@@ -1166,7 +1166,7 @@ window.__ModuleLoader__.load({
       en: {
         dsh: ['DSH version', {
           OK: (d) => [`${d.version} is supported.`],
-          UNSUPPORTED: (d) => [`${d.version} is outside the supported range (${d.from} or later, below ${d.below}).`, 'Update DSH or this plugin to the latest version.'],
+          UNSUPPORTED: (d) => [`${d.version} is outside the supported range (${d.from} or later, but not ${d.below} or its prereleases).`, 'Update DSH or this plugin to the latest version.'],
           UNKNOWN: (d) => ['The DSH version could not be read.', `This plugin supports ${d.from} or later, below ${d.below}. Check the version in DSH's About.`],
         }],
         site: ['Connection to ModelGo', {
