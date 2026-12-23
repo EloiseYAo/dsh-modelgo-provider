@@ -265,7 +265,11 @@ test('the script checks offline, writes, and keeps the old file when the guard o
   assert.equal(run(['--write']).status, 2, 'a catalog_overstated that is not a list');
   assert.equal(fs.readFileSync(path.join(dir, 'out.json'), 'utf8'), '{"models": {}, "catalog_overstated": "qwen4-max"}');
 
-  const broken = spawnSync(process.execPath, [script, '--catalog', path.join(dir, 'missing.json')], { encoding: 'utf8' });
+  // Every source local, so a catalog that cannot be read never waits on the network.
+  const broken = spawnSync(process.execPath, [
+    script, '--catalog', path.join(dir, 'missing.json'), '--models-dev', put('md.json', MODELS_DEV), '--litellm', put('ll.json', LITELLM),
+    '--map', put('map.json', map), '--out', path.join(dir, 'out.json'), '--pending', path.join(dir, 'pending.json'), '--date', '2026-12-21',
+  ], { encoding: 'utf8' });
   assert.equal(broken.status, 2);
   fs.rmSync(dir, { recursive: true, force: true });
 });
