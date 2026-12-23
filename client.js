@@ -358,6 +358,8 @@ window.__ModuleLoader__.load({
       sessionTurn: (n) => `第 ${n} 轮`,
       sessionTurnSaved: (v) => `比官方价省 ${v}`,
       sessionTurnMore: (v) => `比官方价多花 ${v}`,
+      sessionSaveScope: '按本会话全部留存记录',
+      usageSessionsScope: '金额按所选时段',
       sessionTurnNoCompare: '暂无对照',
       sessionTurnsLoaded: '只列出对话里已加载的轮次。',
       sessionTurnsWait: '在“对话”页签里看过这个会话后，这里按轮列出花费。',
@@ -733,6 +735,8 @@ window.__ModuleLoader__.load({
       sessionTurn: (n) => `Turn ${n}`,
       sessionTurnSaved: (v) => `Saved ${v} vs. official`,
       sessionTurnMore: (v) => `${v} more than official`,
+      sessionSaveScope: 'All of this session\'s kept records',
+      usageSessionsScope: 'Amounts for the chosen period',
       sessionTurnNoCompare: 'No comparison yet',
       sessionTurnsLoaded: 'Only the turns loaded in the conversation are listed.',
       sessionTurnsWait: 'Once this session has been open in the Chat tab, its cost per turn is listed here.',
@@ -875,7 +879,8 @@ window.__ModuleLoader__.load({
       startDone: (id) => `新会话已切换到 ${id}。之后的新会话也会用这个模型，可以在模型选择器里换回。`,
       usageVsOfficial: '比官方价省',
       usageVsOfficialMore: '比官方价多花',
-      usageVsOfficialSub: (calls, left) => (!calls && left ? '暂无对照：这些调用的模型还没有核对过的官方价' : (calls ? `按 ${calls} 次有官方价的调用计` : '还没有可对比的调用') + (left ? `；${left} 次没有官方价，未计入` : '')),
+      // A call is left out for want of a checked price, but also for a higher band, an unchecked cache price or no saved estimate: said as such.
+      usageVsOfficialSub: (calls, left) => (!calls && left ? '暂无对照：这些调用暂无可用对照' : (calls ? `按 ${calls} 次可对照的调用计` : '还没有可对比的调用') + (left ? `；${left} 次暂无可用对照，未计入` : '')),
     });
     Object.assign(EN, {
       discText: (d) => `${d.off}% off`,
@@ -897,7 +902,7 @@ window.__ModuleLoader__.load({
       startDone: (id) => `This conversation now uses ${id}. New sessions will use this model too; you can switch back in the model picker.`,
       usageVsOfficial: 'Saved vs. official',
       usageVsOfficialMore: 'More than official',
-      usageVsOfficialSub: (calls, left) => (!calls && left ? 'Nothing to compare: no checked official price for these calls\' models yet' : (calls ? `Over ${calls} calls with an official price` : 'No calls to compare yet') + (left ? `; ${left} without one not counted` : '')),
+      usageVsOfficialSub: (calls, left) => (!calls && left ? 'Nothing to compare: these calls have no usable comparison' : (calls ? `Over ${calls} comparable calls` : 'No calls to compare yet') + (left ? `; ${left} with no usable comparison not counted` : '')),
     });
 
     // Strings for the website's offers in the banner, the saving in usage, and a price that may be low.
@@ -2708,7 +2713,7 @@ window.__ModuleLoader__.load({
      * The saving against checked official prices, as the Host summed it (lib/usage.js `vsOfficial`):
      * the first and largest total on the usage page and the session tab. Nothing to compare is "—", never $0.
      */
-    function saveTile(t, vs, currency) {
+    function saveTile(t, vs, currency, scope) {
       // Dearer than official overall (peak hours, say): said as such, and not drawn as a saving.
       const more = vs.calls > 0 && vs.saved < 0;
       const label = more ? t.usageVsOfficialMore : t.usageVsOfficial;
@@ -2718,7 +2723,9 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-note' },
           vs.calls ? h('span', { className: 'mgo-save-line' }, t.usageVsOfficialLine(money(vs.official, currency), money(vs.cost, currency))) : null,
           vs.calls ? ' ' : null,
-          h('span', null, t.usageVsOfficialSub(vs.calls, vs.uncounted))));
+          h('span', null, t.usageVsOfficialSub(vs.calls, vs.uncounted)),
+          // Which records the figure covers, where that may differ from another page's figure for the same session.
+          scope ? h('span', { className: 'mgo-save-scope' }, ` · ${scope}`) : null));
     }
 
     /**
@@ -3163,7 +3170,8 @@ window.__ModuleLoader__.load({
               : h('p', { className: 'mgo-note' }, unpriced ? t.usageRulesNoPrice : sum.unpriced ? t.usageRulesSome(sum.unpriced) : t.usageRulesNone), est),
           box('projects', t.usageProjects, null,
             projects.length ? h('ul', { className: 'mgo-rules' }, projects.slice(0, 8).map((p) => h(ShareRow, { key: p.key || '-', t, mark: h('span', { className: 'mgo-folder', 'aria-hidden': true }, '▤'), name: p.key || t.usageNoProject, note: `${t.usageSessionsSub(p.calls)}`, share: shareOf(p), value: costOf(p), currency }))) : nothing, est)),
-        box('sessions', t.usageSessions, data.sessionCount > sessionsShown.length ? h('span', { className: 'mgo-note' }, t.usageSessionsOf(sessionsShown.length, data.sessionCount)) : null,
+        // The rows cover the chosen period; a session's own tab covers all its kept records, so the two may differ.
+        box('sessions', t.usageSessions, h('span', { className: 'mgo-note' }, [data.sessionCount > sessionsShown.length ? t.usageSessionsOf(sessionsShown.length, data.sessionCount) : null, t.usageSessionsScope].filter(Boolean).join(' · ')),
           sessionsShown.length ? h('ul', { className: 'mgo-rules' }, sessionsShown.map((row) => {
             const known = row.sessionId ? sessionOf(row.sessionId) : undefined;
             return h('li', { key: row.sessionId ?? '-', className: 'mgo-rule' },
@@ -3489,7 +3497,7 @@ window.__ModuleLoader__.load({
               tile(t.sessionCost, allDown ? t.usageNoEstimate : t.usageNoPrice, h(NoPriceNote, { t, rows: down ? [] : byModel, down })),
               timeTile,
             ] : [
-              vs ? saveTile(t, vs, currency) : null,
+              vs ? saveTile(t, vs, currency, t.sessionSaveScope) : null,
               tile(t.sessionCost, h(Amount, { t, value: costOf(sum), currency }), sum.down ? t.usageUnpricedDown(sum.unpriced) : sum.unpriced ? t.usageUnpriced(sum.unpriced) : t.sessionAux, !vs),
               tokensTile(false), callsTile, hitTile, timeTile,
             ])),
