@@ -297,6 +297,7 @@ In DSH conversations the plugin uses the first three chat protocols, and the ima
 - **A lost image request may still be charged.** The plugin waits up to 10 minutes. If the connection drops or times out, the image may have been made and charged anyway; the tool tells the model to ask you before trying again.
 - **Some image models add a watermark.** Seedream images carry the site's default "AI生成" (AI-generated) mark, and the plugin leaves it in place.
 - **A hidden model leaves the picker only.** Conversations already using it keep working, but their model button stops showing its name, and subagents can no longer be given that model by name.
+- **Models ModelGo's model marketplace does not show are not listed by default.** One you called on this computer in the last 30 days, switched on yourself, wrote in the config file, or use as the default or in an open conversation stays; a choice of models saved with 0.10.0 or earlier stays as it was. The **Not in marketplace** filter on the **Models** tab lists them all, to switch on.
 - **Costs are estimates.** They use ModelGo's published prices, without the bill's rounding; cache writes are priced at the 5-minute rate (DSH does not tell 1-hour writes apart); calls that do not show up as an answer in the conversation, such as context compaction or naming a session, are left out of the estimate under each turn but counted on the usage dashboard. The usage DSH shows by itself still counts tokens only. A model the price catalog does not list shows **Not priced** and is counted in tokens, with no amount estimated. Your ModelGo console shows the actual charges.
 - **The usage dashboard sees this computer only.** It counts calls this computer made through the plugin since 0.6.0, not calls from other computers or other tools using the same key. It shows no account balance (ModelGo has no public API that reads the balance with a key) and not the current session's context use.
 
@@ -367,7 +368,7 @@ Start with **Plugins → ModelGo → Self-check → Run self-check**: it checks 
 |---|---|
 | No ModelGo group in the model picker | No key is saved yet. Set it under **Plugins → ModelGo** |
 | The key is reported as not valid | The key is mistyped or has been deleted |
-| A model you expect is missing | It is switched off under **Plugins → ModelGo** (the Hidden filter finds it), your key's policy does not allow it, or it is not a chat model |
+| A model you expect is missing | It is switched off under **Plugins → ModelGo** (the Hidden filter finds it), the model marketplace does not show it (the Not in marketplace filter finds it), your key's policy does not allow it, or it is not a chat model |
 | The model button says "Select model" in an old conversation | The model it uses is hidden. The conversation still works; switch the model on to see its name again |
 | The model does not generate images when asked | The image tool is off, or no image model is picked. It also needs a conversation model that can call tools |
 | An image takes very long | Some image models need several minutes. Ask for a lower quality or a smaller size, or pick another image model |

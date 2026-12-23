@@ -32,7 +32,7 @@ import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
 import { generateImages, imageProtocol, imageRequest, saveImages } from './lib/images.js';
 import { SeenModels } from './lib/new-models.js';
 import { createPanel, panelRoutes } from './lib/panel.js';
-import { normalizePicker, presentModels } from './lib/picker.js';
+import { isDefaultPicker, normalizePicker, presentModels, shownByDefault } from './lib/picker.js';
 import { loadOfficial, officialAtCall, officialFor, officialOnly } from './lib/official.js';
 import { Pricing, catalogUrlFor, estimateCall, priceRow } from './lib/pricing.js';
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
@@ -44,6 +44,8 @@ import { redact, siteRoot } from './lib/util.js';
 
 /** Read in turn for the update hint on a host without a version list; the second answers where the first is slow to reach. */
 const REGISTRIES = ['https://registry.npmjs.org', 'https://registry.npmmirror.com'];
+/** A model the marketplace does not show stays in the picker while it was called within this time. */
+const RECENT_USE_MS = 30 * 24 * 60 * 60 * 1000;
 const OFFICIAL_PRICES = new URL('./data/official-prices.json', import.meta.url);
 const RECOMMENDATIONS = new URL('./data/recommendations.json', import.meta.url);
 
@@ -80,6 +82,7 @@ const Picker = z.object({
   hidden: z.array(z.string()).default([]).description('Model ids left out of the picker while `showNew` is on.'),
   shown: z.array(z.string()).default([]).description('Model ids in the picker while `showNew` is off.'),
   names: z.dict(z.string()).description('Display names by model id.'),
+  turnedOn: z.array(z.string()).default(undefined).description('Model ids turned on although the site\'s model marketplace does not show them; without this they are off unless in use here.'),
 });
 
 // A factory, not a shared instance: each site carries its own description and key reference.
@@ -144,6 +147,14 @@ export function apply(ctx, config) {
   };
 
   const pickerFor = (siteId) => normalizePicker(current().sites?.[siteId]?.picker);
+  // Whether the choice was stored by 0.10.0 or before, which kept no `turnedOn`. The configuration as written is
+  // asked too: a model turned off and on again there left a choice that reads like the defaults.
+  const storedEarlier = (siteId) => {
+    const picker = pickerFor(siteId);
+    if (picker.turnedOn) return false;
+    const written = ctx.fiber.entry?.options?.config?.sites?.[siteId]?.picker;
+    return !isDefaultPicker(picker) || (Boolean(written) && typeof written === 'object' && Object.keys(written).length > 0);
+  };
 
   const readKey = async (site) => {
     const stored = (await ctx.get('credentials')?.resolve(credentialRef(site.apiKeyEnv)))?.value;
@@ -203,6 +214,43 @@ export function apply(ctx, config) {
       return undefined;
     }
   };
+  /** The models a host object (an agent, or the default-model service's answer) names as in use, for one site. */
+  const selected = (selection, siteId) => (selection?.provider === siteId && typeof selection.model === 'string' ? [selection.model] : []);
+  /** Models DSH points at now: the default for new conversations, and each open conversation's. Closed ones are not known here. */
+  const selectedNow = (siteId) => {
+    const found = [];
+    try { found.push(...selected(ctx.get('agentDefaultModel')?.currentSelection?.(), siteId)); } catch { /* no default to ask for */ }
+    let agents = [];
+    try { agents = ctx.get('agents')?.list?.() ?? []; } catch { /* none to ask */ }
+    for (const agent of agents) {
+      // DSH 0.2.1 has no `agent.model`; the model the agent was started with is what it can say.
+      try { found.push(...selected(agent.model?.current?.() ?? agent.options, siteId)); } catch { /* one that cannot say */ }
+    }
+    return found;
+  };
+  /**
+   * What decides whether a model the marketplace does not show is off by default (lib/picker.js). Nothing is fetched:
+   * the list last read is used, with prices turned off too, and with none ever read no model is unlisted.
+   */
+  const standing = async (site) => {
+    let ids;
+    try { ids = pricing.unlisted(site.id, catalogUrlFor(site.baseURL, pricingConfig().catalogURL)); } catch (error) { ctx.logger.warn(`modelgo: ${error?.message ?? error}`); }
+    const unlisted = new Set(ids);
+    const kept = new Set();
+    if (unlisted.size) {
+      const rows = await usageLog.rows();
+      // Calls are recorded only while prices are on: with them off the 30 days end at the last record, so nothing goes just because recording stopped.
+      const until = pricingConfig().enabled ? Date.now() : rows.at(-1)?.t ?? 0;
+      const inUse = new Set([
+        ...site.models.map((model) => model.id),
+        ...selectedNow(site.id),
+        ...rows.filter((row) => row.t >= until - RECENT_USE_MS).map((row) => row.m),
+      ]);
+      // Records that cannot be read say nothing about use: every one stays.
+      for (const id of unlisted) if (usageLog.unread || inUse.has(id)) kept.add(id);
+    }
+    return { known: ids !== undefined, unlisted, kept, earlier: storedEarlier(site.id) };
+  };
   /** One model's price in a table, or none when the table cannot give it. */
   const priceIn = (table, model) => {
     try { return table?.prices[model]; } catch { return undefined; }
@@ -251,6 +299,7 @@ export function apply(ctx, config) {
     let parts;
     try { parts = input?.(); } catch { parts = undefined; }
     usageLog.record(usageRow({ time, sessionId, model, purpose, usage, timing, input: parts, ...estimateFor(site, model, usage, time) }));
+    recheck(site.id, model);
   };
 
   const listFor = async (site, apiKey, opts) => {
@@ -321,7 +370,7 @@ export function apply(ctx, config) {
     return badgesFor({ ids, table, list: officialPrices(), seen, now: Date.now(), announce });
   };
   const labelsOf = (map) => JSON.stringify(map ? [...map] : null);
-  // What the picker was last given, per site: its models, whether prices were in, and its labels.
+  // What the picker was last given, per site: its models, whether prices were in, its labels, and which rows it shows.
   const pickerShown = new Map();
   const badges = async (provider, resolved) => {
     const ids = resolved.items.map(({ model }) => model.id);
@@ -329,7 +378,17 @@ export function apply(ctx, config) {
     pickerShown.set(provider, { ids, priced: Boolean(resolved.prices), labels: labelsOf(map) });
     return map;
   };
-  // Prices read after the picker was listed (a cold start), or labels that would now differ: the host
+  /** The rows the picker shows, by the user's choice and by what is off by default. A failure there leaves the choice alone. */
+  const present = async (provider, rows) => {
+    const site = sites().find((s) => s.id === provider);
+    let known;
+    try { known = site && await standing(site); } catch (error) { ctx.logger.warn(`modelgo: ${error?.message ?? error}`); }
+    const shown = presentModels(pickerFor(provider), rows, known);
+    const last = pickerShown.get(provider);
+    if (last) pickerShown.set(provider, { ...last, rows, shown: JSON.stringify(shown.map((row) => row.id)) });
+    return shown;
+  };
+  // Prices read after the picker was listed (a cold start), or labels or rows that would now differ: the host
   // is told to list again. Once per change: listing again records the same, so nothing loops.
   const onPrices = async (siteId) => {
     const last = pickerShown.get(siteId);
@@ -337,11 +396,22 @@ export function apply(ctx, config) {
     if (!last || !site) return;
     const table = pricesFor(site);
     const labels = badgesSupported(dshVersion()) ? labelsOf(await badgeMap(last.ids, table)) : last.labels;
-    if ((table && !last.priced) || labels !== last.labels) {
-      pickerShown.set(siteId, { ...last, priced: Boolean(table), labels });
+    const shown = last.rows ? JSON.stringify(presentModels(pickerFor(siteId), last.rows, await standing(site)).map((row) => row.id)) : last.shown;
+    // Listed again meanwhile: compared with that listing instead.
+    if (pickerShown.get(siteId) !== last) { await onPrices(siteId); return; }
+    if ((table && !last.priced) || labels !== last.labels || shown !== last.shown) {
+      pickerShown.set(siteId, { ...last, priced: Boolean(table), labels, shown });
       try { ctx.emit('llm/models-updated', siteId); } catch (error) { ctx.logger.warn(error); }
     }
   };
+
+  // A model the picker leaves out was just called, or a conversation using one was opened: it is in use again.
+  const recheck = (siteId, model) => {
+    const last = pickerShown.get(siteId);
+    if (!last?.rows?.some((row) => row.id === model) || JSON.parse(last.shown).includes(model)) return;
+    onPrices(siteId).catch((error) => ctx.logger.warn(error));
+  };
+  ctx.on('agent/created', () => { for (const { id } of sites()) for (const model of selectedNow(id)) recheck(id, model); });
 
   // ModelGo calls in flight: an automatic update waits until there are none (lib/updates.js).
   // Counts from the load: what ran before a reload is not known here (see Activity).
@@ -350,7 +420,7 @@ export function apply(ctx, config) {
     beginCall: () => activity.begin(),
     site: siteFor,
     capture,
-    present: (provider, rows) => presentModels(pickerFor(provider), rows),
+    present,
     clientHeaders: clientHeadersFor,
     reportError,
     logger: ctx.logger,
@@ -550,6 +620,7 @@ export function apply(ctx, config) {
   const panel = createPanel({
     site: () => structuredClone(sites()[0]),
     picker: () => pickerFor(sites()[0].id),
+    standing,
     imageTool: imageConfig,
     toolsAvailable: () => tools !== undefined,
     findKey: async (site) => {
@@ -646,7 +717,9 @@ export function apply(ctx, config) {
       const site = { ...structuredClone(known), ...(root ? { baseURL: root } : {}) };
       const apiKey = request.apiKey ? assertUsableApiKey(request.apiKey, 'modelgo', site.apiKeyEnv) : await keyFor(site);
       const listed = await listFor(site, apiKey, { signal, force: true });
-      return listed.entries.filter(isChatModel).map((entry) => {
+      // Not offered as something to add, as in the picker; one in use here is.
+      const aside = await standing(site);
+      return listed.entries.filter((entry) => isChatModel(entry) && shownByDefault(entry.id, aside)).map((entry) => {
         const { model } = resolveModel(site, entry) ?? {};
         return model && { id: model.id, name: model.name, contextWindow: model.contextWindow, maxTokens: model.maxTokens, inputModalities: model.input };
       }).filter(Boolean);

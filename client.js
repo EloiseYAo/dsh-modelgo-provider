@@ -166,13 +166,18 @@ window.__ModuleLoader__.load({
       filters: '筛选',
       filterAll: '全部',
       filterHidden: '已隐藏',
+      filterUnlisted: '未在广场展示',
+      unlistedTag: '未在模型广场展示',
+      unlistedNote: '这些模型未在模型广场展示，默认不列出。需要的话在这里打开，就会出现在选择器里。',
+      unlistedFound: (n) => `另有 ${n} 个匹配的模型未在模型广场展示。`,
+      unlistedLook: '查看',
       filterDiscount: '有折扣',
       sortDiscount: '按折扣排序',
       sortDiscountHint: '折扣从大到小排成一列，不分系列',
       priceAbout: '价格说明',
       pricedOf: (a, b) => `${a} / ${b} 个模型有价格`,
       priceRead: (when) => `读取于 ${when}`,
-      priceHiddenRead: (when) => `编程客户端专用模型的价格读取于 ${when}`,
+      priceHiddenRead: (when) => `未在模型广场展示的模型，价格读取于 ${when}`,
       peakChip: '高峰',
       peakChipRate: (rate) => `高峰 ×${rate}`,
       priceTieredHint: '按上下文长度分档计价，点开看各档价格',
@@ -593,13 +598,18 @@ window.__ModuleLoader__.load({
       filters: 'Filter',
       filterAll: 'All',
       filterHidden: 'Hidden',
+      filterUnlisted: 'Not in marketplace',
+      unlistedTag: 'Not shown in the model marketplace',
+      unlistedNote: 'The model marketplace does not show these models, so they are not listed by default. Turn one on here and it appears in the picker.',
+      unlistedFound: (n) => `${n} more matching model${n === 1 ? ' is' : 's are'} not shown in the model marketplace.`,
+      unlistedLook: 'View',
       filterDiscount: 'Discounted',
       sortDiscount: 'By discount',
       sortDiscountHint: 'Biggest discount first, in one list across the series',
       priceAbout: 'About prices',
       pricedOf: (a, b) => `${a} of ${b} models priced`,
       priceRead: (when) => `read ${when}`,
-      priceHiddenRead: (when) => `prices of the models kept for coding tools read ${when}`,
+      priceHiddenRead: (when) => `prices of models not shown in the model marketplace read ${when}`,
       peakChip: 'peak',
       peakChipRate: (rate) => `peak ×${rate}`,
       priceTieredHint: 'Priced by context length; open to see each band',
@@ -1462,7 +1472,7 @@ window.__ModuleLoader__.load({
         .mgo-group-all{display:none}
         .mgo-hero-head>.mgo-grow{flex-basis:100%}
         .mgo-item{position:relative;gap:4px 8px;padding:8px 60px 8px 19px}
-        .mgo-item-main{flex-basis:100%;flex-wrap:wrap}
+        .mgo-item>.mgo-item-main{flex-basis:100%;flex-wrap:wrap}
         .mgo-item-main .mgo-name{flex-basis:100%}
         .mgo-item .mgo-rename{order:1}
         .mgo-facts,.mgo-facts.go{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-left:36px}
@@ -2183,8 +2193,12 @@ window.__ModuleLoader__.load({
       shown: new Set(from.models.filter((m) => m.shown).map((m) => m.id)),
       names: Object.fromEntries(from.models.filter((m) => m.name).map((m) => [m.id, m.name])),
       showNew: from.showNew,
+      // What this page knew of the marketplace when the choice was made: the Host tells a decision from a list drawn too early.
+      unlisted: from.models.filter((m) => m.unlisted).map((m) => m.id),
       reset: false,
     });
+    /** Whether a model is left out of the ordinary list: only the marketplace keeps it off, and it was not turned on here. */
+    const isAside = (m, shown) => m.heldBack === true && !shown.has(m.id);
 
     /**
      * The stored choice and what is on screen, which every change stores at once.
@@ -2208,7 +2222,7 @@ window.__ModuleLoader__.load({
           if (!held()) return;
           const [mine, body] = [ref.wanted, ref.intent];
           try {
-            await call('saveModels', body.reset ? { reset: true } : { shown: [...body.shown], names: body.names, showNew: body.showNew });
+            await call('saveModels', body.reset ? { reset: true } : { shown: [...body.shown], names: body.names, showNew: body.showNew, ...(body.unlisted.length ? { unlisted: body.unlisted } : {}) });
           } catch (error) {
             ref.done = ref.wanted;
             ref.intent = ref.stored;
@@ -2354,6 +2368,7 @@ window.__ModuleLoader__.load({
           h('span', { className: 'mgo-context', title: t.context(tokens(m.contextWindow)) }, tokens(m.contextWindow)),
           start ? h('button', { type: 'button', className: 'mgo-btn mgo-go', 'aria-label': t.startWithLabel(m.id), onClick: () => onStart(m.id) }, t.startWith) : null,
           h('input', { id: switchId, type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.modelSwitch(m.id), checked: shown, disabled: locked, onChange: toggle })),
+        m.unlisted ? h('p', { className: 'mgo-item-sub mgo-unlisted' }, h('span', null, t.unlistedTag)) : null,
         rule ? h('p', { className: 'mgo-item-sub' },
           h('span', null, rule),
           // During a peak window, what a call costs right now, as the price tab said it.
@@ -2515,6 +2530,9 @@ window.__ModuleLoader__.load({
         }, 60);
         return () => clearTimeout(timer);
       }, [focus?.n]);
+      // The first price read can be what tells which models the marketplace does not show: the list drawn before it is read again.
+      const aside = prices?.value?.hidden?.ids;
+      useEffect(() => { if (aside && data?.models.some((m) => !m.unlisted && aside.includes(m.id))) void models.refresh(); }, [prices?.value]);
       // Image models tagged new live on the Images tab; under "New" they are named here, since the list cannot show them.
       const freshImages = freshRecent(freshValue).filter((m) => m.image);
       const imagesLine = filter === 'fresh' && freshImages.length ? h('p', { key: 'fresh-images', className: 'mgo-notice mgo-fresh-images', role: 'status' },
@@ -2545,8 +2563,14 @@ window.__ModuleLoader__.load({
         discount: (m) => Boolean(discountOf(m)),
         // A model turned on here stays in sight until the filter is picked again.
         hidden: (m) => hiddenAt?.has(m.id) || !draft.shown.has(m.id),
+        unlisted: (m) => m.unlisted,
       }[filter];
-      const found = data.models.filter((m) => passes(m) && words.every((w) => `${m.id} ${draft.names[m.id] || m.defaultName} ${familyOf(m.id).names.join(' ')}`.toLowerCase().includes(w)));
+      // Models off only because the marketplace does not show them have their own filter; every other view goes without them.
+      const usual = data.models.filter((m) => !isAside(m, draft.shown));
+      const anyUnlisted = data.models.some((m) => m.unlisted);
+      const matches = (m) => words.every((w) => `${m.id} ${draft.names[m.id] || m.defaultName} ${familyOf(m.id).names.join(' ')}`.toLowerCase().includes(w));
+      const found = (filter === 'unlisted' ? data.models : usual).filter((m) => passes(m) && matches(m));
+      const elsewhere = filter === 'all' && words.length ? data.models.filter((m) => isAside(m, draft.shown) && matches(m)).length : 0;
       const groups = [...FAMILIES, OTHER].map((family) => {
         const mine = found.filter((m) => familyOf(m.id) === family);
         return { family, models: [...mine.filter((m) => m.recommended), ...mine.filter((m) => !m.recommended)] };
@@ -2560,7 +2584,7 @@ window.__ModuleLoader__.load({
         return { shown };
       });
       const look = (set) => (value) => { set(value); setFolded({}); };
-      const pill = (value, label) => h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': filter === value, onClick: () => { setHiddenAt(new Set(data.models.filter((m) => !draft.shown.has(m.id)).map((m) => m.id))); look(setFilter)(value); } }, label);
+      const pill = (value, label) => h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': filter === value, onClick: () => { setHiddenAt(new Set(data.models.filter((m) => !draft.shown.has(m.id) && !isAside(m, draft.shown)).map((m) => m.id))); look(setFilter)(value); } }, label);
       const bulk = (label, onClick, more = {}) => h('button', { type: 'button', className: 'mgo-btn quiet', disabled: locked || !found.length, onClick, ...more }, label);
 
       const group = ({ family, models: mine }) => {
@@ -2600,20 +2624,24 @@ window.__ModuleLoader__.load({
             anyNew || filter === 'fresh' ? pill('fresh', t.filterFresh) : null,
             pill('vision', t.vision),
             anyDiscount ? pill('discount', t.filterDiscount) : null,
-            pill('hidden', t.filterHidden)),
+            pill('hidden', t.filterHidden),
+            anyUnlisted || filter === 'unlisted' ? pill('unlisted', t.filterUnlisted) : null),
           anyDiscount ? h('button', { type: 'button', className: 'mgo-pill mgo-sort', 'aria-pressed': byDiscount, title: t.sortDiscountHint, onClick: () => setByDiscount(!byDiscount) },
             glyph(14, 'M5 3v10M2.5 10.5 5 13l2.5-2.5M9 4h5M9 7.5h3.5M9 11h2'), t.sortDiscount) : null),
         h('div', { key: 'bulk', className: 'mgo-row' },
-          h('span', { className: 'mgo-count mgo-grow', role: 'status' }, t.modelsCount(draft.shown.size, data.models.length)),
+          h('span', { className: 'mgo-count mgo-grow', role: 'status' }, t.modelsCount(draft.shown.size, usual.length)),
           bulk(t.tickAll, () => tick(() => true)),
           bulk(t.tickNone, () => tick(() => false)),
           data.models.some((m) => m.recommended) ? bulk(t.tickRecommended, () => tick((m) => m.recommended), { disabled: locked || !found.some((m) => m.recommended), title: t.recommendedHint }) : null,
-          data.untouched ? null : bulk(t.reset, () => edit({ shown: new Set(data.models.map((m) => m.id)), names: {}, showNew: true, reset: !data.untouched }), { disabled: locked })),
+          data.untouched ? null : bulk(t.reset, () => edit({ shown: new Set(data.models.filter((m) => m.byDefault !== false).map((m) => m.id)), names: {}, showNew: true, reset: !data.untouched }), { disabled: locked })),
         message ? h('p', { key: 'failed', className: 'mgo-notice bad mgo-save-failed', role: 'alert' }, message.text) : null,
         draft.shown.size ? null : h('p', { key: 'none-shown', className: 'mgo-notice warn', role: 'status' }, t.allHidden),
         imagesLine,
+        filter === 'unlisted' ? h('p', { key: 'unlisted-note', className: 'mgo-note' }, t.unlistedNote) : null,
         failed ? h('p', { key: 'start-failed', className: 'mgo-msg bad', role: 'alert' }, t.startFailed(failed)) : null,
         flat ?? (groups.length ? h('div', { key: 'groups', className: 'mgo-groups' }, groups.map(group)) : imagesLine ? null : h('p', { key: 'none', className: 'mgo-empty', role: 'status' }, t.none)),
+        elsewhere ? h('p', { key: 'unlisted-found', className: 'mgo-row mgo-note', role: 'status' }, h('span', null, t.unlistedFound(elsewhere)),
+          h('button', { type: 'button', className: 'mgo-btn quiet', onClick: () => look(setFilter)('unlisted') }, t.unlistedLook)) : null,
         // With a list in the config file, what the site adds never arrives here by itself.
         data.pinned ? null : h('fieldset', { key: 'new', className: 'mgo-choices' },
           h('legend', null, t.newModels), h('div', { className: 'mgo-cards' }, choice(true, t.newShow, t.newShowHint), choice(false, t.newHide, t.newHideHint))),
@@ -2972,7 +3000,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-stats' },
           h(KeyStat, { t, k, account }),
           setup ? null : stat(t.connection, h('span', { className: `mgo-dot ${tone}` }), word),
-          setup ? null : data ? stat(t.shownLabel, String(data.models.filter((m) => m.shown).length), h('small', null, t.shownOf(data.models.length)))
+          setup ? null : data ? stat(t.shownLabel, String(data.models.filter((m) => m.shown).length), h('small', null, t.shownOf(data.models.filter((m) => !m.heldBack).length)))
             : k.count === undefined ? null : stat(t.available, String(k.count)),
           !setup && image.data?.available ? stat(h('span', { id: 'mgo-image-short' }, t.imageShort), image.enabled ? t.imageStateOn : t.imageStateOff,
             h(ImageSwitch, { t, image, feeId: 'mgo-image-short', onToggle: (on) => { if (on) onImageOn(); } })) : null));

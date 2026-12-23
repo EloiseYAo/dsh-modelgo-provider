@@ -2245,7 +2245,7 @@ test('the price line says when the hidden models\' prices were read, apart from 
   await ticks();
   await page.settle();
   const when = new Date(at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  assert.match(page.text(), new RegExp(`编程客户端专用模型的价格读取于 ${when.replace(/[/]/g, '\\/')}`));
+  assert.match(page.text(), new RegExp(`未在模型广场展示的模型，价格读取于 ${when.replace(/[/]/g, '\\/')}`));
 });
 
 test('cache savings need the current price: none for any cache read is "—", some missing says how many are left out', async () => {
@@ -2665,4 +2665,85 @@ test('round 2: the largest class and ties are judged as shown, and a sliver show
   assert.match(rules, /100% \| .* 0%$/);
   assert.match(text, /读自缓存/);
   assert.doesNotMatch(text, /有 0\.0% 读自缓存/, 'a real hit is not shown as none');
+});
+
+// ------------------------------------------------- models the marketplace does not show
+const asideHost = () => {
+  const list = [model('gpt-5'), model('claude-x'), model('deepseek-old', { shown: false, unlisted: true, heldBack: true, byDefault: false }), model('gemini-used', { unlisted: true, heldBack: false, byDefault: true })];
+  const state = keeper(list);
+  const answer = state.answer;
+  // The Host's own rule: turned on or off here, it is the user's word, no longer the default.
+  state.answer = async (name, payload) => {
+    const result = await answer(name, payload);
+    if (name === 'saveModels') for (const m of state.stored.models) if (m.unlisted && (m.shown || !m.heldBack)) m.heldBack = false;
+    return result;
+  };
+  return state;
+};
+const rowIds = (page) => page.find((n) => /^mgo-model-/.test(n.props.id ?? '')).map((n) => n.props.id.slice('mgo-model-'.length)).sort();
+
+test('models the marketplace does not show are left out of the list, have a filter of their own, and say why', async () => {
+  for (const [lang, all, pill, tag, note, hidden, count] of [
+    ['zh', /^全部$/, /^未在广场展示$/, '未在模型广场展示', /默认不列出/, /^已隐藏$/, /显示 3 \/ 3/],
+    ['en', /^All$/, /^Not in marketplace$/, 'Not shown in the model marketplace', /not listed by default/, /^Hidden$/, /3 of 3 shown/],
+  ]) {
+    const state = asideHost();
+    const { page } = await open({ lang, answer: state.answer });
+    // Within the tab: the Usage tab has an "All" of its own.
+    const press = async (label) => { within(panel(page, 'models'), (n) => n.type === 'button' && label.test([n.children].flat(Infinity).join('')))[0].props.onClick(); await page.settle(); };
+    const tags = () => page.find((n) => /\bmgo-unlisted\b/.test(n.props.className ?? '')).length;
+    assert.match(page.text(), count, lang);
+    // Looking for something opens every series; the used one is there with its mark, the other is not.
+    await press(hidden);
+    assert.deepEqual(rowIds(page), [], `${lang}: nobody hid one`);
+    await press(all);
+    const search = () => page.find((n) => n.props.type === 'search')[0];
+    search().props.onChange({ target: { value: 'gemini' } }); await page.settle();
+    assert.deepEqual([rowIds(page), tags()], [['gemini-used'], 1]);
+    assert.ok(page.text().includes(tag));
+    search().props.onChange({ target: { value: 'deepseek-old' } }); await page.settle();
+    assert.deepEqual(rowIds(page), []);
+    await press(lang === 'zh' ? /^查看$/ : /^View$/);
+    assert.deepEqual(rowIds(page), ['deepseek-old'], `${lang}: a search leads to it`);
+    search().props.onChange({ target: { value: '' } }); await page.settle();
+    assert.equal(button(page, pill).props['aria-pressed'], true);
+    assert.deepEqual([rowIds(page), tags()], [['deepseek-old', 'gemini-used'], 2]);
+    assert.match(page.text(), note);
+    // Never called another model's old name or replacement, nor said to be going away.
+    assert.doesNotMatch(page.text(), /别名|旧版|旧名|替代|下线|alias|formerly|replaced|deprecat|retir/i);
+
+    switchFor(page, 'deepseek-old').props.onChange({ target: { checked: true } }); await page.settle();
+    assert.deepEqual(state.writes.at(-1), { shown: ['gpt-5', 'claude-x', 'gemini-used', 'deepseek-old'], names: {}, showNew: true, unlisted: ['deepseek-old', 'gemini-used'] });
+    await press(all);
+    assert.match(page.text(), lang === 'zh' ? /显示 4 \/ 4/ : /4 of 4 shown/);
+    // Turned off by the user now: an ordinary hidden model, under that filter.
+    await press(pill);
+    switchFor(page, 'deepseek-old').props.onChange({ target: { checked: false } }); await page.settle();
+    await press(hidden);
+    assert.deepEqual(rowIds(page), ['deepseek-old'], lang);
+  }
+});
+
+test('"Show all" and "Restore defaults" do not turn on what the marketplace does not show', async () => {
+  const state = asideHost();
+  const { page } = await open({ lang: 'zh', answer: state.answer });
+  button(page, /^全部隐藏$/).props.onClick(); await page.settle();
+  button(page, /^全部显示$/).props.onClick(); await page.settle();
+  assert.deepEqual(state.writes.at(-1).shown.sort(), ['claude-x', 'gemini-used', 'gpt-5']);
+  button(page, /^恢复默认$/).props.onClick(); await page.settle();
+  assert.deepEqual(state.writes.at(-1), { reset: true });
+});
+
+test('the list is read again when the price read tells of a model the marketplace does not show', async () => {
+  const late = { models: [model('gpt-5'), model('deepseek-old')], showNew: true, untouched: true, pinned: 0, writable: true };
+  let reads = 0;
+  const answer = async (name) => {
+    if (name === 'models') { reads += 1; return { ok: true, value: reads === 1 ? late : { ...late, models: [model('gpt-5'), model('deepseek-old', { shown: false, unlisted: true, heldBack: true, byDefault: false })] } }; }
+    if (name === 'pricing') return { ok: true, value: { enabled: true, currency: 'USD', prices: {}, others: {}, unpriced: [], keyed: true, fetchedAt: 1, hidden: { ids: ['deepseek-old'], at: 1, expiresAt: 2 }, shown: {}, peakNow: {}, official: { models: {} } } };
+    return host()(name);
+  };
+  const { page } = await open({ lang: 'zh', answer });
+  await page.settle();
+  assert.equal(reads, 2, 'once, not in a loop');
+  assert.match(page.text(), /显示 1 \/ 1/);
 });

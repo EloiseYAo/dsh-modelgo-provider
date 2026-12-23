@@ -68,7 +68,7 @@ test('a model the site adds later is shown, or waits, as the user chose', () => 
 
 test('choices for a model that is not listed right now are kept', () => {
   const before = normalizePicker({ hidden: ['gone', 'b'], names: { gone: 'Old', a: 'A' } });
-  assert.deepEqual(editPicker(before, { showNew: true, shown: ['a', 'b'], names: { a: '' } }, ['a', 'b']), { showNew: true, hidden: ['gone'], shown: [], names: { gone: 'Old' } });
+  assert.deepEqual(editPicker(before, { showNew: true, shown: ['a', 'b'], names: { a: '' } }, ['a', 'b']), { showNew: true, hidden: ['gone'], shown: [], names: { gone: 'Old' }, turnedOn: ['b'] }, 'which models are unlisted is not known here, so a model turned on is remembered');
   assert.equal(isDefaultPicker(normalizePicker()), true);
   assert.equal(isDefaultPicker(before), false);
 });
@@ -87,7 +87,7 @@ test('the models list in the config file still decides what is served; the page 
 test('saving stores the choice, reset removes it, and the picker is told', withMock({ models: ['a', 'b'] }, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   assert.equal((await plugin.call('saveModels', { showNew: true, shown: ['b'], names: { b: '  Bee ' } })).ok, true);
-  assert.deepEqual(plugin.writes[0], { ns: 'modelgo', ops: [{ op: 'set', path: ['sites', 'modelgo', 'picker'], value: { showNew: true, hidden: ['a'], shown: [], names: { b: 'Bee' } } }] });
+  assert.deepEqual(plugin.writes[0], { ns: 'modelgo', ops: [{ op: 'set', path: ['sites', 'modelgo', 'picker'], value: { showNew: true, hidden: ['a'], shown: [], names: { b: 'Bee' }, turnedOn: [] } }] });
   plugin.configure(at(mock, { picker: plugin.writes[0].ops[0].value }));
   assert.ok(plugin.emitted.some(([event]) => event === 'llm/models-updated'));
   assert.deepEqual(await pickerOf(plugin), ['b|Bee']);

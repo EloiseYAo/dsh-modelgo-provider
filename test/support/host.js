@@ -57,8 +57,10 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
     // Host services a test adds as they are (`pluginManager`, `agents`, `hmr`).
     ...extra,
   };
+  // The plugin's own entry: `options.config` is the configuration as written, for a test that sets it.
+  const entry = { options: { id: 'modelgo' } };
   const ctx = {
-    fiber: { entry: { options: { id: 'modelgo' } } },
+    fiber: { entry },
     logger: { warn: (line) => warnings.push(String(line)), error: (line) => warnings.push(String(line)) },
     llm: {
       registerAdapter: (_routes, value) => { adapter = value; return Object.assign(() => {}, { replace() {} }); },
@@ -73,7 +75,9 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
   };
   apply(ctx, { get: () => stored });
   return {
-    adapter, tools, routes, writes, emitted, warnings,
+    adapter, tools, routes, writes, emitted, warnings, entry,
+    /** A host event, as DSH sends it. */
+    fire(event, ...args) { listeners.get(event)?.(...args); },
     /** DSH unloads the plugin (a live update removes it): everything it set up is undone, newest first. */
     dispose() { for (const undo of disposers.splice(0).reverse()) undo(); },
     configure(next) { stored = next; listeners.get('loader/volatile-update')(); },
