@@ -101,10 +101,10 @@ test('saving stores the choice, reset removes it, and the picker is told', withM
 const RANGE = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).engines.dsh;
 
 test('the version check agrees with the declared range', () => {
-  for (const version of ['0.2.1-rc.1', '0.2.1', '0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-rc.3', '0.3.9']) assert.equal(inRange(version, RANGE), true, version);
-  for (const version of ['0.2.0', '0.2.1-alpha.5', '0.4.0-alpha.1', '0.4.0', '1.0.0']) assert.equal(inRange(version, RANGE), false, version);
+  for (const version of ['0.2.1-rc.1', '0.2.1', '0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-rc.3', '0.3.9', '0.4.0-alpha.1', '0.4.0', '0.4.9']) assert.equal(inRange(version, RANGE), true, version);
+  for (const version of ['0.2.0', '0.2.1-alpha.5', '0.5.0-alpha.1', '0.5.0', '1.0.0']) assert.equal(inRange(version, RANGE), false, version);
   assert.ok(compareVersions('0.3.0-rc.10', '0.3.0-rc.9') > 0);
-  assert.deepEqual(rangeBounds(RANGE), { from: '0.2.1-rc.1', below: '0.4.0' });
+  assert.deepEqual(rangeBounds(RANGE), { from: '0.2.1-rc.1', below: '0.5.0' });
 });
 
 const statuses = (value) => Object.fromEntries(value.checks.map((c) => [c.id, `${c.status} ${c.code}`]));
@@ -130,7 +130,7 @@ test('each failure is told apart', withMock({ models: ['a'] }, async (mock) => {
   assert.equal((await check({ key: MOCK_KEY, config: at(mock, { picker: { hidden: ['a'] } }) })).models, 'warn ALL_HIDDEN');
   assert.equal((await check({ key: MOCK_KEY, config: at(mock, { models: [{ id: 'a' }, { id: 'left' }] }) })).models, 'warn PINNED_MISSING');
   assert.equal((await check({ key: MOCK_KEY, config: at(mock, {}, { imageTool: { enabled: true, model: 'left' } }) })).image, 'fail MODEL_GONE');
-  globalThis.mockDshVersion = '0.4.0';
+  globalThis.mockDshVersion = '0.5.0';
   try { assert.equal((await check({ key: MOCK_KEY, config: at(mock) })).dsh, 'fail UNSUPPORTED'); } finally { delete globalThis.mockDshVersion; }
 }));
 
