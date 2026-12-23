@@ -103,7 +103,7 @@ window.__ModuleLoader__.load({
     const familyOf = (id) => FAMILIES.find((family) => family.match.test(id.replace(/^.*\//, ''))) ?? OTHER;
 
     const ZH = {
-      ready: (n) => `已配置，可用 ${n} 个模型。`,
+      ready: (n) => (n === null ? '已配置。' : `已配置，可用 ${n} 个模型。`),
       checking: '正在读取模型列表…',
       missing: '粘贴 API 密钥后，模型会出现在模型选择器里。',
       label: 'API 密钥',
@@ -121,7 +121,7 @@ window.__ModuleLoader__.load({
       network: '无法连接 ModelGo，请检查网络后重试。',
       notSaved: (m) => `${m}密钥没有保存。`,
       storedBroken: (m) => `已保存的密钥无法读取模型列表：${m}`,
-      saved: (n) => `已保存，可用 ${n} 个模型。`,
+      saved: (n) => (n === null ? '已保存。' : `已保存，可用 ${n} 个模型。`),
       savedEmpty: '已保存，但这个密钥目前没有可用的对话模型。请在 ModelGo 控制台检查它的模型权限。',
       removed: '密钥已移除。',
       refused: 'DSH 拒绝了这次操作。',
@@ -535,7 +535,7 @@ window.__ModuleLoader__.load({
       priceTiered: '分档',
     };
     const EN = {
-      ready: (n) => `Configured — ${n} models available.`,
+      ready: (n) => (n === null ? 'Configured.' : `Configured — ${n} models available.`),
       checking: 'Reading the model list…',
       missing: 'Paste your API key and the models appear in the model picker.',
       label: 'API key',
@@ -553,7 +553,7 @@ window.__ModuleLoader__.load({
       network: 'Could not reach ModelGo. Check your network and try again.',
       notSaved: (m) => `${m} The key was not saved.`,
       storedBroken: (m) => `The saved key cannot read the model list: ${m}`,
-      saved: (n) => `Saved — ${n} models available.`,
+      saved: (n) => (n === null ? 'Saved.' : `Saved — ${n} models available.`),
       savedEmpty: 'Saved, but this key has no chat models available yet. Check its model permissions in the ModelGo console.',
       removed: 'Key removed.',
       refused: 'DSH refused this operation.',
@@ -1896,11 +1896,11 @@ window.__ModuleLoader__.load({
 
       /**
        * The list leaves out models the marketplace does not show, so with none in it the stored key may still have
-       * some: how many it can use at all, which is what "check its permissions" is about.
+       * some: how many it can use at all, which is what "check its permissions" is about. `null` when that cannot be asked.
        */
       const usable = async (count) => {
-        if (count > 0 || !call) return count;
-        try { return (await call('usable')).count || 0; } catch { return count; }
+        if (count > 0) return count;
+        try { const all = (await call?.('usable'))?.count; return Number.isInteger(all) ? all : null; } catch { return null; }
       };
 
       /** Read with the stored key: says whether it works and, where nobody told us, whether there is one. */
@@ -1942,7 +1942,7 @@ window.__ModuleLoader__.load({
           const count = await usable(answer.count);
           setCount(count);
           onChange?.();
-          setResult(count > 0 ? { kind: 'ok', text: t.saved(count) } : { kind: 'warn', text: t.savedEmpty });
+          setResult(count !== 0 ? { kind: 'ok', text: t.saved(count) } : { kind: 'warn', text: t.savedEmpty });
           return true;
         } catch (error) {
           return refused(error?.message);
@@ -2056,12 +2056,20 @@ window.__ModuleLoader__.load({
     function useLoad(call, name, version, payloadOf, keep = false) {
       const [state, setState] = useState({ busy: true });
       const turn = useRef(0);
+      // Reads asked for, and the latest of them that has answered: one asked earlier that answers after it is older news.
+      const order = useRef({ asked: 0, answered: 0 }).current;
       const load = () => {
         const mine = turn.current += 1;
+        const nth = order.asked += 1;
         setState((was) => ({ ...was, busy: true, error: undefined }));
         // `payloadOf`, when given, says what this one read asks for (the price list's "read again").
         return call(name, payloadOf?.() ?? {}).then(
-          (value) => { if (mine === turn.current) setState({ busy: false, value, of: version, at: reads += 1 }); },
+          (value) => {
+            if (mine !== turn.current) return;
+            if (nth < order.answered) { setState((was) => ({ ...was, busy: false })); return; }
+            order.answered = nth;
+            setState({ busy: false, value, of: version, at: reads += 1 });
+          },
           (error) => { if (mine === turn.current) setState((was) => ({ busy: false, error, failed: true, of: version, at: reads += 1, ...(keep && was.value !== undefined ? { value: was.value } : {}) })); },
         );
       };
@@ -2069,7 +2077,12 @@ window.__ModuleLoader__.load({
       /** Reads again behind what is on screen; a failed read, or one `keep` objects to, changes nothing. */
       const refresh = (keep) => {
         const mine = turn.current;
-        return call(name).then((value) => { if (mine === turn.current && !keep()) setState({ busy: false, value, of: version, at: reads += 1 }); }, () => {});
+        const nth = order.asked += 1;
+        return call(name).then((value) => {
+          if (mine !== turn.current || nth < order.answered || keep()) return;
+          order.answered = nth;
+          setState({ busy: false, value, of: version, at: reads += 1 });
+        }, () => {});
       };
       return { ...state, load, refresh };
     }
@@ -3028,7 +3041,7 @@ window.__ModuleLoader__.load({
           h(KeyStat, { t, k, account }),
           setup ? null : stat(t.connection, h('span', { className: `mgo-dot ${tone}` }), word),
           setup ? null : data ? stat(t.shownLabel, String(data.models.filter((m) => m.shown).length), h('small', null, t.shownOf(data.models.filter((m) => !m.heldBack).length)))
-            : k.count === undefined ? null : stat(t.available, String(k.count)),
+            : k.count === undefined || k.count === null ? null : stat(t.available, String(k.count)),
           !setup && image.data?.available ? stat(h('span', { id: 'mgo-image-short' }, t.imageShort), image.enabled ? t.imageStateOn : t.imageStateOff,
             h(ImageSwitch, { t, image, feeId: 'mgo-image-short', onToggle: (on) => { if (on) onImageOn(); } })) : null));
     }
@@ -3067,18 +3080,27 @@ window.__ModuleLoader__.load({
       // the prices from the Host's held table. Once for each pair, so two answers that never agree do not go round.
       const tried = useRef(undefined);
       const settled = !pricesState.busy && !models.state.busy;
+      const pair = `${listStamp} ${priceStamp}`;
+      // Which models are off by default can change behind the list on screen: the catalog was read again, or its second list
+      // came in later. The list and the prices each say how it was for them (`marks`). Where they differ the list is read
+      // again, whichever arrived last: that does not tell which was worked out first. Once for each two that differ and
+      // each price answer, so it ends. While the lists themselves differ, after the prices were asked for again (below).
+      const marks = pricesState.failed ? undefined : pricesState.value?.marks;
+      const listMarks = models.data?.marks;
+      const matched = useRef(undefined);
+      useEffect(() => {
+        if (!settled || !marks || listMarks === undefined || listMarks === marks.version || (apart && tried.current !== pair)) return;
+        const two = `${pricesState.at} ${listMarks} ${marks.version}`;
+        if (matched.current === two) return;
+        matched.current = two;
+        void models.refresh();
+      }, [settled, apart, pair, listMarks, marks?.version, pricesState.at]);
       useEffect(() => {
         if (!apart) { if (pricesOk && models.data) tried.current = undefined; return; }
-        const pair = `${listStamp} ${priceStamp}`;
         if (!settled || tried.current === pair) return;
         tried.current = pair;
         if (models.state.at > pricesState.at) setPriceVersion((n) => n + 1); else void models.refresh();
       }, [apart, settled, listStamp, priceStamp]);
-      // Which models are off by default can change behind the list on screen: the catalog was read again, or its second list
-      // came in later. The price answer says how it is now (`marks`); a list from before that, saying otherwise, is read again.
-      const marks = pricesState.failed ? undefined : pricesState.value?.marks;
-      const outdated = Boolean(marks && models.data?.marks !== undefined && models.data.marks !== marks.version && models.state.at < pricesState.at);
-      useEffect(() => { if (outdated && settled && !apart) void models.refresh(); }, [outdated, settled, apart, pricesState.at]);
       // A catalog read still on its way when the prices were answered: told when it ends, they are asked for again from the Host's table.
       useEffect(() => {
         if (!call || pricesState.busy || !marks?.pending) return undefined;
@@ -4648,7 +4670,8 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('settings.models.provider-card', () => ctx.slots.register({
           name: 'settings.models.provider-card',
           key: NS,
-          inject: () => ({ modelgo: { remote: ctx.remote } }),
+          // The plugin's own calls, where the Host has them: for how many models a key can use at all.
+          inject: () => ({ modelgo: { remote: ctx.remote, connection: () => pageConnection } }),
         }, ModelGoCard));
         // Optional: the host's public Session calls, for the peak hint's one-click switch.
         // Read only through an inject; a host without them gets a hint that only informs.

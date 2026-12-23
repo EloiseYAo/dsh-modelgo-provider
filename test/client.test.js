@@ -2738,6 +2738,8 @@ test('"Show all" and "Restore defaults" do not turn on what the marketplace does
   assert.deepEqual(state.writes.at(-1), { reset: true });
 });
 
+/** The count above the list, for all of it; each series has one of its own. */
+const countOf = (page) => page.find((n) => n.props.className === 'mgo-count mgo-grow').map(textOf)[0]?.trim();
 /** A Host whose list of models off by default changes: `now()` is what it says at the moment, `rest` holds the catalog read on its way. */
 const movingHost = (first, more = {}) => {
   const state = { models: first, marks: 'v1', pending: false, reads: 0, writes: [], asked: [], ...more };
@@ -2759,24 +2761,24 @@ test('clearing the usage records lists the models again, and the next switch say
   const state = movingHost([model('gpt-5'), model('deepseek-old', { unlisted: true, heldBack: false, byDefault: true })]);
   state.onClear = () => { state.models = [model('gpt-5'), model('deepseek-old', HELD)]; state.marks = 'v2'; };
   const { page } = await open({ lang: 'zh', answer: state.answer });
-  assert.match(page.text(), /显示 2 \/ 2/);
+  assert.equal(countOf(page), '显示 2 / 2');
   button(page, /^清空记录$/).props.onClick(); await page.settle();
   button(page, /^确认清空全部记录$/).props.onClick(); await page.settle();
-  assert.match(page.text(), /显示 1 \/ 1/);
+  assert.equal(countOf(page), '显示 1 / 1');
   switchFor(page, 'gpt-5').props.onChange({ target: { checked: false } }); await page.settle();
   assert.deepEqual(state.writes, [{ changes: { 'gpt-5': false } }]);
 });
 
 test('reading the prices again also brings the list up to date, both ways, once', async () => {
   const [open1, held1] = [[model('gpt-5'), model('deepseek-old')], [model('gpt-5'), model('deepseek-old', HELD)]];
-  for (const [from, to, before, after] of [[held1, open1, /显示 1 \/ 1/, /显示 2 \/ 2/], [open1, held1, /显示 2 \/ 2/, /显示 1 \/ 1/]]) {
+  for (const [from, to, before, after] of [[held1, open1, '显示 1 / 1', '显示 2 / 2'], [open1, held1, '显示 2 / 2', '显示 1 / 1']]) {
     const state = movingHost(from);
     const { page } = await open({ lang: 'zh', answer: state.answer });
-    assert.match(page.text(), before);
+    assert.equal(countOf(page), before);
     const reads = state.reads;
     state.onPricing = () => { state.models = to; state.marks = 'v2'; };
     button(page, /^重新读取价格$/).props.onClick(); await page.settle(); await page.settle();
-    assert.match(page.text(), after);
+    assert.equal(countOf(page), after);
     assert.equal(state.reads, reads + 1, 'once, not in a loop');
     switchFor(page, 'gpt-5').props.onChange({ target: { checked: false } }); await page.settle();
     assert.deepEqual(state.writes, [{ changes: { 'gpt-5': false } }]);
@@ -2787,12 +2789,12 @@ test('a catalog list that comes in after the prices were answered still reaches 
   let ended;
   const state = movingHost([model('gpt-5'), model('per-call-chat')], { pending: true, rest: new Promise((done) => { ended = done; }) });
   const { page } = await open({ lang: 'zh', answer: state.answer });
-  assert.match(page.text(), /显示 2 \/ 2/);
+  assert.equal(countOf(page), '显示 2 / 2');
   const priced = state.asked.filter((name) => name === 'pricing').length;
   Object.assign(state, { models: [model('gpt-5'), model('per-call-chat', HELD)], marks: 'v2', pending: false });
   ended();
   await page.settle(); await page.settle();
-  assert.match(page.text(), /显示 1 \/ 1/);
+  assert.equal(countOf(page), '显示 1 / 1');
   assert.equal(state.asked.filter((name) => name === 'catalogRest').length, 1);
   assert.equal(state.asked.filter((name) => name === 'pricing').length, priced + 1);
 });
@@ -2807,6 +2809,112 @@ test('"Restore defaults" and a change right after it go out together, the change
   await page.settle();
   while (waiting.length) { waiting.shift()(); await page.settle(); }
   assert.deepEqual(state.writes, [{ reset: true, changes: { b: false } }]);
+});
+
+const CARD = 'settings.models.provider-card#modelgo';
+/** The key field in Settings → Models, with nothing in the filtered list. `usable` answers the raw count; left out, the call fails. */
+const openCard = async ({ usable, keyConfigured = true, ...more } = {}) => {
+  const client = loadClient({ lang: 'zh', discover: async () => ({ ok: true, value: [] }), answer: async (name) => (name === 'usable' && usable === undefined ? { ok: false, error: { message: 'no such call' } } : { ok: true, value: name === 'usable' ? { count: usable } : {} }), ...more });
+  const card = client.mount(CARD, { keyConfigured });
+  await card.settle();
+  const asked = () => client.calls.filter((c) => c.method === 'modelgo.usable').length;
+  const submit = async () => {
+    card.find((n) => n.props.id === 'mgo-key-settings')[0].props.onChange({ target: { value: 'mgk_test_key_for_the_card_0001' } }); await card.settle();
+    card.find((n) => n.type === 'form')[0].props.onSubmit({ preventDefault() {} }); await card.settle();
+  };
+  return { ...client, card, asked, submit };
+};
+
+test('the key field in Settings: a key with only unlisted models is counted by what it can use, and one with none is told to check its permissions', async () => {
+  for (const [usable, ready, saved] of [[1, /已配置，可用 1 个模型/, /已保存，可用 1 个模型/], [0, /已配置，可用 0 个模型/, /已保存，但这个密钥目前没有可用的对话模型.*检查它的模型权限/]]) {
+    const { card, asked, submit } = await openCard({ usable });
+    assert.match(card.text(), ready);
+    assert.equal(asked(), 1);
+    await submit();
+    assert.match(card.text(), saved);
+    if (usable) assert.doesNotMatch(card.text(), /检查它的模型权限/);
+    assert.equal(asked(), 2, 'once for the stored key, once for the one saved');
+  }
+});
+
+test('the key field in Settings: when the number a key can use is not known, nothing is said about permissions or a count of 0', async () => {
+  for (const [more, calls] of [[{}, 2], [{ services: [] }, 0]]) {
+    const { card, asked, submit } = await openCard(more);
+    assert.match(card.text(), /已配置。/);
+    assert.doesNotMatch(card.text(), /0 个|正在/);
+    await submit();
+    assert.match(card.text(), /已保存。/);
+    assert.doesNotMatch(card.text(), /0 个|检查它的模型权限/);
+    assert.equal(asked(), calls);
+  }
+});
+
+test('an older model list that arrives after newer prices is read again, once', async () => {
+  const state = movingHost([model('gpt-5'), model('deepseek-old')]);
+  const inner = state.answer;
+  let deliver;
+  let first = true;
+  const answer = async (name, payload) => {
+    if (name === 'models' && first) {
+      first = false;
+      // Taken now, delivered later; meanwhile the catalog tells, and the prices are answered from that.
+      const old = await inner(name, payload);
+      Object.assign(state, { models: [model('gpt-5'), model('deepseek-old', HELD)], marks: 'v2' });
+      await new Promise((done) => { deliver = done; });
+      return old;
+    }
+    if (name === 'pricing') await new Promise((done) => setImmediate(done));
+    return inner(name, payload);
+  };
+  const { page } = await open({ lang: 'zh', answer });
+  assert.ok(state.asked.includes('pricing'), 'answered already');
+  assert.equal(countOf(page), undefined, 'no list yet');
+  deliver();
+  await page.settle(); await page.settle();
+  assert.equal(countOf(page), '显示 1 / 1');
+  assert.ok(button(page, /^未在广场展示$/));
+  assert.equal(state.reads, 2);
+});
+
+test('answers that never agree are asked for a bounded number of times', async () => {
+  const state = movingHost([model('gpt-5')]);
+  const inner = state.answer;
+  const { page } = await open({ lang: 'zh', answer: async (name, payload) => {
+    const answer = await inner(name, payload);
+    if (name === 'pricing') answer.value.marks.version = 'other';
+    // As over a real connection: the page draws "reading" before the answer is there.
+    if (name === 'models') await new Promise((done) => setTimeout(done, 10));
+    return answer;
+  } });
+  const rest = async () => { for (let i = 0; i < 6; i += 1) { await page.settle(); await new Promise((done) => setTimeout(done, 20)); } await page.settle(); };
+  await rest();
+  assert.equal(state.reads, 2);
+  // A save reads the list once, and that is all.
+  for (let i = 0; i < 2; i += 1) { switchFor(page, 'gpt-5').props.onChange({ target: { checked: false } }); await rest(); }
+  assert.equal(state.reads, 4);
+});
+
+test('two reads of the list that come back in the wrong order: the later one asked stays', async () => {
+  const state = movingHost([model('gpt-5'), model('deepseek-old', { unlisted: true, heldBack: false, byDefault: true })]);
+  const inner = state.answer;
+  const gates = [];
+  let hold = false;
+  const { page } = await open({ lang: 'zh', answer: async (name, payload) => {
+    const answer = await inner(name, payload);
+    if (name === 'models' && hold) await new Promise((done) => gates.push(done));
+    return answer;
+  } });
+  hold = true;
+  // Two clears in a row, each asking for the list; the first answer still has the old one.
+  const clear = async () => { button(page, /^清空记录$/).props.onClick(); await page.settle(); button(page, /^确认清空全部记录$/).props.onClick(); await page.settle(); };
+  await clear();
+  Object.assign(state, { models: [model('gpt-5'), model('deepseek-old', HELD)], marks: 'v2' });
+  await clear();
+  assert.ok(gates.length >= 2);
+  gates[1](); await page.settle();
+  assert.equal(countOf(page), '显示 1 / 1');
+  gates[0](); await page.settle();
+  assert.equal(countOf(page), '显示 1 / 1');
 });
 
 test('a key that can use only models the marketplace does not show is not told to check its permissions', async () => {

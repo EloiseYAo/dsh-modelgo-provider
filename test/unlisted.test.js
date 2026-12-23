@@ -129,7 +129,7 @@ test('upgrade, switches used: what 0.10.0 stored stays exactly as it was', withM
   const plugin = start({ picker: { showNew: true, hidden: ['gpt-5'], shown: [], names: {} } });
   assert.equal((await plugin.call('models')).value.untouched, false);
   await plugin.call('saveModels', { changes: { 'gpt-5': true, [OTHER]: false } });
-  assert.deepEqual(saved(plugin), { showNew: true, hidden: [OTHER], shown: [], names: {}, turnedOn: [OLD] });
+  assert.deepEqual(saved(plugin), { showNew: true, hidden: [OTHER], shown: [], names: {}, turnedOn: [OLD, 'gpt-5'] });
 }));
 
 test('upgrade, turned off and on again: 0.10.0 stored what reads like the defaults, and it still counts', withMock({}, async (mock, start) => {
@@ -429,11 +429,23 @@ test('the first public list ever read was empty: after a restart it is still not
   let publicItems = [];
   const make = (fetchImpl = async (u) => Response.json({ data: { items: new URL(u).searchParams.get('include_hidden') ? [entry('gpt-5'), entry(OLD)] : publicItems, has_more: false } })) => new Pricing({ cacheDir: dir, wait: async () => {}, fetchImpl });
   const first = make();
-  await first.get('modelgo', url); await first.rest('modelgo', url);
+  await assert.rejects(first.get('modelgo', url)); await first.rest('modelgo', url);
   assert.equal(first.unlisted('modelgo', url), undefined);
   const file = path.join(dir, 'prices-modelgo.json');
-  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).hiddenState.ids, null, 'written down as not known');
   const never = () => { throw new Error('nothing is fetched'); };
+  assert.equal(make(never).unlisted('modelgo', url), undefined);
+
+  // A held table whose public list is empty, while only the second list can be read: not told, and written down so.
+  publicItems = [entry('gpt-5')];
+  const made = make();
+  await made.get('modelgo', url); await made.rest('modelgo', url);
+  const { hiddenState: _none, ...bare } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, JSON.stringify({ ...bare, fresh: {} }));
+  publicItems = [];
+  const half = make();
+  for (let i = 0; i < 2; i += 1) { half.peek('modelgo', url); await half.rest('modelgo', url); }
+  assert.equal(half.unlisted('modelgo', url), undefined);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).hiddenState.ids, null, 'written down as not known');
   assert.equal(make(never).unlisted('modelgo', url), undefined);
 
   // A file of 0.10.0 with an empty public list tells nothing either; one with a public list does.
@@ -498,4 +510,149 @@ test('a key that can use an unlisted model alone', withMock({ models: [OLD] }, a
   assert.deepEqual((await plugin.call('usable')).value, { count: 1 });
   plugin.configure({ sites: { modelgo: { baseURL: mock.origin, picker: { showNew: true, hidden: [], shown: [], names: {}, turnedOn: [OLD] } } } });
   assert.deepEqual((await plugin.discover()).map((m) => m.id), [OLD]);
+}));
+
+// ------------------------------------------------------------------ upgrades that meet a bad moment
+test('upgrade, then the first public list read is empty: the public models stay, now, after a restart, and with prices off', async () => {
+  const dir = fs.mkdtempSync(path.join(home, 'upgrade-empty-'));
+  const url = 'http://catalog.test/api/v1/catalog/models';
+  const file = path.join(dir, 'prices-modelgo.json');
+  let publicItems = [entry('gpt-5')];
+  let clock = Date.now();
+  const make = (fetchImpl = async (u) => Response.json({ data: { items: new URL(u).searchParams.get('include_hidden') ? [entry('gpt-5'), entry(OLD)] : publicItems, has_more: false } })) => new Pricing({ cacheDir: dir, now: () => clock, wait: async () => {}, fetchImpl });
+  const never = () => { throw new Error('nothing is fetched'); };
+  const read = async (pricing, options) => { await pricing.get('modelgo', url, options).catch(() => {}); await pricing.rest('modelgo', url); return pricing.unlisted('modelgo', url); };
+  await read(make());
+  // As 0.10.0 leaves it: the second list whole, public models among its prices, and no `ids`.
+  const old = JSON.parse(fs.readFileSync(file, 'utf8'));
+  delete old.hiddenState.ids;
+  assert.deepEqual(Object.keys(old.hiddenState.prices).sort(), [OLD, 'gpt-5'].sort());
+  fs.writeFileSync(file, JSON.stringify(old));
+
+  publicItems = [];
+  const upgraded = make();
+  assert.deepEqual(upgraded.unlisted('modelgo', url), [OLD]);
+  assert.deepEqual(await read(upgraded), [OLD], 'after the empty answer');
+  // The second list is read as well while the public one keeps coming back empty.
+  clock += 7 * 3600_000;
+  assert.deepEqual(await read(upgraded), [OLD]);
+  assert.deepEqual(await read(upgraded, { force: true }), [OLD]);
+  assert.deepEqual(make(never).unlisted('modelgo', url), [OLD], 'after a restart');
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(file, 'utf8')).fresh), ['gpt-5'], 'the public list last read is still there');
+  assert.ok(upgraded.peek('modelgo', url).prices['gpt-5'], 'and its prices');
+
+  // Whatever the file's public list is by then, the ids written down are the ones told apart.
+  const kept = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.ok(!(kept.hiddenState.ids ?? []).includes('gpt-5'));
+
+  // Back again: a list with something in it counts at once.
+  publicItems = [entry('gpt-5'), entry(OLD)];
+  clock += 7 * 3600_000;
+  assert.deepEqual(await read(upgraded), []);
+});
+
+test('upgrade, then a public list without a model it had while the second list fails: only what 0.10.0 could tell counts', async () => {
+  const dir = fs.mkdtempSync(path.join(home, 'upgrade-shrunk-'));
+  const url = 'http://catalog.test/api/v1/catalog/models';
+  const file = path.join(dir, 'prices-modelgo.json');
+  let publicItems = [entry('gpt-5'), entry('claude-sonnet-5')];
+  let second = true;
+  const make = () => new Pricing({ cacheDir: dir, wait: async () => {}, fetchImpl: async (u) => {
+    if (!new URL(u).searchParams.get('include_hidden')) return Response.json({ data: { items: publicItems, has_more: false } });
+    return second ? Response.json({ data: { items: [entry('gpt-5'), entry('claude-sonnet-5'), entry(OLD)], has_more: false } }) : new Response('{}', { status: 503 });
+  } });
+  const before = make();
+  await before.get('modelgo', url); await before.rest('modelgo', url);
+  const old = JSON.parse(fs.readFileSync(file, 'utf8'));
+  delete old.hiddenState.ids;
+  fs.writeFileSync(file, JSON.stringify(old));
+  publicItems = [entry('claude-sonnet-5')];
+  second = false;
+  const upgraded = make();
+  await upgraded.get('modelgo', url, { force: true }); await upgraded.rest('modelgo', url);
+  assert.deepEqual(upgraded.unlisted('modelgo', url), [OLD]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).hiddenState.ids, [OLD]);
+});
+
+test('an empty public list is a failed read: it says so, and is tried again soon rather than hours later', async () => {
+  const url = 'http://catalog.test/api/v1/catalog/models';
+  let publicItems = [];
+  let clock = Date.now();
+  const errors = [];
+  const pricing = new Pricing({ now: () => clock, wait: async () => {}, onError: (_site, error) => errors.push(error.code), fetchImpl: async () => Response.json({ data: { items: publicItems, has_more: false } }) });
+  await assert.rejects(pricing.get('modelgo', url));
+  assert.equal(errors.length, 1);
+  publicItems = [entry('gpt-5')];
+  clock += 10 * 60_000;
+  pricing.peek('modelgo', url);
+  await pricing.rest('modelgo', url);
+  assert.ok(pricing.peek('modelgo', url).prices['gpt-5']);
+});
+
+test('upgrade, then a rename while the site leaves a chosen model out: the model is still chosen when it is back', async () => {
+  for (const showNew of [false, true]) {
+    await withMock({ models: [...SERVED] }, async (mock, start) => {
+      const before = showNew ? { showNew, hidden: ['claude-sonnet-5'], shown: [], names: {} } : { showNew, hidden: [], shown: ['gpt-5', OLD], names: {} };
+      const plugin = start({ picker: before });
+      const expected = showNew ? ['gpt-5', OLD, OTHER] : ['gpt-5', OLD];
+      assert.deepEqual(await settled(plugin), expected);
+      // The site answers with less for a while (or a key that may use less is in place).
+      const away = SERVED.filter((id) => id !== 'gpt-5');
+      const real = globalThis.fetch;
+      let less = true;
+      globalThis.fetch = async (url, options) => {
+        const response = await real(url, options);
+        if (!less || !new URL(url).pathname.endsWith('/v1/models')) return response;
+        const body = await response.json();
+        return Response.json({ ...body, data: body.data.filter((m) => !away.includes(m.id)) });
+      };
+      try {
+        plugin.configure({ sites: { modelgo: { baseURL: mock.origin, picker: before } } });
+        await until(async () => (await picked(plugin)).join() === 'gpt-5', 'the shorter list');
+        const picker = await save(plugin, mock, { names: { 'gpt-5': 'Five' } });
+        assert.ok(picker.turnedOn.includes(OLD));
+        less = false;
+        plugin.configure({ sites: { modelgo: { baseURL: mock.origin, picker } } });
+        await until(async () => (await picked(plugin)).length > 1, 'the whole list');
+        assert.deepEqual(await picked(plugin), expected, `showNew ${showNew}`);
+        const rows = await rowsOf(plugin);
+        assert.deepEqual([rows[OLD].shown, rows['claude-sonnet-5'].shown], [true, false]);
+      } finally { globalThis.fetch = real; }
+    })();
+  }
+});
+
+test('carrying over a choice of 0.10.0: everything chosen, listed now or not; being in use adds nothing', () => {
+  const before = normalizePicker({ showNew: false, shown: ['gpt-5', OLD, 'gone-public'] });
+  const standing = { ...standingOf([OTHER]), earlier: true };
+  const after = editPicker(before, { names: { 'gpt-5': 'Five' } }, ['gpt-5', 'claude-sonnet-5'], standing);
+  assert.deepEqual([...after.turnedOn].sort(), [OLD, 'gone-public', 'gpt-5'].sort());
+  assert.ok(!after.turnedOn.includes(OTHER), 'only in use');
+  assert.deepEqual(after.shown, before.shown);
+  assert.equal(isShown(after, OTHER, standingOf([OTHER])), false, 'left out in 0.10.0: still out');
+  // To "show by itself" in the same save, and later moves of a chosen model off the public list.
+  const auto = editPicker(before, { showNew: true }, ['gpt-5', 'claude-sonnet-5'], standing);
+  assert.deepEqual([OLD, 'gone-public', 'gpt-5', 'claude-sonnet-5'].map((id) => isShown(auto, id, standingOf([], [OLD, 'gone-public', 'gpt-5']))), [true, true, true, false]);
+});
+
+test('a public model turned on by hand stays when it leaves the marketplace later, through both modes', withMock({ hidden: [] }, async (mock, start) => {
+  const [open, moved] = [standingOf([], []), standingOf([], [OLD])];
+  const on = editPicker(normalizePicker({ hidden: [OLD], turnedOn: [] }), { changes: { [OLD]: true } }, SERVED, open);
+  assert.deepEqual([on.hidden, on.turnedOn], [[], [OLD]]);
+  let picker = on;
+  for (const showNew of [true, false, true]) {
+    picker = editPicker(picker, { showNew }, SERVED, open);
+    assert.equal(isShown(picker, OLD, moved), true);
+    assert.equal(isShown(picker, OLD, open), true);
+  }
+  // Away from the site's list while the mode changes, and public again after.
+  const waiting = editPicker(on, { showNew: false }, LISTED, moved);
+  assert.equal(isShown(waiting, OLD, open), true);
+  // Off again takes it back; one never touched is not kept.
+  assert.equal(isShown(editPicker(picker, { changes: { [OLD]: false } }, SERVED, open), OLD, moved), false);
+  assert.equal(isShown(editPicker(normalizePicker(), { names: { [OLD]: 'x' } }, SERVED, open), OLD, moved), false);
+
+  const plugin = start({ picker: { showNew: true, hidden: [OLD], shown: [], names: {}, turnedOn: [] } });
+  await settled(plugin);
+  assert.deepEqual((await save(plugin, mock, { changes: { [OLD]: true } })).turnedOn, [OLD]);
 }));

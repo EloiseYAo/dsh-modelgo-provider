@@ -82,7 +82,7 @@ const Picker = z.object({
   hidden: z.array(z.string()).default([]).description('Model ids left out of the picker while `showNew` is on.'),
   shown: z.array(z.string()).default([]).description('Model ids in the picker while `showNew` is off.'),
   names: z.dict(z.string()).description('Display names by model id.'),
-  turnedOn: z.array(z.string()).default(undefined).description('Model ids turned on although the site\'s model marketplace does not show them; without this they are off unless in use here.'),
+  turnedOn: z.array(z.string()).default(undefined).description('Model ids turned on by hand. They stay on when the site\'s model marketplace does not show them; any other such model is off unless in use here.'),
 });
 
 // A factory, not a shared instance: each site carries its own description and key reference.
