@@ -98,7 +98,7 @@ window.__ModuleLoader__.load({
       ['mimo', ['MiMo'], /^mimo/i],
       ['step', ['阶跃星辰', 'StepFun'], /^step/i],
       ['amazon', ['Amazon'], /^(amazon|nova)/i],
-      ['typesafe', ['TypeSafe'], /^jev/i],
+      ['typesafe', ['TypeSafe'], /^jev-/i],
     ].map(([key, names, match]) => ({ key, names, match }));
     const OTHER = { key: 'other', names: ['其他', 'Other'] };
     const familyOf = (id) => FAMILIES.find((family) => family.match.test(id.replace(/^.*\//, ''))) ?? OTHER;
@@ -197,11 +197,12 @@ window.__ModuleLoader__.load({
       byUsePosition: { best: '效果最好', balanced: '均衡', budget: '省钱' },
       byUseBasis: {
         code: '依据官网编程排行的得分和单个任务的花费。',
-        chat: '依据官网对话排行：只看 30 秒内能答完的，比得分和单价。',
-        long: '官网没有长文档排行，依据对话排行的得分和单个任务的花费，只看上下文 100 万以上、超长不加价的。',
-        bulk: '依据官网对话排行的得分和单价，只看折算单价每百万 token 不超过 $0.5 的（3 份输入、1 份输出）。',
-        vision: '官网没有看图排行，依据对话排行的得分和单个任务的花费，只看支持图片、且官方说明提到看图能力的。',
+        chat: '依据官网对话排行的得分和折算单价（3 份输入、1 份输出），只比官网排行实测 30 秒内答完的成绩。',
+        long: '官网没有长文档排行：先筛出上下文 100 万以上、超长不加价的模型，再比对话排行的得分和单个任务的花费。',
+        bulk: '依据官网对话排行的得分和折算单价（3 份输入、1 份输出），只看折算后每百万 token 不超过 $0.5 的。',
+        vision: '官网没有看图排行：先筛出支持图片、且官方说明专门提到视觉、截图、图像理解或多模态任务的模型，再比对话排行的得分和单个任务的花费。',
       },
+      byUseLevels: '每个模型只按其中得分最高的推理档位比，优先选不同厂商；开会话时不会替你设档位。',
       byUseChecked: (date) => `核对于 ${date}。`,
       byUseRanking: '看官网模型排行',
       byUseWhy: (reason, facts) => `${[reason.zh, facts.join('，')].filter(Boolean).join('；')}。`,
@@ -637,11 +638,12 @@ window.__ModuleLoader__.load({
       byUsePosition: { best: 'Top score', balanced: 'Balanced', budget: 'Budget' },
       byUseBasis: {
         code: 'By score and cost per task in the coding ranking on modelgo.ai.',
-        chat: 'By the chat ranking on modelgo.ai: score and price, among models that answer within 30 seconds.',
-        long: 'modelgo.ai has no ranking for long documents: by score and cost per task in its chat ranking, among models with a context of 1M or more and no long-context surcharge.',
-        bulk: 'By score in the chat ranking on modelgo.ai and price, among models at $0.5 or less per million tokens (3 parts input to 1 part output).',
-        vision: 'modelgo.ai has no ranking for images: by score and cost per task in its chat ranking, among models that take images and are described as good with them.',
+        chat: 'By score in the chat ranking on modelgo.ai and blended price (3 parts input to 1 part output), among results that ranking timed within 30 seconds.',
+        long: 'modelgo.ai has no ranking for long documents: by score and cost per task in its chat ranking, among models with a context of at least 1M and no long-context surcharge.',
+        bulk: 'By score in the chat ranking on modelgo.ai and blended price (3 parts input to 1 part output), among models at $0.5 or less per million tokens.',
+        vision: 'modelgo.ai has no ranking for images: by score and cost per task in its chat ranking, among models that take images and whose description speaks of vision, screenshots or multimodal tasks, not only of image input.',
       },
+      byUseLevels: 'Each model is compared only at its top-scoring reasoning level among these, different vendors first; a new chat does not set that level.',
       byUseChecked: (date) => `Checked ${date}.`,
       byUseRanking: 'See the model rankings',
       byUseWhy: (reason, facts) => `${[reason.en, facts.join(', ')].filter(Boolean).join('; ')}.`,
@@ -2555,7 +2557,7 @@ window.__ModuleLoader__.load({
               start ? h('button', { type: 'button', className: 'mgo-btn primary', 'aria-label': t.startWithLabel(id), onClick: () => setFailed(start(id) ? undefined : id) }, t.startWith) : null));
         })),
         failed ? h('p', { className: 'mgo-msg bad', role: 'alert' }, t.startFailed(failed)) : null,
-        h('p', { className: 'mgo-note' }, t.byUseBasis[scene.id], ' ', t.byUseChecked(checked), ' ',
+        h('p', { className: 'mgo-note' }, t.byUseBasis[scene.id], ' ', t.byUseLevels, ' ', t.byUseChecked(checked), ' ',
           h('a', { className: 'mgo-link', href: rankingsPage(t, scene.id), target: '_blank', rel: 'noreferrer' }, t.byUseRanking)));
     }
 

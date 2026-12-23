@@ -6,9 +6,9 @@
       "input": 8,
       "output": 40
     },
-    "gemini-4-neon": {
-      "input": 3,
-      "output": 15
+    "gpt-6.3-astra": {
+      "input": 8,
+      "output": 40
     },
     "gpt-6.2-sol": {
       "input": 1.64,
@@ -17,6 +17,10 @@
     "gemini-4-hydrogen": {
       "input": 1.365,
       "output": 6.825
+    },
+    "gemini-4-neon": {
+      "input": 3,
+      "output": 15
     },
     "minimax-m4": {
       "input": 0.7313,
@@ -50,6 +54,11 @@
             "zh": "官网编程排行得分最高，单个任务的花费也高，适合留给难题",
             "en": "Top score in the site's coding ranking; a task costs a lot too, so keep it for the hard ones"
           },
+          "basis": {
+            "variant": "Max, Default Fallback",
+            "score": 73,
+            "cost": 26.54
+          },
           "source": {
             "fields": [
               "ranking.code"
@@ -57,28 +66,34 @@
           }
         },
         {
-          "id": "gemini-4-neon",
+          "id": "gpt-6.3-astra",
           "position": "balanced",
           "reason": {
-            "zh": "编程排行得分在最高分的八成以上，单个任务的花费低得多",
-            "en": "Over 80% of the top coding score, at a much lower cost per task"
+            "zh": "编程排行得分不低于最高分的八成，单个任务的花费至少低三分之一（各模型按得分最高的一档比）",
+            "en": "At least 80% of the top coding score, for at least a third less per task (each model at its top-scoring level)"
+          },
+          "basis": {
+            "variant": "Max",
+            "score": 68,
+            "cost": 6.13
           },
           "source": {
             "fields": [
               "ranking.code"
             ]
-          },
-          "facts": [
-            "context",
-            "flat"
-          ]
+          }
         },
         {
           "id": "gpt-6.2-sol",
           "position": "budget",
           "reason": {
-            "zh": "编程排行得分在最高分的七成以上，按单个任务的花费算最划算",
-            "en": "Over 70% of the top coding score, and the most score per dollar spent on a task"
+            "zh": "编程排行得分不低于最高分的七成；除得分最高的那家外，按单个任务的花费算，每美元得分最高（各模型按得分最高的一档比）",
+            "en": "At least 70% of the top coding score, and the most score per dollar spent on a task outside the top scorer's vendor (each model at its top-scoring level)"
+          },
+          "basis": {
+            "variant": "Max",
+            "score": 61,
+            "cost": 1.01
           },
           "source": {
             "fields": [
@@ -90,13 +105,24 @@
     },
     {
       "id": "chat",
+      "order": [
+        "balanced",
+        "budget",
+        "best"
+      ],
       "models": [
         {
           "id": "claude-fable-5.2",
           "position": "best",
           "reason": {
-            "zh": "官网测得 30 秒内能答完的模型里，对话排行得分最高（推理强度 High）",
-            "en": "Top chat score among models the site timed at under 30 seconds an answer (at High reasoning effort)"
+            "zh": "官网排行实测 30 秒内答完的成绩里，对话得分最高（测的是 High 档）",
+            "en": "Top chat score among results the site's ranking timed within 30 seconds (measured at High)"
+          },
+          "basis": {
+            "variant": "High, Default Fallback",
+            "score": 62,
+            "cost": 16,
+            "latencyMs": 28320
           },
           "source": {
             "fields": [
@@ -108,8 +134,14 @@
           "id": "gpt-6.2-sol",
           "position": "balanced",
           "reason": {
-            "zh": "30 秒内能答完，得分在最高分的八成以上，单价低得多（推理强度 High）",
-            "en": "Answers in under 30 seconds, with over 80% of the top score at a much lower price (at High reasoning effort)"
+            "zh": "官网排行实测 30 秒内答完（测的是 High 档），得分不低于最高分的八成，折算单价至少低三分之一（3 份输入、1 份输出）",
+            "en": "Timed within 30 seconds in the site's ranking (measured at High); at least 80% of the top score, at a blended price at least a third lower (3 parts input to 1 part output)"
+          },
+          "basis": {
+            "variant": "High",
+            "score": 55,
+            "cost": 3.28,
+            "latencyMs": 19943
           },
           "source": {
             "fields": [
@@ -122,8 +154,14 @@
           "id": "gemini-4-hydrogen",
           "position": "budget",
           "reason": {
-            "zh": "30 秒内能答完，得分在最高分的七成以上，按单价算最划算（推理强度 High）",
-            "en": "Answers in under 30 seconds, with over 70% of the top score and the most score for its price (at High reasoning effort)"
+            "zh": "官网排行实测 30 秒内答完（测的是 High 档），得分不低于最高分的七成；除得分最高的那家外，按折算单价算，每美元得分最高（3 份输入、1 份输出）",
+            "en": "Timed within 30 seconds in the site's ranking (measured at High); at least 70% of the top score, and the most score per dollar of blended price outside the top scorer's vendor (3 parts input to 1 part output)"
+          },
+          "basis": {
+            "variant": "High",
+            "score": 51,
+            "cost": 2.73,
+            "latencyMs": 15154
           },
           "source": {
             "fields": [
@@ -145,8 +183,13 @@
           "id": "claude-fable-5.2",
           "position": "best",
           "reason": {
-            "zh": "适合长文档的模型里，对话排行得分最高，单个任务的花费也高",
-            "en": "Top chat score among models that suit long documents; a task costs a lot too"
+            "zh": "符合条件的模型里，对话排行得分最高，单个任务的花费也高",
+            "en": "Top chat score among the models that qualify; a task costs a lot too"
+          },
+          "basis": {
+            "variant": "Max, Default Fallback",
+            "score": 65,
+            "cost": 26.54
           },
           "source": {
             "fields": [
@@ -162,8 +205,13 @@
           "id": "gemini-4-neon",
           "position": "balanced",
           "reason": {
-            "zh": "得分在最高分的八成以上，单个任务的花费低得多",
-            "en": "Over 80% of the top score, at a much lower cost per task"
+            "zh": "符合条件的模型里，对话排行得分不低于最高分的八成，单个任务的花费至少低三分之一（各模型按得分最高的一档比）",
+            "en": "At least 80% of the top chat score among the models that qualify, for at least a third less per task (each model at its top-scoring level)"
+          },
+          "basis": {
+            "variant": "Xhigh",
+            "score": 62,
+            "cost": 6.44
           },
           "source": {
             "fields": [
@@ -179,8 +227,13 @@
           "id": "minimax-m4",
           "position": "budget",
           "reason": {
-            "zh": "得分在最高分的七成以上，按单个任务的花费算最划算",
-            "en": "Over 70% of the top score, and the most score per dollar spent on a task"
+            "zh": "符合条件的模型里，对话排行得分不低于最高分的七成；除得分最高的那家外，按单个任务的花费算，每美元得分最高（各模型按得分最高的一档比）",
+            "en": "At least 70% of the top chat score among the models that qualify, and the most score per dollar spent on a task outside the top scorer's vendor (each model at its top-scoring level)"
+          },
+          "basis": {
+            "variant": "Max",
+            "score": 47,
+            "cost": 1.74
           },
           "source": {
             "fields": [
@@ -201,8 +254,13 @@
           "id": "mimo-v2-6-pro",
           "position": "best",
           "reason": {
-            "zh": "低价模型里，官网对话排行得分最高",
+            "zh": "低价模型里，对话排行得分最高",
             "en": "Top chat score among the low-priced models"
+          },
+          "basis": {
+            "variant": null,
+            "score": 30,
+            "cost": 0.386225
           },
           "source": {
             "fields": [
@@ -215,8 +273,13 @@
           "id": "minimax-m3.1-flash",
           "position": "balanced",
           "reason": {
-            "zh": "得分在低价模型最高分的八成以上，单价低三分之一以上",
-            "en": "Over 80% of the top score among low-priced models, at a price at least a third lower"
+            "zh": "对话排行得分不低于低价模型最高分的八成，核对时折算单价至少低三分之一（3 份输入、1 份输出）",
+            "en": "At least 80% of the top chat score among low-priced models, at a blended price at least a third lower when checked (3 parts input to 1 part output)"
+          },
+          "basis": {
+            "variant": null,
+            "score": 29,
+            "cost": 0.245525
           },
           "source": {
             "fields": [
@@ -229,8 +292,13 @@
           "id": "glm-5.3-flash",
           "position": "budget",
           "reason": {
-            "zh": "得分在低价模型最高分的七成以上，按单价算最划算",
-            "en": "Over 70% of the top score among low-priced models, and the most score for its price"
+            "zh": "对话排行得分不低于低价模型最高分的七成；除得分最高的那家外，核对时按折算单价算，每美元得分最高（3 份输入、1 份输出）",
+            "en": "At least 70% of the top chat score among low-priced models, and the most score per dollar of blended price when checked outside the top scorer's vendor (3 parts input to 1 part output)"
+          },
+          "basis": {
+            "variant": "Max",
+            "score": 28,
+            "cost": 0.110625
           },
           "source": {
             "fields": [
@@ -251,8 +319,13 @@
           "id": "claude-fable-5.2",
           "position": "best",
           "reason": {
-            "zh": "官方说明称视觉能力较上一代有提升；说明里提到看图能力的模型中，对话排行得分最高",
-            "en": "Described as improved in vision over the previous version; top chat score among models described as good with images"
+            "zh": "符合条件的模型里，对话排行得分最高；官方说明称视觉方面较上一代有提升",
+            "en": "Top chat score among the models that qualify; described as improved in vision over the previous version"
+          },
+          "basis": {
+            "variant": "Max, Default Fallback",
+            "score": 65,
+            "cost": 26.54
           },
           "source": {
             "fields": [
@@ -266,8 +339,13 @@
           "id": "gemini-4-hydrogen",
           "position": "balanced",
           "reason": {
-            "zh": "官方说明称适用于多模态任务，得分在最高分的八成以上，单个任务的花费低得多",
-            "en": "Described as built for multimodal tasks; over 80% of the top score, at a much lower cost per task"
+            "zh": "符合条件的模型里，对话排行得分不低于最高分的八成，单个任务的花费至少低三分之一（各模型按得分最高的一档比）；官方说明称适用于多模态任务",
+            "en": "At least 80% of the top chat score among the models that qualify, for at least a third less per task (each model at its top-scoring level); described as built for multimodal tasks"
+          },
+          "basis": {
+            "variant": "Xhigh",
+            "score": 54,
+            "cost": 3.16
           },
           "source": {
             "fields": [
@@ -281,8 +359,13 @@
           "id": "gpt-6.1-terra",
           "position": "budget",
           "reason": {
-            "zh": "官方说明称尤其擅长理解截图和屏幕内容，按单个任务的花费算最划算",
-            "en": "Described as especially strong at understanding screenshots; the most score per dollar spent on a task"
+            "zh": "符合条件的模型里，对话排行得分不低于最高分的七成；除得分最高的那家外，按单个任务的花费算，每美元得分最高（各模型按得分最高的一档比）；官方说明称尤其擅长理解截图和屏幕内容",
+            "en": "At least 70% of the top chat score among the models that qualify, and the most score per dollar spent on a task outside the top scorer's vendor (each model at its top-scoring level); described as especially strong at understanding screenshots and on-screen content"
+          },
+          "basis": {
+            "variant": "Max",
+            "score": 51,
+            "cost": 0.96
           },
           "source": {
             "fields": [

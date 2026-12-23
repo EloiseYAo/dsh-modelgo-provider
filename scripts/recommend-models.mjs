@@ -10,6 +10,8 @@
  *
  * Options: --catalog <file|url>, --code <file|url> and --chat <file|url> read
  * saved copies instead (the two rankings); --json <file> saves the candidates;
+ * --snapshot <file> saves what the rules read of the catalog and the rankings, for
+ * test/fixtures/recommend-snapshot.json (renew it with every change of the list);
  * --top <n> prints more of each ranking (5).
  *
  * It never writes the list: a person takes over the picks, writes the reasons
@@ -30,7 +32,7 @@ const opts = {
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i += 1) {
   if (argv[i] === '--check') opts.check = true;
-  else if (['--catalog', '--code', '--chat', '--json', '--top'].includes(argv[i]) && argv[i + 1]) opts[argv[i].slice(2)] = argv[i += 1];
+  else if (['--catalog', '--code', '--chat', '--json', '--snapshot', '--top'].includes(argv[i]) && argv[i + 1]) opts[argv[i].slice(2)] = argv[i += 1];
   else { console.error(`unknown option ${argv[i]}`); process.exit(2); }
 }
 
@@ -70,10 +72,16 @@ try {
 if (!opts.check) {
   const found = candidates(catalog, rankings);
   for (const [scene, { cost, picks, models }] of Object.entries(found)) {
-    const line = (m) => `${m.id.padEnd(24)} score ${m.score}${m.variant ? ` (${m.variant})` : ''}, ${Number.isFinite(m.cost) ? `$${+m.cost.toFixed(4)}` : 'no cost'} ${cost === 'price' ? 'blended per 1M' : 'per task'}`;
+    const line = (m) => `${m.id.padEnd(24)} score ${m.score}${m.variant ? ` (${m.variant})` : ''}, ${m.cost !== undefined ? `$${+m.cost.toFixed(4)}` : 'no cost'} ${cost === 'price' ? 'blended per 1M' : 'per task'}`;
     console.log(scene);
     for (const [position, m] of Object.entries(picks)) console.log(`  ${position.padEnd(9)} ${line(m)}`);
     for (const [i, m] of models.slice(0, Number(opts.top)).entries()) console.log(`    ${String(i + 1).padStart(2)}. ${line(m)}`);
+  }
+  if (opts.snapshot) {
+    const only = (item, keys) => Object.fromEntries(keys.filter((key) => item[key] !== undefined).map((key) => [key, item[key]]));
+    const rows = (list) => list.map((row) => only(row, ['modelgo_id', 'model_variant', 'primary_score', 'cost_value', 'end_to_end_latency_ms']));
+    const items = catalog.filter((item) => item.pricing?.mode === 'token').map((item) => only(item, ['model_id', 'vendor', 'input_modalities', 'output_modalities', 'protocols', 'context_length', 'coding_tools', 'input_price', 'output_price', 'pricing', 'pricing_rules', 'description', 'description_en']));
+    fs.writeFileSync(opts.snapshot, `{"taken":"${new Date().toISOString().slice(0, 10)}",\n${Object.entries({ catalog: items, code: rows(rankings.code), chat: rows(rankings.chat) }).map(([key, list]) => `"${key}":[\n${list.map((one) => JSON.stringify(one)).join(',\n')}\n]`).join(',\n')}}\n`);
   }
   if (opts.json) fs.writeFileSync(opts.json, `${JSON.stringify(found, null, 2)}\n`);
   console.log('');

@@ -9,6 +9,13 @@ import { NEEDS, POSITIONS, REFRESH_DAYS, ageInDays, recommendationProblems, refu
 /** Balanced: at least this share of the top score, for at most this share of the top model's cost. */
 export const NEAR_TOP = 0.8;
 export const CHEAPER = 2 / 3;
+/** A bound met exactly counts as met, whatever the last digit of a product says. */
+const atLeast = (value, bound) => value >= bound * (1 - 1e-9);
+const atMost = (value, bound) => value <= bound * (1 + 1e-9);
+/** A cost that can be compared: a missing, zero or negative one cannot. */
+const costOf = (value) => (Number.isFinite(value) && value > 0 ? value : undefined);
+/** One vendor however it is written; a model without one is on its own. */
+const vendorOf = (m) => (typeof m.vendor === 'string' && m.vendor.trim() ? m.vendor.trim().toLowerCase() : Symbol(m.id));
 /** On a budget: at least this share of the top score. */
 export const GOOD_ENOUGH = 0.7;
 /** Low cost: a blended price of at most this, in USD per million tokens. */
@@ -47,46 +54,55 @@ export const USES = Object.freeze({
   code: { ranking: 'code', cost: 'task', items: (item) => item.coding_tools?.length > 0 },
   chat: { ranking: 'chat', cost: 'price', rows: (row) => row.end_to_end_latency_ms > 0 && row.end_to_end_latency_ms <= PROMPT_MS },
   long: { ranking: 'chat', cost: 'task', items: (item) => meets(item, ['context_1m', 'flat_context']) },
-  bulk: { ranking: 'chat', cost: 'price', items: (item) => blended(item) <= LOW_PRICE },
+  bulk: { ranking: 'chat', cost: 'price', items: (item) => atMost(blended(item), LOW_PRICE) },
   vision: { ranking: 'chat', cost: 'task', items: (item) => meets(item, ['image']) && SEES.test(`${item.description ?? ''} ${item.description_en ?? ''}`) },
 });
 
-/** Models with their best row of a ranking (one per reasoning level; the cheaper of two equal ones), best score first. */
+/**
+ * Models with their best row of a ranking, best score first. A ranking has a row
+ * per reasoning level; each model is compared at its top-scoring one only (the
+ * cheaper of two equal ones), since a new chat takes a model and sets no level.
+ */
 export function scored(items, rows, { cost = 'task', rows: counts = () => true } = {}) {
   const best = new Map();
   for (const row of rows) {
     if (!row?.modelgo_id || !Number.isFinite(row.primary_score) || !counts(row)) continue;
     const kept = best.get(row.modelgo_id);
-    if (!kept || row.primary_score > kept.primary_score || (row.primary_score === kept.primary_score && (row.cost_value ?? Infinity) < (kept.cost_value ?? Infinity))) best.set(row.modelgo_id, row);
+    if (!kept || row.primary_score > kept.primary_score || (row.primary_score === kept.primary_score && (costOf(row.cost_value) ?? Infinity) < (costOf(kept.cost_value) ?? Infinity))) best.set(row.modelgo_id, row);
   }
   return items.filter((item) => best.has(item.model_id)).map((item) => {
     const row = best.get(item.model_id);
-    return { id: item.model_id, vendor: item.vendor, score: row.primary_score, cost: cost === 'price' ? blended(item) : row.cost_value ?? Infinity, variant: row.model_variant || undefined };
-  }).sort((a, b) => b.score - a.score || a.cost - b.cost || a.id.localeCompare(b.id));
+    return { id: item.model_id, vendor: item.vendor, score: row.primary_score, cost: costOf(cost === 'price' ? blended(item) : row.cost_value), variant: row.model_variant || null, latencyMs: row.end_to_end_latency_ms };
+  }).sort((a, b) => b.score - a.score || (a.cost ?? Infinity) - (b.cost ?? Infinity) || a.id.localeCompare(b.id));
 }
 
 /**
  * One model per position ({@link POSITIONS}), from {@link scored} models:
  *   best      the top score, whatever it costs;
  *   budget    of those at 70% of it or more, the most points per dollar;
- *   balanced  of those at 80% of it or more, the top score.
- * The last two cost at least a third less than the best; the balanced one also
- * scores above the budget one. Each comes from a vendor not taken yet, unless no
- * other qualifies. A position nothing qualifies for stays empty.
+ *   balanced  of those at 80% of it or more, the top score, above the budget one's.
+ * The last two cost at least a third less than the best, and no other model that
+ * qualifies is as good for less or better for as much: so the budget one is never
+ * the dearer. Each comes from a vendor not taken yet, unless no other qualifies.
+ * A position nothing qualifies for stays empty; both do when the best has no cost
+ * to compare with.
  */
 export function pickPositions(models) {
   const [best] = models;
   if (!best) return {};
-  const taken = [best];
-  const from = (list) => {
-    const free = list.filter((m) => !taken.some((o) => o.id === m.id));
-    const pick = free.find((m) => !taken.some((o) => o.vendor === m.vendor)) ?? free[0];
-    if (pick) taken.push(pick);
-    return pick;
-  };
-  const cheaper = models.filter((m) => Number.isFinite(m.cost) && m.cost <= best.cost * CHEAPER);
-  const budget = from(cheaper.filter((m) => m.score >= best.score * GOOD_ENOUGH).sort((a, b) => b.score / b.cost - a.score / a.cost));
-  const balanced = from(cheaper.filter((m) => m.score >= best.score * NEAR_TOP && !(m.score <= budget?.score)));
+  if (costOf(best.cost) === undefined) return { best };
+  const qualified = models.filter((m) => costOf(m.cost) !== undefined && atMost(m.cost, best.cost * CHEAPER) && atLeast(m.score, best.score * GOOD_ENOUGH));
+  const beats = (a, b) => a.score >= b.score && a.cost <= b.cost && (a.score > b.score || a.cost < b.cost);
+  const worthy = qualified.filter((m) => !qualified.some((o) => beats(o, m)));
+  const taken = new Set([vendorOf(best)]);
+  const isFree = (m) => !taken.has(vendorOf(m));
+  const byValue = [...qualified].sort((a, b) => b.score / b.cost - a.score / a.cost);
+  // Another vendor's best value, or the best value of all when that one is beaten: never a poorer one further down.
+  const other = byValue.find(isFree);
+  const budget = worthy.includes(other) ? other : byValue[0];
+  if (budget) taken.add(vendorOf(budget));
+  const near = worthy.filter((m) => atLeast(m.score, best.score * NEAR_TOP) && m.score > budget.score);
+  const balanced = near.find(isFree) ?? near[0];
   return { best, ...(balanced ? { balanced } : {}), ...(budget ? { budget } : {}) };
 }
 
@@ -146,14 +162,29 @@ export function staleness(list, items, now, rankings) {
       if (row.source.quote && !byId.get(row.id).description?.includes(row.source.quote)) problems.push(`${at}: the description no longer says “${row.source.quote}”`);
     }
   }
-  // The reasons state these ranks, which any other model, score or price can change.
+  // The reasons state these ranks and figures, which any other model, score, cost or time can change.
   if (rankings) {
     const found = candidates(items, rankings);
     for (const scene of list.scenes) {
-      if (!found[scene.id]) { problems.push(`${scene.id}: no rule for this use`); continue; }
+      const use = USES[scene.id];
+      if (!use) { problems.push(`${scene.id}: no rule for this use`); continue; }
+      const { picks } = found[scene.id];
+      if (picks.best && picks.best.cost === undefined) problems.push(`${scene.id}.best: ${picks.best.id} has no cost to compare with, so nothing else can be picked`);
       for (const position of POSITIONS) {
-        const [then, pick] = [scene.models.find((row) => row.position === position)?.id, found[scene.id].picks[position]?.id];
-        if (then !== pick) problems.push(`${scene.id}.${position}: the rules now pick ${pick ?? 'none'}, not ${then ?? 'none'}`);
+        const [then, pick] = [scene.models.find((row) => row.position === position), picks[position]];
+        const at = `${scene.id}.${position}`;
+        if (then?.id !== pick?.id) problems.push(`${at}: the rules now pick ${pick?.id ?? 'none'}, not ${then?.id ?? 'none'}`);
+        if (!then) continue;
+        // Its own row first: what the reason says must hold of the very level it was compared at.
+        const { variant, score, cost } = then.basis;
+        const rows = rankings[use.ranking].filter((row) => row?.modelgo_id === then.id && (row.model_variant || null) === variant);
+        const level = `${then.id} (${variant ?? 'no level'})`;
+        if (!rows.length) problems.push(`${at}: ${level} is no longer in the ranking`);
+        else if (use.rows && !rows.some(use.rows)) problems.push(`${at}: ${level} is now timed at ${rows[0].end_to_end_latency_ms} ms, over the ${PROMPT_MS} its reason rests on`);
+        else if (!rows.some((row) => row.primary_score === score)) problems.push(`${at}: ${level} now scores ${rows[0].primary_score}, was ${score}`);
+        if (then.id !== pick?.id) continue;
+        if (pick.variant !== variant) problems.push(`${at}: ${then.id} is now compared at ${pick.variant ?? 'no level'} (${pick.score}), was ${variant ?? 'no level'} (${score})`);
+        if (!(Math.abs((pick.cost ?? 0) - (cost ?? 0)) <= 1e-9)) problems.push(`${at}: ${then.id} now costs ${pick.cost ?? 'nothing known'}, was ${cost ?? 'nothing known'}`);
       }
     }
   }

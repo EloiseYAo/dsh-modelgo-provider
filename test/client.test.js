@@ -238,7 +238,7 @@ test('every vendor mark sits on the same white square: none on a block of colour
 });
 
 test('every model has a mark, and one nobody here knows is still listed', async () => {
-  const ids = ['claude-opus-5.5', 'gpt-6.2-sol', 'gemini-3.7-flash', 'deepseek-v4-pro', 'qwen4-max', 'glm-5.3', 'kimi-k3.1-pro', 'grok-4.7', 'doubao-seed-2.1-pro', 'MiniMax-M3', 'minimax-m3', 'mimo-v2-6-pro', 'step-5-preview', 'amazon.ergo-1.0', 'jev-1.14.0'];
+  const ids = ['claude-opus-5.5', 'gpt-6.2-sol', 'gemini-3.7-flash', 'deepseek-v4-pro', 'qwen4-max', 'glm-5.3', 'kimi-k3.1-pro', 'grok-4.7', 'doubao-seed-2.1-pro', 'MiniMax-M3', 'minimax-m3', 'mimo-v2-6-pro', 'step-5-preview', 'amazon.ergo-1.0', 'jev-1.14.0', 'jevon-1', 'mystery-2'];
   const { page } = await open({ lang: 'zh', answer: host({ models: { models: ids.map((id) => model(id, { image: true })), showNew: true, untouched: true, pinned: 0, writable: true } }) });
   // A filter unfolds every series it finds.
   button(page, /^可看图$/).props.onClick();
@@ -248,12 +248,12 @@ test('every model has a mark, and one nobody here knows is still listed', async 
     assert.ok(row, `${id} is not listed`);
     const [mark] = within(row, (n) => /^mgo-logo/.test(n.props.className ?? ''));
     const [image] = within(mark, (n) => n.type === 'img');
-    if (id.startsWith('jev')) assert.equal(mark.children.join(''), 'J');
+    if (/^(jev|mystery)/.test(id)) assert.equal(mark.children.join(''), id[0].toUpperCase());
     else assert.match(decodeURIComponent(image.props.src), /^data:image\/svg\+xml,<svg [^>]*xmlns=.*<\/svg>$/, id);
   }
   assert.match(page.text(), /阶跃星辰 显示 1 \/ 1/);
   assert.match(page.text(), /TypeSafe 显示 1 \/ 1/);
-  assert.doesNotMatch(page.text(), /其他 显示/);
+  assert.match(page.text(), /其他 显示 2 \/ 2/, 'an id that only looks like a known one, and one nobody knows');
 });
 
 test('a series is switched as a whole, and only what the filter shows', async () => {
@@ -363,6 +363,7 @@ test('pick by use: between the prices and the search, one use at a time, with wh
     assert.ok(text.includes(name));
     assert.match(text, why);
     assert.match(text, basis);
+    assert.match(text, lang === 'zh' ? /得分最高的推理档位比/ : /only at its top-scoring reasoning level/);
     assert.match(text, /1\.64/);
     assert.deepEqual(within(block, (n) => /mgo-use-pos/.test(n.props.className ?? '')).map(said), lang === 'zh' ? ['效果最好', '省钱'] : ['Top score', 'Budget']);
     assert.doesNotMatch(text, /Artificial Analysis/);
