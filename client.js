@@ -185,7 +185,13 @@ window.__ModuleLoader__.load({
       tickNone: '全部隐藏',
       tickRecommended: '只留推荐',
       recommended: '推荐',
-      recommendedHint: 'ModelGo 为各系列挑的起步选择，只是标记，不影响显示。',
+      recommendedHint: '出现在“按场景选”里的模型。只是标记，不影响显示。',
+      byUse: '按场景选',
+      byUseName: { code: '写代码', chat: '日常问答', long: '长文档', bulk: '低成本跑量', vision: '看图 / 拍照' },
+      byUseBasis: (date) => `依据官网的模型说明和模型排行挑选，核对于 ${date}。`,
+      byUseRanking: '看官网模型排行',
+      byUseFind: '在列表里看',
+      byUseFindLabel: (id) => `在列表里看 ${id}`,
       vision: '可看图',
       context: (n) => `上下文 ${n}`,
       rename: '改名',
@@ -600,7 +606,13 @@ window.__ModuleLoader__.load({
       tickNone: 'Hide all',
       tickRecommended: 'Recommended only',
       recommended: 'Recommended',
-      recommendedHint: 'A starting point ModelGo picked in each family. A label only; it does not change what is shown.',
+      recommendedHint: 'A model listed under "Pick by use". A label only; it does not change what is shown.',
+      byUse: 'Pick by use',
+      byUseName: { code: 'Coding', chat: 'Everyday questions', long: 'Long documents', bulk: 'High volume, low cost', vision: 'Images and photos' },
+      byUseBasis: (date) => `Picked from the model descriptions and rankings on modelgo.ai, checked ${date}.`,
+      byUseRanking: 'See the model rankings',
+      byUseFind: 'Show in list',
+      byUseFindLabel: (id) => `Show ${id} in the list`,
       vision: 'Image input',
       context: (n) => `${n} context`,
       rename: 'Rename',
@@ -1306,6 +1318,17 @@ window.__ModuleLoader__.load({
       .mgo-pill[aria-pressed=true]{background:var(--mgo-blue-soft);color:var(--mgo-blue-text);font-weight:600}
       .mgo-count{font-size:12px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
 
+      .mgo-use{display:flex;flex-direction:column;gap:8px}
+      .mgo-use ul{margin:0;padding:0;list-style:none}
+      .mgo-use-item{display:grid;grid-template-columns:32px minmax(0,1fr) auto auto;align-items:center;gap:4px 12px;padding:10px 14px;border-top:1px solid var(--mgo-hair)}
+      .mgo-use-item:first-child{border-top:0}
+      .mgo-use-text{min-width:0}
+      .mgo-use-text b{font-weight:600;overflow-wrap:anywhere}
+      .mgo-use-text p{margin:2px 0 0;font-size:12px;line-height:1.5;color:var(--mgo-ink2)}
+      .mgo-use-go{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+      /* The badge keeps its place when there is none, so prices line up. */
+      .mgo-use-price{display:grid;grid-template-columns:auto 108px;align-items:center;gap:8px}
+      .mgo-use-price .mgo-disc{justify-self:end}
       .mgo-groups{display:flex;flex-direction:column;gap:10px}
       .mgo-group{border:1px solid var(--mgo-line);border-radius:14px;background:var(--mgo-card);overflow:hidden}
       .mgo-group-head{display:flex;align-items:center;gap:12px;padding-right:12px}
@@ -1435,6 +1458,16 @@ window.__ModuleLoader__.load({
         .mgo-facts .mgo-pcell{flex-direction:row;align-items:baseline;gap:6px}
         .mgo-facts>.mgo-switch{position:absolute;right:16px;top:12px}
         .mgo-item-sub{margin-top:0}
+      }
+      @container mgo (max-width:760px){
+        .mgo-use-item{grid-template-columns:32px minmax(0,1fr) auto}
+        .mgo-use-text{grid-column:2/-1}
+        .mgo-use-item>.mgo-logo{align-self:start}
+        .mgo-use-price{display:flex;flex-wrap:wrap;grid-column:2}
+        .mgo-use-price .mgo-pcell{align-items:flex-start}
+      }
+      @container mgo (max-width:420px){
+        .mgo-use-price,.mgo-use-go{grid-column:2/-1;justify-content:flex-start}
       }
       @media (prefers-reduced-motion:reduce){.mgo-switch,.mgo-switch::after,.mgo-chevron svg{transition:none}}
       @media (forced-colors:active){.mgo-switch{border:1px solid ButtonText;forced-color-adjust:none}.mgo-tab[aria-selected=true],.mgo-pill[aria-pressed=true]{outline:1px solid Highlight}}
@@ -2391,7 +2424,49 @@ window.__ModuleLoader__.load({
       ];
     }
 
-    function ModelsPanel({ t, models, prices, fresh: freshValue, call, onImages, focus }) {
+    const RANKINGS_PAGE = { zh: 'https://modelgo.ai/zh/models/rankings/agent', en: 'https://modelgo.ai/models/rankings/agent' };
+
+    /**
+     * Two or three models for each use, with why. The Host sends only those that
+     * pass every check now (lib/recommend.js); with none there is no block.
+     */
+    function ByUse({ t, byUse, models, prices, start, onModel }) {
+      const [picked, setPicked] = useState(undefined);
+      const [failed, setFailed] = useState(undefined);
+      const listed = new Map(models.map((m) => [m.id, m]));
+      // A use this page has no name for (a newer list) and a model it does not list are left out.
+      const scenes = (byUse?.scenes ?? []).filter((s) => t.byUseName[s.id]).map((s) => ({ id: s.id, rows: s.models.filter((row) => listed.has(row.id)) })).filter((s) => s.rows.length);
+      if (!scenes.length) return null;
+      const scene = scenes.find((s) => s.id === picked) ?? scenes[0];
+      return h('section', { className: 'mgo-use', 'aria-labelledby': 'mgo-use-title' },
+        h('div', { className: 'mgo-row' },
+          h('h3', { id: 'mgo-use-title', className: 'mgo-title' }, t.byUse),
+          h('div', { className: 'mgo-row', role: 'group', 'aria-labelledby': 'mgo-use-title' }, scenes.map((s) => h('button', {
+            key: s.id, type: 'button', className: 'mgo-pill', 'aria-pressed': s === scene, onClick: () => { setPicked(s.id); setFailed(undefined); },
+          }, t.byUseName[s.id])))),
+        h('ul', { className: 'mgo-group', 'aria-label': t.byUseName[scene.id] }, scene.rows.map(({ id, reason }) => {
+          const facts = priceFacts(prices, id, listed.get(id).price);
+          const { off, discount } = facts;
+          const source = off?.from === 'catalog' ? t.priceFromCatalog(off) : off ? t.priceFromList(off) : undefined;
+          return h('li', { key: id, className: 'mgo-use-item' },
+            h(Logo, { family: familyOf(id), id, size: 32 }),
+            h('div', { className: 'mgo-use-text' }, h('b', null, id), h('p', null, t === ZH ? reason.zh : reason.en)),
+            h('div', { className: 'mgo-use-price' }, h(PriceCell, { t, facts }), h(DiscountBadge, { t, discount, title: source, lite: true })),
+            h('div', { className: 'mgo-use-go' },
+              h('button', { type: 'button', className: 'mgo-btn quiet', 'aria-label': t.byUseFindLabel(id), onClick: () => onModel(id) }, t.byUseFind),
+              start ? h('button', { type: 'button', className: 'mgo-btn primary', 'aria-label': t.startWithLabel(id), onClick: () => setFailed(start(id) ? undefined : id) }, t.startWith) : null));
+        })),
+        failed ? h('p', { className: 'mgo-msg bad', role: 'alert' }, t.startFailed(failed)) : null,
+        h('p', { className: 'mgo-note' }, t.byUseBasis(byUse.checked), ' ',
+          h('a', { className: 'mgo-link', href: t === ZH ? RANKINGS_PAGE.zh : RANKINGS_PAGE.en, target: '_blank', rel: 'noreferrer' }, t.byUseRanking)));
+    }
+
+    function ModelsPanel({ t, models: given, prices, fresh: freshValue, call, onImages, focus, onModel }) {
+      // The price list's answer is the later one: the model list can be read before any price is, and then marks nothing.
+      const answer = prices?.value;
+      const byUse = answer?.byUse;
+      const inUse = answer?.enabled && answer.keyed && !answer.problem ? new Set((byUse?.scenes ?? []).flatMap((s) => s.models.map((row) => row.id))) : undefined;
+      const models = inUse && given.data ? { ...given, data: { ...given.data, models: given.data.models.map((m) => ({ ...m, recommended: inUse.has(m.id) })) } } : given;
       const { state, data, draft, edit, locked, message } = models;
       const [query, setQuery] = useState('');
       const [filter, setFilter] = useState('all');
@@ -2489,12 +2564,13 @@ window.__ModuleLoader__.load({
         data.writable ? null : h('p', { key: 'locked', className: 'mgo-notice warn' }, t.readOnly),
         data.pinned ? h('p', { key: 'pinned', className: 'mgo-notice' }, t.pinned(data.pinned)) : null,
         prices ? h(PriceBar, { key: 'prices', t, prices }) : null,
+        h(ByUse, { key: 'use', t, byUse, models: data.models, prices: prices?.value, start, onModel }),
         h('div', { key: 'find', className: 'mgo-row' },
           h('div', { className: 'mgo-find' }, glyph(16, 'M7 2.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zM10.3 10.3l3.2 3.2'),
             h('input', { className: 'mgo-input mgo-text', type: 'search', value: query, placeholder: t.search, 'aria-label': t.search, onChange: (event) => look(setQuery)(event.target.value) })),
           h('div', { className: 'mgo-row', role: 'group', 'aria-label': t.filters },
             pill('all', t.filterAll),
-            data.models.some((m) => m.recommended) ? pill('recommended', t.recommended) : null,
+            data.models.some((m) => m.recommended) || filter === 'recommended' ? pill('recommended', t.recommended) : null,
             anyNew || filter === 'fresh' ? pill('fresh', t.filterFresh) : null,
             pill('vision', t.vision),
             anyDiscount ? pill('discount', t.filterDiscount) : null,
@@ -2917,11 +2993,13 @@ window.__ModuleLoader__.load({
       });
       if (!call) return h('div', { ref: glass, className: 'mgo-page' }, hero);
 
+      /** Opens the Models tab at one model's row. */
+      const showModel = (id) => { setTab('models'); setFocus((was) => ({ id, n: (was?.n ?? 0) + 1 })); };
       // A DSH without a tool registry has nothing to switch on.
       const tabs = [
         setup ? ['setup', t.tabSetup, () => h(SetupPanel, { t, k })] : null,
         ['usage', t.tabUsage, () => h(UsageBoard, { t, call, newSession: hostNav.newSession() })],
-        ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices, fresh: freshValue, call, focus, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })],
+        ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices, fresh: freshValue, call, focus, onModel: showModel, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })],
         image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, prices: prices.value, fresh: freshValue })],
         ['check', t.tabCheck, () => [h(CheckPanel, { key: 'check', t, call, version, onDone: () => { void k.check(); void models.refresh(); } }), h(UpdateSettings, { key: 'updates', t, call, allowed: updateAllowed })]],
       ].filter(Boolean);
@@ -2941,7 +3019,7 @@ window.__ModuleLoader__.load({
         h(Promo, {
           key: 'promo', t, call,
           listed: models.data ? new Set(models.data.models.map((m) => m.id)) : undefined,
-          onModel: (id) => { setTab('models'); setFocus((was) => ({ id, n: (was?.n ?? 0) + 1 })); },
+          onModel: showModel,
         }),
         h(UpdateNotice, { key: 'update', t, allowed: updateAllowed }),
         h('div', { className: 'mgo-tabs', role: 'tablist', 'aria-label': t.tabs, onKeyDown: move, style: lensVars(tabs.findIndex(([id]) => id === tab), tabs.length) }, h(GlassLens, { key: 'lens' }), tabs.map(([id, label]) => h('button', {

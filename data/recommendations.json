@@ -1,0 +1,265 @@
+{
+  "checked": "2026-12-23",
+  "currency": "USD",
+  "prices": {
+    "gpt-6.2-sol": {
+      "input": 1.64,
+      "output": 8.2
+    },
+    "gpt-6.1-terra": {
+      "input": 0.88,
+      "output": 4.4
+    },
+    "gemini-4-hydrogen": {
+      "input": 1.365,
+      "output": 6.825
+    },
+    "gpt-6-luna": {
+      "input": 0.082,
+      "output": 0.41
+    },
+    "deepseek-flash": {
+      "input": 0.0746,
+      "output": 0.2985
+    },
+    "glm-5.3-flash": {
+      "input": 0.0681,
+      "output": 0.2382
+    },
+    "qwen4-35b-a3b": {
+      "input": 0.0597,
+      "output": 0.3582
+    }
+  },
+  "scenes": [
+    {
+      "id": "code",
+      "models": [
+        {
+          "id": "gpt-6.2-sol",
+          "reason": {
+            "zh": "OpenAI 将它定位为日常工作的首选，从编程到驱动智能体都能胜任；输入超过 272K 后加价。",
+            "en": "OpenAI positions it as its go-to model for everyday work, from coding to powering agents; costs more above 272K input tokens."
+          },
+          "source": {
+            "fields": [
+              "description",
+              "pricing_rules"
+            ],
+            "quote": "从编程到大规模驱动智能体均可胜任"
+          }
+        },
+        {
+          "id": "gpt-6.1-terra",
+          "reason": {
+            "zh": "中档模型，适用于日常智能体任务、编码和写作；输入超过 272K 后加价。",
+            "en": "A mid-tier model for everyday agent tasks, coding and writing; costs more above 272K input tokens."
+          },
+          "source": {
+            "fields": [
+              "description",
+              "pricing_rules"
+            ],
+            "quote": "适用于日常智能体任务、编码和写作"
+          }
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "reason": {
+            "zh": "适用于日常编程和智能体工作流；约 105 万上下文，超长不加价。",
+            "en": "For everyday coding and agentic workflows; about 1.05M context with no long-context surcharge."
+          },
+          "source": {
+            "fields": [
+              "description",
+              "context_length",
+              "pricing_rules"
+            ],
+            "quote": "适用于日常编程、智能体工作流和多模态任务"
+          }
+        }
+      ]
+    },
+    {
+      "id": "chat",
+      "models": [
+        {
+          "id": "gpt-6-luna",
+          "reason": {
+            "zh": "快速、高性价比的档位，适用于大批量、对延迟敏感的对话。",
+            "en": "A fast, cost-efficient tier for high-volume, latency-sensitive conversation."
+          },
+          "source": {
+            "fields": [
+              "description"
+            ],
+            "quote": "适用于大批量、对延迟敏感的对话"
+          }
+        },
+        {
+          "id": "gpt-6.1-terra",
+          "reason": {
+            "zh": "适用于日常任务和写作，也擅长理解截图和屏幕内容。",
+            "en": "For everyday tasks and writing, and good at understanding screenshots and on-screen content."
+          },
+          "source": {
+            "fields": [
+              "description"
+            ],
+            "quote": "尤其擅长理解截图和屏幕内容"
+          }
+        }
+      ]
+    },
+    {
+      "id": "long",
+      "needs": [
+        "flat_context"
+      ],
+      "models": [
+        {
+          "id": "deepseek-flash",
+          "reason": {
+            "zh": "100 万上下文，超长不加价，最高输出 384K；高峰时段价格 ×2。",
+            "en": "1M context with no long-context surcharge and up to 384K output; prices double at peak hours."
+          },
+          "source": {
+            "fields": [
+              "description",
+              "context_length",
+              "pricing_rules"
+            ],
+            "quote": "支持 1M-token 上下文窗口、最高 384K 输出 token"
+          }
+        },
+        {
+          "id": "glm-5.3-flash",
+          "reason": {
+            "zh": "为高效编程和长程智能体任务设计；约 105 万上下文，超长不加价。",
+            "en": "Built for efficient coding and long-horizon agent tasks; about 1.05M context with no long-context surcharge."
+          },
+          "source": {
+            "fields": [
+              "description",
+              "context_length",
+              "pricing_rules"
+            ],
+            "quote": "专为高效编程和长程智能体任务而设计"
+          }
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "reason": {
+            "zh": "约 105 万上下文，超长不加价；除文本外还能读图片、视频、音频和 PDF。",
+            "en": "About 1.05M context with no long-context surcharge; reads images, video, audio and PDF as well as text."
+          },
+          "source": {
+            "fields": [
+              "description",
+              "context_length",
+              "pricing_rules"
+            ],
+            "quote": "支持文本、图像、视频、音频和 PDF 输入"
+          }
+        }
+      ]
+    },
+    {
+      "id": "bulk",
+      "models": [
+        {
+          "id": "glm-5.3-flash",
+          "reason": {
+            "zh": "核对时，公开对话模型里折算单价最低（按 3 份输入、1 份输出折算）。",
+            "en": "Lowest blended price among public chat models when checked (3 parts input to 1 part output)."
+          },
+          "source": {
+            "fields": [
+              "input_price",
+              "output_price"
+            ]
+          }
+        },
+        {
+          "id": "deepseek-flash",
+          "reason": {
+            "zh": "核对时，折算单价第二低；高峰时段价格 ×2。",
+            "en": "Second-lowest blended price when checked; prices double at peak hours."
+          },
+          "source": {
+            "fields": [
+              "input_price",
+              "output_price",
+              "pricing_rules"
+            ]
+          }
+        },
+        {
+          "id": "qwen4-35b-a3b",
+          "reason": {
+            "zh": "核对时，折算单价第三低；100 万上下文，超长不加价。",
+            "en": "Third-lowest blended price when checked; 1M context with no long-context surcharge."
+          },
+          "source": {
+            "fields": [
+              "input_price",
+              "output_price",
+              "context_length",
+              "pricing_rules"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "vision",
+      "needs": [
+        "image"
+      ],
+      "models": [
+        {
+          "id": "gpt-6.2-sol",
+          "reason": {
+            "zh": "支持文本和图像输入，OpenAI 将它定位为日常工作的首选。",
+            "en": "Takes text and image input; OpenAI positions it as its go-to model for everyday work."
+          },
+          "source": {
+            "fields": [
+              "description",
+              "input_modalities"
+            ],
+            "quote": "支持文本和图像输入"
+          }
+        },
+        {
+          "id": "gpt-6.1-terra",
+          "reason": {
+            "zh": "尤其擅长理解截图和屏幕内容。",
+            "en": "Especially strong at understanding screenshots and on-screen content."
+          },
+          "source": {
+            "fields": [
+              "description",
+              "input_modalities"
+            ],
+            "quote": "尤其擅长理解截图和屏幕内容"
+          }
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "reason": {
+            "zh": "适用于多模态任务，支持图像、视频和 PDF 输入。",
+            "en": "For multimodal tasks; takes image, video and PDF input."
+          },
+          "source": {
+            "fields": [
+              "description",
+              "input_modalities"
+            ],
+            "quote": "支持文本、图像、视频、音频和 PDF 输入"
+          }
+        }
+      ]
+    }
+  ]
+}

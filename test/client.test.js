@@ -342,6 +342,75 @@ test('every change is stored the moment it is made, with nothing to save or disc
   assert.equal(calls.filter((c) => c.method === 'modelgo.saveModels').length, 3);
 });
 
+const BY_USE = { checked: '2026-12-23', scenes: [
+  { id: 'code', models: [{ id: 'gpt-x', reason: { zh: '适用于编程。', en: 'For coding.' } }, { id: 'b', reason: { zh: '乙的理由。', en: 'Why b.' } }] },
+  { id: 'vision', models: [{ id: 'c', reason: { zh: '能看图。', en: 'Takes images.' } }] },
+] };
+const usePrices = (byUse) => ({ enabled: true, keyed: true, currency: 'USD', source: { kind: 'site', host: 'modelgo.ai' }, prices: { 'gpt-x': { currency: 'USD', input: 1.64, output: 8.2, cacheRead: 0.082, cacheWrite: 1.64 } }, unpriced: [], official: { currency: 'USD', models: {} }, peakNow: {}, ...(byUse ? { byUse } : {}) });
+const useBlock = (page) => page.find((n) => n.props.className === 'mgo-use')[0];
+const said = (node) => (Array.isArray(node) ? node.map(said).join(' ') : node && typeof node === 'object' ? said(node.children) : node == null || typeof node === 'boolean' ? '' : String(node));
+
+test('pick by use: between the prices and the search, one use at a time, with why, the check and the rankings', async () => {
+  for (const [lang, name, other, why, basis, link] of [['zh', '按场景选', /^看图 \/ 拍照$/, /适用于编程。/, /核对于 2026-12-23/, 'https://modelgo.ai/zh/models/rankings/agent'], ['en', 'Pick by use', /^Images and photos$/, /For coding\./, /checked 2026-12-23/, 'https://modelgo.ai/models/rankings/agent']]) {
+    const state = keeper([model('gpt-x'), model('b'), model('c')], { more: { pricing: usePrices(BY_USE) } });
+    const { page } = await open({ lang, answer: state.answer });
+    const block = useBlock(page);
+    const text = said(block);
+    assert.ok(text.includes(name));
+    assert.match(text, why);
+    assert.match(text, basis);
+    assert.match(text, /1\.64/);
+    assert.doesNotMatch(text, /Artificial Analysis/);
+    assert.equal(within(block, (n) => n.type === 'a')[0].props.href, link);
+    assert.equal(within(block, (n) => n.props['aria-pressed'] !== undefined).length, 2, 'only the uses that have a model');
+    const order = [panel(page, 'models').children].flat(Infinity).map((n) => n?.props?.className);
+    assert.ok(order.indexOf('mgo-pricebar') < order.indexOf('mgo-use'));
+    const at = order.indexOf('mgo-use');
+    assert.ok(within([panel(page, 'models').children].flat(Infinity)[at + 1], (n) => n.props.type === 'search').length, 'the search comes right after');
+    button(page, other).props.onClick();
+    await page.settle();
+    assert.match(said(useBlock(page)), lang === 'zh' ? /能看图。/ : /Takes images\./);
+    assert.doesNotMatch(said(useBlock(page)), why);
+    assert.deepEqual(state.writes, [], 'looking stores nothing');
+  }
+});
+
+test('pick by use: absent when nothing passes, and a model this page does not list is left out', async () => {
+  const none = await open({ lang: 'zh', answer: host({ pricing: usePrices() }) });
+  assert.equal(useBlock(none.page), undefined);
+  assert.doesNotMatch(none.page.text(), /按场景选/);
+  const part = keeper([model('c')], { more: { pricing: usePrices(BY_USE) } });
+  const { page } = await open({ lang: 'zh', answer: part.answer });
+  assert.equal(within(useBlock(page), (n) => n.props['aria-pressed'] !== undefined).length, 1);
+  const newer = await open({ lang: 'zh', answer: host({ pricing: usePrices({ checked: '2026-12-23', scenes: [{ id: 'unheard-of', models: BY_USE.scenes[0].models }] }) }) });
+  assert.equal(useBlock(newer.page), undefined);
+});
+
+test('pick by use: "New chat" only where the host can start one; "Show in list" finds the row', async () => {
+  const answer = () => keeper([model('gpt-x'), model('b'), model('c')], { more: { pricing: usePrices(BY_USE) } }).answer;
+  const old = await open({ lang: 'zh', answer: answer() });
+  assert.equal(within(useBlock(old.page), (n) => /primary/.test(n.props.className ?? '')).length, 0);
+  const started = [];
+  const { page } = await open({ lang: 'zh', answer: answer(), session: { selectModel: async () => ({ ok: true }) }, workspace: { startSession: () => started.push(1) } });
+  within(useBlock(page), (n) => /primary/.test(n.props.className ?? ''))[0].props.onClick();
+  assert.equal(started.length, 1);
+  within(useBlock(page), (n) => n.props['aria-label'] === '在列表里看 gpt-x')[0].props.onClick();
+  await page.settle();
+  assert.equal(page.find((n) => n.props.type === 'search')[0].props.value, 'gpt-x');
+  assert.match(page.find((n) => n.props.id === 'mgo-model-gpt-x')[0].props.className, /mgo-focus/);
+  assert.ok(useBlock(page), 'still there to pick another');
+});
+
+test('"Recommended only" keeps the models of the uses shown, and nothing is switched before it is pressed', async () => {
+  const state = keeper([model('gpt-x', { shown: false }), model('b'), model('c'), model('d', { recommended: true })], { more: { pricing: usePrices(BY_USE) } });
+  const { page } = await open({ lang: 'zh', answer: state.answer });
+  assert.deepEqual(state.writes, []);
+  assert.equal(switchFor(page, 'gpt-x')?.props.checked ?? false, false, 'left off');
+  button(page, /^只留推荐$/).props.onClick();
+  await page.settle();
+  assert.deepEqual(state.writes.at(-1).shown.sort(), ['b', 'c', 'gpt-x'], 'by the price answer, not the older mark');
+});
+
 test('a name is stored when the field is left, not on every key', async () => {
   const host = keeper([model('a'), model('b')]);
   const { page } = await open({ lang: 'zh', answer: host.answer });
