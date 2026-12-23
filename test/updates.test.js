@@ -139,8 +139,9 @@ test('automatic: idle, it hands the newest version to the host once, with the re
   const { updater, calls, store } = rig();
   assert.equal(await updater.tick(), 'started');
   assert.deepEqual(calls.update, [{ name: PACKAGE, version: '0.9.1', options: { registry: 'https://registry.example/' } }]);
-  // Before the host was asked, the record said what was about to happen.
-  assert.equal(store.value.done.to, '0.9.1');
+  // The host's answer is kept by the update; "updated" is said once that version runs.
+  assert.deepEqual([store.value.history[0].to, store.value.history[0].outcome], ['0.9.1', 'applied']);
+  assert.equal((await updater.view()).done, undefined);
 });
 
 test('automatic: nothing starts while a call runs, just after one, while a session runs, or where sessions cannot be read', async () => {

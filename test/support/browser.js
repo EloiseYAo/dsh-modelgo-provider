@@ -68,6 +68,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     document, navigator: { language: lang, clipboard: { writeText: async () => {} } }, URL, console,
     // Timers run only when a test brings its own (to watch them); otherwise nothing is scheduled.
     setTimeout: timers?.setTimeout ?? (() => 0), clearTimeout: timers?.clearTimeout ?? (() => {}),
+    AbortController,
     ...(reducedMotion ? { matchMedia: () => reducedMotion } : {}),
     // Only when a test gives one: browsers in private mode may have none.
     ...(localStorage ? { localStorage } : {}),
@@ -99,7 +100,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
       ...(pluginManager ? { pluginManager } : {}),
       $on: (name, listener) => { (remoteListeners[name] ??= new Set()).add(listener); return () => remoteListeners[name].delete(listener); },
     },
-    connection: { rpc: { call: async (_channel, method, payload) => { calls.push({ method, payload: structuredClone(payload) }); return answer(method.replace('modelgo.', ''), payload); } } },
+    connection: { rpc: { call: async (_channel, method, payload, signal) => { calls.push({ method, payload: structuredClone(payload) }); return answer(method.replace('modelgo.', ''), payload, signal); } } },
     uiConversation: conversationHost(definitions, viewDefs, events, fold),
     layout: { selectPanel: (id) => nav.push(['selectPanel', id]) },
     uiWorkspace: { startSession: (...args) => nav.push(['startSession', ...args]) },

@@ -5,8 +5,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  Activity, CHECK_EVERY_MS, CHECK_RETRY_MS, FIRST_TICK_MS, MATURE_MS, OFFER_AFTER_MS, PACKAGE, PENDING_STALE_MS, PREPARING_STALE_MS,
-  QUIET_MS, RETRY_AFTER_MS, TICK_MS, UpdateStore, Updater, commandFor, pickRegistryUpdate,
+  Activity, CHECK_EVERY_MS, CHECK_RETRY_MS, FIRST_TICK_MS, MATURE_MS, OFFER_AFTER_MS, PACKAGE, PENDING_STALE_MS,
+  QUIET_MS, RETRY_AFTER_MS, TICK_MS, UpdateStore, Updater, commandFor, pickRegistryUpdate, publishedTime,
 } from '../lib/updates.js';
 import { createPanel, panelRoutes } from '../lib/panel.js';
 import { loadClient } from './support/browser.js';
@@ -34,13 +34,13 @@ const disk = (state = {}) => {
   return store;
 };
 /** One copy of the plugin; `versions()` is what the host lists. */
-const rig = ({ store = disk(), clock = { now: T0 }, installed = '0.10.0', publishedAt = ago(2 * MATURE_MS), versions, startedAt, update, auto = true, activity } = {}) => {
+const rig = ({ store = disk(), clock = { now: T0 }, installed = '0.10.0', publishedAt = ago(2 * MATURE_MS), versions, startedAt, update, auto = true, activity, open, registry } = {}) => {
   const calls = { list: [], update: [] };
   const updater = new Updater({
     store, installed, now: () => clock.now, hmr: () => true, agents: () => ({ list: () => [] }), activity: activity ?? new Activity(() => clock.now),
-    auto: () => auto, dsh: () => '0.3.0-rc.4', log: () => {}, startedAt, command: (version, registry) => `add ${version} from ${registry}`,
+    auto: () => auto, dsh: () => '0.3.0-rc.4', log: () => {}, startedAt, open, command: (version, registry) => `add ${version} from ${registry}`,
     manager: () => ({
-      listVersions: async (_name, options) => { calls.list.push(options); return { status: 'listed', installed, registry: REGISTRY, attempts: [], versions: versions?.() ?? [{ version: '0.10.1', bundle: true, prerelease: false, ...(publishedAt === null ? {} : { publishedAt }) }] }; },
+      listVersions: async (_name, options) => { calls.list.push(options); return { status: 'listed', installed, registry: registry?.() ?? REGISTRY, attempts: [], versions: versions?.() ?? [{ version: '0.10.1', bundle: true, prerelease: false, ...(publishedAt === null ? {} : { publishedAt }) }] }; },
       updateBundle: async (_name, version, options) => { calls.update.push([version, options]); return update ? update() : { step: 'install', result: { changed: true, application: 'applied' } }; },
     }),
   });
@@ -125,61 +125,193 @@ test('7. an offer missing from the next answer (an older copy of the list) is as
   assert.equal(store.value.nextCheckAt, clock.now + CHECK_RETRY_MS);
 });
 
-// ------------------------------------------------------------ prepared, handed over
+test('C. only a real date in the registries\' own form is a publication time; anything else is offered, never installed by itself', async () => {
+  for (const publishedAt of ['0', '1', '2026', '2026-11-30', '2026-11-31', '2026-11-31T00:00:00.000Z', '2026-02-29T00:00:00Z', '2026-13-01T00:00:00Z', '2026-11-30T24:00:00Z', '2026-11-30T10:00:00', 'Mon, 30 Nov 2026 00:00:00 GMT', ' 2026-11-30T00:00:00Z', 1, {}]) {
+    assert.ok(Number.isNaN(publishedTime(publishedAt)), String(publishedAt));
+    const { updater, calls } = rig({ publishedAt });
+    assert.equal(await updater.tick(), 'fresh', String(publishedAt));
+    assert.equal(calls.update.length, 0);
+    assert.equal((await updater.view()).latest, '0.10.1');
+  }
+  for (const text of ['2026-11-30T00:00:00.000Z', '2026-11-30T00:00:00Z', '2024-02-29T08:00:00+08:00']) assert.equal(publishedTime(text), Date.parse(text));
+});
+
+test('D. a clock set back: the kept answer is looked up again, and a time ahead of the clock counts as not known, near or far', async () => {
+  const { updater, clock, calls } = rig({ publishedAt: ago(13 * MIN) });
+  await updater.check();
+  clock.now += 47 * MIN;
+  await updater.check();
+  assert.equal(calls.list.length, 2);
+  for (const minutes of [75, 45]) {
+    clock.now -= minutes * MIN;
+    await updater.check();
+  }
+  assert.equal(calls.list.length, 4, 'each step back asks again');
+  await updater.check();
+  assert.equal(calls.list.length, 4, 'once');
+  for (const ahead of [1, 59 * MIN, HOUR - 1, HOUR, HOUR + 1, 48 * HOUR]) {
+    const { updater: one, calls: asked, begin } = rig({ publishedAt: ago(-ahead) });
+    assert.equal(await one.tick(), 'fresh', String(ahead));
+    assert.equal(asked.update.length, 0);
+    const view = await one.view();
+    assert.deepEqual([view.latest, view.soon], ['0.10.1', undefined], String(ahead));
+    assert.ok((await begin()).id);
+  }
+});
+
+test('E. the version waited for is gone and an older one is back in its place: asked again within the hour, not the next day', async () => {
+  const older = { version: '0.10.1', bundle: true, publishedAt: ago(2 * MATURE_MS) };
+  const waited = { version: '0.10.2', bundle: true, publishedAt: ago(10 * MIN) };
+  let list = [waited, older];
+  const { updater, clock, store } = rig({ auto: false, versions: () => list });
+  await updater.check();
+  assert.equal((await updater.view()).soon, '0.10.2');
+  list = [older];
+  clock.now += 50 * MIN;
+  await updater.check();
+  assert.equal((await updater.view()).latest, '0.10.1');
+  assert.equal(store.value.nextCheckAt, clock.now + CHECK_RETRY_MS);
+  list = [waited, older];
+  clock.now += HOUR;
+  await updater.check();
+  assert.equal((await updater.view()).latest, '0.10.2');
+});
+
+// ------------------------------------------------------------ released, taken back
 
 test('8. a request cancelled before or while the record is written leaves nothing under way', async () => {
   for (const during of [false, true]) {
     const store = disk();
-    const { updater, begin } = rig({ store, auto: false });
+    const { updater, begin, calls } = rig({ store, auto: false });
     const stop = new AbortController();
     const look = await updater.check({ force: true });
     const write = store.write;
     if (during) store.write = async (next) => { if (next.pending) stop.abort(); return write(next); };
     else stop.abort();
     const before = store.writes.length;
-    await assert.rejects(updater.begin('0.10.1', { look, prepare: true, signal: stop.signal }), { code: 'CANCELLED' });
+    await assert.rejects(updater.begin('0.10.1', { look, signal: stop.signal }), { code: 'CANCELLED' });
     if (!during) assert.equal(store.writes.length, before, 'not written at all');
     assert.equal(store.value.pending, undefined);
     store.write = write;
-    assert.ok((await begin({ prepare: true })).id, 'and the next try is not BUSY');
+    assert.equal((await updater.view()).pending, undefined);
+    assert.equal(calls.update.length, 0);
+    assert.ok((await begin()).id, 'and the next try is not BUSY');
   }
 });
 
-test('8. the panel passes the page\'s cancellation on, and only an update it prepared can be handed over', async () => {
-  const stop = new AbortController();
-  let leave = true;
-  // The page goes away while the host lists the versions.
-  const { updater, store } = rig({ auto: false, versions: () => { if (leave) stop.abort(); return [{ version: '0.10.1', bundle: true, publishedAt: ago(2 * HOUR) }]; } });
-  const routes = panelRoutes(createPanel({ updater }), os.tmpdir());
-  const call = async (name, payload, signal) => {
+/** The page's calls to one copy, over the plugin's real routes. */
+const over = (updater) => {
+  const routes = panelRoutes(createPanel({ updater, settings: () => ({ writable: true, mutate() {} }) }), os.tmpdir());
+  return async (name, payload = {}, signal) => {
     const route = routes.find((r) => r.path === `/api/modelgo.${name}`);
     const response = await route.fetch(new Request('http://x/', { method: 'POST', signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'client-request', rpcId: '1', method: `modelgo.${name}`, payload }) }));
     return (await response.json()).result;
   };
-  assert.equal((await call('updateBegin', { to: '0.10.1' }, stop.signal)).error.code, 'modelgo/CANCELLED');
-  assert.ok(store.writes.every((record) => record.pending === undefined));
-  leave = false;
-  const { value: { id } } = await call('updateBegin', { to: '0.10.1' });
-  assert.equal(store.value.pending.phase, 'preparing');
-  assert.equal((await call('updateHandOver', { id: '0'.repeat(16) })).error.code, 'modelgo/STALE');
-  assert.equal((await call('updateHandOver', { id: '../x' })).error.code, 'modelgo/BAD_REQUEST');
-  assert.equal((await call('updateHandOver', { id })).ok, true);
-  assert.equal(store.value.pending.phase, undefined);
+};
+const ID = 'a1b2c3d4e5f60718';
+const answered = () => { let done; const promise = new Promise((r) => { done = r; }); return { promise, done }; };
+
+test('B. one request releases an update; the page leaving at any point before the answer leaves nothing under way', async () => {
+  for (const when of ['before', 'listing', 'writing']) {
+    const stop = new AbortController();
+    const store = disk();
+    let listed = 0;
+    const { updater, clock, calls } = rig({ store, auto: false, versions: () => { listed += 1; if (when === 'listing') stop.abort(); return [{ version: '0.10.1', bundle: true, publishedAt: ago(2 * HOUR) }]; } });
+    const call = over(updater);
+    const write = store.write;
+    if (when === 'before') stop.abort();
+    if (when === 'writing') store.write = async (next) => { if (next.pending) stop.abort(); return write(next); };
+    assert.equal((await call('updateBegin', { to: '0.10.1', id: ID }, stop.signal)).error.code, 'modelgo/CANCELLED', when);
+    assert.equal(store.value.pending, undefined);
+    store.write = write;
+    clock.now += 2 * MIN;
+    const { value } = await call('updates');
+    assert.deepEqual([value.pending, value.awaiting, value.lastFailure, value.failed], [undefined, undefined, undefined, undefined]);
+    clock.now += 29 * MIN;
+    assert.equal((await call('updates')).value.lastFailure, undefined, 'nor "unknown" half an hour later');
+    assert.equal((await call('updateBegin', { to: '0.10.1', id: ID })).ok, true, 'and another try is not BUSY');
+    assert.equal(calls.update.length, 0);
+  }
 });
 
-test('8. prepared and never handed over: forgotten in a minute and by the next copy, without calling it a failure', async () => {
-  const { updater, clock, begin, store } = rig({ auto: false });
-  const first = await begin({ prepare: true });
-  await assert.rejects(begin({ prepare: true }), { code: 'BUSY' });
-  clock.now += PREPARING_STALE_MS + 1;
-  const view = await updater.view();
-  assert.equal(view.pending, undefined);
-  assert.equal(view.lastFailure, undefined);
-  await assert.rejects(updater.handOver(first.id), { code: 'STALE' }, 'too late: the page must not go on');
-  await begin({ prepare: true });
-  const next = await rig({ store, clock }).updater.view();
-  assert.equal(next.awaiting, undefined);
-  assert.equal(next.lastFailure, undefined);
+test('B. the record cannot be written: not released, said so, and not left under way in memory or on disk', async () => {
+  const { updater, store } = rig({ auto: false });
+  const call = over(updater);
+  await call('updates');
+  store.fail = true;
+  assert.equal((await call('updateBegin', { to: '0.10.1', id: ID })).error.code, 'modelgo/UNSAVED');
+  assert.equal((await call('updates')).value.pending, undefined);
+  store.fail = false;
+  assert.equal(store.value.pending, undefined);
+  assert.equal((await rig({ store, auto: false }).updater.view()).awaiting, undefined);
+  assert.equal((await call('updateBegin', { to: '0.10.1', id: ID })).ok, true);
+
+  const { go, float, updates, finishes } = await openPage({ answers: { updateBegin: () => ({ ok: false, error: { code: 'modelgo/UNSAVED' } }) } });
+  await go();
+  assert.match(float(), /could not be started: its record could not be written to disk\. Nothing was changed/);
+  assert.equal(updates.length, 0);
+  assert.equal(finishes().length, 0);
+});
+
+test('B. taken back by the page\'s own id: no failure, no waiting time, and that id is used up, also before its update began', async () => {
+  const { updater, store, clock } = rig();
+  const call = over(updater);
+  assert.equal((await call('updateBegin', { to: '0.10.1', id: ID })).ok, true);
+  assert.deepEqual((await call('updateCancel', { id: ID })), { ok: true, value: {} });
+  const { value } = await call('updates');
+  assert.deepEqual([value.pending, value.lastFailure, value.failed, value.last], [undefined, undefined, undefined, undefined]);
+  assert.deepEqual(store.value.failed, {});
+  assert.equal((await call('updateBegin', { to: '0.10.1', id: ID })).error.code, 'modelgo/STALE', 'one id, one update');
+  assert.equal((await call('updateCancel', { id: '../x' })).error.code, 'modelgo/BAD_REQUEST');
+  assert.equal((await call('updateBegin', { to: '0.10.1', id: 1234567890123456 })).error.code, 'modelgo/BAD_REQUEST');
+  // The page's "never mind" overtakes the look for versions.
+  const late = '00000000000000ff';
+  await call('updateCancel', { id: late });
+  assert.equal((await call('updateBegin', { to: '0.10.1', id: late })).error.code, 'modelgo/STALE');
+  clock.now += QUIET_MS;
+  assert.equal(await updater.tick(), 'started', 'the automatic update is not held back');
+});
+
+test('B/F. the go-ahead is lost on its way: given up after 90 s in all, taken back, never called a failure, and DSH is not asked', async () => {
+  const { updater, store, calls } = rig({ auto: false });
+  const call = over(updater);
+  const { promise, done } = answered();
+  let signal;
+  const ui = await openPage({
+    value: async () => (await call('updates')).value,
+    answers: { updateBegin: async (payload, s) => { signal = s; const result = await call('updateBegin', payload); await promise; return result; }, updateCancel: (payload) => call('updateCancel', payload) },
+  });
+  await ui.go();
+  await ui.timers.pass(89_000);
+  assert.match(ui.float(), /Confirming the version/);
+  assert.equal(store.value.pending.to, '0.10.1', 'released, but the page did not hear it');
+  await ui.timers.pass(1000);
+  await ui.page.settle();
+  assert.equal(signal.aborted, true, 'the request is cancelled too');
+  assert.match(ui.float(), /cannot be read right now; try again later/);
+  done();
+  await ui.page.settle();
+  assert.deepEqual([ui.updates.length, calls.update.length], [0, 0]);
+  assert.equal(store.value.pending, undefined);
+  assert.deepEqual(store.value.failed, {});
+  assert.equal(store.value.lastFailure, undefined);
+  assert.ok(ui.button(/^Update$/) || ui.page.text().includes('cannot be read right now'));
+});
+
+test('F. a look that changes the offer while the update is written down: refused, nothing is under way', async () => {
+  for (const change of [{ publishedAt: ago(5 * MIN) }, { publishedAt: ago(3 * HOUR) }, { registry: 'https://other.example/' }]) {
+    let item = { version: '0.10.1', bundle: true, publishedAt: ago(2 * HOUR) };
+    let registry;
+    const { updater, store } = rig({ auto: false, versions: () => [item], registry: () => registry });
+    const write = store.write;
+    let hit = false;
+    store.write = async (next) => {
+      if (next.pending && !hit) { hit = true; ({ registry } = change); item = { ...item, ...(change.publishedAt ? { publishedAt: change.publishedAt } : {}) }; await updater.check({ force: true }); }
+      return write(next);
+    };
+    assert.equal((await over(updater)('updateBegin', { to: '0.10.1', id: ID })).error.code, 'modelgo/STALE', JSON.stringify(change));
+    assert.equal(store.value.pending, undefined);
+  }
 });
 
 test('8. handed over by an earlier copy: the page is told an answer is awaited, instead of an offer it would be refused', async () => {
@@ -216,10 +348,52 @@ test('5. automatic: a call the host never answers is settled after half an hour,
   assert.equal(view.lastFailure.outcome, 'unknown');
   clock.now += 2 * RETRY_AFTER_MS;
   assert.equal(await updater.tick(), 'running', 'no second automatic update beside a call still open');
+  assert.deepEqual((await updater.view()).unanswered, { to: '0.10.1' });
   answer(RESTORED);
   await turns();
   assert.deepEqual(store.value.lastFailure.outcome, 'restored');
   assert.equal(store.value.failed['0.10.1'].count, undefined, 'one failure, not two');
+  assert.equal((await updater.view()).unanswered, undefined);
+});
+
+test('A. a person cannot hand the update over a second time while the automatic one has not returned, in this copy or the next', async () => {
+  const { promise, done } = answered();
+  const open = new Map();
+  const { updater, clock, calls, store } = rig({ open, update: () => promise });
+  const running = updater.tick();
+  await turns();
+  assert.equal(calls.update.length, 1);
+  clock.now += 31 * MIN;
+  const next = rig({ open, store, clock, update: () => assert.fail('handed over twice') });
+  for (const copy of [updater, next.updater]) {
+    const call = over(copy);
+    const { value } = await call('updates');
+    assert.deepEqual([value.pending, value.awaiting, value.lastFailure.outcome, value.unanswered], [undefined, undefined, 'unknown', { to: '0.10.1' }]);
+    assert.equal((await call('updateBegin', { to: '0.10.1', id: ID })).error.code, 'modelgo/BUSY');
+    const ui = await openPage({ value });
+    assert.match(ui.page.text(), /Could not confirm how the automatic update to v0\.10\.1 went; v0\.10\.0 is running now\. The last update has not been answered yet; another can begin once DSH has answered it\./);
+    assert.equal(ui.button(/^Update$/), undefined);
+  }
+  assert.equal(calls.update.length + next.calls.update.length, 1);
+  done(APPLIED);
+  await running;
+  const [entry] = store.value.history;
+  assert.deepEqual([entry.outcome, entry.inferred, entry.auto], ['applied', undefined, true], 'the late answer is written down by its id');
+  const after = await updater.view();
+  assert.deepEqual([after.unanswered, after.lastFailure, after.done], [undefined, undefined, undefined], 'and 0.10.0 still runs, so no "updated"');
+});
+
+test('A. an answer to the update before last is written down by its id and leaves the newer one alone', async () => {
+  const { updater, clock, store, begin } = rig({ auto: false });
+  const first = await begin();
+  clock.now += 31 * MIN;
+  assert.equal((await updater.view()).lastFailure.outcome, 'unknown');
+  const second = await begin();
+  await updater.finish('0.10.1', APPLIED, { id: first.id });
+  assert.deepEqual((await updater.view()).pending, { to: '0.10.1', auto: false });
+  await updater.finish('0.10.1', RESTORED, { id: second.id });
+  assert.deepEqual(store.value.history.map((h) => [h.id, h.outcome]), [[second.id, 'restored'], [first.id, 'applied']]);
+  assert.equal((await updater.view()).lastFailure.outcome, 'restored');
 });
 
 // ------------------------------------------------------------- DSH closed half-way
@@ -232,6 +406,7 @@ test('DSH was closed during the update: said at once, not after half an hour, an
   const { updater, store } = rig(closed());
   assert.deepEqual((await updater.view()).lastFailure, { version: '0.10.1', outcome: 'interrupted', auto: false });
   assert.equal(store.value.handed, undefined);
+  assert.equal(store.value.pending, undefined);
   assert.equal(await updater.tick(), 'failed');
 });
 
@@ -247,7 +422,7 @@ test('closed during the update, but the version is there: done, "automatic" kept
 test('an update of this same DSH run still waits for its answer', async () => {
   const { updater, store } = rig(closed({ startedAt: T0 - HOUR }));
   assert.equal((await updater.view()).lastFailure, undefined);
-  assert.equal(store.value.handed.id, handed.id);
+  assert.equal(store.value.pending.id, handed.id, 'the record of 0.10.1, which kept it under another name');
 });
 
 test('8. the browser\'s real answer replaces "DSH was closed", by the update\'s id, and never touches a newer update', async () => {
@@ -317,7 +492,38 @@ test('8. a failure drops the news of an earlier success', async () => {
   assert.equal(view.lastFailure.outcome, 'interrupted');
 });
 
+test('G. a late success of another version than the one running is kept in the history only', async () => {
+  for (const [installed, before] of [['0.10.2', { from: '0.10.0', to: '0.10.2', auto: false }], ['0.10.0', undefined]]) {
+    const { updater, store } = rig(closed({ installed, auto: false, versions: () => [] }));
+    assert.deepEqual((await updater.view()).done, before);
+    await updater.finish('0.10.1', APPLIED, { id: handed.id });
+    const view = await updater.view();
+    assert.deepEqual(view.done, before, `running ${installed}`);
+    assert.equal(view.lastFailure, undefined, 'nor "did not finish", which DSH says is wrong');
+    if (!before) assert.equal(store.value.done, undefined);
+    assert.deepEqual([store.value.history[0].outcome, store.value.history[0].inferred], ['applied', undefined]);
+    assert.doesNotMatch((await openPage({ value: view })).page.text(), /Updated to v0\.10\.1/);
+  }
+  // Not even when it was not guessed before: the first thing the new copy hears.
+  const next = rig({ store: disk({ seen: '0.10.0', pending: handed }), installed: '0.10.0', auto: false, versions: () => [] });
+  await next.updater.finish('0.10.1', APPLIED, { id: handed.id });
+  assert.equal((await next.updater.view()).done, undefined);
+  // "Updated to X" also ends when X is replaced by an older version.
+  const back = rig({ store: disk({ seen: '0.10.1', done: { from: '0.10.0', to: '0.10.1', at: T0, auto: false } }), installed: '0.10.0' });
+  assert.equal((await back.updater.view()).done, undefined);
+});
+
 // ------------------------------------------------------------------- waiting longer
+
+test('J. a newer version that runs ends the waiting times of every older one', async () => {
+  const store = disk({ seen: '0.10.0', failed: { '0.10.1': { at: T0, reason: 'x', count: 4 }, '0.10.3': { at: T0, reason: 'x' } } });
+  await rig({ store, installed: '0.10.2', versions: () => [] }).updater.view();
+  assert.deepEqual(Object.keys(store.value.failed), ['0.10.3']);
+  const back = rig({ store, installed: '0.10.0' });
+  await back.updater.check();
+  assert.equal((await back.updater.view()).failed, undefined);
+});
+
 
 test('10. each failure of a version doubles the wait up to eight days, however long the pauses, until a version that new runs', async () => {
   const { updater, clock, store } = rig({ update: () => ({ result: { changed: false, application: 'failed' } }) });
@@ -393,15 +599,17 @@ const handTimers = () => {
     },
   };
 };
-const openPage = async ({ value = offer(), update, begin = { id: 'a1b2c3d4e5f60718', to: '0.10.1', registry: REGISTRY, command: 'dsh plugin add x' }, answers = {}, lang = 'en' } = {}) => {
+const openPage = async ({ value = offer(), update, begin = { to: '0.10.1', registry: REGISTRY, command: 'dsh plugin add x' }, answers = {}, lang = 'en', localStorage } = {}) => {
+  const updates = [];
   const dom = fakeBody();
   const timers = handTimers();
   const client = loadClient({
-    lang, dom, timers,
-    pluginManager: { updateBundle: update ?? (async () => ({ ok: false })) },
-    answer: async (name, payload) => {
-      if (name in answers) return answers[name](payload);
-      return { ok: true, value: name === 'updates' || name === 'updateCheck' ? (typeof value === 'function' ? value() : value) : name === 'updateBegin' ? begin : name === 'models' ? { models: [], showNew: true, untouched: true, pinned: 0, writable: true } : name === 'image' ? { available: true, enabled: false, model: '', dir: '/images', models: [], unread: 0 } : {} };
+    lang, dom, timers, ...(localStorage ? { localStorage } : {}),
+    // Counted here: the page catches what this throws, so a test cannot fail from inside it.
+    pluginManager: { updateBundle: async (...args) => { updates.push(args); return update ? update(...args) : { ok: false }; } },
+    answer: async (name, payload, signal) => {
+      if (name in answers) return answers[name](payload, signal);
+      return { ok: true, value: name === 'updates' || name === 'updateCheck' ? (typeof value === 'function' ? await value() : value) : name === 'updateBegin' ? { id: payload.id, ...begin } : name === 'models' ? { models: [], showNew: true, untouched: true, pinned: 0, writable: true } : name === 'image' ? { available: true, enabled: false, model: '', dir: '/images', models: [], unread: 0 } : {} };
     },
   });
   const page = client.mount(PAGE, { view: 'page' });
@@ -411,9 +619,11 @@ const openPage = async ({ value = offer(), update, begin = { id: 'a1b2c3d4e5f607
   const go = async () => { await click(/^Update$/); await click(/^Update now$/); };
   const box = () => dom.body.children[0];
   const press = (label) => box().children.find((c) => c.attrs['aria-label'] === label).onclick();
-  return { ...client, dom, page, click, button, go, timers, box, press, float: () => dom.body.text() };
+  const finishes = () => client.calls.filter((c) => c.method === 'modelgo.updateFinish').map((c) => c.payload);
+  const begun = () => client.calls.filter((c) => c.method === 'modelgo.updateBegin').at(-1).payload;
+  return { ...client, dom, page, click, button, go, timers, box, press, updates, finishes, begun, float: () => dom.body.text() };
 };
-const answered = () => { let done; const promise = new Promise((r) => { done = r; }); return { promise, done }; };
+
 
 test('progress is shown outside the plugin\'s page, from the click to the result; the command only after DSH put the old version back', async () => {
   const { promise, done } = answered();
@@ -423,7 +633,7 @@ test('progress is shown outside the plugin\'s page, from the click to the result
   assert.equal(float(), '', 'nothing before the confirmation');
   await click(/^Cancel$/);
   await go();
-  assert.deepEqual(calls.filter((c) => /update(Begin|HandOver)/.test(c.method)).map((c) => c.method), ['modelgo.updateBegin', 'modelgo.updateHandOver']);
+  assert.deepEqual(calls.filter((c) => /update(Begin|Cancel|Finish)/.test(c.method)).map((c) => c.method), ['modelgo.updateBegin']);
   assert.match(float(), /Updating to v0\.10\.1….*Do not quit DSH/);
   emit('plugin-manager/update-state', { requestId, step: 'removing' });
   assert.match(float(), /Stopping the current version, then installing the new one/, 'the later steps may never reach a stopped plugin');
@@ -457,7 +667,7 @@ test('4. an unknown result never suggests quitting DSH, and gives no command; no
 test('5. DSH never answers: after ten minutes the panel stops counting and says the result is not known; a late answer replaces that', async () => {
   const { promise, done } = answered();
   let requestId;
-  const { go, float, timers, page, emit, press, button, calls } = await openPage({ update: (_n, _v, options) => { requestId = options.requestId; return promise; } });
+  const { go, float, timers, page, emit, press, button, finishes, begun } = await openPage({ update: (_n, _v, options) => { requestId = options.requestId; return promise; } });
   await go();
   await timers.pass(9 * MIN);
   assert.match(float(), /Updating to/);
@@ -475,25 +685,87 @@ test('5. DSH never answers: after ten minutes the panel stops counting and says 
   done({ ok: true, value: APPLIED });
   await page.settle();
   assert.match(float(), /Updated to v0\.10\.1\. The new version is running\./);
-  assert.equal(calls.find((c) => c.method === 'modelgo.updateFinish').payload.id, 'a1b2c3d4e5f60718');
+  assert.equal(finishes()[0].id, begun().id);
   await timers.pass(15_000);
   assert.equal(float(), '');
 });
 
 test('5. confirming the version has a limit too: given up before anything reached DSH, even if the answer comes later', async () => {
-  for (const name of ['updateBegin', 'updateHandOver']) {
-    const { promise, done } = answered();
-    const { go, float, timers, page, calls } = await openPage({ update: () => assert.fail('nothing is handed over'), answers: { [name]: () => promise } });
-    await go();
-    assert.match(float(), /Confirming the version/);
-    await timers.pass(90_000);
-    await page.settle();
-    assert.match(float(), /cannot be read right now; try again later/);
-    if (name === 'updateHandOver') assert.equal(calls.find((c) => c.method === 'modelgo.updateFinish').payload.application, 'cancelled', 'and the plugin is told it is not under way');
-    done({ ok: true, value: { id: 'a1b2c3d4e5f60718', to: '0.10.1' } });
-    await page.settle();
-    assert.match(float(), /cannot be read right now/);
-  }
+  const { promise, done } = answered();
+  let signal;
+  const { go, float, timers, page, calls, updates, begun, finishes } = await openPage({ answers: { updateBegin: (_payload, s) => { signal = s; return promise; } } });
+  await go();
+  assert.match(float(), /Confirming the version/);
+  await timers.pass(89_999);
+  assert.equal(signal.aborted, false);
+  await timers.pass(1);
+  await page.settle();
+  assert.equal(signal.aborted, true);
+  assert.match(float(), /cannot be read right now; try again later/);
+  assert.equal(calls.find((c) => c.method === 'modelgo.updateCancel').payload.id, begun().id, 'and the plugin is told it is not under way');
+  done({ ok: true, value: { id: begun().id, to: '0.10.1' } });
+  await page.settle();
+  assert.match(float(), /cannot be read right now/);
+  assert.equal(updates.length, 0, 'DSH was never asked');
+  assert.equal(finishes().length, 0, 'and no failure is reported');
+});
+
+test('I. the page\'s own "not known yet" gives way once the plugin ended the same update, and only then', async () => {
+  const { updater, clock } = rig({ auto: false });
+  const call = over(updater);
+  const { promise, done } = answered();
+  const ui = await openPage({ update: () => promise, value: async () => (await call('updates')).value, answers: { updateBegin: (p) => call('updateBegin', p), updateFinish: (p) => call('updateFinish', p) } });
+  await ui.go();
+  await ui.timers.pass(10 * MIN);
+  await ui.page.settle();
+  assert.match(ui.page.text(), /is not known yet/);
+  assert.equal(ui.button(/^Update$/), undefined);
+  clock.now += 31 * MIN;
+  await ui.timers.pass(5000);
+  await ui.page.settle();
+  assert.match(ui.page.text(), /Could not confirm how the update to v0\.10\.1 went; v0\.10\.0 is running now\./);
+  assert.match(ui.float(), /Could not confirm how the update to v0\.10\.1 ended/);
+  assert.ok(ui.button(/^Update$/));
+  done({ ok: true, value: RESTORED });
+  await ui.page.settle();
+  assert.match(ui.page.text(), /DSH put v0\.10\.0 back/, 'the answer that comes after all is shown');
+  assert.equal((await updater.view()).lastFailure.outcome, 'restored');
+  // Another update's end says nothing about this one.
+  const other = await openPage({ value: offer({ last: { id: 'ffffffffffffffff', outcome: 'unknown' } }), update: () => new Promise(() => {}) });
+  await other.go();
+  await other.timers.pass(10 * MIN);
+  await other.page.settle();
+  assert.match(other.page.text(), /is not known yet/);
+});
+
+test('H. an answer the plugin could not write down stays in the browser and is sent again', async () => {
+  const kept = new Map();
+  const localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)), removeItem: (k) => kept.delete(k) };
+  const store = closed().store;
+  const one = rig(closed({ store, auto: false }));
+  await one.updater.view();
+  localStorage.setItem('modelgo-update-answer', JSON.stringify({ id: handed.id, to: '0.10.1', application: 'failed', restore: 'applied', kind: 'network', changed: true }));
+  const page = (updater) => { const call = over(updater); return openPage({ localStorage, value: async () => (await call('updates')).value, answers: { updateFinish: (p) => call('updateFinish', p) } }); };
+  store.fail = true;
+  await page(one.updater);
+  assert.equal(kept.size, 1, 'not written: kept');
+  assert.equal(store.value.lastFailure.outcome, 'interrupted');
+  // DSH ends here; the next copy reads the guess and gets the real answer.
+  store.fail = false;
+  const two = rig({ store, auto: false, startedAt: T0 });
+  await page(two.updater);
+  assert.equal(kept.size, 0);
+  assert.equal(store.value.lastFailure.outcome, 'restored');
+  assert.equal(store.value.failed['0.10.1'].count, undefined);
+  // The same copy, once the disk is back: taken before, now written.
+  const again = closed().store;
+  const three = rig(closed({ store: again }));
+  await three.updater.view();
+  again.fail = true;
+  assert.equal(await three.updater.finish('0.10.1', RESTORED, { id: handed.id }), false);
+  again.fail = false;
+  assert.equal(await three.updater.finish('0.10.1', RESTORED, { id: handed.id }), true);
+  assert.equal(again.value.lastFailure.outcome, 'restored');
 });
 
 test('8. after a reload the page says a result is awaited, and offers no "Update" that would be refused', async () => {

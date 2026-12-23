@@ -587,7 +587,11 @@ export function apply(ctx, config) {
       ...(existsSync(inApp) ? { inApp } : {}),
     });
   };
+  // DSH's answer to an update this plugin asked for itself. Shared by every copy (and version) of the
+  // plugin this process loads: a new copy must know that a call of the one before it is still open.
+  const openUpdates = (globalThis[Symbol.for(`${PACKAGE}/open-updates`)] ??= new Map());
   const updater = new Updater({
+    open: openUpdates.get(profileKey) ?? openUpdates.set(profileKey, new Map()).get(profileKey),
     command: updateCommand,
     store: new UpdateStore(path.join(dataDir, `updates-${profileKey}.json`)),
     npm: installedFromNpm,
