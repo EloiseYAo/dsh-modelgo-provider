@@ -275,6 +275,44 @@ window.__ModuleLoader__.load({
       usageColCalls: '调用',
       usageUntimed: (n) => `${n.toLocaleString()} 次调用是 0.7.0 之前记的，没有耗时，未计入。`,
       usageTimingNone: '这段时间没有带耗时的调用。0.7.0 起的调用才记录耗时。',
+      phasesTitle: '回应时间花在哪',
+      phaseNames: { wait: '等首字', reasoning: '思考', text: '正文', toolArgs: '工具参数', other: '其余' },
+      phasesNote: (n) => `按 ${n.toLocaleString()} 次正常结束的调用的总耗时分。不含工具执行：工具在 DSH 里运行，插件看不到。`,
+      phasesReasoning: (n, tokens) => `其中 ${n.toLocaleString()} 次调用回报了思考 token，共 ${tokens}。`,
+      inputsTitle: '输入都花在哪',
+      inputsScope: '所选时段内',
+      inputsScopeSession: '本会话全部留存记录',
+      inputNames: { sp: '系统提示词', td: '工具定义', um: '用户消息', sk: '加载的技能', ij: '其他注入内容', tr: '工具结果', th: '历史里的模型思考', ar: '历史回复和工具调用', un: '未归属' },
+      inputHints: {
+        sp: 'DSH 的系统提示词',
+        td: '已启用的工具和 MCP 的名称、说明和参数格式',
+        um: '你自己发的消息、重试和对提问的回答，含图片',
+        sk: '你调用的技能和模型加载的技能正文',
+        ij: '工作区说明（AGENTS.md 等）、技能目录、工作目录、时间、待办和计划提醒、上下文压缩摘要等 DSH 加进来的内容',
+        tr: '读文件、跑命令、搜索等工具返回的内容',
+        th: '之前各轮模型的思考过程',
+        ar: '之前各轮模型的回复和工具调用参数',
+        un: '插件认不出的消息或内容块',
+      },
+      inputsTokens: (n) => `≈${n} token`,
+      inputsTotal: (tokens) => `合计 ≈${tokens} token`,
+      inputsCovered: (n, since) => `按 ${n.toLocaleString()} 次调用估算（${since} 起记录）。只算有输入的调用。`,
+      inputsPartly: (n, rest, since) => `其中 ${n.toLocaleString()} 次调用有构成数据（${since} 起记录），其余 ${rest.toLocaleString()} 次没有构成数据，未计入。只算有输入的调用。`,
+      inputsCostPartly: (calls, priced, currency) => `${calls.toLocaleString()} 次调用有构成，其中 ${priced.toLocaleString()} 次有 ${currency} 输入费用；下面的金额是这 ${priced.toLocaleString()} 次的已知小计，其余调用只计 token。`,
+      inputsSubtotal: '已知小计',
+      inputsNoCost: '这些调用没有调用当时记下的输入费用，只显示 token。',
+      inputsNoCostCurrency: (currency) => `这些调用没有 ${currency} 的输入费用，只显示 token。`,
+      inputsMethod: '≈ 都是估算：先按内容长度估出各类占比，各类的量再按实际输入 token（输入 + 缓存读 + 缓存写）摊开；费用是每次调用当时记下的输入部分估算费用，按同样比例分摊，不按现在的价格重算；没有缓存写入价的模型按输入价估，没有缓存读取价的模型读过缓存时不记金额。缓存命中只有总数，分不到各类。',
+      inputsCache: (rate) => `这些调用的输入有 ${rate} 读自缓存，按缓存价计费。`,
+      inputsCacheNone: '这些调用没有命中缓存。',
+      inputsNone: '这段时间还没有带输入构成的调用。插件更新到记录输入构成的版本之后，新的调用才会有。',
+      inputsNoneSession: '这个会话还没有带输入构成的调用。插件更新到记录输入构成的版本之后，新的调用才会有。',
+      inputTips: {
+        tr: '工具结果占得最多：读文件、跑命令的输出会留在之后每次调用的上下文里。让模型只读需要的部分（给出行号范围、先搜索再读），一段任务做完就压缩上下文或开新会话，这部分就会少很多。',
+        td: '工具定义占得最多：每次调用都会把所有已启用工具的说明整份发送。关掉用不到的工具或 MCP 服务，这部分就少了。',
+        sk: '加载的技能占得最多：你调用的技能和模型加载的技能正文会留在本会话之后每次调用的上下文里。用完技能的那段任务后开新会话，就不再带着它。',
+        ar: '历史回复占得最多：对话越长，之前的内容每次都要重发。换个话题就开新会话。',
+      },
       usageColLatency: '耗时',
       usageLatencyTitle: (first, total) => `首字 ${first} · 总耗时 ${total}`,
       usageOutcome: { error: '出错', aborted: '中断' },
@@ -377,7 +415,7 @@ window.__ModuleLoader__.load({
       usageCleared: '记录已清空。',
       usageClearFailed: (code) => `没能清空记录（${code}），稍后再试。`,
       usageUnwritten: (n) => `有 ${n} 次调用还没写入用量文件（磁盘或权限问题）：这里显示了，换个窗口或重启后就看不到；能写入后会补上。`,
-      usageKept: (n, days) => `本机保留最近 ${days} 天、最多 5 万条记录，现有 ${n.toLocaleString()} 条。只记时间、会话 ID、模型、token 数、估算费用及其币种、按官方价的金额（可以对照时）、耗时和是否出错（只记类别），不记对话内容和密钥。`,
+      usageKept: (n, days) => `本机保留最近 ${days} 天、最多 5 万条记录，现有 ${n.toLocaleString()} 条。只记时间、会话 ID、模型、token 数、估算费用及其币种、按官方价的金额（可以对照时）、耗时和是否出错（只记类别），以及各类输入内容的估算 token 数，不记对话内容和密钥。`,
       usageFile: '保存在',
       costIntro: 'ModelGo 回答的每一轮下方会显示本轮和会话累计的估算费用，点“明细”能看到每次调用的用量和费用。DSH 自带的用量统计只显示 token 数，不显示金额。',
       costHow: '算法：接口返回的用量 × ModelGo 官网价格（每百万 token），输入、缓存读、缓存写、输出分别计价。按上下文长度分档的模型，整次调用按提示词长度所在的档计价；有高峰时段的模型，按调用开始时刻所在时段计价，高峰价按目录的倍率乘基础价（缓存读、缓存写也一样）；目录没写星期的高峰时段只在周一到周五生效，法定节假日不单独处理。',
@@ -652,6 +690,44 @@ window.__ModuleLoader__.load({
       usageColCalls: 'Calls',
       usageUntimed: (n) => `${n.toLocaleString()} ${n === 1 ? 'call was' : 'calls were'} recorded before 0.7.0 without timing and ${n === 1 ? 'is' : 'are'} left out.`,
       usageTimingNone: 'No call in this period has timing. Timing is recorded from 0.7.0 on.',
+      phasesTitle: 'Where response time goes',
+      phaseNames: { wait: 'Waiting', reasoning: 'Thinking', text: 'Text', toolArgs: 'Tool arguments', other: 'Other' },
+      phasesNote: (n) => `Split of the total time of ${n.toLocaleString()} ${n === 1 ? 'call' : 'calls'} that ended normally. Tool runs are not in it: tools run in DSH, where the plugin cannot see them.`,
+      phasesReasoning: (n, tokens) => `${n.toLocaleString()} ${n === 1 ? 'call' : 'calls'} reported ${tokens} thinking tokens.`,
+      inputsTitle: 'Where your input goes',
+      inputsScope: 'In the chosen period',
+      inputsScopeSession: 'All kept records of this session',
+      inputNames: { sp: 'System prompt', td: 'Tool definitions', um: 'Your messages', sk: 'Loaded skills', ij: 'Other injected context', tr: 'Tool results', th: 'Earlier thinking', ar: 'Earlier replies and tool calls', un: 'Unattributed' },
+      inputHints: {
+        sp: 'DSH\'s system prompt',
+        td: 'Names, descriptions and parameters of the tools and MCP servers turned on',
+        um: 'What you sent, retries and answers to the model\'s questions, images included',
+        sk: 'Skills you invoked and skill bodies the model loaded',
+        ij: 'Workspace instructions (AGENTS.md and the like), the skill list, working directory, time, todo and plan reminders, compaction summaries and other context DSH adds',
+        tr: 'What tools returned: files read, command output, search results',
+        th: 'The model\'s thinking in earlier steps',
+        ar: 'The model\'s replies and tool call arguments in earlier steps',
+        un: 'Messages or blocks the plugin does not recognise',
+      },
+      inputsTokens: (n) => `≈${n} tokens`,
+      inputsTotal: (tokens) => `Total ≈${tokens} tokens`,
+      inputsCovered: (n, since) => `Based on ${n.toLocaleString()} ${n === 1 ? 'call' : 'calls'} with input, recorded since ${since}.`,
+      inputsPartly: (n, rest, since) => `Based on ${n.toLocaleString()} of ${(n + rest).toLocaleString()} calls with input: those with a breakdown (recorded since ${since}). The other ${rest.toLocaleString()} ${rest === 1 ? 'has' : 'have'} no breakdown and ${rest === 1 ? 'is' : 'are'} left out.`,
+      inputsCostPartly: (calls, priced, currency) => `${calls.toLocaleString()} ${calls === 1 ? 'call has' : 'calls have'} a breakdown; ${priced.toLocaleString()} of them ${priced === 1 ? 'has' : 'have'} an input cost in ${currency}. The amounts below are the known subtotal of ${priced === 1 ? 'that call' : 'those calls'}; the others count in tokens only.`,
+      inputsSubtotal: 'known subtotal',
+      inputsNoCost: 'These calls have no input cost recorded with the call; tokens only.',
+      inputsNoCostCurrency: (currency) => `These calls have no input cost in ${currency}; tokens only.`,
+      inputsMethod: '≈ means estimated: each class\'s share comes from the length of its content, then the real input tokens (input + cache read + cache write) are spread by those shares; the cost is the input part of each call\'s estimate as recorded with the call, spread the same way, never priced again; a model with no cache-write price is estimated at its input price, and a call that read from the cache of a model with no cache-read price has no amount. Cache hits are known only as a total, not by class.',
+      inputsCache: (rate) => `${rate} of these calls' input was read from the cache, billed at the cache price.`,
+      inputsCacheNone: 'These calls had no cache hits.',
+      inputsNone: 'No call in this period has an input breakdown yet. Calls made after the plugin starts recording it will.',
+      inputsNoneSession: 'No call in this session has an input breakdown yet. Calls made after the plugin starts recording it will.',
+      inputTips: {
+        tr: 'Tool results take the most: file contents and command output stay in the context of every later call. Have the model read only the parts it needs (line ranges, search first), and compact the context or start a new session when a stretch of work is done.',
+        td: 'Tool definitions take the most: every call sends the full description of every tool turned on. Turn off tools or MCP servers you do not use and this part shrinks.',
+        sk: 'Loaded skills take the most: skills you invoked and skill bodies the model loaded stay in the context of every later call of this session. Start a new session once the task that needed them is done.',
+        ar: 'Earlier replies take the most: the longer the conversation, the more history every call resends. Start a new session for a new topic.',
+      },
       usageColLatency: 'Time',
       usageLatencyTitle: (first, total) => `first output ${first} · total ${total}`,
       usageOutcome: { error: 'failed', aborted: 'stopped' },
@@ -754,7 +830,7 @@ window.__ModuleLoader__.load({
       usageCleared: 'Records cleared.',
       usageClearFailed: (code) => `The records could not be cleared (${code}). Try again later.`,
       usageUnwritten: (n) => `${n} ${n === 1 ? 'call is' : 'calls are'} not in the usage file yet (a disk or permission problem): shown here, but not in another window or after a restart; written once that works again.`,
-      usageKept: (n, days) => `This computer keeps the last ${days} days, up to 50,000 calls; ${n.toLocaleString()} now. Only the time, session ID, model, token counts, estimate and its currency, the cost at the official price (when comparable), timing and whether it failed (the kind only) are kept, never the conversation or your key.`,
+      usageKept: (n, days) => `This computer keeps the last ${days} days, up to 50,000 calls; ${n.toLocaleString()} now. Only the time, session ID, model, token counts, estimate and its currency, the cost at the official price (when comparable), timing, whether it failed (the kind only) and the estimated token count of each kind of input are kept, never the conversation or your key.`,
       usageFile: 'Kept in',
       costIntro: 'Under each turn answered by ModelGo you see what that turn and the conversation so far cost, estimated. “Details” lists the usage and cost of each call. The usage DSH shows by itself counts tokens only, with no amount.',
       costHow: 'How: the usage the API returns × ModelGo\'s published price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt falls in; a model with peak hours bills at the window the call started in, at the base prices × the catalog’s multiplier (cache reads and writes too). Peak hours the catalog gives no weekdays for apply Monday to Friday; public holidays are not treated apart.',
@@ -1111,6 +1187,21 @@ window.__ModuleLoader__.load({
       .mgo-heat-key .mgo-heat-day{width:11px;height:11px;border-radius:3px}
       .mgo-share{height:6px;margin-top:6px;border-radius:99px;background:var(--mgo-soft);overflow:hidden}
       .mgo-share>span{display:block;height:100%;border-radius:99px;background:var(--mgo-blue)}
+      .mgo-part-mark{display:grid;flex:none;place-items:center;width:28px;height:28px;border-radius:28%;background:var(--mgo-blue-soft);color:var(--mgo-blue-text);font-size:12px;font-weight:600}
+      /* Two classes: the page resets (.mgo-page :where(p)) come later and would take its padding and border. */
+      .mgo-page .mgo-tip{display:flex;gap:8px;align-items:flex-start;margin:0;padding:10px 12px;border:1px solid color-mix(in srgb,var(--mgo-blue) 28%,var(--mgo-line));border-radius:10px;background:color-mix(in srgb,var(--mgo-blue-soft) 55%,var(--mgo-card));color:var(--mgo-ink);font-size:12.5px;line-height:1.55}
+      .mgo-page .mgo-tip-mark{flex:none;color:var(--mgo-blue-text);font-weight:700}
+      .mgo-phase-bar{display:flex;height:10px;margin-top:6px;border-radius:99px;background:var(--mgo-soft);overflow:hidden}
+      .mgo-phase-bar>span{display:block;height:100%;min-width:2px}
+      .mgo-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 0 0;color:var(--mgo-ink2);font-size:12.5px}
+      .mgo-legend-item{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+      .mgo-legend-item strong{color:var(--mgo-ink);font-weight:600}
+      .mgo-swatch{display:inline-block;flex:none;width:9px;height:9px;border-radius:3px}
+      .mgo-ph-wait{background:var(--mgo-off)}
+      .mgo-ph-reasoning{background:color-mix(in srgb,var(--mgo-blue) 45%,var(--mgo-card))}
+      .mgo-ph-text{background:var(--mgo-blue)}
+      .mgo-ph-toolArgs{background:color-mix(in srgb,var(--mgo-blue) 55%,#000)}
+      .mgo-ph-other{background:color-mix(in srgb,var(--mgo-off) 50%,var(--mgo-card))}
       .mgo-right{flex:none;min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
       .mgo-ellipsis{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .mgo-folder{display:grid;flex:none;place-items:center;width:28px;height:28px;border-radius:28%;background:var(--mgo-blue-soft);color:var(--mgo-blue-text);font-size:14px}
@@ -2977,6 +3068,133 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-share', role: 'presentation' }, h('span', { style: { width: `${Math.max(1, share * 100)}%` } }))),
       h('div', { className: 'mgo-right' }, h(Amount, { t, value, currency }), h('div', { className: 'mgo-note' }, percent(share))));
 
+    // The input classes (lib/breakdown.js INPUT_PARTS), and the short mark each wears.
+    const INPUT_KEYS = ['sp', 'td', 'um', 'sk', 'ij', 'tr', 'th', 'ar', 'un'];
+    const INPUT_MARKS = { sp: 'S', td: 'T', um: 'U', sk: 'K', ij: '+', tr: 'R', th: '…', ar: 'A', un: '?' };
+    // A tip for the largest class, only for classes the user can act on and only when it takes this much of the input.
+    const TIP_SHARE = 0.3;
+
+    /**
+     * Whole units for parts that add up to `units` (largest remainder): each
+     * part gets its floor, and the units left go to the largest fractions, so
+     * the figures shown add up to the total shown.
+     */
+    const apportion = (values, units) => {
+      const sum = values.reduce((a, b) => a + b, 0);
+      if (!(sum > 0) || !(units > 0)) return values.map(() => 0);
+      const exact = values.map((v) => (v / sum) * units);
+      const out = exact.map(Math.floor);
+      let left = units - out.reduce((a, b) => a + b, 0);
+      const order = exact.map((v, i) => [v - out[i], i]).sort((x, y) => y[0] - x[0] || x[1] - y[1]);
+      for (const [, i] of order) { if (left <= 0) break; out[i] += 1; left -= 1; }
+      return out;
+    };
+    /**
+     * Shares in tenths of a percent that add up to 100%, as shown: 61%, 0.6%,
+     * and 0% for a sliver too small to get a tenth (its true share goes in
+     * `exact`, for a tooltip). `units` are the tenths, for judging ties as shown.
+     */
+    const shareView = (values) => {
+      const sum = values.reduce((a, b) => a + b, 0);
+      const units = apportion(values, 1000);
+      const text = (u) => `${u % 10 ? (u / 10).toFixed(1) : u / 10}%`;
+      return { units, parts: units.map(text), exact: values.map((v) => (sum > 0 ? `${+((v / sum) * 100).toPrecision(2)}%` : '0%')) };
+    };
+    /** Token counts in one unit, the total's, rounded so they add up to the total shown; a sliver shows its allocated 0. */
+    const tokenTexts = (values, total) => {
+      const [unit, suffix, digits] = total >= 1e9 ? [1e9, 'B', 2] : total >= 1e6 ? [1e6, 'M', 2] : total >= 1e4 ? [1e3, 'K', 1] : [1, '', 0];
+      const step = unit / 10 ** digits;
+      const text = (u) => (unit === 1 ? u.toLocaleString() : `${+(u * step / unit).toFixed(digits)}${suffix}`);
+      const units = Math.round(total / step);
+      return { total: text(units), parts: apportion(values, units).map(text) };
+    };
+    const COST_UNITS = 1e8; // lib/usage.js COMPARE_UNITS
+    /**
+     * Amounts from a total in fixed point (`totalUnits`, 10⁻⁸ of the currency, as
+     * the host added the stored costs): the total rounded half up to 4 places
+     * under 1 (else 2), then spread over the classes by their weights so the parts
+     * add up to it. Nothing is $0; a positive amount below the precision reads
+     * "<$0.0001" on its own line only, never with ≈ or another sign.
+     */
+    const moneyView = (weights, totalUnits, currency) => {
+      const digits = totalUnits < COST_UNITS ? 4 : 2;
+      const div = 10 ** (8 - digits);
+      const units = Math.floor((totalUnits + div / 2) / div);
+      const sym = SYMBOLS[currency];
+      const fixed = (u) => { const n = (u / 10 ** digits).toFixed(digits); return sym ? `${sym}${n}` : `${n} ${currency}`; };
+      const zero = sym ? `${sym}0` : `0 ${currency}`;
+      const show = (u, positive) => (u ? `≈${fixed(u)}` : positive ? `<${fixed(1)}` : zero);
+      return { total: show(units, totalUnits > 0), parts: apportion(weights, units).map((u, i) => show(u, weights[i] > 0)) };
+    };
+    /** A share on its own (not one of parts to add up): a real sliver is "<0.1%", never 0.0%. */
+    const fraction = (x) => (x > 0 && x < 0.0005 ? '<0.1%' : percent(x));
+
+    /**
+     * "Where your input goes": the real input tokens of calls with a breakdown,
+     * spread over the classes by their estimated shares, each with its share of
+     * the input cost recorded with the calls (never priced again); the cache hit
+     * rate on those calls; one tip for the largest class when it holds; and what
+     * the figures rest on. The totals come from the host (input tokens, and the
+     * stored costs added in fixed point) and are spread over the classes so the
+     * parts add up to the totals shown. When only some calls have an input cost
+     * in the page's currency, the card says so first and the amounts are a known
+     * subtotal. `inputs` is lib/usage.js `inputsOf`; absent (an older host) or
+     * empty, the card says so.
+     */
+    function InputsBox({ t, inputs, currency, session }) {
+      const title = h('div', { className: 'mgo-section-head' }, h('h3', { className: 'mgo-box-title mgo-grow' }, t.inputsTitle), h('span', { className: 'mgo-note' }, session ? t.inputsScopeSession : t.inputsScope));
+      const shell = (...body) => h('section', { key: 'inputs', className: 'mgo-box mgo-box-inputs' }, title, ...body);
+      if (!inputs?.calls || !(inputs.input > 0)) return shell(h('p', { className: 'mgo-note' }, session ? t.inputsNoneSession : t.inputsNone));
+      const costCalls = inputs.costCalls ?? 0;
+      const page = currency ?? 'USD';
+      const rows = INPUT_KEYS.filter((key) => inputs.tokens?.[key] > 0).map((key) => ({ key, tokens: inputs.tokens[key], share: inputs.tokens[key] / inputs.input, cost: inputs.cost?.[key] }))
+        .sort((a, b) => b.tokens - a.tokens);
+      const shares = shareView(rows.map((row) => row.tokens));
+      const tokens = tokenTexts(rows.map((row) => row.tokens), inputs.input);
+      const totalUnits = Number.isSafeInteger(inputs.costUnits) ? inputs.costUnits : Math.round(rows.reduce((a, row) => a + (row.cost ?? 0), 0) * COST_UNITS);
+      const money = costCalls ? moneyView(rows.map((row) => row.cost ?? 0), totalUnits, page) : undefined;
+      const partly = costCalls > 0 && costCalls < inputs.calls;
+      // One tip, for a largest class that is the largest as shown: a tie in the shares shown gets none.
+      const top = rows[0];
+      const tie = rows.length > 1 && shares.units[1] >= shares.units[0];
+      const tip = top && top.share >= TIP_SHARE && !tie ? t.inputTips[top.key] : undefined;
+      const costNote = !costCalls ? (inputs.otherCurrency ? t.inputsNoCostCurrency(page) : t.inputsNoCost) : partly ? t.inputsCostPartly(inputs.calls, costCalls, page) : null;
+      return shell(
+        costNote ? h('p', { className: 'mgo-note mgo-inputs-cover' }, costNote) : null,
+        h('p', { className: 'mgo-note mgo-inputs-total' }, t.inputsTotal(tokens.total), money ? ` · ${partly ? `${t.inputsSubtotal} ` : ''}${money.total}` : null),
+        h('ul', { className: 'mgo-rules' }, rows.map((row, i) => h('li', { key: row.key, className: 'mgo-rule' },
+          h('span', { className: 'mgo-part-mark', 'aria-hidden': true }, INPUT_MARKS[row.key]),
+          h('div', { className: 'mgo-grow' },
+            h('div', { className: 'mgo-row' }, h('strong', { className: 'mgo-ellipsis', title: t.inputHints[row.key] }, t.inputNames[row.key]), h('span', { className: 'mgo-note', title: `${Math.round(row.tokens).toLocaleString()} token` }, t.inputsTokens(tokens.parts[i]))),
+            // The true ratio; a sliver keeps a hairline so it is not lost.
+            h('div', { className: 'mgo-share', role: 'presentation' }, h('span', { style: { width: `${row.share * 100}%`, minWidth: '1px' } }))),
+          h('div', { className: 'mgo-right' },
+            // A class none of whose calls has an input cost: no amount, not $0.
+            money && row.cost !== undefined ? h('span', { className: 'mgo-amt', title: partly ? t.inputsSubtotal : t.usageEst }, money.parts[i]) : h('span', { className: 'mgo-amt' }, '—'),
+            h('div', { className: 'mgo-note', title: shares.exact[i] }, shares.parts[i]))))),
+        tip ? h('p', { className: 'mgo-tip', role: 'note' }, h('span', { className: 'mgo-tip-mark', 'aria-hidden': true }, '↓'), h('span', null, tip)) : null,
+        h('p', { className: 'mgo-note' }, inputs.cacheRead > 0 ? t.inputsCache(fraction(inputs.cacheRead / inputs.input)) : t.inputsCacheNone),
+        h('p', { className: 'mgo-note' }, inputs.uncovered ? t.inputsPartly(inputs.calls, inputs.uncovered, localDay(inputs.since)) : t.inputsCovered(inputs.calls, localDay(inputs.since))),
+        h('p', { className: 'mgo-note' }, t.inputsMethod));
+    }
+
+    /** Where the response time of calls that ended normally went (lib/usage.js phasesOf), as one bar and its legend. */
+    function PhasesView({ t, timing }) {
+      const phases = timing?.phases;
+      if (!phases?.calls || !(phases.total > 0)) return null;
+      const keys = ['wait', 'reasoning', 'text', 'toolArgs', 'other'];
+      const shares = shareView(keys.map((key) => phases[key]));
+      // Thinking tokens over the same calls as the bar (older hosts sent them beside it).
+      const reasoned = phases.reasoningTokens ?? timing.reasoningTokens;
+      return h('div', { key: 'phases', className: 'mgo-stack' },
+        h('h4', { className: 'mgo-label' }, t.phasesTitle),
+        h('div', { className: 'mgo-phase-bar', role: 'img', 'aria-label': keys.map((key, i) => `${t.phaseNames[key]} ${shares.parts[i]}`).join(', ') },
+          keys.filter((key) => phases[key] > 0).map((key) => h('span', { key, className: `mgo-ph-${key}`, style: { width: `${(phases[key] / phases.total) * 100}%` } }))),
+        h('div', { className: 'mgo-legend' }, keys.map((key, i) => h('span', { key, className: 'mgo-legend-item', title: shares.exact[i] }, h('span', { className: `mgo-swatch mgo-ph-${key}`, 'aria-hidden': true }), t.phaseNames[key], ' ', h('strong', null, shares.parts[i])))),
+        h('p', { className: 'mgo-note' }, t.phasesNote(phases.calls)),
+        reasoned?.calls ? h('p', { className: 'mgo-note' }, t.phasesReasoning(reasoned.calls, shortTokens(reasoned.tokens))) : null);
+    }
+
     function UsageBoard({ t, call, newSession }) {
       const [range, setRange] = useState('7d');
       const [span, setSpan] = useState({ from: localDay(daysBack(6)), to: localDay(Date.now()) });
@@ -3098,6 +3316,7 @@ window.__ModuleLoader__.load({
             tile(t.usageTotal, duration(timing.totalAvg), t.usageTotalSub),
             tile(t.usageSpeed, speedText(timing.speed), t.usageSpeedSub),
             tile(t.usageFail, percent(empty ? 0 : timing.failRate), t.usageFailSub(timing.failed, timing.aborted))),
+          h(PhasesView, { key: 'phases', t, timing }),
           data.timingByModel?.length ? h('div', { key: 'models', className: 'mgo-stack' },
             h('h4', { className: 'mgo-label' }, t.usageTimingModels),
             h('div', { className: 'mgo-table-wrap' }, h('table', { className: 'mgo-table mgo-timing-table' },
@@ -3146,6 +3365,7 @@ window.__ModuleLoader__.load({
                 : tile(t.usageSaved, h(Amount, { t, value: sum.saved, currency }), sum.savedUnknown ? `${t.usageSavedSub} · ${t.usageSavedSome(sum.savedUnknown)}` : t.usageSavedSub),
             ])),
           unpriced ? hitFact(t, sum) : null),
+        h(InputsBox, { key: 'inputs', t, inputs: data.inputs, currency }),
         h('div', { key: 'row1', className: 'mgo-usage-grid' },
           box('chart', t.usageChart,
             // Nothing to chart by cost when no call has a price.
@@ -3507,6 +3727,7 @@ window.__ModuleLoader__.load({
           extra.length ? h('p', { key: 'extra', className: 'mgo-note' }, t.sessionExtra(extra.length, extraPriced ? money(extraCost, currency) : undefined)) : null,
           unsure ? h('p', { key: 'unsure', className: 'mgo-note' }, t.sessionUnsure(unsure)) : null,
           unpriced ? hitFact(t, sum) : null),
+        h(InputsBox, { key: 'inputs', t, inputs: fromFile ? data.inputs : undefined, currency, session: true }),
         h('div', { key: 'grid', className: 'mgo-usage-grid even' }, turnBox, modelBox),
         data.unwritten ? h('p', { key: 'unwritten', className: 'mgo-notice', role: 'status' }, t.usageUnwritten(data.unwritten)) : null,
         h('p', { key: 'note', className: 'mgo-note' }, t.usageNote));

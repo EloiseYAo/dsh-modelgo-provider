@@ -492,7 +492,7 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   const lines = fs.readFileSync(usageFile(), 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
   assert.equal(lines.length, 2, 'a call that reports no usage is not counted');
   // The estimate's currency with it; gpt-5's struck-out price is not a checked official one, so no official cost (`oc`).
-  assert.deepEqual(Object.keys(lines[0]).sort(), ['c', 'cr', 'cur', 'cw', 'd', 'ft', 'i', 'm', 'o', 's', 't'], 'counts, estimate and timing only');
+  assert.deepEqual(Object.keys(lines[0]).sort(), ['c', 'cr', 'cur', 'cw', 'd', 'ft', 'i', 'm', 'o', 's', 'sg', 't'], 'counts, estimate and timing only');
   assert.equal(lines[0].cur, 'USD');
   assert.ok(lines[0].ft <= lines[0].d);
   assert.equal(lines[0].c, (1000 * 1.25 + 4000 * 0.125 + 200 * 10) / 1e6);
@@ -571,6 +571,71 @@ test('each call keeps its timing; a failed or stopped one is recorded with its k
   assert.deepEqual(value.timingByModel.map((m) => m.model), ['gpt-5', 'claude-sonnet-5']);
   assert.equal(value.recent[0].outcome, 'aborted');
   assert.equal(value.recent[1].code, undefined);
+}));
+
+test('each call also keeps how its input splits by class and how long it thought, wrote and built tool arguments; never the text', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await plugin.call('pricing');
+  const { inner } = await plugin.adapter.bind('modelgo');
+  const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+  inner.stream = async function* () {
+    yield { type: 'block-start', index: 0, blockType: 'reasoning' };
+    yield { type: 'reasoning-delta', index: 0, text: 'hmm' };
+    await pause(60);
+    yield { type: 'reasoning-delta', index: 0, text: 'hmm' };
+    await pause(40);
+    yield { type: 'text-delta', index: 1, text: 'pong' };
+    await pause(30);
+    yield { type: 'tool-call-delta', index: 2, id: 'c', argumentsDelta: '{}' };
+    yield { type: 'usage', usage: { inputTokens: 100, outputTokens: 20, cacheReadTokens: 900, reasoningTokens: 12 } };
+    yield { type: 'finish', reason: { kind: 'tool-calls' } };
+  };
+  const secret = 'PRIVATE-CONVERSATION-TEXT';
+  const options = {
+    provider: 'modelgo', model: 'gpt-5', sessionId: 'sess-b', signal,
+    tools: [{ name: 'read', description: secret.repeat(20), parameters: {} }],
+    messages: [
+      { id: '1', role: 'system', source: { kind: 'system-prompt' }, content: [{ type: 'text', text: secret.repeat(40) }] },
+      { id: '2', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: secret }] },
+    ],
+  };
+  const chunks = [];
+  for await (const chunk of plugin.adapter.stream(options)) chunks.push(chunk);
+  assert.equal(chunks.length, 7, 'the stream passes through untouched');
+  // The request is left as it came: nothing is added to or taken from it.
+  assert.deepEqual(Object.keys(options).sort(), ['messages', 'model', 'provider', 'sessionId', 'signal', 'tools']);
+  assert.equal(options.messages.length, 2);
+  await written(1);
+  const text = fs.readFileSync(usageFile(), 'utf8');
+  assert.doesNotMatch(text, /PRIVATE|pong|hmm/);
+  const [line] = text.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+  assert.deepEqual(Object.keys(line.b).sort(), ['sp', 'td', 'um']);
+  assert.ok(line.b.sp > line.b.td && line.b.td > line.b.um);
+  const [thinking, writing, args] = line.sg;
+  assert.ok(thinking >= 50 && writing >= 30 && args >= 20, `phases ${line.sg}`);
+  assert.ok(thinking + writing + args <= line.d - line.ft);
+  assert.equal(line.rk, 12);
+
+  const { value } = await plugin.call('usage', { range: 'today' });
+  assert.equal(value.inputs.calls, 1);
+  assert.equal(Math.round(Object.values(value.inputs.tokens).reduce((a, b) => a + b, 0)), 1000, 'spread over the real input');
+  assert.equal(value.timing.phases.calls, 1);
+  const tab = (await plugin.call('sessionUsage', { sessionId: 'sess-b' })).value;
+  assert.equal(tab.inputs.calls, 1, 'the session tab gets the same breakdown');
+}));
+
+test('a breakdown that fails to count leaves the call as it was: recorded, without a breakdown', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const { inner } = await plugin.adapter.bind('modelgo');
+  inner.stream = async function* () { yield { type: 'text-delta', index: 0, text: 'ok' }; yield { type: 'usage', usage: { inputTokens: 5, outputTokens: 1 } }; yield { type: 'finish', reason: { kind: 'stop' } }; };
+  const options = { provider: 'modelgo', model: 'gpt-5', sessionId: 's', signal, get tools() { throw new Error('count me not'); }, messages: [{ role: 'user', content: [{ type: 'text', text: 'x' }] }] };
+  const chunks = [];
+  for await (const chunk of plugin.adapter.stream(options)) chunks.push(chunk);
+  assert.deepEqual(chunks.map((c) => c.type), ['text-delta', 'usage', 'finish']);
+  await written(1);
+  const line = JSON.parse(fs.readFileSync(usageFile(), 'utf8').trim());
+  assert.equal(line.b, undefined);
+  assert.equal(line.i, 5);
 }));
 
 test('a custom range reaches the summary', withMock({}, async (mock) => {
@@ -805,3 +870,111 @@ test('prices arriving after the model list tell the host to list again, once; a 
     plugin.dispose();
   } finally { globalThis.fetch = real; }
 });
+
+test('watching the stream never breaks it: odd chunk types pass through, only output deltas end the wait, and a huge request is not counted', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await plugin.call('pricing');
+  const { inner } = await plugin.adapter.bind('modelgo');
+  const usage = { type: 'usage', usage: { inputTokens: 100, outputTokens: 15 } };
+  const finish = { type: 'finish', reason: { kind: 'stop' } };
+  const delta = { type: 'text-delta', index: 0, text: 'x' };
+  const run = async (chunks, extra = {}) => {
+    inner.stream = async function* () { for (const chunk of chunks) yield chunk; };
+    const got = [];
+    let last;
+    for await (const chunk of plugin.adapter.stream({ provider: 'modelgo', model: 'gpt-5', sessionId: 's', signal, messages: [{ role: 'user', content: [{ type: 'text', text: 'q' }] }], ...extra })) { got.push(chunk); last = performance.now(); }
+    return { got, end: performance.now() - last };
+  };
+  // A type that cannot be read as text, and one named like an object's own key.
+  const odd = [delta, { type: Object.create(null) }, usage, finish];
+  assert.deepEqual((await run(odd)).got, odd);
+  const own = [{ type: 'constructor' }, { type: '__proto__' }, usage, finish];
+  assert.deepEqual((await run(own)).got, own);
+  // A huge tool schema or a sparse list: the end of the stream is not held up.
+  for (const extra of [{ tools: [{ parameters: { data: 'x'.repeat(32 * 1024 * 1024) } }] }, { messages: new Array(10_000_000) }]) {
+    const { end } = await run([delta, usage, finish], extra);
+    assert.ok(end < 5, `end held ${end} ms`);
+  }
+  await written(4);
+  const rows = fs.readFileSync(usageFile(), 'utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
+  assert.equal(rows[0].x, undefined, 'the odd chunk is not an error');
+  assert.equal(rows[1].ft, undefined, '"constructor" is no output');
+  assert.equal(rows[1].sg, undefined);
+  assert.equal(rows[2].b, undefined, 'over budget: no breakdown');
+  assert.equal(rows[3].b, undefined);
+}));
+
+test('a call keeps its input cost in its own currency, and the card adds only the page\'s', withMock({ catalog: (() => { const c = structuredClone(CATALOG); c[1].pricing.currency = 'CNY'; return c; })() }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await plugin.call('pricing');
+  const { inner } = await plugin.adapter.bind('modelgo');
+  inner.stream = async function* () { yield { type: 'text-delta', index: 0, text: 'a' }; yield { type: 'usage', usage: { inputTokens: 50_000, cacheReadTokens: 50_000, outputTokens: 1000 } }; yield { type: 'finish', reason: { kind: 'stop' } }; };
+  for (const model of ['gpt-5', 'claude-sonnet-5']) for await (const chunk of plugin.adapter.stream({ provider: 'modelgo', model, sessionId: 's', signal, messages: [{ role: 'user', content: [{ type: 'text', text: 'q' }] }] })) void chunk;
+  await written(2);
+  const [usd, cny] = fs.readFileSync(usageFile(), 'utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
+  // gpt-5: 50K × 1.25 + 50K × 0.125 per million.
+  assert.equal(usd.ic, 0.06875);
+  assert.ok(usd.ic < usd.c);
+  assert.equal(cny.cur, 'CNY');
+  assert.equal(cny.ic, 0.165);
+  for (const op of ['usage', 'sessionUsage']) {
+    const { value } = await plugin.call(op, op === 'usage' ? { range: 'all' } : { sessionId: 's' });
+    assert.equal(value.inputs.calls, 2, op);
+    assert.equal(value.inputs.costCalls, 1, op);
+    assert.equal(value.inputs.cost.um, 0.06875, op);
+  }
+}));
+
+test('round 2: a failure whose details cannot be read is still a failure, and a large attachment or block list does not hold up the end of the stream', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await plugin.call('pricing');
+  const { inner } = await plugin.adapter.bind('modelgo');
+  const delta = { type: 'text-delta', index: 0, text: 'x' };
+  const usage = { type: 'usage', usage: { inputTokens: 20, outputTokens: 2 } };
+  const run = async (chunks, extra = {}, fail) => {
+    inner.stream = async function* () { for (const chunk of chunks) yield chunk; if (fail) throw fail; };
+    let last, caught;
+    try { for await (const chunk of plugin.adapter.stream({ provider: 'modelgo', model: 'gpt-5', sessionId: 's', signal, messages: [{ role: 'user', content: [{ type: 'text', text: 'q' }] }], ...extra })) { void chunk; last = performance.now(); } } catch (error) { caught = error; }
+    return { end: performance.now() - last, caught };
+  };
+  const unreadable = { type: 'finish', reason: { kind: 'error', get failure() { throw new Error('no'); } } };
+  await run([delta, usage, unreadable]);
+  const failure = new Error('upstream');
+  Object.defineProperty(failure, 'code', { get() { throw new Error('no code'); } });
+  const { caught } = await run([delta, usage], {}, failure);
+  assert.equal(caught, failure, 'the caller gets the error the stream threw');
+  for (const extra of [
+    { messages: [{ role: 'tool', content: [{ type: 'file', attachment: { name: 'a', data: new Uint8Array(1024 * 1024) } }] }] },
+    { messages: [{ role: 'assistant', content: new Array(8_000_000) }] },
+  ]) {
+    const { end } = await run([delta, usage, { type: 'finish', reason: { kind: 'stop' } }], extra);
+    assert.ok(end < 5, `end held ${end} ms`);
+  }
+  await written(4);
+  const rows = fs.readFileSync(usageFile(), 'utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
+  assert.equal(rows[0].x, 'error', 'unreadable failure details');
+  assert.equal(rows[1].x, 'error', 'a thrown error with an unreadable code');
+  assert.ok(rows[2].b.tr > 0, 'a file attachment counts as its name and handle; its bytes are never walked');
+  assert.equal(rows[3].b, undefined, 'eight million block slots: over budget');
+}));
+
+test('round 2: a call that read from a cache with no cache-read price keeps no input cost; an assumed cache-write price keeps one', withMock({ catalog: (() => {
+  const c = structuredClone(CATALOG);
+  const claude = c[1];
+  return [...c, { ...claude, model_id: 'missing-read', pricing: { ...claude.pricing, cache_read_per_1m: undefined } }, { ...claude, model_id: 'missing-write', cache_write_5m_per_1m: undefined }];
+})(), models: ['gpt-5', 'claude-sonnet-5', 'missing-read', 'missing-write'] }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await plugin.call('pricing');
+  const { inner } = await plugin.adapter.bind('modelgo');
+  const send = async (model, u) => {
+    inner.stream = async function* () { yield { type: 'text-delta', index: 0, text: 'a' }; yield { type: 'usage', usage: u }; yield { type: 'finish', reason: { kind: 'stop' } }; };
+    for await (const chunk of plugin.adapter.stream({ provider: 'modelgo', model, sessionId: 's', signal, messages: [{ role: 'user', content: [{ type: 'text', text: 'q' }] }] })) void chunk;
+  };
+  await send('missing-read', { inputTokens: 0, cacheReadTokens: 123_456, outputTokens: 23 });
+  await send('missing-write', { inputTokens: 0, cacheWriteTokens: 65_432, outputTokens: 3 });
+  await written(2);
+  const [read, write] = fs.readFileSync(usageFile(), 'utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
+  assert.ok(Number.isFinite(read.c), 'the estimate itself is as before');
+  assert.equal(read.ic, undefined);
+  assert.equal(write.ic, 0.196296);
+}));

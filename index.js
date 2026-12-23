@@ -218,7 +218,7 @@ export function apply(ctx, config) {
   ctx.effect(() => () => { lifetime.abort(new Error('unloaded')); announcements.close(); catalog.close(); pricing.close(); });
 
   // One line per finished ModelGo call, for the "ModelGo usage" page. Only while
-  // cost estimates are on; nothing of the conversation is kept.
+  // cost estimates are on; nothing of the conversation is kept, only counts.
   const usageLog = new UsageLog({
     file: path.join(dataDir, 'usage-modelgo.jsonl'),
     onError: (error) => ctx.logger.warn(`modelgo: usage record: ${error?.message ?? error}`),
@@ -241,11 +241,14 @@ export function apply(ctx, config) {
       return {};
     }
   };
-  const onUsage = ({ provider, model, sessionId, purpose, usage, time, timing }) => {
+  const onUsage = ({ provider, model, sessionId, purpose, usage, time, timing, input }) => {
     if (!pricingConfig().enabled) return;
     let site;
     try { site = siteFor(provider); } catch { return; }
-    usageLog.record(usageRow({ time, sessionId, model, purpose, usage, timing, ...estimateFor(site, model, usage, time) }));
+    // How the input split by class: estimated token counts only (lib/breakdown.js). A count that fails leaves the row without it.
+    let parts;
+    try { parts = input?.(); } catch { parts = undefined; }
+    usageLog.record(usageRow({ time, sessionId, model, purpose, usage, timing, input: parts, ...estimateFor(site, model, usage, time) }));
   };
 
   const listFor = async (site, apiKey, opts) => {

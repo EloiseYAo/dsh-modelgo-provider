@@ -561,3 +561,68 @@ test('only a call with a valid saved estimate is compared with official prices: 
   assert.equal('official' in callOf(rows[2], price(rows[2]), 'USD'), false);
   assert.equal(callOf(rows[1], price(rows[1]), 'USD').cost, 0.003, 'priced now for the cost');
 });
+
+// ------------------------------------------------------------------ input breakdown and response phases
+test('a stored row keeps the input breakdown as whole counts of known classes only, and the response phases', () => {
+  const r = usageRow({ time: 1, model: 'm', usage: { inputTokens: 10, reasoningTokens: 41.6 }, input: { sp: 120.4, td: 300, tr: 0, um: -5, zz: 9, ar: 'many', th: Infinity }, timing: { firstMs: 100, totalMs: 900, phases: { reasoning: 300.4, text: 200, toolArgs: 0 } } });
+  assert.deepEqual(r.b, { sp: 120, td: 300 }, 'zero, negative, unknown and non-numbers are dropped');
+  assert.deepEqual(r.sg, [300, 200, 0], 'thinking, text, tool arguments');
+  assert.equal(r.rk, 42);
+  // Nothing measured: no field at all.
+  const bare = usageRow({ time: 1, model: 'm', usage: {}, input: {}, timing: { totalMs: 5 } });
+  assert.deepEqual([bare.b, bare.sg, bare.rk], [undefined, undefined, undefined]);
+  assert.equal(usageRow({ time: 1, model: 'm', usage: {}, input: 'text of the prompt' }).b, undefined);
+  // Phases longer than the call are not believed.
+  assert.equal(usageRow({ time: 1, model: 'm', usage: {}, timing: { firstMs: 10, totalMs: 100, phases: { reasoning: 500, text: 0, toolArgs: 0 } } }).sg, undefined);
+});
+
+test('where the input went: each class\'s estimate spreads the call\'s real input tokens and input cost; calls without a breakdown are counted apart', () => {
+  const now = new Date(2026, 11, 21, 15, 0).getTime();
+  const t = new Date(2026, 11, 21, 10).getTime();
+  const rows = [
+    // Before the breakdown was recorded.
+    row(t - 2, 'gpt-5', { i: 1000, cr: 0 }),
+    // Estimated 300 / 100 tokens; really 1000 + 3000 cache read + 0 write = 4000; input cost $1.3 stored with the call.
+    row(t, 'gpt-5', { i: 1000, cr: 3000, b: { tr: 300, sp: 100 }, c: 1.5, cur: 'USD', ic: 1.3 }),
+    // No estimate when it was made: tokens are spread, cost is not, whatever the price now.
+    row(t + 1, 'mystery', { i: 500, cr: 0, cw: 500, b: { td: 50, um: 50 } }),
+    // A failed call with no usage carries a breakdown but nothing to spread.
+    row(t + 2, 'gpt-5', { i: 0, cr: 0, o: 0, b: { tr: 999 }, x: 'error', d: 10 }),
+  ];
+  const price = (r) => ({ cost: 99, base: 0, saved: 99 });
+  const s = summarize(rows, { now, range: 'today', price, currency: 'USD' });
+  const b = s.inputs;
+  assert.equal(b.calls, 2, 'calls with a breakdown and some input');
+  assert.equal(b.uncovered, 1, 'the older call has none');
+  assert.equal(b.since, t);
+  assert.equal(b.input, 4000 + 1000);
+  assert.deepEqual(b.tokens, { tr: 3000, sp: 1000, td: 500, um: 500 });
+  // The stored $1.3 is the total, in fixed point; spread 3:1 as weights. The call without one adds no cost.
+  assert.ok(Math.abs(b.cost.tr - 0.975) < 1e-12 && Math.abs(b.cost.sp - 0.325) < 1e-12);
+  assert.equal(b.cost.td, undefined);
+  assert.equal(b.costCalls, 1);
+  assert.equal(b.costUnits, 130_000_000);
+  assert.equal(b.cacheRead, 3000);
+  // Every allocated token adds up to the real input.
+  assert.equal(Object.values(b.tokens).reduce((x, y) => x + y, 0), b.input);
+
+  const none = summarize([row(t, 'gpt-5')], { now, range: 'today', price });
+  assert.deepEqual([none.inputs.calls, none.inputs.uncovered, none.inputs.since], [0, 1, undefined]);
+  assert.deepEqual(summarize([], { now }).inputs.tokens, {});
+});
+
+test('response phases: waiting, thinking, text and tool arguments summed over calls that ended normally; reasoning tokens when reported', () => {
+  const now = new Date(2026, 11, 21, 15, 0).getTime();
+  const t = new Date(2026, 11, 21, 10).getTime();
+  const rows = [
+    row(t, 'a', { ft: 1000, d: 10000, sg: [6000, 2000, 500], rk: 300 }),
+    row(t + 1, 'a', { ft: 500, d: 2000, sg: [0, 1400, 0] }),
+    // Failed calls and old rows have no say.
+    row(t + 2, 'a', { ft: 500, d: 900, sg: [100, 0, 0], x: 'aborted' }),
+    row(t + 3, 'a', { ft: 300, d: 3000 }),
+  ];
+  const s = summarize(rows, { now, range: 'today' });
+  assert.deepEqual(s.timing.phases, { calls: 2, total: 12000, wait: 1500, reasoning: 6000, text: 3400, toolArgs: 500, other: 600, reasoningTokens: { calls: 1, tokens: 300 } });
+  const old = summarize([row(t, 'a', { ft: 1, d: 2 })], { now, range: 'today' });
+  assert.equal(old.timing.phases.calls, 0);
+});
