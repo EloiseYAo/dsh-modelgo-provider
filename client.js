@@ -356,6 +356,8 @@ window.__ModuleLoader__.load({
       sessionTotal: (v) => `平均总耗时 ${v}`,
       sessionTurns: '每轮花费',
       sessionTurn: (n) => `第 ${n} 轮`,
+      sessionTurnSaved: (v) => `比官方价省 ${v}`,
+      sessionTurnNoCompare: '暂无对照',
       sessionTurnsLoaded: '只列出对话里已加载的轮次。',
       sessionTurnsWait: '在“对话”页签里看过这个会话后，这里按轮列出花费。',
       sessionTurnsReading: '正在读取这个会话的轮次…',
@@ -728,6 +730,8 @@ window.__ModuleLoader__.load({
       sessionTotal: (v) => `avg. duration ${v}`,
       sessionTurns: 'Cost per turn',
       sessionTurn: (n) => `Turn ${n}`,
+      sessionTurnSaved: (v) => `Saved ${v} vs. official`,
+      sessionTurnNoCompare: 'No comparison yet',
       sessionTurnsLoaded: 'Only the turns loaded in the conversation are listed.',
       sessionTurnsWait: 'Once this session has been open in the Chat tab, its cost per turn is listed here.',
       sessionTurnsReading: 'Reading this session\'s turns…',
@@ -1356,6 +1360,11 @@ window.__ModuleLoader__.load({
       @keyframes mgo-news-in{from{opacity:0}to{opacity:1}}
       @container mgo (max-width:520px){.mgo-news{flex-wrap:wrap;row-gap:4px}.mgo-news-stage{flex:1 1 100%;order:3}.mgo-news-nav{margin-left:auto}}
       @media (prefers-reduced-motion:reduce){.mgo-news-item{animation:none}}
+      .mgo-session-news{display:flex;align-items:center;gap:10px;min-width:0;margin:0 0 12px;font-size:12.5px}
+      .mgo-session-news-text{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--mgo-ink);font-weight:600}
+      .mgo-page a.mgo-session-news-text{color:var(--mgo-blue-text);text-decoration:none}
+      .mgo-page a.mgo-session-news-text:hover{text-decoration:underline;text-underline-offset:3px}
+      .mgo-session-news-text:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:2px;border-radius:4px}
       .mgo-usage-tiles.six{grid-template-columns:minmax(0,1.7fr) repeat(5,minmax(0,1fr))}
       @container mgo (max-width:820px){.mgo-usage-tiles.six{grid-template-columns:repeat(3,minmax(0,1fr))}.mgo-usage-tiles.six>.mgo-save{grid-column:1 / -1}}
       @container mgo (max-width:420px){.mgo-usage-tiles.six{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -2667,6 +2676,36 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * The saving against checked official prices, as the Host summed it (lib/usage.js `vsOfficial`):
+     * the first and largest total on the usage page and the session tab. Nothing to compare is "—", never $0.
+     */
+    function saveTile(t, vs, currency) {
+      return h('div', { key: 'save', className: 'mgo-glass mgo-tile wide mgo-save' },
+        h('div', { className: 'mgo-label', title: t.usageVsOfficial }, t.usageVsOfficial),
+        h('div', { className: 'mgo-big' }, h(Amount, { t, value: vs.calls ? vs.saved : undefined, currency })),
+        h('div', { className: 'mgo-note' },
+          vs.calls ? h('span', { className: 'mgo-save-line' }, t.usageVsOfficialLine(money(vs.official, currency), money(vs.cost, currency))) : null,
+          vs.calls ? ' ' : null,
+          h('span', null, t.usageVsOfficialSub(vs.calls, vs.uncounted))));
+    }
+
+    /**
+     * The session tab's one line of the website's offers: the banner's first item (same answer,
+     * same checks), standing still: no arrows, no turning, no animation. A link only to an https address.
+     */
+    function SessionNews({ t, call }) {
+      const news = useLoad(call, 'announcements', 0);
+      const item = (Array.isArray(news.value?.items) ? news.value.items : []).find((one) => one && typeof one.id === 'string' && (one.text?.zh || one.text?.en));
+      if (!item) return null;
+      const text = t === ZH ? item.text.zh || item.text.en : item.text.en || item.text.zh;
+      return h('aside', { className: 'mgo-session-news', 'aria-label': t.newsLabel },
+        h('span', { className: 'mgo-news-chip' }, t.newsLabel),
+        typeof item.url === 'string' && /^https:\/\//.test(item.url)
+          ? h('a', { className: 'mgo-session-news-text', href: item.url, target: '_blank', rel: 'noopener noreferrer', title: text }, text, h('span', { className: 'mgo-news-arrow', 'aria-hidden': true }, '↗'), h('span', { className: 'mgo-vh' }, t.newTab))
+          : h('span', { className: 'mgo-session-news-text', title: text }, text));
+    }
+
+    /**
      * The coloured top of the page: the key while there is none, else where things
      * stand. DSH prints the plugin's logo and name right above, so neither is repeated.
      */
@@ -3057,13 +3096,7 @@ window.__ModuleLoader__.load({
               data.vsOfficial ? tile(t.usageVsOfficial, '—', t.usageVsOfficialNone) : null,
             ] : [
               // The saving against official prices leads, the largest figure on the page; nothing to compare is "—", never $0.
-              data.vsOfficial ? h('div', { key: 'save', className: 'mgo-glass mgo-tile wide mgo-save' },
-                h('div', { className: 'mgo-label', title: t.usageVsOfficial }, t.usageVsOfficial),
-                h('div', { className: 'mgo-big' }, h(Amount, { t, value: data.vsOfficial.calls ? data.vsOfficial.saved : undefined, currency })),
-                h('div', { className: 'mgo-note' },
-                  data.vsOfficial.calls ? h('span', { className: 'mgo-save-line' }, t.usageVsOfficialLine(money(data.vsOfficial.official, currency), money(data.vsOfficial.cost, currency))) : null,
-                  data.vsOfficial.calls ? ' ' : null,
-                  h('span', null, t.usageVsOfficialSub(data.vsOfficial.calls, data.vsOfficial.uncounted)))) : null,
+              data.vsOfficial ? saveTile(t, data.vsOfficial, currency) : null,
               tile(t.usageCost, h(Amount, { t, value: costOf(sum), currency }), down && sum.unpriced ? t.usageUnpricedDown(sum.unpriced) : t.usageCostSub(sum.unpriced), !data.vsOfficial),
               tile(t.usageTokens, shortTokens(sum.tokens), tokensSub),
               tile(t.usageSessionsN, sum.sessions.toLocaleString(), t.usageSessionsSub(sum.calls)),
@@ -3105,7 +3138,7 @@ window.__ModuleLoader__.load({
               h('div', { className: 'mgo-grow' },
                 // A session without a title (or one since deleted) is named as such; the line below gives its time.
                 ((name) => h('strong', { className: 'mgo-ellipsis', title: name }, name))(row.sessionId ? (known?.title ?? t.usageUntitled) : t.usageNoSession),
-                h('div', { className: 'mgo-note' }, [when(t, row.last), known?.cwd ? folderName(known.cwd) : null, t.usageCallsN(row.calls), `${shortTokens(row.tokens)} ${t.usageTokens}`].filter(Boolean).join(' · '))),
+                h('div', { className: 'mgo-note' }, [when(t, row.last), known?.cwd ? folderName(known.cwd) : null, t.usageCallsN(row.calls), `${shortTokens(row.tokens)} ${t.usageTokens}`, row.vsOfficial?.calls ? t.sessionTurnSaved(money(row.vsOfficial.saved, currency)) : null].filter(Boolean).join(' · '))),
               h('div', { className: 'mgo-right' }, h(Amount, { t, value: costOf(row), currency })));
           })) : nothing, est),
         box('recent', t.usageRecent, est,
@@ -3223,7 +3256,10 @@ window.__ModuleLoader__.load({
         lines.sort((x, y) => end(x) - end(y));
         const together = answers.length === lines.length && answers.every((call, i) => !Number.isFinite(call.time) || Math.abs(end(lines[i]) - call.time) <= PAIR_MS);
         if (together) {
-          answers.forEach((call, i) => byEvent.set(call, { cost: lines[i].cost ?? priceNow(call), exact: true }));
+          // A line's official cost goes with its saved estimate only: priced now, nothing is compared.
+          answers.forEach((call, i) => byEvent.set(call, lines[i].cost !== undefined
+            ? { cost: lines[i].cost, exact: true, ...(Number.isFinite(lines[i].official) ? { official: lines[i].official } : {}) }
+            : { cost: priceNow(call), exact: true }));
           continue;
         }
         for (const call of answers) byEvent.set(call, { cost: priceNow(call), exact: false });
@@ -3273,6 +3309,9 @@ window.__ModuleLoader__.load({
           priced: priced.some((one) => one?.cost !== undefined),
           unpriced: priced.filter((one) => one?.cost === undefined).length,
           inexact: priced.some((one) => one && !one.exact),
+          // Against checked official prices, from the Host's figures for each call (none: not compared).
+          compared: priced.filter((one) => one?.official !== undefined).length,
+          saved: priced.reduce((total, one) => total + (one?.official !== undefined ? one.official - one.cost : 0), 0),
         };
       });
       return { rows, whole };
@@ -3382,12 +3421,16 @@ window.__ModuleLoader__.load({
       const empty = !sum.calls;
       const unpriced = noPrice(sum);
       const whole$ = sum.cost > 0 ? sum.cost : 0;
+      // The saving against official prices is the Host's, for the whole session (the usage page's figure for it).
+      const vs = fromFile && data.vsOfficial ? data.vsOfficial : undefined;
       const turnBox = box('turns', t.sessionTurns, null,
         turns.length ? h('ul', { className: 'mgo-rules' }, turns.slice().reverse().map((row) => h(ShareRow, {
           key: row.turn, t,
           mark: h('span', { className: 'mgo-turn-no', 'aria-hidden': true }, String(row.turn)),
           name: t.sessionTurn(row.turn),
-          note: [row.models.join(' · '), row.unpriced ? (down ? t.usageUnpricedDown(row.unpriced) : t.usageUnpriced(row.unpriced)) : null, fromFile && row.inexact ? t.sessionTurnNow : null].filter(Boolean).join(' · '),
+          note: [row.models.join(' · '),
+            vs?.calls ? (row.compared ? t.sessionTurnSaved(money(row.saved, currency)) : t.sessionTurnNoCompare) : null,
+            row.unpriced ? (down ? t.usageUnpricedDown(row.unpriced) : t.usageUnpriced(row.unpriced)) : null, fromFile && row.inexact ? t.sessionTurnNow : null].filter(Boolean).join(' · '),
           share: whole$ ? Math.min(1, row.cost / whole$) : 0,
           value: row.priced ? row.cost : undefined,
           currency,
@@ -3402,18 +3445,20 @@ window.__ModuleLoader__.load({
       const timeTile = tile(t.sessionFirst, duration(timing.firstAvg), t.sessionTotal(duration(timing.totalAvg)));
       const allDown = unpriced && sum.down === sum.calls;
       return shell(
+        h(SessionNews, { key: 'news', t, call }),
         empty ? h('div', { key: 'start', className: 'mgo-start', role: 'status' },
           h('span', { className: 'mgo-start-mark', 'aria-hidden': true }, glyph(16, 'M2.5 8.2 13.5 3l-3.6 10.5-2.3-4.4-5.1-.9z')),
           h('div', { className: 'mgo-grow' }, h('strong', null, t.sessionEmpty))) : null,
         h('div', { key: 'hero', className: 'mgo-hero mgo-usage-hero' },
-          h('div', { className: 'mgo-usage-tiles' },
+          h('div', { className: vs && !unpriced ? 'mgo-usage-tiles six' : 'mgo-usage-tiles' },
             // Not one call with a price: what was used leads, and the cost says why there is none.
             ...(unpriced ? [
               tokensTile(true), callsTile, hitTile,
               tile(t.sessionCost, allDown ? t.usageNoEstimate : t.usageNoPrice, h(NoPriceNote, { t, rows: down ? [] : byModel, down })),
               timeTile,
             ] : [
-              tile(t.sessionCost, h(Amount, { t, value: costOf(sum), currency }), sum.down ? t.usageUnpricedDown(sum.unpriced) : sum.unpriced ? t.usageUnpriced(sum.unpriced) : t.sessionAux, true),
+              vs ? saveTile(t, vs, currency) : null,
+              tile(t.sessionCost, h(Amount, { t, value: costOf(sum), currency }), sum.down ? t.usageUnpricedDown(sum.unpriced) : sum.unpriced ? t.usageUnpriced(sum.unpriced) : t.sessionAux, !vs),
               tokensTile(false), callsTile, hitTile, timeTile,
             ])),
           // Where the totals come from, and what they leave out.

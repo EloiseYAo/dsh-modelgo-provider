@@ -175,7 +175,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
 
 #### The session's ModelGo tab
 
-At the top of each session, next to Chat, a **ModelGo** tab shows that session only: estimated cost, tokens, calls, cache hits, time to first output and duration, the cost of each turn (as far as DSH has loaded the session, without opening Chat first), and the models used. **Settings** at the top right opens the ModelGo page in the left sidebar. It shows while cost estimates are on.
+At the top of each session, next to Chat, a **ModelGo** tab shows that session only: estimated cost, tokens, calls, cache hits, time to first output and duration, the cost of each turn (as far as DSH has loaded the session, without opening Chat first), and the models used. When calls of the session have a checked official price, **Saved vs. official** comes first, for the whole session (the same figure the usage page gives that session), and each turn says what it saved; calls without one are left out and said to be, and a session with none says **Nothing to compare** rather than $0. Above, one line of the website's current offers (the plugin page's "Offers & new", first item only, standing still). **Settings** at the top right opens the ModelGo page in the left sidebar. It shows while cost estimates are on.
 
 <img alt="The ModelGo tab at the top of a session, next to Chat and Trajectory: the session's estimated cost, tokens, calls, cache hits and average time to first output; the cost of each of its two turns, and the models used" src="docs/images/screenshot-session-en.png" width="100%">
 

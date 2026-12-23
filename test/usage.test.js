@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { UNWRITTEN_MAX, UsageLog, customRange, dayOf, rangeBounds, summarize, timingOf, usageRow } from '../lib/usage.js';
+import { UNWRITTEN_MAX, UsageLog, callOf, customRange, dayOf, rangeBounds, summarize, timingOf, usageRow } from '../lib/usage.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-usage-'));
@@ -512,3 +512,30 @@ test('calls pushed out of the unwritten queue while they are being written: the 
   assert.equal(log.unwritten(), 1, 'only f0 is lost');
 });
 
+
+test('each session carries its own saving against official prices, the same figure the session alone gives', () => {
+  const now = Date.now();
+  const rows = [
+    row(now - 5000, 'gpt-5', { s: 'a', c: 0.002 }),
+    row(now - 4000, 'gpt-5', { s: 'a', c: 0.001 }),
+    row(now - 3000, 'other', { s: 'a', c: 0.004 }),
+    row(now - 2000, 'gpt-5', { s: 'b', c: 0.003 }),
+    row(now - 1000, 'other', { s: 'b', c: undefined }),
+  ];
+  // gpt-5 has a checked official price at twice ModelGo's; `other` has none.
+  const official = (r) => (r.m === 'gpt-5' ? r.c * 2 : undefined);
+  const all = summarize(rows, { now, range: 'all', official });
+  const a = all.bySession.find((s) => s.sessionId === 'a');
+  assert.deepEqual(a.vsOfficial, { calls: 2, uncounted: 1, official: 0.006, cost: 0.003, saved: 0.003 });
+  assert.deepEqual(all.bySession.find((s) => s.sessionId === 'b').vsOfficial, { calls: 1, uncounted: 1, official: 0.006, cost: 0.003, saved: 0.003 });
+  // The session tab asks for one session's rows: the very same numbers.
+  const alone = summarize(rows.filter((r) => r.s === 'a'), { now, range: 'all', official });
+  assert.deepEqual(alone.vsOfficial, a.vsOfficial);
+});
+
+test('one call as the session tab reads it carries its official cost only when it has one and an estimate', () => {
+  const r = row(1000, 'gpt-5', { c: 0.002 });
+  assert.equal(callOf(r, undefined, 0.005).official, 0.005);
+  assert.equal('official' in callOf(r, undefined, undefined), false);
+  assert.equal('official' in callOf({ ...r, c: undefined }, undefined, 0.005), false, 'no estimate: nothing to compare');
+});

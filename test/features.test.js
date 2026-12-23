@@ -515,6 +515,10 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   assert.equal(one.enabled, true);
   assert.equal(one.sessionId, 'sess-2');
   assert.equal(one.total.calls, 1);
+  // Its saving against official prices is the usage page's figure for the same session, worked out once on the Host.
+  assert.deepEqual(one.vsOfficial, value.bySession.find((s) => s.sessionId === 'sess-2').vsOfficial);
+  assert.deepEqual([one.vsOfficial.calls, one.vsOfficial.uncounted], [0, 1]);
+  assert.equal('official' in one.calls[0], false, 'no checked official price: no official cost on the call');
   assert.deepEqual(one.byModel.map((m) => m.model), ['claude-sonnet-5']);
   assert.ok(Number.isFinite(one.timing.totalAvg), 'with timing');
   // Every call of the session, one by one, with the estimate the usage page uses: the tab matches them to the conversation's events.

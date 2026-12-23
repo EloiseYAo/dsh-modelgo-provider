@@ -2131,3 +2131,112 @@ test('cache savings need the current price: none for any cache read is "—", so
   const two = await openUsage({ lang: 'zh', answer: usageHost({ usage: some }) });
   assert.match(tileTexts(two.page).find((s) => /^缓存省下/.test(s)), /^缓存省下 \$0\.0050 .*1 次没有当前价格，未计入/);
 });
+
+// ------------------------------------------- the session tab: saving against official prices, and one line of offers
+const SAVE_TIME = Date.parse('2026-12-21T05:00:00Z');
+const saveRows = [
+  { t: SAVE_TIME, m: 'gpt-5', s: 'sess-v', i: 1000, o: 100, cr: 0, cw: 0, c: 0.01, d: 0 },
+  { t: SAVE_TIME, m: 'gpt-5', s: 'sess-v', i: 2000, o: 200, cr: 0, cw: 0, c: 0.012, d: 0 },
+  { t: SAVE_TIME, m: 'odd-one', s: 'sess-v', i: 5, o: 5, cr: 0, cw: 0, d: 0 },
+];
+// gpt-5 has a checked official price (two and a half times ModelGo's here); odd-one has none.
+const saveOfficial = (row) => (row.m === 'gpt-5' ? row.c * 2.5 : undefined);
+const saveAnswer = (rows = saveRows, official = saveOfficial) => {
+  const s = summarize(rows, { now: NOW, range: 'all', official });
+  return { enabled: true, currency: 'USD', sessionId: 'sess-v', total: s.total, byModel: s.byModel, shareBy: s.shareBy, vsOfficial: s.vsOfficial, timing: s.timing, recent: s.recent, since: s.since, calls: rows.map((row) => callOf(row, undefined, row.c === undefined ? undefined : official(row))), catalog: 'ok' };
+};
+const saveEvents = () => {
+  const start = (turn) => ({ type: 'turn/start', time: SAVE_TIME, data: { turn } });
+  const message = (turn, model, usage) => ({ type: 'assistant/message', time: SAVE_TIME, data: { turn, step: 1, message: { source: { provider: 'modelgo', model } }, usage } });
+  return { 'sess-v': [
+    start(1), message(1, 'gpt-5', { inputTokens: 1000, outputTokens: 100 }),
+    start(2), message(2, 'odd-one', { inputTokens: 5, outputTokens: 5 }),
+    start(3), message(3, 'gpt-5', { inputTokens: 2000, outputTokens: 200 }),
+  ] };
+};
+
+test('session tab: the saving against official prices leads, worked out on the Host; each turn says what it saved', async () => {
+  const answer = saveAnswer();
+  const saved = answer.vsOfficial.saved;
+  assert.ok(Math.abs(saved - 0.033) < 1e-12);
+  for (const [lang, lead, turn1, turn3, none] of [
+    ['zh', /^比官方价省 \$0\.0330 同样的用量按官方价是 \$0\.0550，ModelGo 是 \$0\.0220 按 2 次有官方价的调用计；1 次没有官方价，未计入/, /第 1 轮 gpt-5 · 比官方价省 \$0\.0150/, /第 3 轮 gpt-5 · 比官方价省 \$0\.0180/, /第 2 轮 odd-one · .*暂无对照/],
+    ['en', /^Saved vs\. official \$0\.0330 The same usage at official prices: \$0\.0550; on ModelGo: \$0\.0220 Over 2 calls with an official price; 1 without one not counted/, /Turn 1 gpt-5 · Saved \$0\.0150 vs\. official/, /Turn 3 gpt-5 · Saved \$0\.0180 vs\. official/, /Turn 2 odd-one · .*No comparison yet/],
+  ]) {
+    const client = loadClient({ lang, events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: answer }) });
+    await ticks();
+    const view = client.mount(VIEW, { sessionId: 'sess-v' });
+    await view.settle();
+    const tiles = within(tilesOf(view), (n) => /mgo-tile/.test(n.props.className ?? ''));
+    assert.match(tiles[0].props.className, /\bwide\b/);
+    assert.match(tiles[0].props.className, /\bmgo-save\b/);
+    assert.match(textIn(tiles[0]), lead, lang);
+    assert.doesNotMatch(tiles[1].props.className, /\bwide\b/, `${lang}: only one total stands out`);
+    const turns = boxText(view, 'turns');
+    for (const line of [turn1, turn3, none]) assert.match(turns, line, lang);
+  }
+});
+
+test('session tab: nothing to compare is said so ("no comparison yet"), never $0, and the turns stay quiet about it', async () => {
+  const answer = saveAnswer(saveRows, () => undefined);
+  for (const [lang, line] of [['zh', /^比官方价省 — 暂无对照/], ['en', /^Saved vs\. official — Nothing to compare/]]) {
+    const client = loadClient({ lang, events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: answer }) });
+    await ticks();
+    const view = client.mount(VIEW, { sessionId: 'sess-v' });
+    await view.settle();
+    const first = textIn(within(tilesOf(view), (n) => /mgo-tile/.test(n.props.className ?? ''))[0]);
+    assert.match(first, line, lang);
+    assert.doesNotMatch(first, /\$0(?!\.)|\$0\.0000/, lang);
+    assert.doesNotMatch(boxText(view, 'turns'), /暂无对照|No comparison yet|比官方价省|vs\. official/, `${lang}: the tile says it once`);
+  }
+  // An older Host that sends no comparison: no saving tile at all.
+  const { vsOfficial, ...old } = saveAnswer();
+  const client = loadClient({ lang: 'zh', events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: old }) });
+  await ticks();
+  const view = client.mount(VIEW, { sessionId: 'sess-v' });
+  await view.settle();
+  assert.doesNotMatch(view.text(), /比官方价省/);
+  assert.equal(vsOfficial.calls, 2);
+});
+
+test('the usage page\'s session list gives the same saving as that session\'s tab', async () => {
+  const usage = { enabled: true, currency: 'USD', file: '/x', ...summarize(saveRows, { now: NOW, range: 'all', official: saveOfficial }) };
+  const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage }) });
+  assert.match(boxText(page, 'sessions'), /比官方价省 \$0\.0330/);
+  const client = loadClient({ lang: 'zh', events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: saveAnswer() }) });
+  await ticks();
+  const view = client.mount(VIEW, { sessionId: 'sess-v' });
+  await view.settle();
+  assert.match(view.text(), /比官方价省 \$0\.0330/);
+});
+
+test('session tab: one line of the website\'s offers, the banner\'s first, never turning by itself', async () => {
+  for (const [lang, text] of [['zh', '注册即赠 $0.50｜首充最高加赠 $25'], ['en', '$0.50 free on signup']]) {
+    const client = loadClient({ lang, events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: saveAnswer(), announcements: { items: NEWS } }) });
+    await ticks();
+    const view = client.mount(VIEW, { sessionId: 'sess-v' });
+    await view.settle();
+    const lines = view.find((n) => /(^| )mgo-session-news( |$)/.test(n.props.className ?? ''));
+    assert.equal(lines.length, 1, lang);
+    assert.match(textIn(lines[0]), new RegExp(`^${lang === 'zh' ? '活动 / 新上线' : 'Offers & new'} ${text.replace(/[$|]/g, '\\$&')}`));
+    const links = within(lines[0], (n) => n.type === 'a');
+    assert.equal(links.length, 1);
+    assert.equal(links[0].props.href, NEWS[0].url);
+    assert.equal(links[0].props.rel, 'noopener noreferrer');
+    assert.equal(within(lines[0], (n) => n.type === 'button').length, 0, `${lang}: no arrows, nothing turns`);
+    assert.doesNotMatch(textIn(lines[0]), /Only in English|DeepSeek/, `${lang}: one item only`);
+  }
+  // An address that is not https is text, as in the banner.
+  const items = [{ ...NEWS[0], url: 'http://console.modelgo.ai/x' }];
+  const client = loadClient({ lang: 'zh', events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: saveAnswer(), announcements: { items } }) });
+  await ticks();
+  const view = client.mount(VIEW, { sessionId: 'sess-v' });
+  await view.settle();
+  assert.equal(within(view.find((n) => /(^| )mgo-session-news( |$)/.test(n.props.className ?? ''))[0], (n) => n.type === 'a').length, 0);
+  // Nothing read: no line.
+  const none = loadClient({ lang: 'zh', events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: saveAnswer() }) });
+  await ticks();
+  const bare = none.mount(VIEW, { sessionId: 'sess-v' });
+  await bare.settle();
+  assert.equal(bare.find((n) => /(^| )mgo-session-news( |$)/.test(n.props.className ?? '')).length, 0);
+});
