@@ -23,7 +23,7 @@ test('a badge says new, the discount, or both; in English and Chinese, with the 
 test('badges only where the host shows them: DSH 0.2.2 and later; 0.2.1 gets none', () => {
   for (const v of ['0.2.2-rc.1', '0.2.2', '0.2.3-alpha.4', '0.3.0-rc.4']) assert.equal(badgesSupported(v), true, v);
   for (const v of ['0.2.1', '0.2.1-rc.2', '0.2.1-rc.5']) assert.equal(badgesSupported(v), false, v);
-  assert.equal(badgesSupported(undefined), true, 'an unknown version gets them: a host without the field drops it');
+  for (const v of [undefined, '', 'not-a-version']) assert.equal(badgesSupported(v), false, `${v}: a version that cannot be read gets none`);
 });
 
 test('the discount is the Models tab\'s: against the struck-out price unless it is overstated, at the usual price; new is the Models tab\'s rule', () => {
