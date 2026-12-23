@@ -517,7 +517,7 @@ export function apply(ctx, config) {
           return listed ? priceRow(listed, row) : undefined;
         };
         const vendors = officialPrices();
-        const official = (row) => (table?.prices[row.m] ? officialCallCost(table.prices[row.m], officialOnly(officialFor(row.m, table.prices[row.m], vendors)), row) : undefined);
+        const official = (row) => (table?.prices[row.m] ? officialCallCost(table.prices[row.m], officialOnly(officialFor(row.m, table.prices[row.m], vendors, { hidden: table.hidden })), row) : undefined);
         // Whether prices could be read at all: a model without one is then told apart from a catalog out of reach.
         const catalog = table ? 'ok' : 'unavailable';
         const summary = summarize(rows, { ...options, price, official });

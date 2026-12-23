@@ -16,6 +16,7 @@
  * Which listing is the vendor's own is decided by hand, in
  * scripts/official-price-map.json; nothing here guesses a match by name.
  */
+import { CHECK_TOLERANCE } from '../lib/official.js';
 import { parsePrice } from '../lib/pricing.js';
 
 export const SOURCES = Object.freeze({
@@ -24,8 +25,11 @@ export const SOURCES = Object.freeze({
   litellm: 'https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json',
 });
 
-/** Relative difference within which two prices are the same price (CNY conversions differ in the 4th digit). */
-export const SAME_TOLERANCE = 0.02;
+/**
+ * Relative difference within which two prices are the same price (CNY conversions differ in the 4th digit).
+ * The plugin uses the same figure to tell whether a struck-out price is still the one checked (lib/official.js).
+ */
+export const SAME_TOLERANCE = CHECK_TOLERANCE;
 /** A regenerated price that moved more than this is held for a person to look at. */
 export const CHANGE_LIMIT = 0.2;
 
@@ -44,7 +48,7 @@ const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !=
 /**
  * One catalog item as the check needs it, or undefined when the plugin does
  * not price it (per call, or not text out — same rule as lib/pricing.js).
- * @returns `{ id, vendor, list, listFrom, actual, peakRates }`; prices are `{ input, output, cache_read? }` of the base band.
+ * @returns `{ id, vendor, currency, list, listFrom, actual, peakRates }`; prices are `{ input, output, cache_read? }` of the base band.
  */
 export function catalogEntry(item) {
   const parsed = parsePrice(item);
@@ -61,6 +65,7 @@ export function catalogEntry(item) {
   return {
     id: parsed.id,
     vendor: typeof item.vendor === 'string' ? item.vendor : '',
+    currency: parsed.price.currency ?? 'USD',
     list,
     listFrom: onPromo ? 'promotion' : 'pricing',
     actual,
@@ -129,7 +134,8 @@ export function compare(items, map, sources) {
     if (!entry) continue;
     const m = map?.models?.[entry.id];
     const obs = m && !m.skip ? observations(m, sources) : [];
-    const matched = obs.find((o) => samePrice(o, entry.list));
+    // The listings are USD: a catalog price in another currency is never the same price.
+    const matched = entry.currency === 'USD' ? obs.find((o) => samePrice(o, entry.list)) : undefined;
     const conflict = obs.some((o) => !samePrice(o, obs[0]));
     let status;
     if (!m) status = 'unmapped';
@@ -211,9 +217,13 @@ const round = (n) => (n === undefined ? undefined : Number(n.toPrecision(6)));
 
 /**
  * data/official-prices.json from the rows: `models` holds only the vendor
- * prices the catalog gets wrong (the supplement); `catalog_verified` names the
- * models whose catalog list price a vendor listing confirmed, so a reader can
- * tell a checked list price from an unchecked one. `catalog_overstated`, the
+ * prices the catalog gets wrong (the supplement); `catalog_verified` holds,
+ * per model whose catalog list price a vendor listing confirmed, the price
+ * that was checked, each dimension apart: `{ currency, input, output,
+ * cache_read? }`, the cache read only when the confirming listing has one and
+ * it agrees too. The plugin calls a struck-out price official only while it is
+ * still this price, and counts money saved at these figures and on these
+ * dimensions only (lib/official.js). `catalog_overstated`, the
  * struck-out prices the plugin shows no discount against, is kept by hand
  * (each with its reason in scripts/official-price-map.json): pass the last
  * file's as `overstated` and it is written back as it was (anything but a
@@ -221,11 +231,20 @@ const round = (n) => (n === undefined ? undefined : Number(n.toPrecision(6)));
  */
 export function buildFile(rows, { date, overstated } = {}) {
   const models = {};
-  const verified = [];
+  const verified = {};
   for (const row of rows) {
     const o = officialFor(row);
     if (!o) continue;
-    if (o.from === 'catalog') { verified.push(row.id); continue; }
+    if (o.from === 'catalog') {
+      const vendorCache = row.matched?.cache_read;
+      verified[row.id] = clean({
+        currency: row.currency ?? 'USD',
+        input: round(row.list.input),
+        output: round(row.list.output),
+        cache_read: vendorCache !== undefined && row.list.cache_read !== undefined && same(vendorCache, row.list.cache_read) ? round(row.list.cache_read) : undefined,
+      });
+      continue;
+    }
     models[row.id] = clean({
       input: round(o.input),
       output: round(o.output),
@@ -237,7 +256,8 @@ export function buildFile(rows, { date, overstated } = {}) {
       catalog_list: { input: row.list.input, output: row.list.output },
     });
   }
-  return { updated: date, currency: 'USD', models, catalog_verified: verified.sort(), ...(Array.isArray(overstated) ? { catalog_overstated: [...new Set(overstated.filter((id) => typeof id === 'string' && id))].sort() } : {}) };
+  const sorted = Object.fromEntries(Object.keys(verified).sort().map((id) => [id, verified[id]]));
+  return { updated: date, currency: 'USD', models, catalog_verified: sorted, ...(Array.isArray(overstated) ? { catalog_overstated: [...new Set(overstated.filter((id) => typeof id === 'string' && id))].sort() } : {}) };
 }
 
 /**
@@ -249,7 +269,9 @@ export function buildFile(rows, { date, overstated } = {}) {
  */
 export function guard(prev, next, missing = []) {
   const problems = [];
-  const verified = new Set(next.catalog_verified ?? []);
+  // `catalog_verified` is an object of checked prices; a file from before 0.10 had a list of names.
+  const idsOf = (value) => (Array.isArray(value) ? value : Object.keys(value ?? {}));
+  const verified = new Set(idsOf(next.catalog_verified));
   for (const [id, old] of Object.entries(prev?.models ?? {})) {
     const now = next.models?.[id];
     if (!now) { if (!verified.has(id)) problems.push({ id, kind: 'gone' }); continue; }
@@ -261,7 +283,7 @@ export function guard(prev, next, missing = []) {
       if (moved) problems.push({ id, kind: 'changed', field, from: a, to: b });
     }
   }
-  for (const id of prev?.catalog_verified ?? []) {
+  for (const id of idsOf(prev?.catalog_verified)) {
     if (!next.models?.[id] && !verified.has(id)) problems.push({ id, kind: 'gone' });
   }
   for (const id of missing) problems.push({ id, kind: 'unfetched' });

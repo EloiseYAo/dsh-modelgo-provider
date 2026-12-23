@@ -1,6 +1,6 @@
 {
   "note": "Not read by the plugin. Vendor prices above the catalog list price, checked against models.dev and LiteLLM only; confirm each on the vendor page (and with the backend) before moving it into data/official-prices.json.",
-  "updated": "2026-12-22",
+  "updated": "2026-12-23",
   "currency": "USD",
   "models": {
     "gemini-4-carbon": {

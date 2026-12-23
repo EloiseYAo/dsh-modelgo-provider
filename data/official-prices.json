@@ -1,66 +1,343 @@
 {
-  "updated": "2026-12-22",
+  "updated": "2026-12-23",
   "currency": "USD",
   "models": {},
-  "catalog_verified": [
-    "amazon.ergo-1.0",
-    "claude-fable-5",
-    "claude-fable-5.1",
-    "claude-fable-5.2",
-    "claude-opus-4.6",
-    "claude-opus-4.7",
-    "claude-opus-4.8",
-    "claude-opus-5",
-    "claude-opus-5.5",
-    "claude-sonnet-4.6",
-    "claude-sonnet-5",
-    "claude-sonnet-5.5",
-    "gemini-3.1-flash-lite",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash-lite",
-    "gemini-4-argon",
-    "glm-5",
-    "glm-5.1",
-    "glm-5.2",
-    "glm-5.3",
-    "glm-5.3-flash",
-    "glm-5.4",
-    "gpt-5.2",
-    "gpt-5.3-codex",
-    "gpt-5.4",
-    "gpt-5.4-mini",
-    "gpt-5.4-pro",
-    "gpt-5.5",
-    "gpt-5.6-luna",
-    "gpt-5.6-terra",
-    "gpt-6-astra",
-    "gpt-6-luna",
-    "gpt-6-sol",
-    "gpt-6.1-sol",
-    "gpt-6.1-terra",
-    "gpt-6.2-astra",
-    "gpt-6.2-sol",
-    "gpt-6.3-astra",
-    "grok-4.5",
-    "grok-4.6",
-    "grok-4.7",
-    "kimi-k2.6",
-    "kimi-k2.7-code",
-    "kimi-k2.7-code-highspeed",
-    "kimi-k3",
-    "kimi-k3.1-pro",
-    "kimi-k3.1-pro-highspeed",
-    "minimax-m2.7",
-    "minimax-m3",
-    "minimax-m3.1-flash",
-    "minimax-m4",
-    "qwen3.8-flash",
-    "qwen3.8-max",
-    "qwen4-35b-a3b",
-    "step-3.7-flash",
-    "step-5",
-    "step-5-preview"
-  ],
+  "catalog_verified": {
+    "amazon.ergo-1.0": {
+      "currency": "USD",
+      "input": 1,
+      "output": 3,
+      "cache_read": 0.03
+    },
+    "claude-fable-5": {
+      "currency": "USD",
+      "input": 10,
+      "output": 50,
+      "cache_read": 1
+    },
+    "claude-fable-5.1": {
+      "currency": "USD",
+      "input": 10,
+      "output": 50,
+      "cache_read": 0.25
+    },
+    "claude-fable-5.2": {
+      "currency": "USD",
+      "input": 8,
+      "output": 40,
+      "cache_read": 0.2
+    },
+    "claude-opus-4.6": {
+      "currency": "USD",
+      "input": 5,
+      "output": 25,
+      "cache_read": 0.5
+    },
+    "claude-opus-4.7": {
+      "currency": "USD",
+      "input": 5,
+      "output": 25,
+      "cache_read": 0.5
+    },
+    "claude-opus-4.8": {
+      "currency": "USD",
+      "input": 5,
+      "output": 25,
+      "cache_read": 0.5
+    },
+    "claude-opus-5": {
+      "currency": "USD",
+      "input": 5,
+      "output": 25,
+      "cache_read": 0.5
+    },
+    "claude-opus-5.5": {
+      "currency": "USD",
+      "input": 4,
+      "output": 20,
+      "cache_read": 0.2
+    },
+    "claude-sonnet-4.6": {
+      "currency": "USD",
+      "input": 3,
+      "output": 15,
+      "cache_read": 0.3
+    },
+    "claude-sonnet-5": {
+      "currency": "USD",
+      "input": 2,
+      "output": 10,
+      "cache_read": 0.2
+    },
+    "claude-sonnet-5.5": {
+      "currency": "USD",
+      "input": 2,
+      "output": 10,
+      "cache_read": 0.1
+    },
+    "gemini-3.1-flash-lite": {
+      "currency": "USD",
+      "input": 0.25,
+      "output": 1.5,
+      "cache_read": 0.025
+    },
+    "gemini-3.5-flash-lite": {
+      "currency": "USD",
+      "input": 0.3,
+      "output": 2.5,
+      "cache_read": 0.03
+    },
+    "gemini-4-argon": {
+      "currency": "USD",
+      "input": 4,
+      "output": 20,
+      "cache_read": 0.2
+    },
+    "glm-5": {
+      "currency": "USD",
+      "input": 0.597,
+      "output": 2.6866,
+      "cache_read": 0.1493
+    },
+    "glm-5.1": {
+      "currency": "USD",
+      "input": 0.8955,
+      "output": 3.5821,
+      "cache_read": 0.194
+    },
+    "glm-5.2": {
+      "currency": "USD",
+      "input": 1.194,
+      "output": 4.1791,
+      "cache_read": 0.2985
+    },
+    "glm-5.3": {
+      "currency": "USD",
+      "input": 1.194,
+      "output": 4.1791,
+      "cache_read": 0.2985
+    },
+    "glm-5.3-flash": {
+      "currency": "USD",
+      "input": 0.1194,
+      "output": 0.4179,
+      "cache_read": 0.0343
+    },
+    "glm-5.4": {
+      "currency": "USD",
+      "input": 1.194,
+      "output": 4.1791,
+      "cache_read": 0.2985
+    },
+    "gpt-5.2": {
+      "currency": "USD",
+      "input": 1.75,
+      "output": 14,
+      "cache_read": 0.175
+    },
+    "gpt-5.3-codex": {
+      "currency": "USD",
+      "input": 1.75,
+      "output": 14,
+      "cache_read": 0.175
+    },
+    "gpt-5.4": {
+      "currency": "USD",
+      "input": 2.5,
+      "output": 15,
+      "cache_read": 0.25
+    },
+    "gpt-5.4-mini": {
+      "currency": "USD",
+      "input": 0.75,
+      "output": 4.5,
+      "cache_read": 0.075
+    },
+    "gpt-5.4-pro": {
+      "currency": "USD",
+      "input": 30,
+      "output": 180
+    },
+    "gpt-5.5": {
+      "currency": "USD",
+      "input": 5,
+      "output": 30,
+      "cache_read": 0.5
+    },
+    "gpt-5.6-luna": {
+      "currency": "USD",
+      "input": 0.2,
+      "output": 1.2,
+      "cache_read": 0.02
+    },
+    "gpt-5.6-terra": {
+      "currency": "USD",
+      "input": 2,
+      "output": 12,
+      "cache_read": 0.2
+    },
+    "gpt-6-astra": {
+      "currency": "USD",
+      "input": 10,
+      "output": 50,
+      "cache_read": 1
+    },
+    "gpt-6-luna": {
+      "currency": "USD",
+      "input": 0.1,
+      "output": 0.5,
+      "cache_read": 0.01
+    },
+    "gpt-6-sol": {
+      "currency": "USD",
+      "input": 2,
+      "output": 10,
+      "cache_read": 0.2
+    },
+    "gpt-6.1-sol": {
+      "currency": "USD",
+      "input": 2,
+      "output": 10,
+      "cache_read": 0.1
+    },
+    "gpt-6.1-terra": {
+      "currency": "USD",
+      "input": 1,
+      "output": 5,
+      "cache_read": 0.05
+    },
+    "gpt-6.2-astra": {
+      "currency": "USD",
+      "input": 8,
+      "output": 40,
+      "cache_read": 0.4
+    },
+    "gpt-6.2-sol": {
+      "currency": "USD",
+      "input": 2,
+      "output": 10,
+      "cache_read": 0.1
+    },
+    "gpt-6.3-astra": {
+      "currency": "USD",
+      "input": 8,
+      "output": 40,
+      "cache_read": 0.4
+    },
+    "grok-4.5": {
+      "currency": "USD",
+      "input": 2,
+      "output": 6
+    },
+    "grok-4.6": {
+      "currency": "USD",
+      "input": 2,
+      "output": 6,
+      "cache_read": 0.5
+    },
+    "grok-4.7": {
+      "currency": "USD",
+      "input": 2,
+      "output": 6,
+      "cache_read": 0.5
+    },
+    "kimi-k2.6": {
+      "currency": "USD",
+      "input": 0.9701,
+      "output": 4.0299,
+      "cache_read": 0.1642
+    },
+    "kimi-k2.7-code": {
+      "currency": "USD",
+      "input": 0.9701,
+      "output": 4.0299,
+      "cache_read": 0.194
+    },
+    "kimi-k2.7-code-highspeed": {
+      "currency": "USD",
+      "input": 1.9403,
+      "output": 8.0597,
+      "cache_read": 0.3881
+    },
+    "kimi-k3": {
+      "currency": "USD",
+      "input": 2.9851,
+      "output": 14.9254,
+      "cache_read": 0.2985
+    },
+    "kimi-k3.1-pro": {
+      "currency": "USD",
+      "input": 1.9403,
+      "output": 10.1493,
+      "cache_read": 0.194
+    },
+    "kimi-k3.1-pro-highspeed": {
+      "currency": "USD",
+      "input": 3.8806,
+      "output": 20.2985,
+      "cache_read": 0.194
+    },
+    "minimax-m2.7": {
+      "currency": "USD",
+      "input": 0.3134,
+      "output": 1.2537,
+      "cache_read": 0.0627
+    },
+    "minimax-m3": {
+      "currency": "USD",
+      "input": 0.3134,
+      "output": 1.2537,
+      "cache_read": 0.0627
+    },
+    "minimax-m3.1-flash": {
+      "currency": "USD",
+      "input": 0.1493,
+      "output": 0.597,
+      "cache_read": 0.0149
+    },
+    "minimax-m4": {
+      "currency": "USD",
+      "input": 0.7463,
+      "output": 2.9851,
+      "cache_read": 0.0448
+    },
+    "qwen3.8-flash": {
+      "currency": "USD",
+      "input": 0.1194,
+      "output": 0.403,
+      "cache_read": 0.0149
+    },
+    "qwen3.8-max": {
+      "currency": "USD",
+      "input": 1.791,
+      "output": 5.3731,
+      "cache_read": 0.2239
+    },
+    "qwen4-35b-a3b": {
+      "currency": "USD",
+      "input": 0.0597,
+      "output": 0.3582,
+      "cache_read": 0.00299
+    },
+    "step-3.7-flash": {
+      "currency": "USD",
+      "input": 0.2015,
+      "output": 1.209,
+      "cache_read": 0.0403
+    },
+    "step-5": {
+      "currency": "USD",
+      "input": 1.0448,
+      "output": 2.9851,
+      "cache_read": 0.1045
+    },
+    "step-5-preview": {
+      "currency": "USD",
+      "input": 1.0448,
+      "output": 2.9851,
+      "cache_read": 0.1045
+    }
+  },
   "catalog_overstated": [
     "qwen4-max"
   ]

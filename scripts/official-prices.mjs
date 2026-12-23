@@ -20,7 +20,7 @@
  * The catalog's list price is `promotion.original_*`, else `pricing.*`. Where
  * a vendor listing (models.dev or LiteLLM, see scripts/official-price-map.json)
  * confirms it, the plugin can use the catalog figure as the vendor price, and
- * the model is named in `catalog_verified`. Where two independent listings
+ * the checked figures (per dimension, with their currency) go in `catalog_verified`. Where two independent listings
  * agree on a higher price than the catalog's, that price goes in `models` as
  * a supplement. Anything else is left out and reported. A struck-out price
  * above every listing is printed for a person to check; `catalog_overstated`
@@ -134,6 +134,8 @@ async function main() {
   try {
     last = JSON.parse(fs.readFileSync(out, 'utf8'));
     if (!last || typeof last !== 'object' || Array.isArray(last)) throw new Error('not an object');
+    // The hand-kept list there but not a list: its contents are unknown, so it is not dropped by a rewrite.
+    if (Object.hasOwn(last, 'catalog_overstated') && !Array.isArray(last.catalog_overstated)) throw new Error('catalog_overstated is not a list');
   } catch (error) {
     last = undefined;
     if (error.code !== 'ENOENT') unreadable = error.message;
@@ -161,7 +163,7 @@ async function main() {
   }
   if (opts.withSupplements) {
     fs.writeFileSync(out, `${JSON.stringify(next, null, 2)}\n`);
-    console.log(`\nwrote ${path.relative(root, out)}: ${Object.keys(next.models).length} supplement(s), ${next.catalog_verified.length} catalog list prices confirmed`);
+    console.log(`\nwrote ${path.relative(root, out)}: ${Object.keys(next.models).length} supplement(s), ${Object.keys(next.catalog_verified).length} catalog list prices confirmed`);
     return 0;
   }
   fs.writeFileSync(out, `${JSON.stringify({ ...next, models: {} }, null, 2)}\n`);
@@ -169,7 +171,8 @@ async function main() {
     note: 'Not read by the plugin. Vendor prices above the catalog list price, checked against models.dev and LiteLLM only; confirm each on the vendor page (and with the backend) before moving it into data/official-prices.json.',
     updated: next.updated, currency: next.currency, models: next.models,
   }, null, 2)}\n`);
-  console.log(`\nwrote ${path.relative(root, out)}: ${next.catalog_verified.length} catalog list prices confirmed; ${Object.keys(next.models).length} supplement(s) kept in ${path.relative(root, pending)}`);
+  const checked = Object.values(next.catalog_verified);
+  console.log(`\nwrote ${path.relative(root, out)}: ${checked.length} catalog list prices confirmed (${checked.filter((c) => c.cache_read !== undefined).length} with a checked cache-read price); catalog_overstated ${JSON.stringify(next.catalog_overstated ?? [])}; ${Object.keys(next.models).length} supplement(s) kept in ${path.relative(root, pending)}`);
   return 0;
 }
 
