@@ -2329,15 +2329,15 @@ test('each place says which records its saving covers: the usage page\'s session
 // ------------------------------------------------------------------ where the input went
 const BREAKDOWN_ROWS = [
   { t: NOW - 3 * DAY, m: 'gpt-5', s: 'sess-a', i: 2000, o: 400, cr: 8000, cw: 0, c: 0.0075 },
-  { t: NOW - 60_000, m: 'gpt-5', s: 'sess-b', i: 6000, o: 900, cr: 54000, cw: 0, c: 0.02, ft: 1500, d: 12000, sg: [6000, 3000, 1000], b: { sp: 2000, td: 3000, um: 200, tr: 9000, th: 500, ar: 300 } },
-  { t: NOW - 30_000, m: 'gpt-5', s: 'sess-b', i: 4000, o: 300, cr: 36000, cw: 0, c: 0.01, ft: 500, d: 4500, sg: [0, 3500, 0], b: { sp: 2000, td: 3000, um: 100, tr: 5000, ij: 400 } },
+  { t: NOW - 60_000, m: 'gpt-5', s: 'sess-b', i: 6000, o: 900, cr: 54000, cw: 0, c: 0.02, cur: 'USD', ic: 0.01425, ft: 1500, d: 12000, sg: [6000, 3000, 1000], b: { sp: 2000, td: 3000, um: 200, tr: 9000, th: 500, ar: 300 } },
+  { t: NOW - 30_000, m: 'gpt-5', s: 'sess-b', i: 4000, o: 300, cr: 36000, cw: 0, c: 0.01, cur: 'USD', ic: 0.0095, ft: 500, d: 4500, sg: [0, 3500, 0], b: { sp: 2000, td: 3000, um: 100, tr: 5000, ij: 400 } },
 ];
 // $1.25 per million uncached input tokens, $0.125 per million cache reads; output $10.
 const breakdownPrice = (r) => ({ cost: (r.i * 1.25 + r.cr * 0.125 + r.o * 10) / 1e6, base: 0, saved: r.cr * 1.125 / 1e6 });
 const breakdownUsage = (rows = BREAKDOWN_ROWS) => ({ enabled: true, currency: 'USD', file: '/x/usage-modelgo.jsonl', catalog: 'ok', ...summarize(rows, { now: NOW, range: '7d', price: breakdownPrice }) });
 const inputsBox = (node) => node.find((n) => n.props.className === 'mgo-box mgo-box-inputs')[0];
 
-test('the usage page shows where the input went: each class with ≈ tokens, its share and ≈ input cost, the cache saving, a tip for the largest class, and what it is based on', async () => {
+test('the usage page shows where the input went: each class with ≈ tokens, its share and ≈ input cost, the cache hit rate, a tip for the largest class, and what it is based on', async () => {
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage: breakdownUsage() }) });
   const box = inputsBox(page);
   assert.ok(box, 'the card is drawn');
@@ -2349,15 +2349,15 @@ test('the usage page shows where the input went: each class with ≈ tokens, its
   assert.ok(!names.includes('未归属'), 'a class with nothing in it is not listed');
   assert.match(text, /≈\s?[\d.,]+K? token/, 'tokens are marked as estimates');
   assert.match(text, /≈\$/, 'so is the input cost');
-  assert.match(text, /缓存帮你省下/);
-  assert.match(text, /其中 2 次调用有构成数据/, 'the older call is left out and said to be');
+  assert.match(text, /读自缓存/);
+  assert.match(text, /其中 2 次调用有构成数据.*其余 1 次没有构成数据/, 'the call without one is left out and said to be');
   assert.match(text, /按实际输入 token（输入 \+ 缓存读 \+ 缓存写）/, 'how the estimate is made');
   assert.match(text, /工具结果.*只读需要的部分|只读需要的部分/, 'a tip for the largest class');
   assert.doesNotMatch(text, /专属折扣/);
 
   const en = await openUsage({ lang: 'en', answer: usageHost({ usage: breakdownUsage() }) });
   const enText = textOf(inputsBox(en.page));
-  for (const words of [/Where your input goes/, /Tool results/, /Tool definitions/, /System prompt/, /2 of 3 calls/, /≈/, /Cache savings on these calls/]) assert.match(enText, words);
+  for (const words of [/Where your input goes/, /Tool results/, /Tool definitions/, /System prompt/, /2 of 3 calls/, /≈/, /read from the cache/]) assert.match(enText, words);
 });
 
 test('the input card: each tip only where it holds, and an honest empty state', async () => {
@@ -2384,16 +2384,17 @@ test('the input card: each tip only where it holds, and an honest empty state', 
 test('the timing card splits a response into waiting, thinking, text and tool arguments; tool runs are not in it', async () => {
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage: breakdownUsage() }) });
   const timing = textOf(page.find((n) => n.props.className === 'mgo-box mgo-box-timing')[0]);
-  // Over 16.5 s of two calls: 2 s waiting, 6 s thinking, 6.5 s text, 1 s tool arguments, 1 s other.
+  // Over 16.5 s of two calls: 2 s waiting, 6 s thinking, 6.5 s text, 1 s tool arguments, 1 s other; tenths that add up to 100%.
   assert.match(timing, /回应时间花在哪/);
-  assert.match(timing, /思考 36%/);
-  assert.match(timing, /正文 39%/);
-  assert.match(timing, /等首字 12%/);
+  assert.match(timing, /思考 36\.4%/);
+  assert.match(timing, /正文 39\.4%/);
+  assert.match(timing, /等首字 12\.1%/);
   assert.match(timing, /工具参数 6\.1%/);
+  assert.match(timing, /其余 6%/);
   assert.match(timing, /不含工具执行/);
   const en = textOf((await openUsage({ lang: 'en', answer: usageHost({ usage: breakdownUsage() }) })).page.find((n) => n.props.className === 'mgo-box mgo-box-timing')[0]);
-  assert.match(en, /Thinking 36%/);
-  assert.match(en, /Text 39%/);
+  assert.match(en, /Thinking 36\.4%/);
+  assert.match(en, /Text 39\.4%/);
   // Without phases the line is not drawn.
   const old = textOf((await openUsage({ lang: 'zh', answer: usageHost() })).page.find((n) => n.props.className === 'mgo-box mgo-box-timing')[0]);
   assert.doesNotMatch(old, /回应时间花在哪/);
@@ -2412,4 +2413,86 @@ test('the session tab shows the same input card for this session', async () => {
   // A session without breakdown data: the card says so.
   const { view } = await openSession({ lang: 'zh', answer: usageHost({ sessionUsage: sessionAnswer('sess-b') }) });
   assert.match(textOf(inputsBox(view)), /还没有带输入构成的调用/);
+});
+
+// Review round 1 of the input card: figures that add up, money only as stored, honest coverage and tips.
+const cardRows = (rows) => ({ enabled: true, currency: 'USD', file: '/x/usage-modelgo.jsonl', catalog: 'ok', ...summarize(rows, { now: NOW, range: '7d', price: breakdownPrice, currency: 'USD' }) });
+const cardRow = (over = {}) => ({ t: NOW - 60_000, m: 'gpt-5', s: 'sess-b', i: 1_000_000, o: 0, cr: 0, cw: 0, c: 1, cur: 'USD', ic: 1, b: { tr: 1 }, ...over });
+const cardOf = async (rows, lang = 'zh') => inputsBox((await openUsage({ lang, answer: usageHost({ usage: cardRows(rows) }) })).page);
+const ruleTexts = (box) => within(box, (n) => n.props?.className === 'mgo-rule').map(textOf);
+const numberIn = (text, re) => Number(text.match(re)[1]);
+
+test('the input card\'s shares, tokens and money each add up to the total it shows', async () => {
+  const thirds = await cardOf([cardRow({ i: 4_000_000, c: 4, ic: 4, b: { um: 1, td: 1, tr: 1 } })]);
+  const rules = ruleTexts(thirds);
+  assert.equal(rules.length, 3);
+  const shares = rules.map((text) => numberIn(text, /([\d.]+)%/));
+  assert.equal(Math.round(shares.reduce((a, b) => a + b, 0) * 10) / 10, 100, `shares ${shares}`);
+  const tokens = rules.map((text) => numberIn(text, /≈([\d.]+)M token/));
+  assert.equal(Math.round(tokens.reduce((a, b) => a + b, 0) * 100) / 100, 4, `tokens ${tokens}`);
+  const money = rules.map((text) => numberIn(text, /\$([\d.]+)/));
+  assert.equal(Math.round(money.reduce((a, b) => a + b, 0) * 100) / 100, 4, `money ${money}`);
+  assert.match(textOf(thirds), /合计.*≈4(\.00)?M token.*≈\$4\.00/);
+  // Bars keep their true ratio; a sliver stays visible but 0.6% and 0.3% are not drawn alike.
+  const small = await cardOf([cardRow({ b: { tr: 991, um: 6, td: 3 } })]);
+  const widths = within(small, (n) => n.props?.className === 'mgo-share').map((n) => n.children.flat()[0].props.style.width);
+  assert.equal(new Set(widths).size, 3, `widths ${widths}`);
+  assert.match(textOf(small), /0\.6%/);
+  assert.match(textOf(small), /0\.3%/);
+});
+
+test('the input card adds only input costs stored with the calls, says how many, and never shows a made-up ≈$0', async () => {
+  // A call in another currency and one without a stored estimate: their tokens count, their money does not.
+  const box = await cardOf([cardRow(), cardRow({ m: 'other', cur: 'CNY', c: 7, ic: 7, b: { um: 1 } }), cardRow({ c: undefined, cur: undefined, ic: undefined, cr: 9_000_000, b: { um: 1 } })]);
+  const text = textOf(box);
+  assert.match(text, /金额按其中 1 次调用计/);
+  assert.doesNotMatch(text, /≈\$0(?![.\d])|\$0\.0000/);
+  assert.doesNotMatch(text, /缓存帮你省下/, 'no cache amount on this card');
+  assert.match(text, /读自缓存/, 'the hit rate stays');
+  // The class with calls whose money is missing does not look complete.
+  const user = ruleTexts(box).find((line) => line.includes('用户消息'));
+  assert.doesNotMatch(user, /≈\$/);
+  // No stored input cost at all: tokens only, and it says so.
+  const none = textOf(await cardOf([cardRow({ c: undefined, cur: undefined, ic: undefined })]));
+  assert.doesNotMatch(none, /\$/);
+  assert.match(none, /没有.*估算费用|只显示 token/);
+});
+
+test('the input card says which calls it covers: only those with input, and from when', async () => {
+  const some = textOf(await cardOf([cardRow(), cardRow({ t: NOW - 50_000, b: undefined }), cardRow({ t: NOW - 40_000, i: 0, c: 0, ic: 0 })]));
+  assert.match(some, /其余 1 次没有构成数据/);
+  assert.doesNotMatch(some, /更早/);
+  assert.match(some, /只算有输入的调用/);
+  const all = textOf(await cardOf([cardRow()]));
+  assert.match(all, /\d{4}-\d{2}-\d{2} 起/, 'the start date even when every call is covered');
+  const en = textOf(await cardOf([cardRow(), cardRow({ t: NOW - 50_000, b: undefined })], 'en'));
+  assert.match(en, /the other 1 has no breakdown/i);
+  assert.doesNotMatch(en, /older/);
+});
+
+test('the input card\'s tips only where they hold: a skill list is not a loaded skill, a tie gets none, nor does earlier thinking', async () => {
+  const catalog = textOf(await cardOf([cardRow({ b: { ij: 9, um: 1 } })]));
+  assert.doesNotMatch(catalog, /开新会话/);
+  const tie = textOf(await cardOf([cardRow({ b: { tr: 5, td: 5 } })]));
+  assert.doesNotMatch(tie, /占得最多/);
+  const thinking = textOf(await cardOf([cardRow({ b: { th: 9, um: 1 } })]));
+  assert.doesNotMatch(thinking, /占得最多/);
+  const skills = textOf(await cardOf([cardRow({ b: { sk: 9, um: 1 } })]));
+  assert.match(skills, /加载/);
+  assert.doesNotMatch(skills, /技能目录/);
+});
+
+test('the time bar\'s legend adds up to 100%, and its thinking tokens are of the same calls', async () => {
+  const rows = [cardRow({ ft: 100, d: 300, sg: [100, 100, 0], rk: 7 }), cardRow({ ft: 20, d: 90, sg: [60, 0, 0], rk: 999, x: 'aborted' })];
+  const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage: cardRows(rows) }) });
+  const timing = page.find((n) => n.props.className === 'mgo-box mgo-box-timing')[0];
+  const legend = within(timing, (n) => n.props?.className === 'mgo-legend-item').map(textOf);
+  const sum = legend.map((text) => numberIn(text, /([\d.]+)%/)).reduce((a, b) => a + b, 0);
+  assert.equal(Math.round(sum * 10) / 10, 100, legend.join(' | '));
+  assert.match(textOf(timing), /其中 1 次调用回报了思考 token，共 7/);
+});
+
+test('the tip box keeps its own spacing and colours against the page\'s resets', () => {
+  const css = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  assert.match(css, /\.mgo-page \.mgo-tip|\.mgo-box \.mgo-tip|p\.mgo-tip/, 'a rule specific enough to win over the resets');
 });

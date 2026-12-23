@@ -582,28 +582,27 @@ test('where the input went: each class\'s estimate spreads the call\'s real inpu
   const rows = [
     // Before the breakdown was recorded.
     row(t - 2, 'gpt-5', { i: 1000, cr: 0 }),
-    // Estimated 300 / 100 tokens; really 1000 + 3000 cache read + 0 write = 4000.
-    row(t, 'gpt-5', { i: 1000, cr: 3000, b: { tr: 300, sp: 100 } }),
-    // No price now: tokens are spread, cost is not.
+    // Estimated 300 / 100 tokens; really 1000 + 3000 cache read + 0 write = 4000; input cost $1.3 stored with the call.
+    row(t, 'gpt-5', { i: 1000, cr: 3000, b: { tr: 300, sp: 100 }, c: 1.5, cur: 'USD', ic: 1.3 }),
+    // No estimate when it was made: tokens are spread, cost is not, whatever the price now.
     row(t + 1, 'mystery', { i: 500, cr: 0, cw: 500, b: { td: 50, um: 50 } }),
     // A failed call with no usage carries a breakdown but nothing to spread.
     row(t + 2, 'gpt-5', { i: 0, cr: 0, o: 0, b: { tr: 999 }, x: 'error', d: 10 }),
   ];
-  // Input cost: $1 per 1000 uncached input tokens, $0.1 per 1000 cache reads.
-  const price = (r) => (r.m === 'gpt-5' ? { cost: (r.i + r.cr * 0.1 + r.o * 4) / 1000, base: 0, saved: r.cr * 0.9 / 1000 } : undefined);
-  const s = summarize(rows, { now, range: 'today', price });
+  const price = (r) => ({ cost: 99, base: 0, saved: 99 });
+  const s = summarize(rows, { now, range: 'today', price, currency: 'USD' });
   const b = s.inputs;
   assert.equal(b.calls, 2, 'calls with a breakdown and some input');
   assert.equal(b.uncovered, 1, 'the older call has none');
   assert.equal(b.since, t);
   assert.equal(b.input, 4000 + 1000);
   assert.deepEqual(b.tokens, { tr: 3000, sp: 1000, td: 500, um: 500 });
-  // gpt-5's input cost: (1000 + 300) / 1000 = $1.3, spread 3:1; the unpriced call adds no cost.
+  // The stored $1.3, spread 3:1; the call without one adds no cost and marks its classes partial.
   assert.ok(Math.abs(b.cost.tr - 0.975) < 1e-12 && Math.abs(b.cost.sp - 0.325) < 1e-12);
   assert.equal(b.cost.td, undefined);
-  assert.equal(b.unpriced, 1);
+  assert.equal(b.costCalls, 1);
+  assert.deepEqual(b.partial, ['td', 'um']);
   assert.equal(b.cacheRead, 3000);
-  assert.ok(Math.abs(b.saved - 2.7) < 1e-12, 'what cache reads saved on these calls');
   // Every allocated token adds up to the real input.
   assert.equal(Object.values(b.tokens).reduce((x, y) => x + y, 0), b.input);
 
@@ -623,8 +622,7 @@ test('response phases: waiting, thinking, text and tool arguments summed over ca
     row(t + 3, 'a', { ft: 300, d: 3000 }),
   ];
   const s = summarize(rows, { now, range: 'today' });
-  assert.deepEqual(s.timing.phases, { calls: 2, total: 12000, wait: 1500, reasoning: 6000, text: 3400, toolArgs: 500, other: 600 });
-  assert.deepEqual(s.timing.reasoningTokens, { calls: 1, tokens: 300 });
+  assert.deepEqual(s.timing.phases, { calls: 2, total: 12000, wait: 1500, reasoning: 6000, text: 3400, toolArgs: 500, other: 600, reasoningTokens: { calls: 1, tokens: 300 } });
   const old = summarize([row(t, 'a', { ft: 1, d: 2 })], { now, range: 'today' });
   assert.equal(old.timing.phases.calls, 0);
 });

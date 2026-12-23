@@ -870,3 +870,57 @@ test('prices arriving after the model list tell the host to list again, once; a 
     plugin.dispose();
   } finally { globalThis.fetch = real; }
 });
+
+test('watching the stream never breaks it: odd chunk types pass through, only output deltas end the wait, and a huge request is not counted', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await plugin.call('pricing');
+  const { inner } = await plugin.adapter.bind('modelgo');
+  const usage = { type: 'usage', usage: { inputTokens: 100, outputTokens: 15 } };
+  const finish = { type: 'finish', reason: { kind: 'stop' } };
+  const delta = { type: 'text-delta', index: 0, text: 'x' };
+  const run = async (chunks, extra = {}) => {
+    inner.stream = async function* () { for (const chunk of chunks) yield chunk; };
+    const got = [];
+    let last;
+    for await (const chunk of plugin.adapter.stream({ provider: 'modelgo', model: 'gpt-5', sessionId: 's', signal, messages: [{ role: 'user', content: [{ type: 'text', text: 'q' }] }], ...extra })) { got.push(chunk); last = performance.now(); }
+    return { got, end: performance.now() - last };
+  };
+  // A type that cannot be read as text, and one named like an object's own key.
+  const odd = [delta, { type: Object.create(null) }, usage, finish];
+  assert.deepEqual((await run(odd)).got, odd);
+  const own = [{ type: 'constructor' }, { type: '__proto__' }, usage, finish];
+  assert.deepEqual((await run(own)).got, own);
+  // A huge tool schema or a sparse list: the end of the stream is not held up.
+  for (const extra of [{ tools: [{ parameters: { data: 'x'.repeat(32 * 1024 * 1024) } }] }, { messages: new Array(10_000_000) }]) {
+    const { end } = await run([delta, usage, finish], extra);
+    assert.ok(end < 5, `end held ${end} ms`);
+  }
+  await written(4);
+  const rows = fs.readFileSync(usageFile(), 'utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
+  assert.equal(rows[0].x, undefined, 'the odd chunk is not an error');
+  assert.equal(rows[1].ft, undefined, '"constructor" is no output');
+  assert.equal(rows[1].sg, undefined);
+  assert.equal(rows[2].b, undefined, 'over budget: no breakdown');
+  assert.equal(rows[3].b, undefined);
+}));
+
+test('a call keeps its input cost in its own currency, and the card adds only the page\'s', withMock({ catalog: (() => { const c = structuredClone(CATALOG); c[1].pricing.currency = 'CNY'; return c; })() }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await plugin.call('pricing');
+  const { inner } = await plugin.adapter.bind('modelgo');
+  inner.stream = async function* () { yield { type: 'text-delta', index: 0, text: 'a' }; yield { type: 'usage', usage: { inputTokens: 50_000, cacheReadTokens: 50_000, outputTokens: 1000 } }; yield { type: 'finish', reason: { kind: 'stop' } }; };
+  for (const model of ['gpt-5', 'claude-sonnet-5']) for await (const chunk of plugin.adapter.stream({ provider: 'modelgo', model, sessionId: 's', signal, messages: [{ role: 'user', content: [{ type: 'text', text: 'q' }] }] })) void chunk;
+  await written(2);
+  const [usd, cny] = fs.readFileSync(usageFile(), 'utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
+  // gpt-5: 50K × 1.25 + 50K × 0.125 per million.
+  assert.equal(usd.ic, 0.06875);
+  assert.ok(usd.ic < usd.c);
+  assert.equal(cny.cur, 'CNY');
+  assert.equal(cny.ic, 0.165);
+  for (const op of ['usage', 'sessionUsage']) {
+    const { value } = await plugin.call(op, op === 'usage' ? { range: 'all' } : { sessionId: 's' });
+    assert.equal(value.inputs.calls, 2, op);
+    assert.equal(value.inputs.costCalls, 1, op);
+    assert.equal(value.inputs.cost.um, 0.06875, op);
+  }
+}));

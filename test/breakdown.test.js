@@ -28,8 +28,8 @@ test('every part of a request lands in its own class, as whole token counts', ()
   // Roughly a token per four ASCII characters, plus a few per message.
   assert.ok(parts.sp >= 200 && parts.sp < 210, `system ${parts.sp}`);
   assert.ok(parts.tr >= 300 && parts.tr < 310, 'a tool result');
-  assert.ok(parts.sk >= 40 + 50 + 80, 'the skill catalog, an invoked skill and the skill tool result');
-  assert.ok(parts.ij >= 30 + 7, 'workspace instructions and a developer note');
+  assert.ok(parts.sk >= 50 + 80 && parts.sk < 50 + 80 + 40, 'an invoked skill and the skill tool result, not the skill list');
+  assert.ok(parts.ij >= 30 + 40 + 7, 'workspace instructions, the skill list and a developer note');
   assert.ok(parts.td > 100, 'the tool list and the tool-addition block');
   assert.ok(parts.um >= 15 && parts.um < 30);
   assert.ok(parts.th >= 60 && parts.th < 66);
