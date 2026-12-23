@@ -190,6 +190,12 @@ window.__ModuleLoader__.load({
       byUseName: { code: '写代码', chat: '日常问答', long: '长文档', bulk: '低成本跑量', vision: '看图 / 拍照' },
       byUseBasis: (date) => `依据官网的模型说明和模型排行挑选，核对于 ${date}。`,
       byUseRanking: '看官网模型排行',
+      byUseWhy: (reason, facts) => `${[reason.zh, facts.join('，')].filter(Boolean).join('；')}。`,
+      byUseContext: (n) => `上下文 ${n}`,
+      byUseFlat: '超长不加价',
+      byUseFrom: (n) => `输入 ${n} 起加价`,
+      byUseOver: (n) => `输入超过 ${n} 后加价`,
+      byUsePeak: (rate) => (rate ? `高峰时段价格 ×${rate}` : '高峰时段加价'),
       byUseFind: '在列表里看',
       byUseFindLabel: (id) => `在列表里看 ${id}`,
       vision: '可看图',
@@ -611,6 +617,12 @@ window.__ModuleLoader__.load({
       byUseName: { code: 'Coding', chat: 'Everyday questions', long: 'Long documents', bulk: 'High volume, low cost', vision: 'Images and photos' },
       byUseBasis: (date) => `Picked from the model descriptions and rankings on modelgo.ai, checked ${date}.`,
       byUseRanking: 'See the model rankings',
+      byUseWhy: (reason, facts) => `${[reason.en, facts.join(', ')].filter(Boolean).join('; ')}.`,
+      byUseContext: (n) => `${n} context`,
+      byUseFlat: 'no long-context surcharge',
+      byUseFrom: (n) => `costs more from ${n} input tokens`,
+      byUseOver: (n) => `costs more above ${n} input tokens`,
+      byUsePeak: (rate) => (rate ? `prices ×${rate} at peak hours` : 'costs more at peak hours'),
       byUseFind: 'Show in list',
       byUseFindLabel: (id) => `Show ${id} in the list`,
       vision: 'Image input',
@@ -2015,6 +2027,7 @@ window.__ModuleLoader__.load({
      * are dropped. Without `call` there is nothing to ask.
      */
     /** @param keep - on a failed read, keep the value last read (with the error beside it) instead of dropping it. */
+    // `of`: the version the last finished read was for; `failed`: it failed, still said while the next one runs.
     function useLoad(call, name, version, payloadOf, keep = false) {
       const [state, setState] = useState({ busy: true });
       const turn = useRef(0);
@@ -2023,8 +2036,8 @@ window.__ModuleLoader__.load({
         setState((was) => ({ ...was, busy: true, error: undefined }));
         // `payloadOf`, when given, says what this one read asks for (the price list's "read again").
         return call(name, payloadOf?.() ?? {}).then(
-          (value) => { if (mine === turn.current) setState({ busy: false, value }); },
-          (error) => { if (mine === turn.current) setState((was) => ({ busy: false, error, ...(keep && was.value !== undefined ? { value: was.value } : {}) })); },
+          (value) => { if (mine === turn.current) setState({ busy: false, value, of: version }); },
+          (error) => { if (mine === turn.current) setState((was) => ({ busy: false, error, failed: true, of: version, ...(keep && was.value !== undefined ? { value: was.value } : {}) })); },
         );
       };
       useEffect(() => { if (call) void load(); return () => { turn.current += 1; }; }, [version, Boolean(call)]);
@@ -2426,16 +2439,24 @@ window.__ModuleLoader__.load({
 
     const RANKINGS_PAGE = { zh: 'https://modelgo.ai/zh/models/rankings/agent', en: 'https://modelgo.ai/models/rankings/agent' };
 
+    /** One thing the Host worked out about a model (lib/recommend.js factsOf), in words. */
+    const factLine = (t, { context, flat, step, peak }) => {
+      // A band from 272,000 starts at 272K; one from 272,001 is above it.
+      const count = (n) => (n % 1000 ? n.toLocaleString('en') : `${n / 1000}K`);
+      if (context) return t.byUseContext(tokens(context));
+      if (flat) return t.byUseFlat;
+      if (step) return step % 1000 === 1 && step > 1 ? t.byUseOver(count(step - 1)) : t.byUseFrom(count(step));
+      return peak ? t.byUsePeak(peak === true ? undefined : +Number(peak).toFixed(2)) : undefined;
+    };
+
     /**
      * Two or three models for each use, with why. The Host sends only those that
      * pass every check now (lib/recommend.js); with none there is no block.
      */
-    function ByUse({ t, byUse, models, prices, start, onModel }) {
+    function ByUse({ t, scenes, checked, models, prices, start, onModel }) {
       const [picked, setPicked] = useState(undefined);
       const [failed, setFailed] = useState(undefined);
       const listed = new Map(models.map((m) => [m.id, m]));
-      // A use this page has no name for (a newer list) and a model it does not list are left out.
-      const scenes = (byUse?.scenes ?? []).filter((s) => t.byUseName[s.id]).map((s) => ({ id: s.id, rows: s.models.filter((row) => listed.has(row.id)) })).filter((s) => s.rows.length);
       if (!scenes.length) return null;
       const scene = scenes.find((s) => s.id === picked) ?? scenes[0];
       return h('section', { className: 'mgo-use', 'aria-labelledby': 'mgo-use-title' },
@@ -2444,29 +2465,33 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mgo-row', role: 'group', 'aria-labelledby': 'mgo-use-title' }, scenes.map((s) => h('button', {
             key: s.id, type: 'button', className: 'mgo-pill', 'aria-pressed': s === scene, onClick: () => { setPicked(s.id); setFailed(undefined); },
           }, t.byUseName[s.id])))),
-        h('ul', { className: 'mgo-group', 'aria-label': t.byUseName[scene.id] }, scene.rows.map(({ id, reason }) => {
+        h('ul', { className: 'mgo-group', 'aria-label': t.byUseName[scene.id] }, scene.rows.map(({ id, reason, facts: known = [] }) => {
           const facts = priceFacts(prices, id, listed.get(id).price);
           const { off, discount } = facts;
           const source = off?.from === 'catalog' ? t.priceFromCatalog(off) : off ? t.priceFromList(off) : undefined;
           return h('li', { key: id, className: 'mgo-use-item' },
             h(Logo, { family: familyOf(id), id, size: 32 }),
-            h('div', { className: 'mgo-use-text' }, h('b', null, id), h('p', null, t === ZH ? reason.zh : reason.en)),
+            h('div', { className: 'mgo-use-text' }, h('b', null, id), h('p', null, t.byUseWhy(reason, known.map((fact) => factLine(t, fact)).filter(Boolean)))),
             h('div', { className: 'mgo-use-price' }, h(PriceCell, { t, facts }), h(DiscountBadge, { t, discount, title: source, lite: true })),
             h('div', { className: 'mgo-use-go' },
               h('button', { type: 'button', className: 'mgo-btn quiet', 'aria-label': t.byUseFindLabel(id), onClick: () => onModel(id) }, t.byUseFind),
               start ? h('button', { type: 'button', className: 'mgo-btn primary', 'aria-label': t.startWithLabel(id), onClick: () => setFailed(start(id) ? undefined : id) }, t.startWith) : null));
         })),
         failed ? h('p', { className: 'mgo-msg bad', role: 'alert' }, t.startFailed(failed)) : null,
-        h('p', { className: 'mgo-note' }, t.byUseBasis(byUse.checked), ' ',
+        h('p', { className: 'mgo-note' }, t.byUseBasis(checked), ' ',
           h('a', { className: 'mgo-link', href: t === ZH ? RANKINGS_PAGE.zh : RANKINGS_PAGE.en, target: '_blank', rel: 'noreferrer' }, t.byUseRanking)));
     }
 
     function ModelsPanel({ t, models: given, prices, fresh: freshValue, call, onImages, focus, onModel }) {
-      // The price list's answer is the later one: the model list can be read before any price is, and then marks nothing.
-      const answer = prices?.value;
-      const byUse = answer?.byUse;
-      const inUse = answer?.enabled && answer.keyed && !answer.problem ? new Set((byUse?.scenes ?? []).flatMap((s) => s.models.map((row) => row.id))) : undefined;
-      const models = inUse && given.data ? { ...given, data: { ...given.data, models: given.data.models.map((m) => ({ ...m, recommended: inUse.has(m.id) })) } } : given;
+      // One set for the block, the "recommended" mark, its filter and "Recommended only": the scenes of the
+      // last price reading, `prices.byUse`. A reading that failed, refused or answered with a problem, leaves
+      // it empty until one works: nothing is recommended on prices or a key that could not be checked.
+      // A use this page has no name for (a newer list) and a model it does not list are left out.
+      const byUse = prices?.byUse;
+      const ids = new Set((given.data?.models ?? []).map((m) => m.id));
+      const scenes = (byUse?.scenes ?? []).filter((s) => t.byUseName[s.id]).map((s) => ({ id: s.id, rows: s.models.filter((row) => ids.has(row.id)) })).filter((s) => s.rows.length);
+      const inUse = new Set(scenes.flatMap((s) => s.rows.map((row) => row.id)));
+      const models = given.data ? { ...given, data: { ...given.data, models: given.data.models.map((m) => ({ ...m, recommended: inUse.has(m.id) })) } } : given;
       const { state, data, draft, edit, locked, message } = models;
       const [query, setQuery] = useState('');
       const [filter, setFilter] = useState('all');
@@ -2564,7 +2589,7 @@ window.__ModuleLoader__.load({
         data.writable ? null : h('p', { key: 'locked', className: 'mgo-notice warn' }, t.readOnly),
         data.pinned ? h('p', { key: 'pinned', className: 'mgo-notice' }, t.pinned(data.pinned)) : null,
         prices ? h(PriceBar, { key: 'prices', t, prices }) : null,
-        h(ByUse, { key: 'use', t, byUse, models: data.models, prices: prices?.value, start, onModel }),
+        h(ByUse, { key: 'use', t, scenes, checked: byUse?.checked, models: data.models, prices: prices?.value, start, onModel }),
         h('div', { key: 'find', className: 'mgo-row' },
           h('div', { className: 'mgo-find' }, glyph(16, 'M7 2.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zM10.3 10.3l3.2 3.2'),
             h('input', { className: 'mgo-input mgo-text', type: 'search', value: query, placeholder: t.search, 'aria-label': t.search, onChange: (event) => look(setQuery)(event.target.value) })),
@@ -2977,7 +3002,9 @@ window.__ModuleLoader__.load({
         freshPrices.current = false;
         return ask ? { refresh: true } : {};
       }, true);
-      const prices = { ...pricesState, reload: () => { freshPrices.current = true; setPriceVersion((n) => n + 1); } };
+      // Only from the last finished read, when it worked and was for this credential; kept while the prices are read again.
+      const current = !pricesState.failed && pricesState.value?.enabled && !pricesState.value.problem && String(pricesState.of).split('|')[0] === String(version);
+      const prices = { ...pricesState, byUse: current ? pricesState.value.byUse : undefined, reload: () => { freshPrices.current = true; setPriceVersion((n) => n + 1); } };
       const account = useLoad(call, 'account', version);
       const setup = k.known && !k.configured;
       // New models: the sidebar count, the "New" tags and filter; no notice on the page itself.

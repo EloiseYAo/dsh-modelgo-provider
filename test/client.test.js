@@ -10,10 +10,10 @@ const TAIL = 'conversation.chat.turnTail#@model-go/dsh-modelgo-provider';
 const LANGS = ['zh', 'en'];
 const FILE = 'modelgo-20261217-120000-a1b2c3-1.png';
 
-const model = (id, more = {}) => ({ id, defaultName: id, name: '', shown: true, recommended: false, image: false, contextWindow: 200000, ...more });
+const model = (id, more = {}) => ({ id, defaultName: id, name: '', shown: true, image: false, contextWindow: 200000, ...more });
 const host = (over = {}) => {
   const answers = {
-    models: { models: [model('a', { recommended: true }), model('b'), model('c')], showNew: true, untouched: true, pinned: 0, writable: true },
+    models: { models: [model('a'), model('b'), model('c')], showNew: true, untouched: true, pinned: 0, writable: true },
     image: { available: true, enabled: false, model: '', dir: '/images', models: ['gpt-image-2'], unread: 0 },
     ...over,
   };
@@ -318,7 +318,7 @@ test('the switch can be turned off while the site is unreachable, and is absent 
 });
 
 test('every change is stored the moment it is made, with nothing to save or discard', async () => {
-  const host = keeper([model('a', { recommended: true }), model('b'), model('c')]);
+  const host = keeper([model('a'), model('b'), model('c')], { more: { pricing: usePrices({ checked: '2026-12-23', scenes: [{ id: 'code', models: [{ id: 'a', reason: { zh: '甲', en: 'A' } }] }] }) } });
   const { page, calls } = await open({ lang: 'zh', answer: host.answer });
   assert.match(page.text(), /站点新上的模型 自动显示 站点上新后，直接出现在选择器里。 先不显示 留在这个列表里，等你打开后才出现。/);
   const noBar = () => {
@@ -343,15 +343,15 @@ test('every change is stored the moment it is made, with nothing to save or disc
 });
 
 const BY_USE = { checked: '2026-12-23', scenes: [
-  { id: 'code', models: [{ id: 'gpt-x', reason: { zh: '适用于编程。', en: 'For coding.' } }, { id: 'b', reason: { zh: '乙的理由。', en: 'Why b.' } }] },
-  { id: 'vision', models: [{ id: 'c', reason: { zh: '能看图。', en: 'Takes images.' } }] },
+  { id: 'code', models: [{ id: 'gpt-x', reason: { zh: '适用于编程', en: 'For coding' }, facts: [{ context: 1048576 }, { step: 272000 }, { peak: 2 }] }, { id: 'b', reason: { zh: '乙的理由', en: 'Why b' }, facts: [{ step: 272001 }, { peak: true }] }] },
+  { id: 'vision', models: [{ id: 'c', reason: { zh: '能看图', en: 'Takes images' }, facts: [{ flat: true }] }] },
 ] };
 const usePrices = (byUse) => ({ enabled: true, keyed: true, currency: 'USD', source: { kind: 'site', host: 'modelgo.ai' }, prices: { 'gpt-x': { currency: 'USD', input: 1.64, output: 8.2, cacheRead: 0.082, cacheWrite: 1.64 } }, unpriced: [], official: { currency: 'USD', models: {} }, peakNow: {}, ...(byUse ? { byUse } : {}) });
 const useBlock = (page) => page.find((n) => n.props.className === 'mgo-use')[0];
 const said = (node) => (Array.isArray(node) ? node.map(said).join(' ') : node && typeof node === 'object' ? said(node.children) : node == null || typeof node === 'boolean' ? '' : String(node));
 
 test('pick by use: between the prices and the search, one use at a time, with why, the check and the rankings', async () => {
-  for (const [lang, name, other, why, basis, link] of [['zh', '按场景选', /^看图 \/ 拍照$/, /适用于编程。/, /核对于 2026-12-23/, 'https://modelgo.ai/zh/models/rankings/agent'], ['en', 'Pick by use', /^Images and photos$/, /For coding\./, /checked 2026-12-23/, 'https://modelgo.ai/models/rankings/agent']]) {
+  for (const [lang, name, other, why, basis, link] of [['zh', '按场景选', /^看图 \/ 拍照$/, /适用于编程；上下文 1M，输入 272K 起加价，高峰时段价格 ×2。[^]*乙的理由；输入超过 272K 后加价，高峰时段加价。/, /核对于 2026-12-23/, 'https://modelgo.ai/zh/models/rankings/agent'], ['en', 'Pick by use', /^Images and photos$/, /For coding; 1M context, costs more from 272K input tokens, prices ×2 at peak hours\.[^]*Why b; costs more above 272K input tokens, costs more at peak hours\./, /checked 2026-12-23/, 'https://modelgo.ai/models/rankings/agent']]) {
     const state = keeper([model('gpt-x'), model('b'), model('c')], { more: { pricing: usePrices(BY_USE) } });
     const { page } = await open({ lang, answer: state.answer });
     const block = useBlock(page);
@@ -369,7 +369,7 @@ test('pick by use: between the prices and the search, one use at a time, with wh
     assert.ok(within([panel(page, 'models').children].flat(Infinity)[at + 1], (n) => n.props.type === 'search').length, 'the search comes right after');
     button(page, other).props.onClick();
     await page.settle();
-    assert.match(said(useBlock(page)), lang === 'zh' ? /能看图。/ : /Takes images\./);
+    assert.match(said(useBlock(page)), lang === 'zh' ? /能看图；超长不加价。/ : /Takes images; no long-context surcharge\./);
     assert.doesNotMatch(said(useBlock(page)), why);
     assert.deepEqual(state.writes, [], 'looking stores nothing');
   }
@@ -402,13 +402,66 @@ test('pick by use: "New chat" only where the host can start one; "Show in list" 
 });
 
 test('"Recommended only" keeps the models of the uses shown, and nothing is switched before it is pressed', async () => {
-  const state = keeper([model('gpt-x', { shown: false }), model('b'), model('c'), model('d', { recommended: true })], { more: { pricing: usePrices(BY_USE) } });
+  const state = keeper([model('gpt-x', { shown: false }), model('b'), model('c'), model('d')], { more: { pricing: usePrices(BY_USE) } });
   const { page } = await open({ lang: 'zh', answer: state.answer });
   assert.deepEqual(state.writes, []);
   assert.equal(switchFor(page, 'gpt-x')?.props.checked ?? false, false, 'left off');
   button(page, /^只留推荐$/).props.onClick();
   await page.settle();
-  assert.deepEqual(state.writes.at(-1).shown.sort(), ['b', 'c', 'gpt-x'], 'by the price answer, not the older mark');
+  assert.deepEqual(state.writes.at(-1).shown.sort(), ['b', 'c', 'gpt-x'], 'the models of the uses shown');
+});
+
+for (const [how, broken] of [
+  ['the catalog cannot be read (answered with a problem)', { ok: true, value: { enabled: true, problem: { code: 'UNREACHABLE' } } }],
+  ['the call itself is refused', { ok: false, error: { message: 'timed out' } }],
+]) {
+  test(`recommended → over the limit → ${how}: nothing is recommended or stored until a reading works again`, async () => {
+    const state = keeper([model('gpt-x'), model('b'), model('c')]);
+    let reply = { ok: true, value: usePrices(BY_USE) };
+    let hold;
+    const { page } = await open({ lang: 'zh', answer: async (name, payload) => { if (name !== 'pricing') return state.answer(name, payload); if (hold) await hold; return structuredClone(reply); } });
+    const again = async (next) => { reply = next; button(page, /^(重新读取价格|重试)$/).props.onClick(); await page.settle(); };
+    const marks = () => ({
+      block: Boolean(useBlock(page)), tags: page.find((n) => n.props.className === 'mgo-tag' && said(n) === '推荐').length > 0,
+      filter: Boolean(button(page, /^推荐$/)), bulk: Boolean(button(page, /^只留推荐$/)),
+    });
+    const [ALL, NONE] = [true, false].map((on) => ({ block: on, tags: on, filter: on, bulk: on }));
+    assert.deepEqual(marks(), ALL);
+    // Straight from a good reading to a failed one.
+    await again(broken);
+    assert.deepEqual(marks(), NONE, 'failed right after a good reading');
+    // While it is read again after a failure, the older good reading does not come back.
+    let release;
+    hold = new Promise((done) => { release = done; });
+    await again({ ok: true, value: usePrices(BY_USE) });
+    assert.deepEqual(marks(), NONE, 'reading again after a failure');
+    release(); hold = undefined;
+    await page.settle();
+    assert.deepEqual(marks(), ALL);
+    // The reviewer's order: every model over the limit, then a failure, then a bulk change.
+    await again({ ok: true, value: usePrices() });
+    assert.deepEqual(marks(), NONE, 'over the limit');
+    await again(broken);
+    assert.deepEqual(marks(), NONE, 'failed after that');
+    assert.deepEqual(state.writes, []);
+    button(page, /^全部隐藏$/).props.onClick();
+    await page.settle();
+    assert.deepEqual(state.writes.map((w) => w.shown), [[]], 'the bulk change stores what it says, no refused model');
+  });
+}
+
+test('while prices are read again after a good reading, the block stays', async () => {
+  const state = keeper([model('gpt-x'), model('b'), model('c')]);
+  let hold;
+  const { page } = await open({ lang: 'zh', answer: async (name, payload) => { if (name !== 'pricing') return state.answer(name, payload); if (hold) await hold; return { ok: true, value: usePrices(BY_USE) }; } });
+  let release;
+  hold = new Promise((done) => { release = done; });
+  button(page, /^重新读取价格$/).props.onClick();
+  await page.settle();
+  assert.ok(useBlock(page));
+  release();
+  await page.settle();
+  assert.ok(useBlock(page));
 });
 
 test('a name is stored when the field is left, not on every key', async () => {

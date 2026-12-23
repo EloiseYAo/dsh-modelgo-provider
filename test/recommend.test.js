@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { CATALOG, MOCK_KEY, startMockGateway } from '../scripts/mock-gateway.mjs';
 import { candidates, pickByCost, staleness } from '../scripts/recommend-models-lib.mjs';
-import { MAX_AGE_DAYS, REFRESH_DAYS, ageInDays, loadRecommendations, recommend, recommendationProblems, recommendedIds } from '../lib/recommend.js';
+import { MAX_AGE_DAYS, factsOf, loadRecommendations, recommend, recommendationProblems } from '../lib/recommend.js';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-recommend-'));
 process.env.DSH_HOME = home;
@@ -21,13 +21,13 @@ const CHECKED = Date.parse('2026-12-23T00:00:00Z');
 const row = (id) => ({ id, reason: { zh: `${id} 的理由`, en: `why ${id}` }, source: { fields: ['description'] } });
 const LIST = {
   checked: '2026-12-23', currency: 'USD', prices: { a: { input: 1, output: 4 }, b: { input: 2, output: 8 } },
-  scenes: [{ id: 'code', models: [row('a'), row('b')] }, { id: 'vision', needs: ['image'], models: [row('a'), row('b')] }, { id: 'long', needs: ['flat_context'], models: [row('b')] }],
+  scenes: [{ id: 'code', models: [row('a'), row('b')] }, { id: 'vision', needs: ['image'], models: [row('a'), row('b')] }, { id: 'long', needs: ['context_1m', 'flat_context'], models: [row('b')] }],
 };
 /** Everything in order: two public, priced models of this key, both taking images. `change` breaks one thing. */
 const given = (change = () => {}) => {
   const state = {
     list: LIST, now: CHECKED + DAY, served: ['a', 'b'],
-    models: [{ id: 'a', input: ['text', 'image'] }, { id: 'b', input: ['text', 'image'] }],
+    models: [{ id: 'a', input: ['text', 'image'], contextWindow: 1_000_000 }, { id: 'b', input: ['text', 'image'], contextWindow: 1_000_000 }],
     table: { fresh: { a: {}, b: {} }, hidden: [], prices: { a: { currency: 'USD', input: 1, output: 4 }, b: { currency: 'USD', input: 2, output: 8 } } },
   };
   change(state);
@@ -41,9 +41,7 @@ test('with everything in order every scene is shown, with its reasons and the da
   const shown = recommend(given());
   assert.deepEqual(shownBy(), ALL);
   assert.equal(shown.checked, '2026-12-23');
-  assert.deepEqual(shown.scenes[0].models[0], { id: 'a', reason: { zh: 'a 的理由', en: 'why a' } });
-  assert.deepEqual([...recommendedIds(shown)], ['a', 'b']);
-  assert.equal(recommendedIds(undefined).size, 0);
+  assert.deepEqual(shown.scenes[0].models[0], { id: 'a', reason: { zh: 'a 的理由', en: 'why a' }, facts: [] });
 });
 
 test('a model withdrawn, hidden, not this key\'s, without a price or in another currency is left out everywhere', () => {
@@ -78,9 +76,24 @@ test('images: only models the plugin would send pictures to; the other scenes ke
   assert.deepEqual(shownBy((s) => { s.models[0].input = ['text']; }), { ...ALL, vision: 'b' });
 });
 
-test('long documents: a model whose longer context costs more is left out there', () => {
-  assert.deepEqual(shownBy((s) => { s.table.prices.b.tiers = [{ min: 0, max: 9 }, { min: 10 }]; }), { code: 'a,b', vision: 'a,b' });
-  assert.deepEqual(shownBy((s) => { s.table.prices.b.tiers = [{ min: 0 }]; }), ALL, 'one band is one price');
+test('long documents: a million tokens as the plugin resolves it, and no higher price for a longer context', () => {
+  const band = (min, input) => ({ min, input, output: 8 });
+  assert.deepEqual(shownBy((s) => { s.models[1].contextWindow = 999_999; }), { code: 'a,b', vision: 'a,b' });
+  assert.deepEqual(shownBy((s) => { s.table.prices.b.tiers = [band(0, 2), band(10, 4)]; }), { code: 'a,b', vision: 'a,b' });
+  assert.deepEqual(shownBy((s) => { s.table.prices.b.tiers = [band(0, 2)]; }), ALL, 'one band is one price');
+});
+
+test('what is said of a price comes from the price of the moment, asked for or not when it costs more', () => {
+  const model = { contextWindow: 128_000 };
+  const of = (more, facts) => factsOf({ model, price: { input: 1, output: 4, ...more }, facts });
+  assert.deepEqual(of({}, ['context', 'flat']), [{ context: 128_000 }, { flat: true }]);
+  assert.deepEqual(of({}), []);
+  const tiers = [{ min: 0, input: 1, output: 4 }, { min: 272_000, input: 2, output: 6 }, { min: 500_000, input: 3, output: 9 }];
+  assert.deepEqual(of({ tiers }, ['flat']), [{ step: 272_000 }]);
+  assert.deepEqual(of({ tiers }), [{ step: 272_000 }]);
+  assert.deepEqual(of({ peaks: [{ input: 2, output: 8, rate: 2 }, { input: 2, output: 8, rate: 2 }] }), [{ peak: 2 }]);
+  assert.deepEqual(of({ peaks: [{ input: 2, output: 8, rate: 2 }, { input: 3, output: 12, rate: 3 }] }), [{ peak: true }]);
+  assert.deepEqual(of({ peaks: [{ input: 0.5, output: 2, rate: 0.5 }] }), [], 'a cheaper window costs nobody more');
 });
 
 test('a scene with no model left is not shown, and with no scene left there is no block', () => {
@@ -100,9 +113,16 @@ test('the shipped list is well formed: five scenes of two or three models, reaso
   assert.doesNotMatch(text, /"score"/, 'scores stay in the script');
 });
 
-test('the shipped list was checked in the last 45 days', () => {
-  const age = ageInDays(shipped, Date.now());
-  assert.ok(age <= REFRESH_DAYS, `data/recommendations.json was last checked ${shipped.checked}, ${age} days ago. Run \`node scripts/recommend-models.mjs\`, update the models, reasons and prices, and set "checked"; after ${MAX_AGE_DAYS} days the plugin stops showing it.`);
+test('a shipped reason says nothing the plugin cannot deliver, and no figure that can change', () => {
+  for (const scene of shipped.scenes) {
+    for (const { id, reason } of scene.models) {
+      const text = `${reason.zh} ${reason.en}`;
+      assert.doesNotMatch(text, /视频|音频|PDF|文件|\bvideo|\baudio|\bfile/i, `${scene.id}.${id}: only text and images reach a model`);
+      assert.doesNotMatch(text, /\d\s*(K|M|万)|上下文|context|加价|surcharge|高峰|peak|×/i, `${scene.id}.${id}: contexts and price rules are worked out live`);
+      if (scene.id !== 'vision') assert.doesNotMatch(text, /图|截屏|image|screen/i, `${scene.id}.${id}: images are checked under "vision" only`);
+    }
+  }
+  assert.deepEqual(shipped.scenes.find((s) => s.id === 'long').needs, ['context_1m', 'flat_context']);
 });
 
 test('a list that is wrong anywhere, or missing, is no list', () => {
@@ -110,7 +130,7 @@ test('a list that is wrong anywhere, or missing, is no list', () => {
   assert.deepEqual(recommendationProblems(LIST), []);
   for (const change of [
     (l) => { l.checked = 'soon'; }, (l) => { delete l.prices.a; }, (l) => { l.scenes[0].needs = ['magic']; }, (l) => { l.scenes[0].models[0].reason.en = ''; },
-    (l) => { delete l.scenes[0].models[0].source; }, (l) => { l.scenes[1].id = 'code'; }, (l) => { l.scenes = {}; },
+    (l) => { delete l.scenes[0].models[0].source; }, (l) => { l.scenes[0].models[0].facts = ['magic']; }, (l) => { l.scenes[1].id = 'code'; }, (l) => { l.scenes = {}; },
   ]) assert.notEqual(broken(change).length, 0, String(change));
   assert.equal(loadRecommendations(path.join(home, 'none.json')), undefined);
 });
@@ -129,25 +149,52 @@ const withPlugin = (options, run) => async () => {
 };
 const uses = (value) => Object.fromEntries((value.byUse?.scenes ?? []).map((s) => [s.id, s.models.map((m) => m.id)]));
 
-test('the price answer carries the scenes, and the models in them are the recommended ones', withPlugin({}, async (plugin, mock) => {
-  const { value } = await plugin.call('pricing');
-  // The mock's listing gives no modalities: images as the plugin's own profiles have them.
-  const { models } = (await plugin.call('models')).value;
-  const images = new Set(models.filter((m) => m.image).map((m) => m.id));
-  const expected = shipped.scenes.map((s) => [s.id, s.models.map((m) => m.id).filter((id) => s.id !== 'vision' || images.has(id))]).filter(([, ids]) => ids.length);
-  assert.deepEqual(uses(value), Object.fromEntries(expected));
-  assert.deepEqual(models.filter((m) => m.recommended).map((m) => m.id).sort(), [...new Set(expected.flatMap(([, ids]) => ids))].sort());
-  assert.ok(mock.seen.every((s) => s.method === 'GET'), 'reading only');
+const VISION = ['gpt-6.2-sol', 'gpt-6.1-terra', 'gemini-4-hydrogen'];
+const listingOf = (fields) => ({ listing: Object.fromEntries(everyId.map((id) => [id, { context_length: 1_000_000, ...fields }])) });
+const REST = {
+  code: ['gpt-6.2-sol', 'gpt-6.1-terra', 'gemini-4-hydrogen'], chat: ['gpt-6-luna', 'gpt-6.1-terra'],
+  long: ['deepseek-flash', 'glm-5.3-flash', 'gemini-4-hydrogen'], bulk: ['glm-5.3-flash', 'deepseek-flash', 'qwen4-35b-a3b'],
+};
+for (const [what, fields, expected] of [
+  ['takes images', { input_modalities: ['text', 'image'] }, { ...REST, vision: VISION }],
+  ['takes text only', { input_modalities: ['text'] }, REST],
+  // None of the three has images in the shipped profiles, so the plugin would send them none.
+  ['does not say what it takes', { input_modalities: undefined }, REST],
+]) {
+  test(`the price answer carries the scenes: every model ${what}`, withPlugin(listingOf(fields), async (plugin, mock) => {
+    assert.deepEqual(uses((await plugin.call('pricing')).value), expected);
+    assert.ok(mock.seen.every((s) => s.method === 'GET'), 'reading only');
+  }));
+}
+
+test('images are told model by model', withPlugin({ listing: { ...listingOf({ input_modalities: ['text'] }).listing, 'gpt-6.1-terra': { input_modalities: ['text', 'image'] } } }, async (plugin) => {
+  assert.deepEqual(uses((await plugin.call('pricing')).value).vision, ['gpt-6.1-terra']);
 }));
 
-test('a model the catalog keeps hidden is neither shown nor recommended', withPlugin({
+test('no context length from the gateway is 128K: no long documents, and no million said elsewhere', withPlugin(listingOf({ context_length: undefined }), async (plugin) => {
+  const { value } = await plugin.call('pricing');
+  assert.equal(uses(value).long, undefined);
+  const gemini = value.byUse.scenes.find((s) => s.id === 'code').models.find((m) => m.id === 'gemini-4-hydrogen');
+  const { contextWindow } = (await plugin.call('models')).value.models.find((m) => m.id === 'gemini-4-hydrogen');
+  assert.ok(contextWindow < 1_000_000);
+  assert.deepEqual(gemini.facts, [{ context: contextWindow }, { flat: true }]);
+}));
+
+test('a band the catalog adds later is said in every scene, and ends "no surcharge"', withPlugin({
+  ...listingOf({}),
+  catalog: [...everyId.map((id) => priced(id, id === 'gemini-4-hydrogen' ? { pricing_rules: [{ dimension: 'context_length', min: 0, max: 99999, input_per_1m: '1.365', output_per_1m: '6.825' }, { dimension: 'context_length', min: 100000, input_per_1m: '2.73', output_per_1m: '10' }] } : {})), CATALOG[0]],
+}, async (plugin) => {
+  const { scenes } = (await plugin.call('pricing')).value.byUse;
+  assert.deepEqual(scenes.find((s) => s.id === 'code').models.find((m) => m.id === 'gemini-4-hydrogen').facts, [{ context: 1_000_000 }, { step: 100000 }]);
+  assert.ok(!scenes.find((s) => s.id === 'long').models.some((m) => m.id === 'gemini-4-hydrogen'));
+}));
+
+test('a model the catalog keeps hidden is in no scene', withPlugin({
   catalog: [...everyId.filter((id) => id !== 'gpt-6.1-terra').map((id) => priced(id)), CATALOG[0]], hidden: [priced('gpt-6.1-terra')],
 }, async (plugin) => {
   const { value } = await plugin.call('pricing');
   assert.ok(Object.keys(uses(value)).length);
   assert.ok(!Object.values(uses(value)).flat().includes('gpt-6.1-terra'));
-  const found = (await plugin.call('models')).value.models.find((m) => m.id === 'gpt-6.1-terra');
-  assert.equal(found.recommended, false);
 }));
 
 test('without a key, or with prices off, there are no scenes', withPlugin({}, async (plugin, mock) => {
@@ -157,7 +204,6 @@ test('without a key, or with prices off, there are no scenes', withPlugin({}, as
   assert.equal(value.byUse, undefined);
   const off = startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: mock.origin } }, pricing: { enabled: false } } });
   assert.equal((await off.call('pricing')).value.byUse, undefined);
-  assert.ok((await off.call('models')).value.models.every((m) => !m.recommended));
 }));
 
 test('a choice already stored is left exactly as it was by the new list', withPlugin({ site: { picker: { showNew: false, shown: ['gpt-5', 'qwen4-35b-a3b'] } } }, async (plugin) => {
@@ -168,14 +214,14 @@ test('a choice already stored is left exactly as it was by the new list', withPl
 }));
 
 // ------------------------------------------------------------------ the script
-const item = (id, input, output, more = {}) => ({ model_id: id, vendor: 'V', input_price: String(input), output_price: String(output), output_modalities: ['text'], input_modalities: ['text'], context_length: 1_000_000, coding_tools: ['codex'], pricing: { mode: 'token', currency: 'USD' }, pricing_rules: [], description: '', ...more });
+const item = (id, input, output, more = {}) => ({ model_id: id, vendor: 'V', input_price: String(input), output_price: String(output), output_modalities: ['text'], input_modalities: ['text'], context_length: 1_000_000, coding_tools: ['codex'], pricing: { mode: 'token', currency: 'USD', input_per_1m: String(input), output_per_1m: String(output), cache_read_per_1m: '0' }, pricing_rules: [], description: '', ...more });
 const ranked = (id, score, cost) => ({ modelgo_id: id, primary_score: score, cost_value: cost, model_variant: '' });
 
 test('candidates: good enough, then cheapest per task, without one its vendor beats on both', () => {
   const items = [item('top', 9, 9), item('good', 3, 3), item('worse', 3, 3), item('other', 3, 3, { vendor: 'W' }), item('weak', 1, 1)];
   const rows = [ranked('top', 100, 20), ranked('top', 90, 1), ranked('good', 80, 2), ranked('worse', 76, 3), ranked('other', 75, 1), ranked('weak', 74, 0.1)];
   assert.deepEqual(pickByCost(items, rows).map((m) => m.id), ['other', 'good', 'top']);
-  const found = candidates([item('x', 1, 1, { pricing_rules: [{ dimension: 'context_length', min: 1000 }] }), item('y', 2, 2, { input_modalities: ['image'], coding_tools: [] }), item('z', 0.1, 0.1, { description: '将于 12-31 下线' })], { code: [ranked('x', 9, 1), ranked('y', 9, 1)], chat: [ranked('x', 9, 1), ranked('y', 9, 1)] });
+  const found = candidates([item('x', 1, 1, { pricing_rules: [{ dimension: 'context_length', min: 1000, input_per_1m: '2', output_per_1m: '2' }] }), item('y', 2, 2, { input_modalities: ['image'], coding_tools: [] }), item('z', 0.1, 0.1, { description: '将于 12-31 下线' })], { code: [ranked('x', 9, 1), ranked('y', 9, 1)], chat: [ranked('x', 9, 1), ranked('y', 9, 1)] });
   const names = Object.fromEntries(Object.entries(found).map(([scene, list]) => [scene, list.map((m) => m.id)]));
   assert.deepEqual(names, { code: ['x'], chat: ['x', 'y'], long: ['y'], bulk: ['x', 'y'], vision: ['y'] });
 });
@@ -183,8 +229,30 @@ test('candidates: good enough, then cheapest per task, without one its vendor be
 test('what is out of date is named: gone, retiring, dearer, or no longer described that way', () => {
   const list = structuredClone(LIST);
   list.scenes[0].models[0].source.quote = '适用于编程';
-  const ok = [item('a', 1, 4, { description: '适用于编程', input_modalities: ['image'] }), item('b', 2, 8, { input_modalities: ['image'] })];
-  assert.deepEqual(staleness(list, ok, CHECKED), []);
-  const lines = staleness(list, [item('a', 1.3, 4, { description: '即将下线' })], CHECKED + 46 * DAY).join('\n');
-  for (const said of [/checked: 46 days/, /a: its description says it retires/, /a: input price rose/, /code\.a: the description no longer/, /vision\.a: takes no images/, /b: not in the public catalog/]) assert.match(lines, said);
+  const good = (more = {}) => [item('a', 1, 4, { description: '适用于编程', input_modalities: ['text', 'image'], ...more }), item('b', 2, 8, { input_modalities: ['text', 'image'] })];
+  assert.deepEqual(staleness(list, good(), CHECKED + 45 * DAY), { problems: [], notices: [] });
+  const said = (items, now = CHECKED) => staleness(list, items, now).problems.join('\n');
+  assert.match(said(good(), CHECKED + 46 * DAY), /checked: 46 days/);
+  assert.match(said(good({ description: '适用于编程，即将下线' })), /a: its description says it retires/);
+  assert.match(said(good({ description: '' })), /code\.a: the description no longer/);
+  assert.match(said(good({ input_modalities: ['text'] })), /vision\.a: takes no images/);
+  assert.match(said(good().slice(0, 1)), /b: not in the public catalog/);
+  const [a, b] = good();
+  assert.match(said([a, { ...b, context_length: 200_000 }]), /long\.b: its context is under/);
+  assert.match(said([a, { ...b, pricing_rules: [{ dimension: 'context_length', min: 0, input_per_1m: '2', output_per_1m: '8' }, { dimension: 'context_length', min: 1000, input_per_1m: '4', output_per_1m: '8' }] }]), /long\.b: a longer context costs more/);
+});
+
+test('the script reads and compares prices as the plugin does', () => {
+  const both = (input, more) => { const a = item('a', input, 4, { input_modalities: ['text', 'image'], ...more }); return [a, item('b', 2, 8, { input_modalities: ['text', 'image'] })]; };
+  // A quarter exactly is shown by the plugin, so it is only worth knowing here.
+  for (const [input, refused] of [[1.25, false], [1.26, true]]) {
+    const { problems, notices } = staleness(LIST, both(input), CHECKED);
+    assert.equal(problems.some((line) => /a: the price rose/.test(line)), refused, String(input));
+    assert.equal(notices.some((line) => /a: the price is/.test(line)), !refused, String(input));
+    assert.equal(shownBy((s) => { s.table.prices.a.input = input; }).code, refused ? 'b' : 'a,b');
+  }
+  // Only the billed price moved; the top-level one did not.
+  const { problems, notices } = staleness(LIST, both(3, { input_price: '1' }), CHECKED);
+  assert.match(problems.join(), /a: the price rose from 1 \/ 4 to 3 \/ 4/);
+  assert.match(notices.join(), /a: the catalog gives two input prices, input_price 1 and pricing\.input_per_1m 3/);
 });

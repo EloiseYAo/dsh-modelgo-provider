@@ -4,7 +4,8 @@
  * and rankings, and what is out of date in data/recommendations.json.
  *
  *   node scripts/recommend-models.mjs           print both
- *   node scripts/recommend-models.mjs --check   only what is out of date
+ *   node scripts/recommend-models.mjs --check   only what is out of date; run weekly by
+ *                                               .github/workflows/recommendations.yml
  *
  * Options: --catalog <file|url>, --code <file|url> and --chat <file|url> read
  * saved copies instead (the two rankings); --json <file> saves the candidates;
@@ -77,6 +78,7 @@ if (!opts.check) {
   console.log('');
 }
 const list = JSON.parse(fs.readFileSync(new URL('../data/recommendations.json', import.meta.url), 'utf8'));
-const stale = staleness(list, catalog, Date.now());
-console.log(stale.length ? `out of date in data/recommendations.json:\n${stale.map((line) => `  ${line}`).join('\n')}` : `data/recommendations.json (checked ${list.checked}): nothing out of date`);
-process.exit(stale.length ? 1 : 0);
+const { problems, notices } = staleness(list, catalog, Date.now());
+if (notices.length) console.log(`worth knowing:\n${notices.map((line) => `  ${line}`).join('\n')}\n`);
+console.log(problems.length ? `out of date in data/recommendations.json:\n${problems.map((line) => `  ${line}`).join('\n')}` : `data/recommendations.json (checked ${list.checked}): nothing out of date`);
+process.exit(problems.length ? 1 : 0);

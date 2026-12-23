@@ -1,0 +1,24 @@
+name: recommendations
+
+# Weekly: whether the models under "Pick by use" (data/recommendations.json) still
+# hold. Fails when the list was checked more than 45 days ago, or when one of its
+# models is gone, much dearer or no longer what its reason says. It is not part of
+# a pull request or a release: an old list must not hold up a fix.
+on:
+  schedule:
+    - cron: '23 1 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      # Public catalog only: no key, no model call.
+      - run: node scripts/recommend-models.mjs --check
