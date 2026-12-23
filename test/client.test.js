@@ -2267,3 +2267,39 @@ test('a negative difference is never "saved": all four places say it cost more, 
   assert.match(boxText(page, 'sessions'), /比官方价多花 \$0\.0010/);
   assert.doesNotMatch(page.text(), /比官方价省 [<$]/);
 });
+
+test('the offers turn by themselves only while the page is in view, nobody points at or focuses them, and motion is welcome: each kept apart', async () => {
+  const pending = new Set();
+  const timers = { setTimeout: (fn, ms) => { const t = { fn, ms }; pending.add(t); return t; }, clearTimeout: (t) => pending.delete(t) };
+  const turning = () => [...pending].filter((t) => t.ms === 7000).length;
+  const items = ['A', 'B'].map((id) => ({ id, text: { zh: id, en: id } }));
+  const client = loadClient({ lang: 'zh', timers, visibility: 'hidden', answer: host({ announcements: { items } }) });
+  await ticks();
+  const view = client.mount(USAGE_SLOT);
+  await view.settle();
+  const news = () => view.find((n) => n.props.className === 'mgo-news')[0];
+  assert.equal(turning(), 0, 'out of view: still');
+  client.visible();
+  await view.settle();
+  assert.equal(turning(), 1, 'in view: turns');
+  news().props.onFocus();
+  await view.settle();
+  assert.equal(turning(), 0, 'focused');
+  news().props.onMouseEnter();
+  await view.settle();
+  news().props.onMouseLeave();
+  await view.settle();
+  assert.equal(turning(), 0, 'the pointer left, the focus is still there');
+  news().props.onBlur();
+  await view.settle();
+  assert.equal(turning(), 1);
+  client.hidden();
+  await view.settle();
+  assert.equal(turning(), 0, 'out of view again');
+  // Less motion asked for: never turns, in view and untouched.
+  const calm = loadClient({ lang: 'zh', timers: { setTimeout: (fn, ms) => { if (ms === 7000) throw new Error('turned'); return 0; }, clearTimeout() {} }, reducedMotion: { matches: true, addEventListener() {}, removeEventListener() {} }, answer: host({ announcements: { items } }) });
+  await ticks();
+  const still = calm.mount(USAGE_SLOT);
+  await still.settle();
+  assert.ok(still.find((n) => n.props.className === 'mgo-news')[0]);
+});

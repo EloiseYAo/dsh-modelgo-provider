@@ -2652,21 +2652,36 @@ window.__ModuleLoader__.load({
 
     /**
      * The website's offers, one at a time: turned by the arrows, and by itself
-     * every few seconds unless the pointer or focus is on it or the system asks
-     * for less motion. An offer for a model this key can use opens the Models
+     * every few seconds unless the pointer is on it, focus is in it, the page is
+     * out of view, or the system asks for less motion. Each of the four is kept
+     * apart (and the last two followed as they change): any one of them stops it. An offer for a model this key can use opens the Models
      * tab on it; one with a link opens the link; any other is text. Texts are
      * text nodes, never markup.
      */
     function News({ t, items, listed, onModel }) {
       const [at, setAt] = useState(0);
-      const [held, setHeld] = useState(false);
+      const [hover, setHover] = useState(false);
+      const [focus, setFocus] = useState(false);
+      const [away, setAway] = useState(globalThis.document?.visibilityState === 'hidden');
+      const [calm, setCalm] = useState(reducedMotion());
       const count = items.length;
       const i = ((at % count) + count) % count;
+      // The page going out of view, and the motion preference changing, as they happen.
       useEffect(() => {
-        if (count < 2 || held || reducedMotion()) return undefined;
+        const doc = globalThis.document;
+        const onVisibility = () => setAway(doc?.visibilityState === 'hidden');
+        doc?.addEventListener?.('visibilitychange', onVisibility);
+        const query = globalThis.matchMedia?.(REDUCED);
+        const onMotion = () => setCalm(reducedMotion());
+        query?.addEventListener?.('change', onMotion);
+        return () => { doc?.removeEventListener?.('visibilitychange', onVisibility); query?.removeEventListener?.('change', onMotion); };
+      }, []);
+      const held = hover || focus;
+      useEffect(() => {
+        if (count < 2 || held || away || calm) return undefined;
         const timer = setTimeout(() => setAt((n) => n + 1), NEWS_MS);
         return () => clearTimeout(timer);
-      }, [i, count, held]);
+      }, [i, count, held, away, calm]);
       const item = items[i];
       const text = t === ZH ? item.text.zh || item.text.en : item.text.en || item.text.zh;
       const model = typeof item.model === 'string' && listed?.has(item.model) && onModel ? item.model : undefined;
@@ -2678,11 +2693,11 @@ window.__ModuleLoader__.load({
       const step = (by, label, glyphPath) => h('button', { type: 'button', className: 'mgo-news-step', 'aria-label': label, title: label, onClick: () => setAt((n) => n + by) }, glyph(12, glyphPath));
       return h('div', {
         className: 'mgo-news', role: 'group', 'aria-label': t.newsLabel,
-        onMouseEnter: () => setHeld(true), onMouseLeave: () => setHeld(false), onFocus: () => setHeld(true), onBlur: () => setHeld(false),
+        onMouseEnter: () => setHover(true), onMouseLeave: () => setHover(false), onFocus: () => setFocus(true), onBlur: () => setFocus(false),
       },
       h('span', { className: 'mgo-news-chip' }, t.newsLabel),
       // Read out when turned by hand, not every few seconds by itself.
-      h('div', { className: 'mgo-news-stage', 'aria-live': held || reducedMotion() ? 'polite' : 'off' }, body),
+      h('div', { className: 'mgo-news-stage', 'aria-live': held || calm ? 'polite' : 'off' }, body),
       count > 1 ? h('div', { className: 'mgo-news-nav' },
         step(-1, t.newsPrev, 'M10 3.5 5.5 8l4.5 4.5'),
         h('span', { className: 'mgo-news-count' }, t.newsCount(i + 1, count)),
