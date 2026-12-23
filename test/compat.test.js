@@ -42,11 +42,11 @@ test('image limits carry the fields both DSH lines read', () => {
   }
 });
 
-test('engines.dsh and the DSH peers admit 0.2.x and 0.3.x, and nothing past 0.3', () => {
+test('engines.dsh and the DSH peers admit 0.2.x to 0.4.x, and nothing past 0.4', () => {
   const range = pkg.engines.dsh;
   for (const peer of ['@deepseek-ai/dsh-credentials', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-llm-pi-ai']) {
     assert.equal(pkg.peerDependencies[peer], range, peer);
   }
   assert.match(range, /^>=0\.2\.1-rc\.1 /);
-  assert.match(range, />=0\.3\.0-0 <0\.4\.0-0$/);
+  assert.match(range, />=0\.3\.0-0 <0\.4\.0-0 \|\| >=0\.4\.0-0 <0\.5\.0-0$/);
 });

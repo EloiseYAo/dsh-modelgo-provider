@@ -12,7 +12,7 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-当前版本 **0.10.1** · 适配 **DSH 0.2.1 – 0.3.x** · 本版：**模型**页签新增**按场景选**，给写代码、日常问答、长文档、低成本跑量、看图 / 拍照各推荐最多三个模型，写明理由和价格，可以直接**用它开会话**（DSH 支持时），你的密钥用不了或没读到价格的不显示；“推荐”标记、“推荐”筛选和**只留推荐**改用这份名单；没在 ModelGo 模型广场展示的模型（目前是 deepseek-v4.1-flash、deepseek-v4-flash、gemini-helium）默认不再列出，其中本机最近 30 天用过的、你自己打开过的、写在配置文件里的、是默认模型或打开着的对话在用的照常保留，自己关掉的仍然关着；升级时还存着的模型选择保持原样；**模型**页签新增**未在广场展示**筛选，可以找到并打开这些模型
+当前版本 **0.10.1** · 适配 **DSH 0.2.1 – 0.4.x** · 本版：**模型**页签新增**按场景选**，给写代码、日常问答、长文档、低成本跑量、看图 / 拍照各推荐最多三个模型，写明理由和价格，可以直接**用它开会话**（DSH 支持时），你的密钥用不了或没读到价格的不显示；“推荐”标记、“推荐”筛选和**只留推荐**改用这份名单；没在 ModelGo 模型广场展示的模型（目前是 deepseek-v4.1-flash、deepseek-v4-flash、gemini-helium）默认不再列出，其中本机最近 30 天用过的、你自己打开过的、写在配置文件里的、是默认模型或打开着的对话在用的照常保留，自己关掉的仍然关着；升级时还存着的模型选择保持原样；**模型**页签新增**未在广场展示**筛选，可以找到并打开这些模型
 
 **中文** | [English](README.md)
 
@@ -42,7 +42,7 @@ dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.10.1
 > [!IMPORTANT]
 > 请按包名安装，不要填 GitHub 地址：DSH 只对从 npm 安装的插件提供更新。
 
-需要 DSH `>=0.2.1-rc.1 <0.4.0`（0.2.x 与 0.3.x）；CI 在 0.2.1-rc.2、0.2.2-rc.1、0.2.2-rc.5、0.2.3-alpha.4、0.3.0-rc.2 上运行本插件。DSH 0.2.3 起要求 Node.js 24.22.3 以上（24.x）或 26.13.1 以上，桌面版自带运行时，不受影响。
+需要 DSH `>=0.2.1-rc.1 <0.5.0`（0.2.x 至 0.4.x）；CI 在 0.2.1-rc.2、0.2.2-rc.1、0.2.2-rc.5、0.2.3-alpha.4、0.3.0-rc.2、0.4.0-alpha.1 上运行本插件。DSH 0.2.3 起要求 Node.js 24.22.3 以上（24.x）或 26.13.1 以上，桌面版自带运行时，不受影响。
 
 ## 设置 Key
 

@@ -11,7 +11,7 @@
  * Prereleases count: `0.3.1-rc.1` is inside `>=0.3.0-0 <0.4.0-0`.
  * Uses the semver copy bundled with npm, so nothing is installed.
  *
- *   node scripts/check-dsh-range.mjs 0.4.0-alpha.1   # exit 1, prints the range
+ *   node scripts/check-dsh-range.mjs 0.5.0-alpha.1   # exit 1, prints the range
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

@@ -12,7 +12,7 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-Current version **0.10.1** · Works with **DSH 0.2.1 – 0.3.x** · In this release: the Models tab adds **Pick by use**, with up to three models each for **Coding**, **Everyday questions**, **Long documents**, **High volume, low cost** and **Images and photos**, each with the reason and the price, and **New chat** to start with one (where DSH supports it); a model your key cannot use, or whose price has not been read, is left out; the **Recommended** label and filter and **Recommended only** now follow that list; models ModelGo's model marketplace does not show (currently deepseek-v4.1-flash, deepseek-v4-flash and gemini-helium) are no longer listed by default, except those you called on this computer in the last 30 days, switched on yourself, wrote in the config file, or use as the default or in an open conversation, and any you switched off stay off; a choice of models still saved when you update stays as it was; a new **Not in marketplace** filter on the Models tab finds these models, to switch on
+Current version **0.10.1** · Works with **DSH 0.2.1 – 0.4.x** · In this release: the Models tab adds **Pick by use**, with up to three models each for **Coding**, **Everyday questions**, **Long documents**, **High volume, low cost** and **Images and photos**, each with the reason and the price, and **New chat** to start with one (where DSH supports it); a model your key cannot use, or whose price has not been read, is left out; the **Recommended** label and filter and **Recommended only** now follow that list; models ModelGo's model marketplace does not show (currently deepseek-v4.1-flash, deepseek-v4-flash and gemini-helium) are no longer listed by default, except those you called on this computer in the last 30 days, switched on yourself, wrote in the config file, or use as the default or in an open conversation, and any you switched off stay off; a choice of models still saved when you update stays as it was; a new **Not in marketplace** filter on the Models tab finds these models, to switch on
 
 [中文](README.zh.md) | **English**
 
@@ -42,7 +42,7 @@ Use `--profile tui` or `--profile headless` for those profiles.
 > [!IMPORTANT]
 > Install by package name, not by GitHub address: DSH offers updates only for plugins installed from npm.
 
-Requires DSH `>=0.2.1-rc.1 <0.4.0` (0.2.x and 0.3.x); CI runs the plugin on 0.2.1-rc.2, 0.2.2-rc.1, 0.2.2-rc.5, 0.2.3-alpha.4 and 0.3.0-rc.2. DSH 0.2.3 and later need Node.js 24.22.3+ (24.x) or 26.13.1+; the desktop app ships its own.
+Requires DSH `>=0.2.1-rc.1 <0.5.0` (0.2.x to 0.4.x); CI runs the plugin on 0.2.1-rc.2, 0.2.2-rc.1, 0.2.2-rc.5, 0.2.3-alpha.4, 0.3.0-rc.2 and 0.4.0-alpha.1. DSH 0.2.3 and later need Node.js 24.22.3+ (24.x) or 26.13.1+; the desktop app ships its own.
 
 ## Set your key
 

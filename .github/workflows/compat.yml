@@ -15,7 +15,7 @@ permissions:
 
 env:
   # The pinned releases the plugin promises to support.
-  PINNED: '0.2.2-rc.5 0.2.3-alpha.4 0.3.0-rc.2'
+  PINNED: '0.2.2-rc.5 0.2.3-alpha.4 0.3.0-rc.2 0.4.0-alpha.1'
 
 jobs:
   versions:
