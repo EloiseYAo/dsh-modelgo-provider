@@ -2,33 +2,45 @@
   "checked": "2026-12-23",
   "currency": "USD",
   "prices": {
+    "claude-fable-5.2": {
+      "input": 8,
+      "output": 40
+    },
+    "gpt-6.3-astra": {
+      "input": 8,
+      "output": 40
+    },
     "gpt-6.2-sol": {
       "input": 1.64,
       "output": 8.2
-    },
-    "gpt-6.1-terra": {
-      "input": 0.88,
-      "output": 4.4
     },
     "gemini-4-hydrogen": {
       "input": 1.365,
       "output": 6.825
     },
-    "gpt-6-luna": {
-      "input": 0.082,
-      "output": 0.41
+    "gemini-4-neon": {
+      "input": 3,
+      "output": 15
     },
-    "deepseek-flash": {
-      "input": 0.0746,
-      "output": 0.2985
+    "minimax-m4": {
+      "input": 0.7313,
+      "output": 2.9254
+    },
+    "mimo-v2-6-pro": {
+      "input": 0.309,
+      "output": 0.6179
+    },
+    "minimax-m3.1-flash": {
+      "input": 0.1403,
+      "output": 0.5612
     },
     "glm-5.3-flash": {
       "input": 0.0681,
       "output": 0.2382
     },
-    "qwen4-35b-a3b": {
-      "input": 0.0597,
-      "output": 0.3582
+    "gpt-6.1-terra": {
+      "input": 0.88,
+      "output": 4.4
     }
   },
   "scenes": [
@@ -36,77 +48,108 @@
       "id": "code",
       "models": [
         {
+          "id": "claude-fable-5.2",
+          "position": "best",
+          "basis": {
+            "vendor": "Anthropic",
+            "variant": "Max, Default Fallback",
+            "score": 73,
+            "cost": 26.54
+          },
+          "source": {
+            "fields": [
+              "ranking.code"
+            ]
+          }
+        },
+        {
+          "id": "gpt-6.3-astra",
+          "position": "balanced",
+          "basis": {
+            "vendor": "OpenAI",
+            "variant": "Max",
+            "score": 68,
+            "cost": 6.13
+          },
+          "source": {
+            "fields": [
+              "ranking.code"
+            ]
+          }
+        },
+        {
           "id": "gpt-6.2-sol",
-          "reason": {
-            "zh": "OpenAI 将它定位为日常工作的首选，从编程到驱动智能体都能胜任",
-            "en": "OpenAI positions it as its go-to model for everyday work, from coding to powering agents"
+          "position": "budget",
+          "basis": {
+            "vendor": "OpenAI",
+            "variant": "Max",
+            "score": 61,
+            "cost": 1.01
           },
           "source": {
             "fields": [
-              "description"
-            ],
-            "quote": "从编程到大规模驱动智能体均可胜任"
+              "ranking.code"
+            ]
           }
-        },
-        {
-          "id": "gpt-6.1-terra",
-          "reason": {
-            "zh": "中档模型，适用于日常智能体任务、编码和写作",
-            "en": "A mid-tier model for everyday agent tasks, coding and writing"
-          },
-          "source": {
-            "fields": [
-              "description"
-            ],
-            "quote": "适用于日常智能体任务、编码和写作"
-          }
-        },
-        {
-          "id": "gemini-4-hydrogen",
-          "reason": {
-            "zh": "快速、高性价比，适用于日常编程和智能体工作流",
-            "en": "Fast and cost-efficient, for everyday coding and agentic workflows"
-          },
-          "source": {
-            "fields": [
-              "description"
-            ],
-            "quote": "适用于日常编程、智能体工作流和多模态任务"
-          },
-          "facts": [
-            "context",
-            "flat"
-          ]
         }
       ]
     },
     {
       "id": "chat",
+      "order": [
+        "balanced",
+        "budget",
+        "best"
+      ],
       "models": [
         {
-          "id": "gpt-6-luna",
-          "reason": {
-            "zh": "快速、高性价比的档位，适用于大批量、对延迟敏感的对话",
-            "en": "A fast, cost-efficient tier for high-volume, latency-sensitive conversation"
+          "id": "claude-fable-5.2",
+          "position": "best",
+          "basis": {
+            "vendor": "Anthropic",
+            "variant": "High, Default Fallback",
+            "score": 62,
+            "cost": 16,
+            "latencyMs": 28320
           },
           "source": {
             "fields": [
-              "description"
-            ],
-            "quote": "适用于大批量、对延迟敏感的对话"
+              "ranking.chat"
+            ]
           }
         },
         {
-          "id": "gpt-6.1-terra",
-          "reason": {
-            "zh": "中档模型，适用于日常任务和写作",
-            "en": "A mid-tier model for everyday tasks and writing"
+          "id": "gpt-6.2-sol",
+          "position": "balanced",
+          "basis": {
+            "vendor": "OpenAI",
+            "variant": "High",
+            "score": 55,
+            "cost": 3.28,
+            "latencyMs": 19943
           },
           "source": {
             "fields": [
-              "description"
-            ],
-            "quote": "适用于日常智能体任务、编码和写作"
+              "ranking.chat",
+              "pricing"
+            ]
+          }
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "position": "budget",
+          "basis": {
+            "vendor": "Google",
+            "variant": "High",
+            "score": 51,
+            "cost": 2.73,
+            "latencyMs": 15154
+          },
+          "source": {
+            "fields": [
+              "ranking.chat",
+              "pricing"
+            ]
           }
         }
       ]
@@ -119,16 +162,18 @@
       ],
       "models": [
         {
-          "id": "deepseek-flash",
-          "reason": {
-            "zh": "注重效率的推理与智能体模型",
-            "en": "An efficiency-focused reasoning and agent model"
+          "id": "claude-fable-5.2",
+          "position": "best",
+          "basis": {
+            "vendor": "Anthropic",
+            "variant": "Max, Default Fallback",
+            "score": 65,
+            "cost": 26.54
           },
           "source": {
             "fields": [
-              "description"
-            ],
-            "quote": "注重效率的推理与智能体模型"
+              "ranking.chat"
+            ]
           },
           "facts": [
             "context",
@@ -136,16 +181,18 @@
           ]
         },
         {
-          "id": "glm-5.3-flash",
-          "reason": {
-            "zh": "为高效编程和长程智能体任务设计",
-            "en": "Built for efficient coding and long-horizon agent tasks"
+          "id": "gemini-4-neon",
+          "position": "balanced",
+          "basis": {
+            "vendor": "Google",
+            "variant": "Xhigh",
+            "score": 62,
+            "cost": 6.44
           },
           "source": {
             "fields": [
-              "description"
-            ],
-            "quote": "专为高效编程和长程智能体任务而设计"
+              "ranking.chat"
+            ]
           },
           "facts": [
             "context",
@@ -153,16 +200,18 @@
           ]
         },
         {
-          "id": "gemini-4-hydrogen",
-          "reason": {
-            "zh": "快速、高性价比，适用于智能体工作流",
-            "en": "Fast and cost-efficient, for agentic workflows"
+          "id": "minimax-m4",
+          "position": "budget",
+          "basis": {
+            "vendor": "MiniMax",
+            "variant": "Max",
+            "score": 47,
+            "cost": 1.74
           },
           "source": {
             "fields": [
-              "description"
-            ],
-            "quote": "适用于日常编程、智能体工作流和多模态任务"
+              "ranking.chat"
+            ]
           },
           "facts": [
             "context",
@@ -175,44 +224,52 @@
       "id": "bulk",
       "models": [
         {
+          "id": "mimo-v2-6-pro",
+          "position": "best",
+          "basis": {
+            "vendor": "Xiaomi",
+            "variant": null,
+            "score": 30,
+            "cost": 0.386225
+          },
+          "source": {
+            "fields": [
+              "ranking.chat",
+              "pricing"
+            ]
+          }
+        },
+        {
+          "id": "minimax-m3.1-flash",
+          "position": "balanced",
+          "basis": {
+            "vendor": "MiniMax",
+            "variant": null,
+            "score": 29,
+            "cost": 0.245525
+          },
+          "source": {
+            "fields": [
+              "ranking.chat",
+              "pricing"
+            ]
+          }
+        },
+        {
           "id": "glm-5.3-flash",
-          "reason": {
-            "zh": "核对时，公开对话模型里折算单价最低（按 3 份输入、1 份输出折算）",
-            "en": "Lowest blended price among public chat models when checked (3 parts input to 1 part output)"
+          "position": "budget",
+          "basis": {
+            "vendor": "Z.ai",
+            "variant": "Max",
+            "score": 28,
+            "cost": 0.110625
           },
           "source": {
             "fields": [
+              "ranking.chat",
               "pricing"
             ]
           }
-        },
-        {
-          "id": "deepseek-flash",
-          "reason": {
-            "zh": "核对时，折算单价第二低",
-            "en": "Second-lowest blended price when checked"
-          },
-          "source": {
-            "fields": [
-              "pricing"
-            ]
-          }
-        },
-        {
-          "id": "qwen4-35b-a3b",
-          "reason": {
-            "zh": "核对时，折算单价第三低",
-            "en": "Third-lowest blended price when checked"
-          },
-          "source": {
-            "fields": [
-              "pricing"
-            ]
-          },
-          "facts": [
-            "context",
-            "flat"
-          ]
         }
       ]
     },
@@ -223,42 +280,54 @@
       ],
       "models": [
         {
-          "id": "gpt-6.2-sol",
-          "reason": {
-            "zh": "支持文本和图像输入，OpenAI 将它定位为日常工作的首选",
-            "en": "Takes text and image input; OpenAI positions it as its go-to model for everyday work"
+          "id": "claude-fable-5.2",
+          "position": "best",
+          "basis": {
+            "vendor": "Anthropic",
+            "variant": "Max, Default Fallback",
+            "score": 65,
+            "cost": 26.54
           },
           "source": {
             "fields": [
+              "ranking.chat",
               "description"
             ],
-            "quote": "支持文本和图像输入"
-          }
-        },
-        {
-          "id": "gpt-6.1-terra",
-          "reason": {
-            "zh": "尤其擅长理解截图和屏幕内容",
-            "en": "Especially strong at understanding screenshots and on-screen content"
-          },
-          "source": {
-            "fields": [
-              "description"
-            ],
-            "quote": "尤其擅长理解截图和屏幕内容"
+            "quote": "在编程、推理和视觉方面较 Fable 5.1 均有提升"
           }
         },
         {
           "id": "gemini-4-hydrogen",
-          "reason": {
-            "zh": "支持文本和图像输入，适用于日常编程和多模态任务",
-            "en": "Takes text and image input, for everyday coding and multimodal tasks"
+          "position": "balanced",
+          "basis": {
+            "vendor": "Google",
+            "variant": "Xhigh",
+            "score": 54,
+            "cost": 3.16
           },
           "source": {
             "fields": [
+              "ranking.chat",
               "description"
             ],
             "quote": "适用于日常编程、智能体工作流和多模态任务"
+          }
+        },
+        {
+          "id": "gpt-6.1-terra",
+          "position": "budget",
+          "basis": {
+            "vendor": "OpenAI",
+            "variant": "Max",
+            "score": 51,
+            "cost": 0.96
+          },
+          "source": {
+            "fields": [
+              "ranking.chat",
+              "description"
+            ],
+            "quote": "尤其擅长理解截图和屏幕内容"
           }
         }
       ]
