@@ -162,11 +162,17 @@ export function apply(ctx, config) {
     onError: (siteId, error) => reportError(siteId, error),
   });
 
+  // Public reads (the price catalog, the website's offers) go without the key and say
+  // nothing about who uses the plugin: DSH's User-Agent without its `dsh-profile/<name>`
+  // part, a name the user may have chosen. Calls with the key keep DSH's headers as they are.
+  const publicHeaders = () => Object.fromEntries(Object.entries(attributionHeaders() ?? {}).map(([name, value]) => [
+    name, name.toLowerCase() === 'user-agent' ? String(value).replace(/\s*dsh-profile\/\S*$/, '') : value,
+  ]));
   // The price catalog is public and read without the key: no client header, as it
   // is not a gateway call and says nothing about who uses the plugin.
   const pricing = new Pricing({
     cacheDir: dataDir,
-    headers: () => attributionHeaders(),
+    headers: () => publicHeaders(),
     onError: (siteId, error) => reportError(`${siteId} prices`, error),
   });
   /** The price table for a site as held now (never waits), or undefined when estimates are off or not read yet. */
@@ -181,9 +187,11 @@ export function apply(ctx, config) {
   // read without the key, only when the page asks, kept on disk (lib/announcements.js).
   const announcements = new Announcements({
     cacheDir: dataDir,
-    headers: () => attributionHeaders(),
+    headers: () => publicHeaders(),
     onError: (siteId, error) => reportError(`${siteId} announcements`, error),
   });
+  // Unloaded: a read in flight stops rather than finish for nobody.
+  ctx.effect(() => () => announcements.close());
 
   // One line per finished ModelGo call, for the "ModelGo usage" page. Only while
   // cost estimates are on; nothing of the conversation is kept.
@@ -226,7 +234,9 @@ export function apply(ctx, config) {
     const table = pricesFor(site);
     const items = wanted.map(({ entry, override }) => resolveModel(site, entry, { override, price: table?.prices[entry.id] })).filter(Boolean);
     const caps = (listed?.entries ?? []).map((e) => e.maxRequestBytes).filter(Boolean);
-    return { items, stamp: `${listed?.fetchedAt ?? 0}|${table?.fetchedAt ?? 0}`, maxRequestBytes: caps.length ? Math.min(...caps) : undefined, prices: table };
+    // `served`: the ids the gateway's own list gave, or undefined when it could not be read (the
+    // configured models above are then a fallback for chat, not proof that the key may use them).
+    return { items, stamp: `${listed?.fetchedAt ?? 0}|${table?.fetchedAt ?? 0}`, maxRequestBytes: caps.length ? Math.min(...caps) : undefined, prices: table, served: listed ? [...byId.keys()] : undefined };
   };
 
   // Capture site, address, headers, overrides and credential reference before any await.

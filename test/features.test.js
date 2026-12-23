@@ -715,3 +715,44 @@ test('the picker shows "New" beside a model the Models tab calls new, on DSH 0.2
   await renamed.call('pricing');
   assert.deepEqual((await renamed.adapter.listModels('modelgo')).map((m) => [m.id, m.name, m.badge?.text.en]), [['gpt-5', 'Five', 'New · 50% off']]);
 }));
+
+// ------------------------------------------------------------ public reads, the banner's way in, unloading
+test('public reads carry no profile name the user chose; a configured model the gateway refused to list is no way in from the banner; unloading stops a banner read', async () => {
+  const ANN = 'https://modelgo-web-api.modelgo.ai/api/v1/catalog/site-announcements';
+  const real = globalThis.fetch;
+  const seen = [];
+  globalThis.mockDshProfile = 'private%20client';
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    seen.push({ url: u, ua: init?.headers?.['user-agent'] ?? init?.headers?.['User-Agent'] });
+    if (u === ANN) return Response.json({ data: { items: [{ id: 'a1', type: 'model_discount', text_zh: '示例', enabled: true, logical_model: 'claude-opus-5.5' }] } });
+    if (u.includes('/catalog/models')) return Response.json({ data: { items: [{ model_id: 'claude-opus-5.5', pricing: { input_per_1m: 1, output_per_1m: 2 } }] } });
+    if (u.includes('/v1/models')) return Response.json({ error: { message: 'denied' } }, { status: 403 });
+    throw new TypeError('offline');
+  };
+  fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
+  try {
+    const plugin = startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: 'https://api.modelgo.ai', models: [{ id: 'claude-opus-5.5' }] } } } });
+    const { value } = await plugin.call('announcements');
+    assert.equal(value.items[0].model, undefined, '403 on the model list: the configured model is no proof');
+    await plugin.call('pricing');
+    const publicReads = seen.filter((s) => s.url === ANN || s.url.includes('/catalog/models'));
+    assert.ok(publicReads.length >= 2);
+    for (const read of publicReads) {
+      assert.match(read.ua, /^deepseek-harness\//, read.url);
+      assert.doesNotMatch(read.ua, /dsh-profile|private/, read.url);
+    }
+    assert.ok((await plugin.adapter.listModels('modelgo')).some((m) => m.id === 'claude-opus-5.5'), 'chat still has the configured model');
+    plugin.dispose();
+    // A banner read in flight when the plugin is unloaded is stopped.
+    fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
+    let signal;
+    globalThis.fetch = (url, init) => new Promise((resolve, reject) => { signal = init.signal; init.signal.addEventListener('abort', () => reject(init.signal.reason)); });
+    const slow = startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: 'https://api.modelgo.ai' } } } });
+    const running = slow.call('announcements');
+    await new Promise((done) => setImmediate(done));
+    slow.dispose();
+    assert.equal(signal?.aborted, true);
+    await running;
+  } finally { globalThis.fetch = real; delete globalThis.mockDshProfile; }
+});

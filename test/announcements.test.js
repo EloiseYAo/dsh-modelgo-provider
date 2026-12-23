@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  ANNOUNCEMENTS_TTL_MS, MAX_ITEMS, MAX_TEXT, Announcements, announcementsUrlFor, cleanText, parseAnnouncements, safeLink, visibleAnnouncements, withUtm,
+  ANNOUNCEMENTS_TTL_MS, MAX_BYTES, MAX_ITEMS, MAX_STALE_MS, MAX_TEXT, Announcements, announcementsUrlFor, cleanText, parseAnnouncements, safeLink, visibleAnnouncements, withUtm,
 } from '../lib/announcements.js';
 
 // As https://modelgo-web-api.modelgo.ai/api/v1/catalog/site-announcements answered on 2026-12-22 (5 items).
@@ -178,7 +178,7 @@ const { createPanel } = await import('../lib/panel.js');
 const panelWith = ({ items, usable = [], fresh, listFails = false } = {}) => createPanel({
   site: () => ({ id: 'modelgo', models: [] }),
   requireKey: async () => { if (listFails) throw Object.assign(new Error('no key'), { code: 'MISSING_CREDENTIAL' }); return 'k'; },
-  modelsFor: async () => ({ items: usable.map((id) => ({ model: { id, name: id } })) }),
+  modelsFor: async () => ({ items: usable.map((id) => ({ model: { id, name: id } })), served: usable }),
   pricing: async () => (fresh ? { enabled: true, url: 'x', table: { prices: {}, unpriced: [], fresh } } : { enabled: false }),
   announcements: async () => (items === undefined ? undefined : { items }),
 });
@@ -203,7 +203,7 @@ test('the page gets each item\'s text in both languages, a tagged link, and a mo
   const kept = await createPanel({
     site: () => ({ id: 'modelgo', models: [] }),
     requireKey: async () => 'k',
-    modelsFor: async () => ({ items: [{ model: { id: 'deepseek-v4.1-flash', name: 'x' } }] }),
+    modelsFor: async () => ({ items: [{ model: { id: 'deepseek-v4.1-flash', name: 'x' } }], served: ['deepseek-v4.1-flash'] }),
     pricing: async () => ({ enabled: true, url: 'x', table: { prices: { 'deepseek-v4.1-flash': { input: 1, output: 1 } }, hidden: ['deepseek-v4.1-flash'], unpriced: [], fresh: { 'deepseek-v4.1-flash': {} } } }),
     announcements: async () => ({ items: parse(one({ id: 'k', type: 'model_discount', logical_model: 'deepseek-v4.1-flash' })) }),
   }).announcements({});
@@ -217,4 +217,84 @@ test('the page gets each item\'s text in both languages, a tagged link, and a mo
 test('nothing to read (another gateway, a hand-set catalog, no answer yet): no items, and the banner keeps its own lines', async () => {
   assert.deepEqual(await panelWith({}).announcements({}), { items: [] });
   assert.deepEqual(await createPanel({ site: () => ({ id: 'modelgo', models: [] }) }).announcements({}), { items: [] });
+});
+
+// ------------------------------------------- size, staleness, bad answers, shutting down
+test('the size limit counts bytes as they arrive and stops reading at once; the disk copy is limited too', async () => {
+  // 30,000 Chinese characters: about 90 KB of UTF-8, though fewer than 64 K characters.
+  const wide = JSON.stringify({ data: { items: [one({ text_zh: '字'.repeat(30000) })] } });
+  assert.ok(Buffer.byteLength(wide) > MAX_BYTES && wide.length < MAX_BYTES);
+  const big = new Announcements({ fetchImpl: async () => new Response(wide) });
+  assert.deepEqual((await big.get('modelgo', URL_)).items, [], 'refused');
+  // A stream that would go on for 4 MB: only a little past the limit is read.
+  let reads = 0;
+  const endless = new Announcements({ fetchImpl: async () => new Response(new ReadableStream({ pull(c) { if (reads === 64) c.close(); else { reads += 1; c.enqueue(new Uint8Array(65536)); } } })) });
+  assert.deepEqual((await endless.get('modelgo', URL_)).items, []);
+  assert.ok(reads * 65536 <= MAX_BYTES + 65536 * 2, `${reads} chunks read`);
+  // A disk copy over the limit is not read.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-ann-'));
+  try {
+    const items = Array.from({ length: 40 }, (_, i) => one({ id: `x${i}`, text_zh: 'x'.repeat(5000) }));
+    fs.writeFileSync(path.join(dir, 'announcements-modelgo.json'), JSON.stringify({ format: 1, url: URL_, fetchedAt: NOW, items }));
+    assert.ok(fs.statSync(path.join(dir, 'announcements-modelgo.json')).size > MAX_BYTES);
+    assert.equal(reader(dir, [new Error('offline')]).a.peek('modelgo', URL_), undefined);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a restart within the wait reads the disk copy without asking again; offline, a list older than the limit is not shown', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-ann-'));
+  try {
+    const first = reader(dir, [LIVE]);
+    await first.a.get('modelgo', URL_);
+    const now = { t: NOW + 1 };
+    const again = reader(dir, [new Error('offline'), new Error('offline')], now);
+    assert.equal((await again.a.get('modelgo', URL_)).items.length, 5);
+    assert.equal(again.seen.length, 0, 'not asked again a millisecond later');
+    // A day on, offline: still the last list. Past the limit: none.
+    now.t = NOW + MAX_STALE_MS - 1;
+    assert.equal((await again.a.get('modelgo', URL_)).items.length, 5);
+    now.t = NOW + MAX_STALE_MS + ANNOUNCEMENTS_TTL_MS + 1;
+    assert.deepEqual((await again.a.get('modelgo', URL_)).items, []);
+    assert.equal(reader(dir, [new Error('offline')], { t: NOW + 365 * 86_400_000 }).a.peek('modelgo', URL_), undefined, 'nor from disk a year later');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('an answer that parses but is not the list keeps the last good one, in memory and on disk', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-ann-'));
+  try {
+    const { a, now, errors } = reader(dir, [LIVE, { code: 0, data: { list: [] } }, { data: { items: [{ nonsense: true }] } }, { data: { items: [] } }]);
+    await a.get('modelgo', URL_);
+    for (const label of ['no items field', 'items none of which can be read']) {
+      now.t += ANNOUNCEMENTS_TTL_MS + 1;
+      assert.equal((await a.get('modelgo', URL_)).items.length, 5, label);
+      assert.equal(reader(dir, [new Error('offline')], now).a.peek('modelgo', URL_).items.length, 5, `${label}: the disk copy kept`);
+    }
+    assert.equal(errors.length, 2);
+    // An empty list is an answer: the website has no offers now.
+    now.t += ANNOUNCEMENTS_TTL_MS + 1;
+    assert.deepEqual((await a.get('modelgo', URL_)).items, []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('closing stops a read in flight', async () => {
+  let signal;
+  const a = new Announcements({ fetchImpl: (url, init) => new Promise((resolve, reject) => { signal = init.signal; init.signal.addEventListener('abort', () => reject(init.signal.reason)); }) });
+  const running = a.get('modelgo', URL_);
+  await new Promise((done) => setImmediate(done));
+  a.close();
+  assert.equal(signal.aborted, true);
+  assert.deepEqual((await running).items, []);
+});
+
+test('a model is a way in only from a list the gateway really gave: a model list that cannot be read gives none, though the page still lists the configured models', async () => {
+  const { createPanel } = await import('../lib/panel.js');
+  const panel = createPanel({
+    site: () => ({ id: 'modelgo', models: [{ id: 'deepseek-flash' }] }),
+    requireKey: async () => 'k',
+    // The configured model, with the gateway's list out of reach (the fallback the chat keeps using).
+    modelsFor: async () => ({ items: [{ model: { id: 'deepseek-flash', name: 'x' } }], served: undefined }),
+    pricing: async () => ({ enabled: true, url: 'x', table: { prices: {}, unpriced: [], fresh: { 'deepseek-flash': {} } } }),
+    announcements: async () => ({ items: parse(one({ id: 'm', type: 'model_discount', logical_model: 'deepseek-flash' })) }),
+  });
+  assert.equal((await panel.announcements({})).items[0].model, undefined);
 });
