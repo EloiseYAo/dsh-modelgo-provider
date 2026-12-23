@@ -570,3 +570,22 @@ test('promotion.original_price is the highest of every tier when a model has tie
   })).price;
   assert.deepEqual(hydrogen.original, { input: 0.75, output: 3.75 });
 });
+
+test('a cache-write price of "0" inside a context band or a priced peak rule is not free either: at least that band\'s input price', () => {
+  const band = { dimension: 'context_length', min: 0, input_per_1m: '4', output_per_1m: '20', cache_write_per_1m: '0' };
+  const high = { ...band, min: 100000, input_per_1m: '4.5', label: 'higher' };
+  const tiered = parsePrice(item('gpt-z', { input_per_1m: '4', output_per_1m: '20' }, { cache_write_5m_per_1m: '0', pricing_rules: [band, high] })).price;
+  assert.equal(ratesFor(tiered, { prompt: 50_000 }).cacheWrite, 4);
+  assert.equal(ratesFor(tiered, { prompt: 1_000_000 }).cacheWrite, 4.5, 'the higher band\'s input, not 0 passed down from the first');
+  assert.equal(estimateCall(tiered, { cacheWriteTokens: 1_000_000 }).cost, 4.5);
+  // A peak rule with its own prices.
+  const peak = parsePrice(item('gpt-p', { input_per_1m: '2', output_per_1m: '8' }, { cache_write_5m_per_1m: '2.5', pricing_rules: [
+    { dimension: 'peak_time', start_time: '09:00', end_time: '12:00', timezone: 'UTC', input_per_1m: '3', output_per_1m: '12', cache_write_per_1m: 0 },
+  ] })).price;
+  assert.ok(peak.peaks[0].cacheWrite >= 3, `${peak.peaks[0].cacheWrite}`);
+  // A set price stays; a free model stays free.
+  const set = parsePrice(item('gpt-s', { input_per_1m: '4', output_per_1m: '20' }, { cache_write_5m_per_1m: '5', pricing_rules: [{ ...band, cache_write_per_1m: '6' }] })).price;
+  assert.equal(set.tiers[0].cacheWrite, 6);
+  const free = parsePrice(item('gift', { input_per_1m: '0', output_per_1m: '0' }, { free: true, pricing_rules: [{ ...band, input_per_1m: '0', output_per_1m: '0' }] })).price;
+  assert.equal(free.tiers[0].cacheWrite, 0);
+});
