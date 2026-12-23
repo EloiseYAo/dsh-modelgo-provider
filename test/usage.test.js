@@ -539,3 +539,26 @@ test('one call as the session tab reads it carries its official cost only when i
   assert.equal('official' in callOf(r, undefined, undefined), false);
   assert.equal('official' in callOf({ ...r, c: undefined }, undefined, 0.005), false, 'no estimate: nothing to compare');
 });
+
+test('only a call with a valid saved estimate is compared with official prices: priced now, it still counts in the cost, not in the saving', () => {
+  const now = Date.now();
+  const rows = [
+    row(now - 3000, 'gpt-5', { s: 'a', c: 0.002 }),
+    // Ended before the first price read: no saved estimate, priced now.
+    row(now - 2000, 'gpt-5', { s: 'a', c: undefined }),
+    // A peak estimate made the 0.6.0 way: not a valid saved one either.
+    row(now - 1000, 'gpt-5', { s: 'a', c: 0.004, peak: '09:00–12:00' }),
+  ];
+  const price = () => ({ cost: 0.003, base: 0.003, saved: 0 });
+  const official = () => 0.01;
+  const s = summarize(rows, { now, range: 'all', price, official });
+  assert.ok(Math.abs(s.total.cost - 0.008) < 1e-12, 'the cost still has every call');
+  assert.deepEqual([s.vsOfficial.calls, s.vsOfficial.uncounted], [1, 2]);
+  assert.ok(Math.abs(s.vsOfficial.saved - 0.008) < 1e-12);
+  assert.deepEqual(s.bySession[0].vsOfficial, s.vsOfficial, 'the session the same');
+  // One by one, the same rule.
+  assert.equal(callOf(rows[0], price(rows[0]), 0.01).official, 0.01);
+  assert.equal('official' in callOf(rows[1], price(rows[1]), 0.01), false);
+  assert.equal('official' in callOf(rows[2], price(rows[2]), 0.01), false);
+  assert.equal(callOf(rows[1], price(rows[1]), 0.01).cost, 0.003, 'priced now for the cost');
+});
