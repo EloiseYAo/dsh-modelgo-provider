@@ -13,7 +13,7 @@ import { compare, parse } from '../lib/semver.js';
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 const T0 = Date.parse('2026-12-23T10:00:00Z');
-const v = (version, more = {}) => ({ version, prerelease: /-/.test(version), bundle: true, ...more });
+const v = (version, more = {}) => ({ version, publishedAt: '2026-12-01T00:00:00Z', prerelease: /-/.test(version), bundle: true, ...more });
 const listed = (versions, more = {}) => ({ status: 'listed', installed: '0.9.0', registry: 'https://registry.example/', attempts: [], versions, ...more });
 const idleAgents = { list: () => [{ status: 'idle' }] };
 const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };

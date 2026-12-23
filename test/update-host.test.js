@@ -19,7 +19,7 @@ const record = () => path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'upd
 const fresh = () => fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
 const manager = (calls = []) => ({
   calls,
-  listVersions: async (name) => { calls.push(['list', name]); return { status: 'listed', installed, registry: 'https://registry.example/', attempts: [], omitted: 0, versions: [{ version: '99.0.0', bundle: true, prerelease: false, distTags: ['latest'] }] }; },
+  listVersions: async (name) => { calls.push(['list', name]); return { status: 'listed', installed, registry: 'https://registry.example/', attempts: [], omitted: 0, versions: [{ version: '99.0.0', publishedAt: '2025-01-01T00:00:00Z', bundle: true, prerelease: false, distTags: ['latest'] }] }; },
   updateBundle: async (...args) => { calls.push(['update', ...args]); return { step: 'install', result: { application: 'restart-required' } }; },
 });
 const idle = { list: () => [{ status: 'idle' }] };
@@ -138,11 +138,11 @@ test('3. each profile keeps its own update record', async () => {
 
 test('10. the page\'s confirmation is checked against a fresh answer from the host', async () => {
   fresh();
-  let versions = [{ version: '99.0.0', bundle: true, prerelease: false }];
+  let versions = [{ version: '99.0.0', publishedAt: '2025-01-01T00:00:00Z', bundle: true, prerelease: false }];
   const pm = { ...manager(), listVersions: async () => ({ status: 'listed', installed, registry: 'https://registry.example/', attempts: [], versions }) };
   const plugin = startPlugin({ extra: { pluginManager: pm, agents: idle, hmr: hmr() } });
   await plugin.call('updates');
-  versions = [{ version: '99.0.1', bundle: true, prerelease: false }];
+  versions = [{ version: '99.0.1', publishedAt: '2025-01-01T00:00:00Z', bundle: true, prerelease: false }];
   assert.equal((await plugin.call('updateBegin', { to: '99.0.0' })).error.code, 'modelgo/STALE');
   const ok = await plugin.call('updateBegin', { to: '99.0.1' });
   assert.deepEqual({ ...ok.value, id: undefined }, { id: undefined, to: '99.0.1', registry: 'https://registry.example/' });
@@ -191,7 +191,7 @@ const until = async (done, rounds = 400) => { for (let i = 0; i < rounds && !don
 
 test('M1. the page\'s update is refused when the host cannot be asked now, instead of handing over the old offer', async () => {
   fresh();
-  let answer = { status: 'listed', installed, registry: 'https://registry.example/', attempts: [], versions: [{ version: '99.0.0', bundle: true, prerelease: false }] };
+  let answer = { status: 'listed', installed, registry: 'https://registry.example/', attempts: [], versions: [{ version: '99.0.0', publishedAt: '2025-01-01T00:00:00Z', bundle: true, prerelease: false }] };
   const pm = { ...manager(), listVersions: async () => answer };
   const plugin = startPlugin({ extra: { pluginManager: pm, agents: idle, hmr: hmr() } });
   assert.equal((await plugin.call('updates')).value.latest, '99.0.0');
@@ -211,7 +211,7 @@ test('M3. live reload: DSH stops the running copy (its disposers run) before it 
   t.after(() => { globalThis.setTimeout = mockedSetTimeout; });
   /** Until `done()`, by real time (the mocked clock does not move by itself). */
   const settle = async (done, ms = 10_000) => { const end = performance.now() + ms; while (!done() && performance.now() < end) await new Promise((r) => setImmediate(r)); };
-  const offered = { status: 'listed', installed, registry: 'https://registry.example/', attempts: [], versions: [{ version: '99.0.0', bundle: true, prerelease: false }] };
+  const offered = { status: 'listed', installed, registry: 'https://registry.example/', attempts: [], versions: [{ version: '99.0.0', publishedAt: '2025-01-01T00:00:00Z', bundle: true, prerelease: false }] };
   let plugin;
   let handed = 0;
   const pm = {

@@ -44,7 +44,7 @@ const conversationHost = (definitions, viewDefs, events, fold) => {
   return service;
 };
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -55,7 +55,9 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   };
   const docListeners = {};
   const document = {
-    documentElement: { lang }, baseURI: 'http://dsh.local/', head: { appendChild() {} }, getElementById: () => null, createElement: () => ({}),
+    documentElement: { lang }, baseURI: 'http://dsh.local/', head: { appendChild() {} }, getElementById: () => null, createElement: () => (dom ? dom.make() : {}),
+    // A page body, only when a test gives one ({ body, make }).
+    ...(dom ? { body: dom.body } : {}),
     visibilityState: visibility,
     addEventListener: (name, listener) => { (docListeners[name] ??= new Set()).add(listener); },
     removeEventListener: (name, listener) => { docListeners[name]?.delete(listener); },
@@ -66,6 +68,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     document, navigator: { language: lang, clipboard: { writeText: async () => {} } }, URL, console,
     // Timers run only when a test brings its own (to watch them); otherwise nothing is scheduled.
     setTimeout: timers?.setTimeout ?? (() => 0), clearTimeout: timers?.clearTimeout ?? (() => {}),
+    AbortController,
     ...(reducedMotion ? { matchMedia: () => reducedMotion } : {}),
     // Only when a test gives one: browsers in private mode may have none.
     ...(localStorage ? { localStorage } : {}),
@@ -97,7 +100,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
       ...(pluginManager ? { pluginManager } : {}),
       $on: (name, listener) => { (remoteListeners[name] ??= new Set()).add(listener); return () => remoteListeners[name].delete(listener); },
     },
-    connection: { rpc: { call: async (_channel, method, payload) => { calls.push({ method, payload: structuredClone(payload) }); return answer(method.replace('modelgo.', ''), payload); } } },
+    connection: { rpc: { call: async (_channel, method, payload, signal) => { calls.push({ method, payload: structuredClone(payload) }); return answer(method.replace('modelgo.', ''), payload, signal); } } },
     uiConversation: conversationHost(definitions, viewDefs, events, fold),
     layout: { selectPanel: (id) => nav.push(['selectPanel', id]) },
     uiWorkspace: { startSession: (...args) => nav.push(['startSession', ...args]) },
