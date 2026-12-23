@@ -174,6 +174,7 @@ export function apply(ctx, config) {
     cacheDir: dataDir,
     headers: () => publicHeaders(),
     onError: (siteId, error) => reportError(`${siteId} prices`, error),
+    onUpdate: (siteId) => onPrices(siteId).catch((error) => ctx.logger.warn(error)),
   });
   /** The price table for a site as held now (never waits), or undefined when estimates are off or not read yet. */
   const pricingConfig = () => ({ enabled: current().pricing?.enabled !== false, catalogURL: current().pricing?.catalogURL || undefined });
@@ -261,14 +262,35 @@ export function apply(ctx, config) {
   // The models already seen on the Models tab, one list per site, beside the price cache (lib/new-models.js).
   const seenModels = new SeenModels(path.join(dataDir, `seen-models-${sites()[0].id}.json`));
   // The picker's "New" and discount labels: the Models tab's own rules, on hosts that show them.
-  const badges = async (provider, resolved) => {
-    if (!badgesSupported(dshVersion())) return undefined;
-    const table = resolved.prices;
+  const badgeMap = async (ids, table) => {
     if (!table) return undefined;
-    // A list this version cannot read announces nothing: no "New" labels then.
+    // A seen list this version cannot read announces nothing, here as on the Models tab: no "New" labels then.
     let seen;
-    try { seen = await seenModels.read(); } catch { seen = new Set(Object.keys(table.fresh ?? {})); }
-    return badgesFor({ ids: resolved.items.map(({ model }) => model.id), table, list: officialPrices(), seen, now: Date.now() });
+    let announce = true;
+    try { seen = await seenModels.read(); } catch { announce = false; }
+    return badgesFor({ ids, table, list: officialPrices(), seen, now: Date.now(), announce });
+  };
+  const labelsOf = (map) => JSON.stringify(map ? [...map] : null);
+  // What the picker was last given, per site: its models, whether prices were in, and its labels.
+  const pickerShown = new Map();
+  const badges = async (provider, resolved) => {
+    const ids = resolved.items.map(({ model }) => model.id);
+    const map = badgesSupported(dshVersion()) ? await badgeMap(ids, resolved.prices) : undefined;
+    pickerShown.set(provider, { ids, priced: Boolean(resolved.prices), labels: labelsOf(map) });
+    return map;
+  };
+  // Prices read after the picker was listed (a cold start), or labels that would now differ: the host
+  // is told to list again. Once per change: listing again records the same, so nothing loops.
+  const onPrices = async (siteId) => {
+    const last = pickerShown.get(siteId);
+    const site = sites().find((s) => s.id === siteId);
+    if (!last || !site) return;
+    const table = pricesFor(site);
+    const labels = badgesSupported(dshVersion()) ? labelsOf(await badgeMap(last.ids, table)) : last.labels;
+    if ((table && !last.priced) || labels !== last.labels) {
+      pickerShown.set(siteId, { ...last, priced: Boolean(table), labels });
+      try { ctx.emit('llm/models-updated', siteId); } catch (error) { ctx.logger.warn(error); }
+    }
   };
 
   // ModelGo calls in flight: an automatic update waits until there are none (lib/updates.js).

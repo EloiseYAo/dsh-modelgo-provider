@@ -767,3 +767,39 @@ test('public reads carry no profile name the user chose; a configured model the 
     await page;
   } finally { globalThis.fetch = real; delete globalThis.mockDshProfile; }
 });
+
+test('prices arriving after the model list tell the host to list again, once; a list of seen models that cannot be read gives the picker no "New", as on the Models tab', async () => {
+  const id = 'claude-opus-5.5';
+  const real = globalThis.fetch;
+  let open;
+  let gate = new Promise((done) => { open = done; });
+  const item = { model_id: id, is_new: true, pricing: { input_per_1m: 4, output_per_1m: 20 }, promotion: { original_input_per_1m: 5, original_output_per_1m: 25 } };
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('/v1/models')) return Response.json({ data: [{ id, public_protocols: ['anthropic_messages'] }] });
+    if (u.includes('/catalog/models')) { await gate; return Response.json({ data: { items: [item] } }); }
+    throw new TypeError('offline');
+  };
+  fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
+  try {
+    const plugin = startPlugin({ key: MOCK_KEY });
+    const label = async () => (await plugin.adapter.listModels('modelgo')).find((m) => m.id === id)?.badge?.text.zh;
+    assert.equal(await label(), undefined, 'listed at once, without waiting for prices');
+    plugin.emitted.length = 0;
+    open();
+    await plugin.call('pricing');
+    await new Promise((done) => setImmediate(done));
+    assert.equal(plugin.emitted.filter(([name]) => name === 'llm/models-updated').length, 1, 'told once the prices are in');
+    assert.equal(await label(), '新 · 8 折');
+    // Read again with nothing new: not told again (no loop).
+    plugin.emitted.length = 0;
+    await plugin.call('pricing', { refresh: true });
+    await new Promise((done) => setImmediate(done));
+    assert.equal(plugin.emitted.filter(([name]) => name === 'llm/models-updated').length, 0);
+    // The seen list broken: neither the Models tab nor the picker says "New"; the discount stays.
+    fs.writeFileSync(path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'seen-models-modelgo.json'), 'bad JSON');
+    assert.deepEqual((await plugin.call('newModels')).value.recent, []);
+    assert.equal(await label(), '8 折');
+    plugin.dispose();
+  } finally { globalThis.fetch = real; }
+});
