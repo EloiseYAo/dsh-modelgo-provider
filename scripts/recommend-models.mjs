@@ -4,15 +4,16 @@
  * and rankings, and what is out of date in data/recommendations.json.
  *
  *   node scripts/recommend-models.mjs           print both
- *   node scripts/recommend-models.mjs --check   only what is out of date; run weekly by
+ *   node scripts/recommend-models.mjs --check   only what is out of date, the picks worked out
+ *                                               again by the same rules; run weekly by
  *                                               .github/workflows/recommendations.yml
  *
  * Options: --catalog <file|url>, --code <file|url> and --chat <file|url> read
  * saved copies instead (the two rankings); --json <file> saves the candidates;
- * --top <n> prints more of each (5).
+ * --top <n> prints more of each ranking (5).
  *
- * It never writes the list: a person picks, writes the reasons from the
- * catalog's descriptions, and sets `checked` and `prices`. Scores come from
+ * It never writes the list: a person takes over the picks, writes the reasons
+ * (what the rule says, or the catalog's descriptions), and sets `checked` and `prices`. Scores come from
  * the rankings and are for picking only; they stay out of the list and the plugin.
  *
  * Exit status: 0 nothing out of date; 1 something is; 2 a source could not be
@@ -60,25 +61,25 @@ async function read(where) {
 let catalog;
 let rankings;
 try {
-  const [items, code, chat] = await Promise.all([read(opts.catalog), ...(opts.check ? [] : [read(opts.code), read(opts.chat)])]);
-  if (!items.length) throw new Error('the catalog is empty');
+  const [items, code, chat] = await Promise.all([read(opts.catalog), read(opts.code), read(opts.chat)]);
+  for (const [what, list] of Object.entries({ catalog: items, 'code ranking': code, 'chat ranking': chat })) if (!list.length) throw new Error(`the ${what} is empty`);
   catalog = items;
   rankings = { code, chat };
 } catch (error) { console.error(error.message); process.exit(2); }
 
 if (!opts.check) {
   const found = candidates(catalog, rankings);
-  for (const [scene, rows] of Object.entries(found)) {
-    console.log(`${scene}${scene === 'chat' ? ' (by the chat ranking; the shipped picks follow the descriptions)' : ''}`);
-    for (const row of rows.slice(0, Number(opts.top))) {
-      console.log(`  ${row.id.padEnd(28)} ${row.blended === undefined ? `score ${row.score} (${row.variant || 'default'}), $${row.cost} per task` : `blended $${row.blended}, context ${row.context}`}`);
-    }
+  for (const [scene, { cost, picks, models }] of Object.entries(found)) {
+    const line = (m) => `${m.id.padEnd(24)} score ${m.score}${m.variant ? ` (${m.variant})` : ''}, ${Number.isFinite(m.cost) ? `$${+m.cost.toFixed(4)}` : 'no cost'} ${cost === 'price' ? 'blended per 1M' : 'per task'}`;
+    console.log(scene);
+    for (const [position, m] of Object.entries(picks)) console.log(`  ${position.padEnd(9)} ${line(m)}`);
+    for (const [i, m] of models.slice(0, Number(opts.top)).entries()) console.log(`    ${String(i + 1).padStart(2)}. ${line(m)}`);
   }
   if (opts.json) fs.writeFileSync(opts.json, `${JSON.stringify(found, null, 2)}\n`);
   console.log('');
 }
 const list = JSON.parse(fs.readFileSync(new URL('../data/recommendations.json', import.meta.url), 'utf8'));
-const { problems, notices } = staleness(list, catalog, Date.now());
+const { problems, notices } = staleness(list, catalog, Date.now(), rankings);
 if (notices.length) console.log(`worth knowing:\n${notices.map((line) => `  ${line}`).join('\n')}\n`);
 console.log(problems.length ? `out of date in data/recommendations.json:\n${problems.map((line) => `  ${line}`).join('\n')}` : `data/recommendations.json (checked ${list.checked}): nothing out of date`);
 process.exit(problems.length ? 1 : 0);

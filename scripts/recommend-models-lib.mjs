@@ -4,10 +4,21 @@
  */
 import { isChatModel } from '../lib/catalog.js';
 import { parseCatalog, parsePrice } from '../lib/pricing.js';
-import { NEEDS, REFRESH_DAYS, ageInDays, recommendationProblems, refusal } from '../lib/recommend.js';
+import { NEEDS, POSITIONS, REFRESH_DAYS, ageInDays, recommendationProblems, refusal } from '../lib/recommend.js';
 
-/** A score this far below the best is still good enough to be picked for its cost. */
-export const SCORE_SHARE = 0.75;
+/** Balanced: at least this share of the top score, for at most this share of the top model's cost. */
+export const NEAR_TOP = 0.8;
+export const CHEAPER = 2 / 3;
+/** On a budget: at least this share of the top score. */
+export const GOOD_ENOUGH = 0.7;
+/** Low cost: a blended price of at most this, in USD per million tokens. */
+export const LOW_PRICE = 0.5;
+/** Everyday questions: only answers finished within this, as the ranking timed them. */
+export const PROMPT_MS = 30_000;
+/** Never recommended, whatever a later catalog or ranking says of them. */
+export const NEVER = Object.freeze(['deepseek-v4.1-flash', 'deepseek-v4-flash', 'gemini-helium']);
+/** A description that speaks of what the model makes of a picture, not only that it takes one. */
+const SEES = /截图|屏幕内容|视觉(?:方面|理解)|图像(?:和视频)?理解|多模态任务|\bvision\b|\bscreenshots|\bmultimodal tasks|\bimage understanding/i;
 /** Text models in the catalog that are not for conversations. */
 const NOT_CHAT = /^jev-/;
 const RETIRING = /下线|停止服务|\bretir(?:e|es|ed|ing)\b|\bdeprecat|\bdiscontinu|\bsunset/i;
@@ -18,47 +29,74 @@ export const blended = (item) => { const { input, output } = priceOf(item); retu
 /** A catalog item as the plugin would resolve it, taking the gateway to publish what the catalog says. */
 const modelOf = (item) => ({ id: item.model_id, input: item.input_modalities ?? ['text'], contextWindow: item.context_length });
 
-const has = (list, value) => Array.isArray(list) && list.includes(value);
 export const isRetiring = (item) => RETIRING.test(`${item.description ?? ''} ${item.description_en ?? ''}`);
 /** What the plugin would offer for a conversation; an item that does not say what it puts out is left out, not guessed at. */
 const isChat = (item) => item.output_modalities?.length > 0 && isChatModel({ id: item.model_id, output: item.output_modalities, protocols: item.protocols });
 /** Public conversation models billed per token with a price, not announced to retire. */
-export const chatModels = (items) => items.filter((item) => isChat(item) && priceOf(item)?.input > 0 && !NOT_CHAT.test(item.model_id) && !isRetiring(item));
+export const chatModels = (items) => items.filter((item) => isChat(item) && priceOf(item)?.input > 0 && !NOT_CHAT.test(item.model_id) && !NEVER.includes(item.model_id) && !isRetiring(item));
 
-/** The best row of each model in a ranking: a model is ranked once per reasoning level. */
-function bestRows(rows) {
+const meets = (item, needs = []) => needs.every((need) => NEEDS[need]({ model: modelOf(item), price: priceOf(item) }));
+
+/**
+ * What each use goes by. `ranking`: whose scores; `cost`: what a task cost in the
+ * ranking, or the blended price where questions are short or price is the point;
+ * `rows` and `items`: which of them count. The site ranks neither long documents
+ * nor images, so those two go by the chat ranking among models that fit the use.
+ */
+export const USES = Object.freeze({
+  code: { ranking: 'code', cost: 'task', items: (item) => item.coding_tools?.length > 0 },
+  chat: { ranking: 'chat', cost: 'price', rows: (row) => row.end_to_end_latency_ms > 0 && row.end_to_end_latency_ms <= PROMPT_MS },
+  long: { ranking: 'chat', cost: 'task', items: (item) => meets(item, ['context_1m', 'flat_context']) },
+  bulk: { ranking: 'chat', cost: 'price', items: (item) => blended(item) <= LOW_PRICE },
+  vision: { ranking: 'chat', cost: 'task', items: (item) => meets(item, ['image']) && SEES.test(`${item.description ?? ''} ${item.description_en ?? ''}`) },
+});
+
+/** Models with their best row of a ranking (one per reasoning level; the cheaper of two equal ones), best score first. */
+export function scored(items, rows, { cost = 'task', rows: counts = () => true } = {}) {
   const best = new Map();
   for (const row of rows) {
-    if (!row?.modelgo_id || !Number.isFinite(row.primary_score)) continue;
+    if (!row?.modelgo_id || !Number.isFinite(row.primary_score) || !counts(row)) continue;
     const kept = best.get(row.modelgo_id);
-    if (!kept || row.primary_score > kept.primary_score) best.set(row.modelgo_id, row);
+    if (!kept || row.primary_score > kept.primary_score || (row.primary_score === kept.primary_score && (row.cost_value ?? Infinity) < (kept.cost_value ?? Infinity))) best.set(row.modelgo_id, row);
   }
-  return best;
-}
-
-/** Good enough, then cheapest per task; a model its own vendor beats on both is dropped. */
-export function pickByCost(items, rows, { share = SCORE_SHARE } = {}) {
-  const best = bestRows(rows);
-  const top = Math.max(...[...best.values()].map((row) => row.primary_score));
-  const scored = items.filter((item) => best.has(item.model_id)).map((item) => {
+  return items.filter((item) => best.has(item.model_id)).map((item) => {
     const row = best.get(item.model_id);
-    return { id: item.model_id, vendor: item.vendor, score: row.primary_score, cost: row.cost_value, variant: row.model_variant };
-  }).filter((m) => m.score >= top * share && Number.isFinite(m.cost));
-  return scored.filter((m) => !scored.some((o) => o !== m && o.vendor === m.vendor && o.score > m.score && o.cost < m.cost)).sort((a, b) => a.cost - b.cost);
+    return { id: item.model_id, vendor: item.vendor, score: row.primary_score, cost: cost === 'price' ? blended(item) : row.cost_value ?? Infinity, variant: row.model_variant || undefined };
+  }).sort((a, b) => b.score - a.score || a.cost - b.cost || a.id.localeCompare(b.id));
 }
 
-/** Candidates for each use, first ones first. Everyday questions have no figure to go by: a person picks. */
-export function candidates(items, { code, chat }) {
-  const usable = chatModels(items);
-  const byPrice = [...usable].sort((a, b) => blended(a) - blended(b)).map((item) => ({ id: item.model_id, blended: +blended(item).toFixed(4), context: item.context_length }));
-  const flatLong = new Set(usable.filter((item) => ['context_1m', 'flat_context'].every((need) => NEEDS[need]({ model: modelOf(item), price: priceOf(item) }))).map((item) => item.model_id));
-  return {
-    code: pickByCost(usable.filter((item) => item.coding_tools?.length), code),
-    chat: pickByCost(usable, chat),
-    long: byPrice.filter((m) => flatLong.has(m.id)),
-    bulk: byPrice,
-    vision: pickByCost(usable.filter((item) => has(item.input_modalities, 'image')), chat),
+/**
+ * One model per position ({@link POSITIONS}), from {@link scored} models:
+ *   best      the top score, whatever it costs;
+ *   budget    of those at 70% of it or more, the most points per dollar;
+ *   balanced  of those at 80% of it or more, the top score.
+ * The last two cost at least a third less than the best; the balanced one also
+ * scores above the budget one. Each comes from a vendor not taken yet, unless no
+ * other qualifies. A position nothing qualifies for stays empty.
+ */
+export function pickPositions(models) {
+  const [best] = models;
+  if (!best) return {};
+  const taken = [best];
+  const from = (list) => {
+    const free = list.filter((m) => !taken.some((o) => o.id === m.id));
+    const pick = free.find((m) => !taken.some((o) => o.vendor === m.vendor)) ?? free[0];
+    if (pick) taken.push(pick);
+    return pick;
   };
+  const cheaper = models.filter((m) => Number.isFinite(m.cost) && m.cost <= best.cost * CHEAPER);
+  const budget = from(cheaper.filter((m) => m.score >= best.score * GOOD_ENOUGH).sort((a, b) => b.score / b.cost - a.score / a.cost));
+  const balanced = from(cheaper.filter((m) => m.score >= best.score * NEAR_TOP && !(m.score <= budget?.score)));
+  return { best, ...(balanced ? { balanced } : {}), ...(budget ? { budget } : {}) };
+}
+
+/** For each use, its models by score and the one for each position. `rankings`: the rows of `code` and `chat`. */
+export function candidates(items, rankings) {
+  const usable = chatModels(items);
+  return Object.fromEntries(Object.entries(USES).map(([id, use]) => {
+    const models = scored(use.items ? usable.filter(use.items) : usable, rankings[use.ranking], use);
+    return [id, { cost: use.cost, picks: pickPositions(models), models }];
+  }));
 }
 
 const WHY = {
@@ -69,9 +107,10 @@ const WHY = {
 /**
  * What a person has to look at in the shipped list, as `<where>: <why>`.
  * `problems` are what the plugin already leaves out, or a claim that no longer
- * holds; `notices` are worth knowing and change nothing yet.
+ * holds; `notices` are worth knowing and change nothing yet. With `rankings`
+ * (as {@link candidates}) every position is worked out again by the same rules.
  */
-export function staleness(list, items, now) {
+export function staleness(list, items, now, rankings) {
   const broken = recommendationProblems(list);
   if (broken.length) return { problems: broken, notices: [] };
   const problems = [];
@@ -89,6 +128,7 @@ export function staleness(list, items, now) {
     if (why === 'dearer') problems.push(`${id}: the price rose from ${then.input} / ${then.output} to ${price.input} / ${price.output}`);
     else if (why) problems.push(`${id}: ${WHY[why]}`);
     else if (price.input !== then.input || price.output !== then.output) notices.push(`${id}: the price is ${price.input} / ${price.output}, was ${then.input} / ${then.output}`);
+    if (NEVER.includes(id)) problems.push(`${id}: never to be recommended`);
     if (!item) continue;
     if (isRetiring(item)) problems.push(`${id}: its description says it retires`);
     // The catalog gives a price twice; the plugin bills by `pricing`.
@@ -106,9 +146,16 @@ export function staleness(list, items, now) {
       if (row.source.quote && !byId.get(row.id).description?.includes(row.source.quote)) problems.push(`${at}: the description no longer says “${row.source.quote}”`);
     }
   }
-  // These reasons state a rank by price, which any other model can change.
-  const bulk = list.scenes.find((scene) => scene.id === 'bulk')?.models.map((row) => row.id) ?? [];
-  const cheapest = [...chatModels(items)].sort((a, b) => blended(a) - blended(b)).slice(0, bulk.length).map((item) => item.model_id);
-  if (bulk.join() !== cheapest.join()) problems.push(`bulk: the lowest blended prices are now ${cheapest.join(', ')}`);
+  // The reasons state these ranks, which any other model, score or price can change.
+  if (rankings) {
+    const found = candidates(items, rankings);
+    for (const scene of list.scenes) {
+      if (!found[scene.id]) { problems.push(`${scene.id}: no rule for this use`); continue; }
+      for (const position of POSITIONS) {
+        const [then, pick] = [scene.models.find((row) => row.position === position)?.id, found[scene.id].picks[position]?.id];
+        if (then !== pick) problems.push(`${scene.id}.${position}: the rules now pick ${pick ?? 'none'}, not ${then ?? 'none'}`);
+      }
+    }
+  }
   return { problems, notices };
 }

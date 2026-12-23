@@ -2,33 +2,41 @@
   "checked": "2026-12-23",
   "currency": "USD",
   "prices": {
+    "claude-fable-5.2": {
+      "input": 8,
+      "output": 40
+    },
+    "gemini-4-neon": {
+      "input": 3,
+      "output": 15
+    },
     "gpt-6.2-sol": {
       "input": 1.64,
       "output": 8.2
-    },
-    "gpt-6.1-terra": {
-      "input": 0.88,
-      "output": 4.4
     },
     "gemini-4-hydrogen": {
       "input": 1.365,
       "output": 6.825
     },
-    "gpt-6-luna": {
-      "input": 0.082,
-      "output": 0.41
+    "minimax-m4": {
+      "input": 0.7313,
+      "output": 2.9254
     },
-    "deepseek-flash": {
-      "input": 0.0746,
-      "output": 0.2985
+    "mimo-v2-6-pro": {
+      "input": 0.309,
+      "output": 0.6179
+    },
+    "minimax-m3.1-flash": {
+      "input": 0.1403,
+      "output": 0.5612
     },
     "glm-5.3-flash": {
       "input": 0.0681,
       "output": 0.2382
     },
-    "qwen4-35b-a3b": {
-      "input": 0.0597,
-      "output": 0.3582
+    "gpt-6.1-terra": {
+      "input": 0.88,
+      "output": 4.4
     }
   },
   "scenes": [
@@ -36,47 +44,47 @@
       "id": "code",
       "models": [
         {
-          "id": "gpt-6.2-sol",
+          "id": "claude-fable-5.2",
+          "position": "best",
           "reason": {
-            "zh": "OpenAI 将它定位为日常工作的首选，从编程到驱动智能体都能胜任",
-            "en": "OpenAI positions it as its go-to model for everyday work, from coding to powering agents"
+            "zh": "官网编程排行得分最高，单个任务的花费也高，适合留给难题",
+            "en": "Top score in the site's coding ranking; a task costs a lot too, so keep it for the hard ones"
           },
           "source": {
             "fields": [
-              "description"
-            ],
-            "quote": "从编程到大规模驱动智能体均可胜任"
+              "ranking.code"
+            ]
           }
         },
         {
-          "id": "gpt-6.1-terra",
+          "id": "gemini-4-neon",
+          "position": "balanced",
           "reason": {
-            "zh": "中档模型，适用于日常智能体任务、编码和写作",
-            "en": "A mid-tier model for everyday agent tasks, coding and writing"
+            "zh": "编程排行得分在最高分的八成以上，单个任务的花费低得多",
+            "en": "Over 80% of the top coding score, at a much lower cost per task"
           },
           "source": {
             "fields": [
-              "description"
-            ],
-            "quote": "适用于日常智能体任务、编码和写作"
-          }
-        },
-        {
-          "id": "gemini-4-hydrogen",
-          "reason": {
-            "zh": "快速、高性价比，适用于日常编程和智能体工作流",
-            "en": "Fast and cost-efficient, for everyday coding and agentic workflows"
-          },
-          "source": {
-            "fields": [
-              "description"
-            ],
-            "quote": "适用于日常编程、智能体工作流和多模态任务"
+              "ranking.code"
+            ]
           },
           "facts": [
             "context",
             "flat"
           ]
+        },
+        {
+          "id": "gpt-6.2-sol",
+          "position": "budget",
+          "reason": {
+            "zh": "编程排行得分在最高分的七成以上，按单个任务的花费算最划算",
+            "en": "Over 70% of the top coding score, and the most score per dollar spent on a task"
+          },
+          "source": {
+            "fields": [
+              "ranking.code"
+            ]
+          }
         }
       ]
     },
@@ -84,29 +92,44 @@
       "id": "chat",
       "models": [
         {
-          "id": "gpt-6-luna",
+          "id": "claude-fable-5.2",
+          "position": "best",
           "reason": {
-            "zh": "快速、高性价比的档位，适用于大批量、对延迟敏感的对话",
-            "en": "A fast, cost-efficient tier for high-volume, latency-sensitive conversation"
+            "zh": "官网测得 30 秒内能答完的模型里，对话排行得分最高（推理强度 High）",
+            "en": "Top chat score among models the site timed at under 30 seconds an answer (at High reasoning effort)"
           },
           "source": {
             "fields": [
-              "description"
-            ],
-            "quote": "适用于大批量、对延迟敏感的对话"
+              "ranking.chat"
+            ]
           }
         },
         {
-          "id": "gpt-6.1-terra",
+          "id": "gpt-6.2-sol",
+          "position": "balanced",
           "reason": {
-            "zh": "中档模型，适用于日常任务和写作",
-            "en": "A mid-tier model for everyday tasks and writing"
+            "zh": "30 秒内能答完，得分在最高分的八成以上，单价低得多（推理强度 High）",
+            "en": "Answers in under 30 seconds, with over 80% of the top score at a much lower price (at High reasoning effort)"
           },
           "source": {
             "fields": [
-              "description"
-            ],
-            "quote": "适用于日常智能体任务、编码和写作"
+              "ranking.chat",
+              "pricing"
+            ]
+          }
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "position": "budget",
+          "reason": {
+            "zh": "30 秒内能答完，得分在最高分的七成以上，按单价算最划算（推理强度 High）",
+            "en": "Answers in under 30 seconds, with over 70% of the top score and the most score for its price (at High reasoning effort)"
+          },
+          "source": {
+            "fields": [
+              "ranking.chat",
+              "pricing"
+            ]
           }
         }
       ]
@@ -119,16 +142,16 @@
       ],
       "models": [
         {
-          "id": "deepseek-flash",
+          "id": "claude-fable-5.2",
+          "position": "best",
           "reason": {
-            "zh": "注重效率的推理与智能体模型",
-            "en": "An efficiency-focused reasoning and agent model"
+            "zh": "适合长文档的模型里，对话排行得分最高，单个任务的花费也高",
+            "en": "Top chat score among models that suit long documents; a task costs a lot too"
           },
           "source": {
             "fields": [
-              "description"
-            ],
-            "quote": "注重效率的推理与智能体模型"
+              "ranking.chat"
+            ]
           },
           "facts": [
             "context",
@@ -136,16 +159,16 @@
           ]
         },
         {
-          "id": "glm-5.3-flash",
+          "id": "gemini-4-neon",
+          "position": "balanced",
           "reason": {
-            "zh": "为高效编程和长程智能体任务设计",
-            "en": "Built for efficient coding and long-horizon agent tasks"
+            "zh": "得分在最高分的八成以上，单个任务的花费低得多",
+            "en": "Over 80% of the top score, at a much lower cost per task"
           },
           "source": {
             "fields": [
-              "description"
-            ],
-            "quote": "专为高效编程和长程智能体任务而设计"
+              "ranking.chat"
+            ]
           },
           "facts": [
             "context",
@@ -153,16 +176,16 @@
           ]
         },
         {
-          "id": "gemini-4-hydrogen",
+          "id": "minimax-m4",
+          "position": "budget",
           "reason": {
-            "zh": "快速、高性价比，适用于智能体工作流",
-            "en": "Fast and cost-efficient, for agentic workflows"
+            "zh": "得分在最高分的七成以上，按单个任务的花费算最划算",
+            "en": "Over 70% of the top score, and the most score per dollar spent on a task"
           },
           "source": {
             "fields": [
-              "description"
-            ],
-            "quote": "适用于日常编程、智能体工作流和多模态任务"
+              "ranking.chat"
+            ]
           },
           "facts": [
             "context",
@@ -175,44 +198,46 @@
       "id": "bulk",
       "models": [
         {
+          "id": "mimo-v2-6-pro",
+          "position": "best",
+          "reason": {
+            "zh": "低价模型里，官网对话排行得分最高",
+            "en": "Top chat score among the low-priced models"
+          },
+          "source": {
+            "fields": [
+              "ranking.chat",
+              "pricing"
+            ]
+          }
+        },
+        {
+          "id": "minimax-m3.1-flash",
+          "position": "balanced",
+          "reason": {
+            "zh": "得分在低价模型最高分的八成以上，单价低三分之一以上",
+            "en": "Over 80% of the top score among low-priced models, at a price at least a third lower"
+          },
+          "source": {
+            "fields": [
+              "ranking.chat",
+              "pricing"
+            ]
+          }
+        },
+        {
           "id": "glm-5.3-flash",
+          "position": "budget",
           "reason": {
-            "zh": "核对时，公开对话模型里折算单价最低（按 3 份输入、1 份输出折算）",
-            "en": "Lowest blended price among public chat models when checked (3 parts input to 1 part output)"
+            "zh": "得分在低价模型最高分的七成以上，按单价算最划算",
+            "en": "Over 70% of the top score among low-priced models, and the most score for its price"
           },
           "source": {
             "fields": [
+              "ranking.chat",
               "pricing"
             ]
           }
-        },
-        {
-          "id": "deepseek-flash",
-          "reason": {
-            "zh": "核对时，折算单价第二低",
-            "en": "Second-lowest blended price when checked"
-          },
-          "source": {
-            "fields": [
-              "pricing"
-            ]
-          }
-        },
-        {
-          "id": "qwen4-35b-a3b",
-          "reason": {
-            "zh": "核对时，折算单价第三低",
-            "en": "Third-lowest blended price when checked"
-          },
-          "source": {
-            "fields": [
-              "pricing"
-            ]
-          },
-          "facts": [
-            "context",
-            "flat"
-          ]
         }
       ]
     },
@@ -223,42 +248,48 @@
       ],
       "models": [
         {
-          "id": "gpt-6.2-sol",
+          "id": "claude-fable-5.2",
+          "position": "best",
           "reason": {
-            "zh": "支持文本和图像输入，OpenAI 将它定位为日常工作的首选",
-            "en": "Takes text and image input; OpenAI positions it as its go-to model for everyday work"
+            "zh": "官方说明称视觉能力较上一代有提升；说明里提到看图能力的模型中，对话排行得分最高",
+            "en": "Described as improved in vision over the previous version; top chat score among models described as good with images"
           },
           "source": {
             "fields": [
+              "ranking.chat",
               "description"
             ],
-            "quote": "支持文本和图像输入"
-          }
-        },
-        {
-          "id": "gpt-6.1-terra",
-          "reason": {
-            "zh": "尤其擅长理解截图和屏幕内容",
-            "en": "Especially strong at understanding screenshots and on-screen content"
-          },
-          "source": {
-            "fields": [
-              "description"
-            ],
-            "quote": "尤其擅长理解截图和屏幕内容"
+            "quote": "在编程、推理和视觉方面较 Fable 5.1 均有提升"
           }
         },
         {
           "id": "gemini-4-hydrogen",
+          "position": "balanced",
           "reason": {
-            "zh": "支持文本和图像输入，适用于日常编程和多模态任务",
-            "en": "Takes text and image input, for everyday coding and multimodal tasks"
+            "zh": "官方说明称适用于多模态任务，得分在最高分的八成以上，单个任务的花费低得多",
+            "en": "Described as built for multimodal tasks; over 80% of the top score, at a much lower cost per task"
           },
           "source": {
             "fields": [
+              "ranking.chat",
               "description"
             ],
             "quote": "适用于日常编程、智能体工作流和多模态任务"
+          }
+        },
+        {
+          "id": "gpt-6.1-terra",
+          "position": "budget",
+          "reason": {
+            "zh": "官方说明称尤其擅长理解截图和屏幕内容，按单个任务的花费算最划算",
+            "en": "Described as especially strong at understanding screenshots; the most score per dollar spent on a task"
+          },
+          "source": {
+            "fields": [
+              "ranking.chat",
+              "description"
+            ],
+            "quote": "尤其擅长理解截图和屏幕内容"
           }
         }
       ]

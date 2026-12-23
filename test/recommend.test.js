@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { CATALOG, MOCK_KEY, startMockGateway } from '../scripts/mock-gateway.mjs';
-import { candidates, pickByCost, staleness } from '../scripts/recommend-models-lib.mjs';
+import { NEVER, candidates, chatModels, pickPositions, scored, staleness } from '../scripts/recommend-models-lib.mjs';
 import { MAX_AGE_DAYS, factsOf, loadRecommendations, recommend, recommendationProblems } from '../lib/recommend.js';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-recommend-'));
@@ -19,10 +19,10 @@ const shipped = JSON.parse(fs.readFileSync(FILE, 'utf8'));
 const DAY = 86_400_000;
 const CHECKED = Date.parse('2026-12-23T00:00:00Z');
 
-const row = (id) => ({ id, reason: { zh: `${id} 的理由`, en: `why ${id}` }, source: { fields: ['description'] } });
+const row = (id, position) => ({ id, position, reason: { zh: `${id} 的理由`, en: `why ${id}` }, source: { fields: ['description'] } });
 const LIST = {
   checked: '2026-12-23', currency: 'USD', prices: { a: { input: 1, output: 4 }, b: { input: 2, output: 8 } },
-  scenes: [{ id: 'code', models: [row('a'), row('b')] }, { id: 'vision', needs: ['image'], models: [row('a'), row('b')] }, { id: 'long', needs: ['context_1m', 'flat_context'], models: [row('b')] }],
+  scenes: [{ id: 'code', models: [row('a', 'best'), row('b', 'budget')] }, { id: 'vision', needs: ['image'], models: [row('a', 'best'), row('b', 'budget')] }, { id: 'long', needs: ['context_1m', 'flat_context'], models: [row('b', 'balanced')] }],
 };
 /** Everything in order: two public, priced models of this key, both taking images. `change` breaks one thing. */
 const given = (change = () => {}) => {
@@ -42,7 +42,7 @@ test('with everything in order every scene is shown, with its reasons and the da
   const shown = recommend(given());
   assert.deepEqual(shownBy(), ALL);
   assert.equal(shown.checked, '2026-12-23');
-  assert.deepEqual(shown.scenes[0].models[0], { id: 'a', reason: { zh: 'a 的理由', en: 'why a' }, facts: [] });
+  assert.deepEqual(shown.scenes[0].models[0], { id: 'a', position: 'best', reason: { zh: 'a 的理由', en: 'why a' }, facts: [] });
 });
 
 test('a model withdrawn, hidden, not this key\'s, without a price or in another currency is left out everywhere', () => {
@@ -114,14 +114,18 @@ test('a scene with no model left is not shown, and with no scene left there is n
 });
 
 // ------------------------------------------------------------ the shipped list
-test('the shipped list is well formed: five scenes of two or three models, reasons in both languages with a source', () => {
+test('the shipped list is well formed: five scenes, a model for each position, reasons in both languages with a source', () => {
   assert.deepEqual(recommendationProblems(shipped), []);
   assert.ok(loadRecommendations(FILE));
   assert.deepEqual(shipped.scenes.map((s) => s.id), ['code', 'chat', 'long', 'bulk', 'vision']);
   assert.deepEqual(shipped.scenes.find((s) => s.id === 'vision').needs, ['image']);
-  for (const scene of shipped.scenes) assert.ok(scene.models.length >= 2 && scene.models.length <= 3, scene.id);
+  for (const scene of shipped.scenes) assert.deepEqual(scene.models.map((m) => m.position), ['best', 'balanced', 'budget'], scene.id);
+  assert.ok(shipped.scenes[0].models[0].id.startsWith('claude-'), 'coding: the top score is a Claude model');
+  assert.equal(new Set(shipped.scenes.map((s) => s.models.map((m) => m.id).sort().join())).size, shipped.scenes.length, 'no two uses give the same three');
+  assert.deepEqual(NEVER.filter((id) => Object.hasOwn(shipped.prices, id)), []);
+  assert.deepEqual(Object.keys(shipped.prices).sort(), [...new Set(shipped.scenes.flatMap((s) => s.models.map((m) => m.id)))].sort(), 'a price for each model, and no other');
   const text = JSON.stringify(shipped);
-  assert.doesNotMatch(text, /最强|最好|专属|\bbest\b|strongest|exclusive|Artificial Analysis/i);
+  assert.doesNotMatch(JSON.stringify(shipped.scenes.flatMap((s) => s.models.map((m) => m.reason))), /最强|最好|专属|\bbest\b|strongest|exclusive|Artificial Analysis/i);
   assert.doesNotMatch(text, /"score"/, 'scores stay in the script');
 });
 
@@ -143,6 +147,7 @@ test('a list that is wrong anywhere, or missing, is no list', () => {
   for (const change of [
     (l) => { l.checked = 'soon'; }, (l) => { delete l.prices.a; }, (l) => { l.scenes[0].needs = ['magic']; }, (l) => { l.scenes[0].models[0].reason.en = ''; },
     (l) => { delete l.scenes[0].models[0].source; }, (l) => { l.scenes[0].models[0].facts = ['magic']; }, (l) => { l.scenes[1].id = 'code'; }, (l) => { l.scenes = {}; },
+    (l) => { delete l.scenes[0].models[0].position; }, (l) => { l.scenes[0].models[0].position = 'cheap'; }, (l) => { l.scenes[0].models[1].position = 'best'; }, (l) => { l.scenes[0].models.reverse(); },
   ]) assert.notEqual(broken(change).length, 0, String(change));
   assert.equal(loadRecommendations(path.join(home, 'none.json')), undefined);
 });
@@ -165,11 +170,11 @@ const withPlugin = ({ days = 1, ...options }, run) => async () => {
 };
 const uses = (value) => Object.fromEntries((value.byUse?.scenes ?? []).map((s) => [s.id, s.models.map((m) => m.id)]));
 
-const VISION = ['gpt-6.2-sol', 'gpt-6.1-terra', 'gemini-4-hydrogen'];
+const VISION = ['claude-fable-5.2', 'gemini-4-hydrogen', 'gpt-6.1-terra'];
 const listingOf = (fields) => ({ listing: Object.fromEntries(everyId.map((id) => [id, { context_length: 1_000_000, ...fields }])) });
 const REST = {
-  code: ['gpt-6.2-sol', 'gpt-6.1-terra', 'gemini-4-hydrogen'], chat: ['gpt-6-luna', 'gpt-6.1-terra'],
-  long: ['deepseek-flash', 'glm-5.3-flash', 'gemini-4-hydrogen'], bulk: ['glm-5.3-flash', 'deepseek-flash', 'qwen4-35b-a3b'],
+  code: ['claude-fable-5.2', 'gemini-4-neon', 'gpt-6.2-sol'], chat: ['claude-fable-5.2', 'gpt-6.2-sol', 'gemini-4-hydrogen'],
+  long: ['claude-fable-5.2', 'gemini-4-neon', 'minimax-m4'], bulk: ['mimo-v2-6-pro', 'minimax-m3.1-flash', 'glm-5.3-flash'],
 };
 for (const [what, fields, expected] of [
   ['takes images', { input_modalities: ['text', 'image'] }, { ...REST, vision: VISION }],
@@ -196,19 +201,19 @@ test('images are told model by model', withPlugin({ listing: { ...listingOf({ in
 test('no context length from the gateway is 128K: no long documents, and no million said elsewhere', withPlugin(listingOf({ context_length: undefined }), async (plugin) => {
   const { value } = await plugin.call('pricing');
   assert.equal(uses(value).long, undefined);
-  const gemini = value.byUse.scenes.find((s) => s.id === 'code').models.find((m) => m.id === 'gemini-4-hydrogen');
-  const { contextWindow } = (await plugin.call('models')).value.models.find((m) => m.id === 'gemini-4-hydrogen');
+  const gemini = value.byUse.scenes.find((s) => s.id === 'code').models.find((m) => m.id === 'gemini-4-neon');
+  const { contextWindow } = (await plugin.call('models')).value.models.find((m) => m.id === 'gemini-4-neon');
   assert.ok(contextWindow < 1_000_000);
   assert.deepEqual(gemini.facts, [{ context: contextWindow }, { flat: true }]);
 }));
 
 test('a band the catalog adds later is said in every scene, and ends "no surcharge"', withPlugin({
   ...listingOf({}),
-  catalog: [...everyId.map((id) => priced(id, id === 'gemini-4-hydrogen' ? { pricing_rules: [{ dimension: 'context_length', min: 0, max: 99999, input_per_1m: '1.365', output_per_1m: '6.825' }, { dimension: 'context_length', min: 100000, input_per_1m: '2.73', output_per_1m: '10' }] } : {})), CATALOG[0]],
+  catalog: [...everyId.map((id) => priced(id, id === 'gemini-4-neon' ? { pricing_rules: [{ dimension: 'context_length', min: 0, max: 99999, input_per_1m: '3', output_per_1m: '15' }, { dimension: 'context_length', min: 100000, input_per_1m: '6', output_per_1m: '22' }] } : {})), CATALOG[0]],
 }, async (plugin) => {
   const { scenes } = (await plugin.call('pricing')).value.byUse;
-  assert.deepEqual(scenes.find((s) => s.id === 'code').models.find((m) => m.id === 'gemini-4-hydrogen').facts, [{ context: 1_000_000 }, { step: 100000 }]);
-  assert.ok(!scenes.find((s) => s.id === 'long').models.some((m) => m.id === 'gemini-4-hydrogen'));
+  assert.deepEqual(scenes.find((s) => s.id === 'code').models.find((m) => m.id === 'gemini-4-neon').facts, [{ context: 1_000_000 }, { step: 100000 }]);
+  assert.ok(!scenes.find((s) => s.id === 'long').models.some((m) => m.id === 'gemini-4-neon'));
 }));
 
 test('a model the catalog keeps hidden is in no scene', withPlugin({
@@ -228,10 +233,10 @@ test('without a key, or with prices off, there are no scenes', withPlugin({}, as
   assert.equal((await off.call('pricing')).value.byUse, undefined);
 }));
 
-test('a choice already stored is left exactly as it was by the new list', withPlugin({ site: { picker: { showNew: false, shown: ['gpt-5', 'qwen4-35b-a3b'] } } }, async (plugin) => {
+test('a choice already stored is left exactly as it was by the new list', withPlugin({ site: { picker: { showNew: false, shown: ['gpt-5', 'glm-5.3-flash'] } } }, async (plugin) => {
   await plugin.call('pricing');
   const { value } = await plugin.call('models');
-  assert.deepEqual(value.models.filter((m) => m.shown).map((m) => m.id).sort(), ['gpt-5', 'qwen4-35b-a3b']);
+  assert.deepEqual(value.models.filter((m) => m.shown).map((m) => m.id).sort(), ['glm-5.3-flash', 'gpt-5']);
   assert.deepEqual(plugin.writes, []);
 }));
 
@@ -307,15 +312,60 @@ test('a self-check that finds a model of a fixed list no longer served: it is no
 
 // ------------------------------------------------------------------ the script
 const item = (id, input, output, more = {}) => ({ model_id: id, vendor: 'V', input_price: String(input), output_price: String(output), output_modalities: ['text'], input_modalities: ['text'], context_length: 1_000_000, coding_tools: ['codex'], pricing: { mode: 'token', currency: 'USD', input_per_1m: String(input), output_per_1m: String(output), cache_read_per_1m: '0' }, pricing_rules: [], description: '', ...more });
-const ranked = (id, score, cost) => ({ modelgo_id: id, primary_score: score, cost_value: cost, model_variant: '' });
+const ranked = (id, score, cost, more = {}) => ({ modelgo_id: id, primary_score: score, cost_value: cost, model_variant: '', end_to_end_latency_ms: 9000, ...more });
 
-test('candidates: good enough, then cheapest per task, without one its vendor beats on both', () => {
-  const items = [item('top', 9, 9), item('good', 3, 3), item('worse', 3, 3), item('other', 3, 3, { vendor: 'W' }), item('weak', 1, 1)];
-  const rows = [ranked('top', 100, 20), ranked('top', 90, 1), ranked('good', 80, 2), ranked('worse', 76, 3), ranked('other', 75, 1), ranked('weak', 74, 0.1)];
-  assert.deepEqual(pickByCost(items, rows).map((m) => m.id), ['other', 'good', 'top']);
-  const found = candidates([item('x', 1, 1, { pricing_rules: [{ dimension: 'context_length', min: 1000, input_per_1m: '2', output_per_1m: '2' }] }), item('y', 2, 2, { input_modalities: ['image'], coding_tools: [] }), item('z', 0.1, 0.1, { description: '将于 12-31 下线' })], { code: [ranked('x', 9, 1), ranked('y', 9, 1)], chat: [ranked('x', 9, 1), ranked('y', 9, 1)] });
-  const names = Object.fromEntries(Object.entries(found).map(([scene, list]) => [scene, list.map((m) => m.id)]));
-  assert.deepEqual(names, { code: ['x'], chat: ['x', 'y'], long: ['y'], bulk: ['x', 'y'], vision: ['y'] });
+const m = (id, vendor, score, cost) => ({ id, vendor, score, cost });
+const picked = (...models) => Object.fromEntries(Object.entries(pickPositions(models)).map(([position, { id }]) => [position, id]));
+
+test('positions: the top score whatever it costs, a good one for much less, and the most score per dollar', () => {
+  assert.deepEqual(picked(m('top', 'A', 100, 30), m('near', 'B', 90, 9), m('close', 'C', 85, 5), m('value', 'D', 72, 1), m('weak', 'E', 69, 0.1)), { best: 'top', balanced: 'near', budget: 'value' });
+  assert.deepEqual(picked(), {});
+});
+
+test('positions: one a vendor, unless no other qualifies', () => {
+  assert.deepEqual(picked(m('top', 'A', 100, 30), m('a2', 'A', 95, 9), m('b1', 'B', 90, 9), m('b2', 'B', 75, 1), m('c', 'C', 82, 8)), { best: 'top', balanced: 'c', budget: 'b2' });
+  assert.deepEqual(picked(m('top', 'A', 100, 30), m('a2', 'A', 95, 9), m('a3', 'A', 75, 1)), { best: 'top', balanced: 'a2', budget: 'a3' });
+});
+
+test('positions: what nothing qualifies for stays empty', () => {
+  assert.deepEqual(picked(m('top', 'A', 100, 30), m('dear', 'B', 90, 20.1), m('weak', 'C', 69, 1)), { best: 'top' }, 'not a third cheaper; under 70%');
+  assert.deepEqual(picked(m('top', 'A', 100, 30), m('b', 'B', 79, 20)), { best: 'top', budget: 'b' }, 'under 80%: not balanced');
+  assert.deepEqual(picked(m('top', 'A', 100, 30), m('b', 'B', 85, 1), m('c', 'C', 82, 9)), { best: 'top', budget: 'b' }, 'dearer than the budget one and no better');
+  assert.deepEqual(picked(m('top', 'A', 100, 30), m('b', 'B', 90, Infinity)), { best: 'top' }, 'no cost known');
+});
+
+test('scores: the best row of each model, the cheaper of two equal ones, and only the rows that count', () => {
+  const items = [item('a', 1, 1), item('b', 3, 3), item('c', 1, 1)];
+  const rows = [ranked('a', 80, 9), ranked('a', 80, 5, { model_variant: 'High' }), ranked('a', 70, 1), ranked('b', 90, null), ranked('gone', 99, 1), { modelgo_id: 'c' }];
+  assert.deepEqual(scored(items, rows).map(({ id, score, cost, variant }) => [id, score, cost, variant]), [['b', 90, Infinity, undefined], ['a', 80, 5, 'High']]);
+  assert.deepEqual(scored(items, rows, { cost: 'price', rows: (r) => r.primary_score < 80 }).map(({ id, score, cost }) => [id, score, cost]), [['a', 70, 1]]);
+});
+
+test('each use goes by its own models, rows and cost', () => {
+  const items = [
+    item('plain', 1, 1), item('tiered', 1, 1, { pricing_rules: [{ dimension: 'context_length', min: 1000, input_per_1m: '2', output_per_1m: '2' }] }), item('short', 1, 1, { context_length: 200_000 }),
+    item('no-tools', 1, 1, { coding_tools: [] }), item('low', 0.5, 0.5), item('takes', 1, 1, { input_modalities: ['text', 'image'] }), item('sees', 1, 1, { input_modalities: ['text', 'image'], description: '尤其擅长理解截图' }),
+    item('blind', 1, 1, { description: '擅长图像理解' }), item('slow', 1, 1), item('retiring', 1, 1, { description: '将于 12-31 下线' }), item('unpriced', 0, 0), item(NEVER[0], 1, 1),
+  ];
+  const rows = items.map(({ model_id: id }) => ranked(id, 50, 1, id === 'slow' ? { end_to_end_latency_ms: 30_001 } : {}));
+  const found = candidates(items, { code: rows, chat: rows });
+  const not = (...ids) => ['blind', 'low', 'no-tools', 'plain', 'sees', 'short', 'slow', 'takes', 'tiered'].filter((id) => !ids.includes(id));
+  const names = Object.fromEntries(Object.entries(found).map(([use, { models }]) => [use, models.map((one) => one.id).sort()]));
+  assert.deepEqual(names, { code: not('no-tools'), chat: not('slow'), long: not('tiered', 'short'), bulk: ['low'], vision: ['sees'] });
+  assert.deepEqual(Object.values(found).map((use) => use.cost), ['task', 'price', 'task', 'price', 'task']);
+});
+
+test('the weekly check works the positions out again and names what changed', () => {
+  const both = { input_modalities: ['text', 'image'], description: '擅长图像理解' };
+  const items = [item('a', 1, 4, both), item('b', 2, 8, { ...both, vendor: 'W' })];
+  const rows = [ranked('a', 100, 30), ranked('b', 75, 1)];
+  const list = { ...LIST, scenes: LIST.scenes.slice(0, 2) };
+  assert.deepEqual(staleness(list, items, CHECKED, { code: rows, chat: rows }), { problems: [], notices: [] });
+  const better = [ranked('a', 100, 30), ranked('b', 101, 1)];
+  assert.deepEqual(staleness(list, items, CHECKED, { code: better, chat: rows }).problems, ['code.best: the rules now pick b, not a', 'code.budget: the rules now pick none, not b']);
+  assert.match(staleness({ ...list, scenes: [{ ...list.scenes[0], id: 'poems' }] }, items, CHECKED, { code: rows, chat: rows }).problems.join(), /poems: no rule for this use/);
+  const never = { ...list, prices: { ...list.prices, [NEVER[0]]: { input: 1, output: 1 } } };
+  assert.match(staleness(never, items, CHECKED).problems.join('\n'), new RegExp(`${NEVER[0]}: never to be recommended`));
 });
 
 test('what is out of date is named: gone, retiring, dearer, or no longer described that way', () => {
@@ -352,5 +402,5 @@ test('the script reads and compares prices as the plugin does', () => {
 test('an embedding model is no conversation model, whether or not the catalog says what it puts out', () => {
   const embedding = (id, more) => item(id, 0.02, 0, more);
   const items = [embedding('text-embedding-3-small', { output_modalities: undefined }), embedding('bge-m3', { output_modalities: undefined }), embedding('vectors', { output_modalities: ['embedding'] }), item('x', 1, 1), item('images-only', 0.1, 0.1, { protocols: ['openai_images'] })];
-  assert.deepEqual(candidates(items, { code: [], chat: [] }).bulk.map((m) => m.id), ['x']);
+  assert.deepEqual(chatModels(items).map((one) => one.model_id), ['x']);
 });

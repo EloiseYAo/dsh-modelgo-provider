@@ -252,7 +252,8 @@ test('every model has a mark, and one nobody here knows is still listed', async 
     else assert.match(decodeURIComponent(image.props.src), /^data:image\/svg\+xml,<svg [^>]*xmlns=.*<\/svg>$/, id);
   }
   assert.match(page.text(), /阶跃星辰 显示 1 \/ 1/);
-  assert.match(page.text(), /其他 显示 1 \/ 1/);
+  assert.match(page.text(), /TypeSafe 显示 1 \/ 1/);
+  assert.doesNotMatch(page.text(), /其他 显示/);
 });
 
 test('a series is switched as a whole, and only what the filter shows', async () => {
@@ -346,7 +347,7 @@ test('every change is stored the moment it is made, with nothing to save or disc
 });
 
 const BY_USE = { checked: '2026-12-23', scenes: [
-  { id: 'code', models: [{ id: 'gpt-x', reason: { zh: '适用于编程', en: 'For coding' }, facts: [{ context: 1048576 }, { step: 272000 }, { peak: 2 }] }, { id: 'b', reason: { zh: '乙的理由', en: 'Why b' }, facts: [{ step: 272001 }, { peak: true }] }] },
+  { id: 'code', models: [{ id: 'gpt-x', position: 'best', reason: { zh: '适用于编程', en: 'For coding' }, facts: [{ context: 1048576 }, { step: 272000 }, { peak: 2 }] }, { id: 'b', position: 'budget', reason: { zh: '乙的理由', en: 'Why b' }, facts: [{ step: 272001 }, { peak: true }] }] },
   { id: 'vision', models: [{ id: 'c', reason: { zh: '能看图', en: 'Takes images' }, facts: [{ flat: true }] }] },
 ] };
 const usePrices = (byUse) => ({ enabled: true, keyed: true, currency: 'USD', source: { kind: 'site', host: 'modelgo.ai' }, prices: { 'gpt-x': { currency: 'USD', input: 1.64, output: 8.2, cacheRead: 0.082, cacheWrite: 1.64 } }, unpriced: [], official: { currency: 'USD', models: {} }, peakNow: {}, ...(byUse ? { byUse } : {}) });
@@ -354,7 +355,7 @@ const useBlock = (page) => page.find((n) => n.props.className === 'mgo-use')[0];
 const said = (node) => (Array.isArray(node) ? node.map(said).join(' ') : node && typeof node === 'object' ? said(node.children) : node == null || typeof node === 'boolean' ? '' : String(node));
 
 test('pick by use: between the prices and the search, one use at a time, with why, the check and the rankings', async () => {
-  for (const [lang, name, other, why, basis, link] of [['zh', '按场景选', /^看图 \/ 拍照$/, /适用于编程；上下文 1M，输入 272K 起加价，高峰时段价格 ×2。[^]*乙的理由；输入超过 272K 后加价，高峰时段加价。/, /核对于 2026-12-23/, 'https://modelgo.ai/zh/models/rankings/agent'], ['en', 'Pick by use', /^Images and photos$/, /For coding; 1M context, costs more from 272K input tokens, prices ×2 at peak hours\.[^]*Why b; costs more above 272K input tokens, costs more at peak hours\./, /checked 2026-12-23/, 'https://modelgo.ai/models/rankings/agent']]) {
+  for (const [lang, name, other, why, basis, link] of [['zh', '按场景选', /^看图 \/ 拍照$/, /适用于编程；上下文 1M，输入 272K 起加价，高峰时段价格 ×2。[^]*乙的理由；输入超过 272K 后加价，高峰时段加价。/, /编程排行[^]*核对于 2026-12-23/, 'https://modelgo.ai/zh/models/rankings/text/code-generation'], ['en', 'Pick by use', /^Images and photos$/, /For coding; 1M context, costs more from 272K input tokens, prices ×2 at peak hours\.[^]*Why b; costs more above 272K input tokens, costs more at peak hours\./, /coding ranking[^]*Checked 2026-12-23/, 'https://modelgo.ai/models/rankings/text/code-generation']]) {
     const state = keeper([model('gpt-x'), model('b'), model('c')], { more: { pricing: usePrices(BY_USE) } });
     const { page } = await open({ lang, answer: state.answer });
     const block = useBlock(page);
@@ -363,6 +364,7 @@ test('pick by use: between the prices and the search, one use at a time, with wh
     assert.match(text, why);
     assert.match(text, basis);
     assert.match(text, /1\.64/);
+    assert.deepEqual(within(block, (n) => /mgo-use-pos/.test(n.props.className ?? '')).map(said), lang === 'zh' ? ['效果最好', '省钱'] : ['Top score', 'Budget']);
     assert.doesNotMatch(text, /Artificial Analysis/);
     assert.equal(within(block, (n) => n.type === 'a')[0].props.href, link);
     assert.equal(within(block, (n) => n.props['aria-pressed'] !== undefined).length, 2, 'only the uses that have a model');
@@ -374,6 +376,9 @@ test('pick by use: between the prices and the search, one use at a time, with wh
     await page.settle();
     assert.match(said(useBlock(page)), lang === 'zh' ? /能看图；超长不加价。/ : /Takes images; no long-context surcharge\./);
     assert.doesNotMatch(said(useBlock(page)), why);
+    assert.equal(within(useBlock(page), (n) => /mgo-use-pos/.test(n.props.className ?? '')).length, 0, 'a position this page does not know has no label');
+    assert.match(said(useBlock(page)), lang === 'zh' ? /没有看图排行/ : /no ranking for images/);
+    assert.equal(within(useBlock(page), (n) => n.type === 'a')[0].props.href, link.replace('code-generation', 'chat'));
     assert.deepEqual(state.writes, [], 'looking stores nothing');
   }
 });
