@@ -44,7 +44,7 @@ const conversationHost = (definitions, viewDefs, events, fold) => {
   return service;
 };
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -55,7 +55,9 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   };
   const docListeners = {};
   const document = {
-    documentElement: { lang }, baseURI: 'http://dsh.local/', head: { appendChild() {} }, getElementById: () => null, createElement: () => ({}),
+    documentElement: { lang }, baseURI: 'http://dsh.local/', head: { appendChild() {} }, getElementById: () => null, createElement: () => (dom ? dom.make() : {}),
+    // A page body, only when a test gives one ({ body, make }).
+    ...(dom ? { body: dom.body } : {}),
     visibilityState: visibility,
     addEventListener: (name, listener) => { (docListeners[name] ??= new Set()).add(listener); },
     removeEventListener: (name, listener) => { docListeners[name]?.delete(listener); },

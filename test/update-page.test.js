@@ -285,7 +285,7 @@ test('1. the wording does not promise that no conversation is ever cut off', asy
     const { page } = await open({ lang, answer: host(offer()), pluginManager: managerWith(() => ({})) });
     await click(page, lang === 'zh' ? /^自检$/ : /^Self-check$/);
     assert.doesNotMatch(page.text(), /不会打断|no conversation is cut off/);
-    assert.match(page.text(), lang === 'zh' ? /刚好在更新的几秒内开始的对话可能需要重发/ : /a conversation started in the few seconds of the update may need to be sent again/);
+    assert.match(page.text(), lang === 'zh' ? /刚好在这时开始的对话可能需要重发/ : /a conversation started just then may need to be sent again/);
   }
 });
 

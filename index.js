@@ -13,7 +13,7 @@
  * the settings page's calls (`connection`), the choice of models shown in the
  * picker, and an image tool the user can switch on (`tools`).
  */
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,6 +40,7 @@ import { loadRecommendations } from './lib/recommend.js';
 import { SITES, resolveSites, consoleLink } from './lib/sites.js';
 import { SESSION_CALLS, UsageLog, callOf, summarize, usageRow } from './lib/usage.js';
 import { Activity, DEFAULT_AUTO, PACKAGE, QUIET_MS, UpdateStore, Updater, profileKeyOf, profileOf } from './lib/updates.js';
+import { findSource } from './lib/sources.js';
 import { redact, siteRoot } from './lib/util.js';
 
 /** Read in turn for the update hint on a host without a version list; the second answers where the first is slow to reach. */
@@ -576,7 +577,19 @@ export function apply(ctx, config) {
       return typeof spec === 'string' && spec.trim() !== '' && !/[:/\\]/.test(spec);
     } catch { return false; }
   };
+  // DSH Desktop's profile is managed only by the `dsh` inside the app; every other one by the `dsh` on PATH.
+  const updateCommand = (version, registry) => {
+    if (!profileName || !/^[\w.-]+$/.test(profileName)) return undefined;
+    let dsh = 'dsh';
+    if (profileName === 'desktop') {
+      const inApp = path.resolve(path.dirname(process.execPath), '../Resources/runtime/cli/bin/dsh');
+      if (process.platform !== 'darwin' || !existsSync(inApp)) return undefined;
+      dsh = `"${inApp}"`;
+    }
+    return `${dsh} plugin --profile ${profileName} add ${PACKAGE}@${version} --save-exact${registry ? ` --registry=${registry}` : ''}`;
+  };
   const updater = new Updater({
+    command: updateCommand,
     store: new UpdateStore(path.join(dataDir, `updates-${profileKey}.json`)),
     npm: installedFromNpm,
     installed: manifest.version,
@@ -595,6 +608,8 @@ export function apply(ctx, config) {
       executing.exit(fn);
       return true;
     },
+    startedAt: performance.timeOrigin,
+    source: (manager) => findSource(manager, PACKAGE),
     activity,
     auto: () => current().autoUpdate?.enabled ?? DEFAULT_AUTO,
     dsh: dshVersion,

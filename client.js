@@ -445,13 +445,24 @@ window.__ModuleLoader__.load({
       costTier: '按上下文分档',
       colon: '：',
       updLabel: 'ModelGo 插件更新',
+      updFloatNote: '更新期间 ModelGo 会从页面上暂时消失，装好后自动回来。通常一两分钟，网络慢时更久。请不要退出 DSH：中途退出，ModelGo 会处于被卸载的状态，需要重新安装。',
+      updElapsed: (s) => (s < 60 ? `已用 ${s} 秒` : `已用 ${Math.floor(s / 60)} 分 ${s % 60} 秒`),
+      updPreparing: '确认新版本，选择下载源',
+      updFloatReplacing: '停下当前版本，再安装新版本',
+      updWhy: {
+        network: '原因：连接 npm 源时网络出错。', timeout: '原因：npm 源太久没有响应。',
+        'no-matching-version': '原因：下载用的 npm 源上还没有这个版本，过一会儿再试。', 'not-found': '原因：下载用的 npm 源上还没有这个版本，过一会儿再试。',
+      },
+      updCommand: '也可以先退出 DSH，在终端运行下面的命令，再打开 DSH：',
+      updWasInterrupted: (to, auto, now) => `上次${auto ? '自动' : ''}更新到 v${to} 没有完成：更新途中 DSH 被关闭了。现在运行的是 v${now}。`,
+      updRetryInterrupted: '上次更新途中 DSH 被关闭，没有完成。',
       updAvailable: (v) => `ModelGo 插件有新版本 v${v}`,
       updRetry: '上次没能更新到这个版本。',
       updRetryUnknown: '上次更新到这个版本的结果没能确认。',
       updNow: '更新',
       updNowLabel: (v) => `把 ModelGo 插件更新到 v${v}`,
       updConfirm: (from, to, live) => (live
-        ? `将从 v${from} 更新到 v${to}。DSH 会先停下 ModelGo 再装新版本，进行中的 ModelGo 对话可能被打断；装不上时 DSH 会尝试装回 v${from}，但不能保证成功。`
+        ? `将从 v${from} 更新到 v${to}。DSH 会先停下 ModelGo 再装新版本，进行中的 ModelGo 对话可能被打断；装不上时 DSH 会尝试装回 v${from}，但不能保证成功。通常一两分钟，网络慢时更久；完成前请不要退出 DSH。`
         : `将从 v${from} 更新到 v${to}。DSH 会把新版本装在当前版本旁边，重启 DSH 后生效，不会停下正在运行的对话。`),
       updConfirmGo: '确认更新',
       updCancel: '取消',
@@ -486,7 +497,7 @@ window.__ModuleLoader__.load({
       updDone: (v) => `已更新到 v${v}。`,
       updClose: '关闭',
       updSetting: '自动更新',
-      updSettingHint: '有新版本时由 DSH 自动安装，只在空闲时进行：没有会话在跑，并且 10 分钟内没有 ModelGo 请求。DSH 更新时会短暂停下 ModelGo，极少数情况下，刚好在更新的几秒内开始的对话可能需要重发。没开实时重载的 DSH 装好后重启生效。关掉后只在这里提示，由你点“更新”。',
+      updSettingHint: '有新版本时由 DSH 自动安装，只在空闲时进行：没有会话在跑，并且 10 分钟内没有 ModelGo 请求。发布满一天的版本才自动装，下载源都很慢时先不装。DSH 更新时会停下 ModelGo，通常一两分钟，网络慢时更久；刚好在这时开始的对话可能需要重发。没开实时重载的 DSH 装好后重启生效。关掉后只在这里提示，由你点“更新”。',
       updTitle: '插件更新',
       updVersion: (v) => `当前版本 v${v}`,
       updLatest: (v) => `可以更新到 v${v}`,
@@ -877,13 +888,24 @@ window.__ModuleLoader__.load({
       costTier: 'By context length',
       colon: ': ',
       updLabel: 'ModelGo plugin update',
+      updFloatNote: 'ModelGo leaves the page during the update and comes back by itself. It usually takes a minute or two, longer on a slow network. Do not quit DSH: quitting half-way leaves ModelGo uninstalled, to be installed again.',
+      updElapsed: (s) => (s < 60 ? `${s} s so far` : `${Math.floor(s / 60)} min ${s % 60} s so far`),
+      updPreparing: 'Confirming the version and choosing where to download it',
+      updFloatReplacing: 'Stopping the current version, then installing the new one',
+      updWhy: {
+        network: 'Reason: the network failed while reaching the npm registry.', timeout: 'Reason: the npm registry did not answer for too long.',
+        'no-matching-version': 'Reason: the npm registry used does not have this version yet; try again later.', 'not-found': 'Reason: the npm registry used does not have this version yet; try again later.',
+      },
+      updCommand: 'Or quit DSH, run this in a terminal, and open DSH again:',
+      updWasInterrupted: (to, auto, now) => `The last ${auto ? 'automatic ' : ''}update to v${to} did not finish: DSH was closed half-way. v${now} is running now.`,
+      updRetryInterrupted: 'The last update to it did not finish: DSH was closed half-way.',
       updAvailable: (v) => `ModelGo plugin v${v} is available`,
       updRetry: 'The last try to update to it did not go through.',
       updRetryUnknown: 'How the last try to update to it ended could not be confirmed.',
       updNow: 'Update',
       updNowLabel: (v) => `Update the ModelGo plugin to v${v}`,
       updConfirm: (from, to, live) => (live
-        ? `Update from v${from} to v${to}. DSH stops ModelGo before installing the new version, so a ModelGo conversation in progress may be cut off. If the install fails, DSH tries to put v${from} back; that is not guaranteed.`
+        ? `Update from v${from} to v${to}. DSH stops ModelGo before installing the new version, so a ModelGo conversation in progress may be cut off. If the install fails, DSH tries to put v${from} back; that is not guaranteed. It usually takes a minute or two, longer on a slow network; do not quit DSH before it is done.`
         : `Update from v${from} to v${to}. DSH installs it beside the running version; it takes effect when DSH restarts, and nothing running is stopped.`),
       updConfirmGo: 'Update now',
       updCancel: 'Cancel',
@@ -918,7 +940,7 @@ window.__ModuleLoader__.load({
       updDone: (v) => `Updated to v${v}.`,
       updClose: 'Close',
       updSetting: 'Update automatically',
-      updSettingHint: 'DSH installs a new version by itself, only while idle: no session running and no ModelGo request for 10 minutes. DSH stops ModelGo briefly while it updates; rarely, a conversation started in the few seconds of the update may need to be sent again. On a DSH without live reload it takes effect at the next restart. Off, a new version is only announced here for you to update.',
+      updSettingHint: 'DSH installs a new version by itself, only while idle: no session running and no ModelGo request for 10 minutes. Only a version at least a day old is installed by itself, and not while every download source is slow. DSH stops ModelGo while it updates, usually for a minute or two, longer on a slow network; a conversation started just then may need to be sent again. On a DSH without live reload it takes effect at the next restart. Off, a new version is only announced here for you to update.',
       updTitle: 'Plugin updates',
       updVersion: (v) => `Version v${v}`,
       updLatest: (v) => `v${v} is available`,
@@ -4495,8 +4517,69 @@ window.__ModuleLoader__.load({
       if (result.changed === false) return 'failed';
       return value?.step === 'remove' ? 'stopped' : 'unknown';
     };
-    const runUpdate = async (to, registry) => {
+    /** What the end of an update says, and its tone. */
+    const runSays = (t, run) => {
+      const [text, tone] = {
+        applied: [t.updApplied(run.to), 'ok'], restart: [t.updRestart(run.to), 'ok'], overridden: [t.updOverridden(run.to), ''],
+        restored: [t.updRestored(run.to, run.from), 'bad'], reinstalled: [t.updReinstalled(run.to, run.from), 'bad'], broken: [t.updBroken(run.to), 'bad'], failed: [t.updFailed(run.to, run.from), 'bad'],
+        stopped: [t.updStopped(run.to), 'bad'], unknown: [t.updUnknown(run.to), 'bad'], stale: [t.updStale, 'bad'],
+        lost: [t.updLost, 'bad'], busy: [t.updBusy, 'bad'], unchecked: [t.updUnchecked, 'bad'], restartFirst: [t.updRestartFirst, 'bad'],
+      }[run.phase];
+      const why = tone === 'bad' && Object.hasOwn(t.updWhy, run.kind ?? '') ? t.updWhy[run.kind] : undefined;
+      return [why ? `${text}${t === ZH ? '' : ' '}${why}` : text, tone];
+    };
+    /**
+     * The update's progress, outside this plugin's pages: DSH takes those away with the old version, and
+     * its own Plugins page then looks as if nothing were happening. Plain DOM with its own styles, so it
+     * outlives the plugin's page, its style sheet and the switch to the new version.
+     */
+    const FLOAT_ID = 'mgo-update-float';
+    const openFloat = (t, to, live) => {
+      const doc = globalThis.document;
+      if (typeof doc?.body?.appendChild !== 'function') return { step() {}, end() {} };
+      doc.getElementById(FLOAT_ID)?.remove();
+      const el = (tag, css, text = '') => { const node = doc.createElement(tag); node.style.cssText = css; node.textContent = text; return node; };
+      const muted = 'margin:6px 0 0;color:var(--dsw-alias-label-secondary,#57606a)';
+      const box = el('div', 'position:fixed;right:20px;bottom:20px;z-index:1000;box-sizing:border-box;width:380px;max-width:calc(100vw - 40px);padding:14px 16px;border:1px solid var(--dsw-alias-border-l2,rgba(0,0,0,.1));border-radius:12px;background:var(--dsw-alias-bg-layer-1,#fff);color:var(--dsw-alias-label-primary,#17191d);box-shadow:0 8px 28px rgba(0,0,0,.16);font-size:13px;line-height:1.55;overflow-wrap:anywhere');
+      box.id = FLOAT_ID;
+      box.setAttribute('role', 'status');
+      box.setAttribute('aria-label', t.updLabel);
+      const title = el('div', 'font-weight:600', `${t.updRunning(to)}…`);
+      const doing = el('span', '', t.updPreparing);
+      // The seconds are for the eye only: read aloud, they would never stop.
+      const clock = el('span', 'margin-left:8px;font-variant-numeric:tabular-nums;opacity:.75');
+      clock.setAttribute('aria-hidden', 'true');
+      const line = el('div', muted);
+      line.append(doing, clock);
+      box.append(title, line);
+      if (live) box.append(el('div', muted, t.updFloatNote));
+      doc.body.appendChild(box);
+      const from = Date.now();
+      let timer;
+      const tick = () => { clock.textContent = t.updElapsed(Math.round((Date.now() - from) / 1000)); timer = setTimeout(tick, 1000); };
+      tick();
+      return {
+        // DSH's progress events stop reaching this plugin once it is stopped, so this step also names what follows it.
+        step(name) { doing.textContent = name === 'removing' ? t.updFloatReplacing : t.updStep[name]; },
+        end(run) {
+          clearTimeout(timer);
+          const [text, tone] = runSays(t, run);
+          box.setAttribute('role', tone === 'bad' ? 'alert' : 'status');
+          const said = el('div', 'padding-right:24px', text);
+          const close = el('button', 'position:absolute;top:8px;right:8px;width:24px;height:24px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;font-size:16px;line-height:1;cursor:pointer', '×');
+          close.type = 'button';
+          close.setAttribute('aria-label', t.updClose);
+          close.onclick = () => box.remove();
+          box.replaceChildren(said, close);
+          if (tone === 'bad' && run.command) box.append(el('div', muted, t.updCommand), el('code', 'display:block;margin-top:6px;padding:8px;border-radius:8px;background:var(--dsw-alias-interactive-bg-hover,rgba(38,49,72,.06));font:12px ui-monospace,SFMono-Regular,Menlo,monospace;user-select:all', run.command));
+          if (tone !== 'bad') setTimeout(() => box.remove(), 15_000);
+        },
+      };
+    };
+    const runUpdate = async (t, to) => {
       if (upd.run?.phase === 'running' || !pageConnection) return;
+      const float = openFloat(t, to, upd.value?.hmr !== false);
+      const ended = (run) => { upd.run = run; float.end(run); updChanged(); };
       const from = upd.value?.installed;
       const call = caller(pageConnection);
       upd.run = { phase: 'running', to, from, steps: [] };
@@ -4505,14 +4588,14 @@ window.__ModuleLoader__.load({
       let begun;
       try { begun = await call('updateBegin', { to }); } catch (error) {
         const code = error?.code ?? '';
-        upd.run = { phase: /BUSY/.test(code) ? 'busy' : /STALE/.test(code) ? 'stale' : /UNCHECKED/.test(code) ? 'unchecked' : /RESTART/.test(code) ? 'restartFirst' : 'failed', to, from };
-        updChanged();
+        ended({ phase: /BUSY/.test(code) ? 'busy' : /STALE/.test(code) ? 'stale' : /UNCHECKED/.test(code) ? 'unchecked' : /RESTART/.test(code) ? 'restartFirst' : 'failed', to, from });
         void loadUpdates();
         return;
       }
       to = typeof begun?.to === 'string' ? begun.to : to;
       const id = typeof begun?.id === 'string' ? begun.id : undefined;
-      registry = typeof begun?.registry === 'string' ? begun.registry : undefined;
+      const registry = typeof begun?.registry === 'string' ? begun.registry : undefined;
+      const command = typeof begun?.command === 'string' ? begun.command : undefined;
       upd.run = { ...upd.run, to };
       const requestId = `modelgo-update-${Date.now().toString(36)}`;
       let off;
@@ -4520,6 +4603,7 @@ window.__ModuleLoader__.load({
         off = remoteEvents?.('plugin-manager/update-state', (progress) => {
           if (progress?.requestId !== requestId || upd.run?.phase !== 'running' || !UPDATE_STEPS.includes(progress.step) || upd.run.steps.includes(progress.step)) return;
           upd.run = { ...upd.run, steps: [...upd.run.steps, progress.step] };
+          float.step(progress.step);
           updChanged();
         });
       } catch { /* progress is a nicety */ }
@@ -4531,10 +4615,9 @@ window.__ModuleLoader__.load({
       } finally {
         try { if (typeof off === 'function') off(); } catch { /* already gone */ }
       }
-      if (!answer?.ok) { upd.run = { phase: 'lost', to, from }; updChanged(); return; }
-      const phase = outcomeOf(answer.value);
-      upd.run = { phase, to, from };
-      updChanged();
+      if (!answer?.ok) { ended({ phase: 'lost', to, from, command }); return; }
+      const kind = answer.value?.result?.packageResult?.kind;
+      ended({ phase: outcomeOf(answer.value), to, from, kind, command });
       // Every answer goes back with the update's id, to this copy or to the one DSH loaded meanwhile;
       // when no copy can take it now, it waits in this browser for the next time the page opens.
       const result = answer.value?.result;
@@ -4544,7 +4627,7 @@ window.__ModuleLoader__.load({
         ...(id ? { id } : {}), to, application: result?.application ?? 'failed',
         ...(typeof answer.value?.step === 'string' ? { step: answer.value.step } : {}),
         ...(typeof result?.changed === 'boolean' ? { changed: result.changed } : {}),
-        ...(typeof code === 'string' ? { code } : {}),
+        ...(typeof code === 'string' ? { code } : {}), ...(typeof kind === 'string' ? { kind } : {}),
         ...(typeof restore?.application === 'string' ? { restore: restore.application } : restore !== undefined && restore !== null ? { restore: '' } : {}),
       });
     };
@@ -4570,12 +4653,7 @@ window.__ModuleLoader__.load({
           const dismissed = recorded && pageConnection ? caller(pageConnection)('updateDismiss').catch(() => {}) : Promise.resolve();
           void dismissed.finally(() => loadUpdates());
         };
-        const say = {
-          applied: [t.updApplied(run.to), 'ok'], restart: [t.updRestart(run.to), 'ok'], overridden: [t.updOverridden(run.to), ''],
-          restored: [t.updRestored(run.to, run.from), 'bad'], reinstalled: [t.updReinstalled(run.to, run.from), 'bad'], broken: [t.updBroken(run.to), 'bad'], failed: [t.updFailed(run.to, run.from), 'bad'],
-          stopped: [t.updStopped(run.to), 'bad'], unknown: [t.updUnknown(run.to), 'bad'], stale: [t.updStale, 'bad'],
-          lost: [t.updLost, 'bad'], busy: [t.updBusy, 'bad'], unchecked: [t.updUnchecked, 'bad'], restartFirst: [t.updRestartFirst, 'bad'],
-        }[run.phase];
+        const say = runSays(t, run);
         return line(say[0], { tone: say[1], role: say[1] === 'bad' ? 'alert' : 'status', actions: [close(done)] });
       }
       if (!value || value.mode === 'none') return null;
@@ -4586,6 +4664,7 @@ window.__ModuleLoader__.load({
         return line(value.pending?.auto === false ? `${t.updRunning(to)}…` : t.updRunningAuto(to, value.hmr !== false));
       }
       const failure = value.lastFailure;
+      const why = Object.hasOwn(t.updWhy, failure?.kind ?? '') ? ` ${t.updWhy[failure.kind]}` : '';
       const dismiss = () => {
         upd.value = { ...upd.value, done: undefined, lastFailure: undefined };
         updChanged();
@@ -4604,17 +4683,19 @@ window.__ModuleLoader__.load({
         if (!failure) return null;
         // Only what is known: for an update whose end nobody could confirm, the version running now.
         const text = failure.outcome === 'unknown' ? t.updWasUnknown(failure.version, failure.auto, value.installed)
+          : failure.outcome === 'interrupted' ? t.updWasInterrupted(failure.version, failure.auto, value.installed)
           : failure.outcome === 'reinstalled' ? t.updWasReinstalled(failure.version, failure.auto, value.installed)
             : t.updWasFailed(failure.version, failure.auto, value.installed);
-        return line(text, { tone: 'bad', actions: [close(dismiss)] });
+        return line(`${text}${why}`, { tone: 'bad', actions: [close(dismiss)] });
       }
       if (!canUpdateHere(value, allowed)) return line(value.mode === 'registry' ? t.updOldHost(value.latest) : t.updElsewhere(value.latest));
       const retry = failure?.version === value.latest && failure.outcome === 'unknown' ? ` ${t.updRetryUnknown}`
-        : value.failed === value.latest || failure?.version === value.latest ? ` ${t.updRetry}` : '';
+        : failure?.version === value.latest && failure.outcome === 'interrupted' ? ` ${t.updRetryInterrupted}`
+        : value.failed === value.latest || failure?.version === value.latest ? ` ${t.updRetry}${failure?.version === value.latest ? why : ''}` : '';
       if (confirming) {
         return line(t.updConfirm(value.installed, value.latest, value.hmr !== false), {
           actions: [
-            h('button', { key: 'go', type: 'button', className: 'mgo-btn primary', onClick: () => { setConfirming(false); void runUpdate(value.latest, value.registry); } }, t.updConfirmGo),
+            h('button', { key: 'go', type: 'button', className: 'mgo-btn primary', onClick: () => { setConfirming(false); void runUpdate(t, value.latest); } }, t.updConfirmGo),
             h('button', { key: 'cancel', type: 'button', className: 'mgo-btn', onClick: () => setConfirming(false) }, t.updCancel),
           ],
         });
