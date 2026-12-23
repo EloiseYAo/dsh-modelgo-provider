@@ -102,6 +102,7 @@ const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits']
  * Start the mock on a free loopback port.
  * @param options.models - chat model ids to list; the array may be changed while running.
  * @param options.imageDelayMs - how long an image takes.
+ * @param options.listing - extra or changed `/v1/models` fields, by model id; `undefined` leaves a field out.
  * @param options.catalog - web catalog items; the array may be changed while running. `null` answers the catalog with 503.
  * @param options.hidden - items the catalog lists only to a coding tool that asks for hidden ones
  *   (`coding_tool` and `include_hidden=true`), as the website does; `null` answers that read with 503.
@@ -109,7 +110,7 @@ const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits']
  * @param options.thinkMs - pause inside the Messages reply's thinking and its text, so their times can be told apart.
  * @returns the origin, every request seen so far, and a close function.
  */
-export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, hidden = [], usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0 } = {}) {
+export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, hidden = [], usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {} } = {}) {
   const seen = [];
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://mock');
@@ -137,7 +138,7 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
     if (key !== MOCK_KEY) return json(res, 401, { error: { code: 401, message: 'unauthorized' } });
 
     if (req.method === 'GET' && route === '/v1/models') {
-      return json(res, 200, { object: 'list', data: [...models.map(item), ...Object.keys(IMAGE_PROTOCOL).map(imageItem), { ...item('text-embedding-3-large'), output_modalities: ['embedding'] }] });
+      return json(res, 200, { object: 'list', data: [...models.map((id) => ({ ...item(id), ...listing[id] })), ...Object.keys(IMAGE_PROTOCOL).map(imageItem), { ...item('text-embedding-3-large'), output_modalities: ['embedding'] }] });
     }
     const endpoints = route.match(/^\/v1\/models\/([^/]+)\/endpoints$/);
     if (req.method === 'GET' && endpoints) {

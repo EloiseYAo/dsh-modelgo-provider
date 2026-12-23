@@ -36,6 +36,7 @@ import { normalizePicker, presentModels } from './lib/picker.js';
 import { loadOfficial, officialAtCall, officialFor, officialOnly } from './lib/official.js';
 import { Pricing, catalogUrlFor, estimateCall, priceRow } from './lib/pricing.js';
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
+import { loadRecommendations } from './lib/recommend.js';
 import { SITES, resolveSites, consoleLink } from './lib/sites.js';
 import { SESSION_CALLS, UsageLog, callOf, summarize, usageRow } from './lib/usage.js';
 import { Activity, DEFAULT_AUTO, PACKAGE, QUIET_MS, UpdateStore, Updater, profileKeyOf, profileOf } from './lib/updates.js';
@@ -44,6 +45,7 @@ import { redact, siteRoot } from './lib/util.js';
 /** Read in turn for the update hint on a host without a version list; the second answers where the first is slow to reach. */
 const REGISTRIES = ['https://registry.npmjs.org', 'https://registry.npmmirror.com'];
 const OFFICIAL_PRICES = new URL('./data/official-prices.json', import.meta.url);
+const RECOMMENDATIONS = new URL('./data/recommendations.json', import.meta.url);
 
 /** The currency most of a table's prices are in: the site's (undefined for an empty table). */
 function siteCurrencyOf(prices) {
@@ -304,6 +306,9 @@ export function apply(ctx, config) {
   // Vendors' own list prices, shipped with the plugin; read once. No list, no discounts.
   let officialList;
   const officialPrices = () => (officialList ??= loadOfficial(OFFICIAL_PRICES));
+  // Models by use, shipped with the plugin; read once. No list, nothing recommended.
+  let recommendationList;
+  const recommendations = () => (recommendationList ??= { list: loadRecommendations(RECOMMENDATIONS) }).list;
   // The models already seen on the Models tab, one list per site, beside the price cache (lib/new-models.js).
   const seenModels = new SeenModels(path.join(dataDir, `seen-models-${sites()[0].id}.json`));
   // The picker's "New" and discount labels: the Models tab's own rules, on hosts that show them.
@@ -567,6 +572,7 @@ export function apply(ctx, config) {
     },
     peakHint: { enabled: () => pricingConfig().enabled && current().peakHint?.enabled !== false, now: () => Date.now() },
     official: officialPrices,
+    recommendations,
     announcements: async (site) => {
       const url = announcementsUrlFor(site.baseURL, current().pricing?.catalogURL);
       if (!url) return undefined;

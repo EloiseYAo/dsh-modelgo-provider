@@ -8,8 +8,7 @@ import { CATALOG, MOCK_KEY, samplePng, startMockGateway } from '../scripts/mock-
 import { compareVersions, inRange, rangeBounds } from '../lib/diagnose.js';
 import { explainImageError, parseImageArgs, renderImageResult } from '../lib/image-tool.js';
 import { IMAGE_FILE, imageProtocol, imageRequest, patientFetch, saveImages, sniffImage } from '../lib/images.js';
-import { editPicker, isDefaultPicker, normalizePicker, presentModels, RECOMMENDED } from '../lib/picker.js';
-import { shippedProfiles } from '../lib/profiles.js';
+import { editPicker, isDefaultPicker, normalizePicker, presentModels } from '../lib/picker.js';
 import { maskKey } from '../lib/util.js';
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-features-'));
@@ -96,10 +95,6 @@ test('saving stores the choice, reset removes it, and the picker is told', withM
   assert.deepEqual(plugin.writes[1].ops, [{ op: 'unset', path: ['sites', 'modelgo', 'picker'] }]);
   assert.equal((await plugin.call('saveModels', { shown: 'b' })).ok, false);
 }));
-
-test('every recommended model has a shipped profile', () => {
-  for (const id of RECOMMENDED) assert.ok(shippedProfiles()[id], id);
-});
 
 // --------------------------------------------------------------- self-check
 const RANGE = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).engines.dsh;
