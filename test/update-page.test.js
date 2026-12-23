@@ -87,7 +87,7 @@ test('a failed install the host undid, one it could not undo, and a dropped conn
     [{ ok: true, value: { step: 'install', result: { application: 'failed', error: { code: 'operation-error' } }, restore: { application: 'applied' } } }, /Could not update to v0\.9\.1\. DSH put v0\.9\.0 back, and it works as before\./],
     [{ ok: true, value: { step: 'install', result: { application: 'failed' }, restore: { application: 'failed' } } }, /the old version could not be put back; ModelGo may be gone from the Plugins page\. Use Add plugin to install @model-go\/dsh-modelgo-provider again, then turn it on\./],
     [{ ok: true, value: { step: 'check', result: { changed: false, application: 'failed', error: { code: 'invalid-spec' } } } }, /Could not update to v0\.9\.1\. Nothing was changed; v0\.9\.0 keeps working\./],
-    [{ ok: false, error: { message: 'socket closed' } }, /The connection to DSH dropped, so the result is unknown\./],
+    [{ ok: false, error: { message: 'socket closed' } }, /The connection to DSH dropped, so the result is unknown; DSH may still be installing\. Do not quit DSH;/],
   ]) {
     const manager = managerWith(() => answer);
     const { page, calls } = await open({ answer: host(offer()), pluginManager: manager });
@@ -215,7 +215,7 @@ test('5. a failure says what it left: nothing changed, ModelGo stopped mid-way, 
   const cases = [
     [{ step: 'check', result: { changed: false, application: 'failed', error: { code: 'invalid-spec' } } }, /Could not update to v0\.9\.1\. Nothing was changed; v0\.9\.0 keeps working\./],
     [{ step: 'remove', result: { changed: true, application: 'failed', error: { code: 'operation-error' } } }, /DSH stopped ModelGo but could not finish; ModelGo is now off and its files may be gone\. On the Plugins page, turn ModelGo on if it is listed; if not, use Add plugin to install @model-go\/dsh-modelgo-provider again, then turn it on\./],
-    [{ step: 'install', result: { changed: true, application: 'failed' } }, /Could not confirm how the update to v0\.9\.1 ended\. Open ModelGo under Plugins to see its version and whether it is on/],
+    [{ step: 'install', result: { changed: true, application: 'failed' } }, /Could not confirm how the update to v0\.9\.1 ended; DSH may still be installing\. Do not quit DSH; later, open ModelGo under Plugins to see its version and whether it is on\./],
   ];
   for (const [answer, said] of cases) {
     const manager = managerWith(() => ({ ok: true, value: answer }));

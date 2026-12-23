@@ -39,9 +39,11 @@ import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
 import { loadRecommendations } from './lib/recommend.js';
 import { SITES, resolveSites, consoleLink } from './lib/sites.js';
 import { SESSION_CALLS, UsageLog, callOf, summarize, usageRow } from './lib/usage.js';
-import { Activity, DEFAULT_AUTO, PACKAGE, QUIET_MS, UpdateStore, Updater, profileKeyOf, profileOf } from './lib/updates.js';
-import { findSource } from './lib/sources.js';
+import { Activity, DEFAULT_AUTO, PACKAGE, QUIET_MS, UpdateStore, Updater, commandFor, profileKeyOf, profileOf } from './lib/updates.js';
 import { redact, siteRoot } from './lib/util.js';
+
+/** The account's home directory, whatever HOME says here: a new terminal starts from this one. */
+const userHome = () => { try { return os.userInfo().homedir; } catch { return undefined; } };
 
 /** Read in turn for the update hint on a host without a version list; the second answers where the first is slow to reach. */
 const REGISTRIES = ['https://registry.npmjs.org', 'https://registry.npmmirror.com'];
@@ -579,14 +581,11 @@ export function apply(ctx, config) {
   };
   // DSH Desktop's profile is managed only by the `dsh` inside the app; every other one by the `dsh` on PATH.
   const updateCommand = (version, registry) => {
-    if (!profileName || !/^[\w.-]+$/.test(profileName)) return undefined;
-    let dsh = 'dsh';
-    if (profileName === 'desktop') {
-      const inApp = path.resolve(path.dirname(process.execPath), '../Resources/runtime/cli/bin/dsh');
-      if (process.platform !== 'darwin' || !existsSync(inApp)) return undefined;
-      dsh = `"${inApp}"`;
-    }
-    return `${dsh} plugin --profile ${profileName} add ${PACKAGE}@${version} --save-exact${registry ? ` --registry=${registry}` : ''}`;
+    const inApp = path.resolve(path.dirname(process.execPath), '../Resources/runtime/cli/bin/dsh');
+    return commandFor({
+      version, registry, profile: profileName, dshHome, userHome: userHome(), platform: process.platform,
+      ...(existsSync(inApp) ? { inApp } : {}),
+    });
   };
   const updater = new Updater({
     command: updateCommand,
@@ -609,7 +608,6 @@ export function apply(ctx, config) {
       return true;
     },
     startedAt: performance.timeOrigin,
-    source: (manager) => findSource(manager, PACKAGE),
     activity,
     auto: () => current().autoUpdate?.enabled ?? DEFAULT_AUTO,
     dsh: dshVersion,
