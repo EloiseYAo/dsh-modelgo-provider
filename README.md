@@ -20,8 +20,8 @@ Current version **0.9.0** · Works with **DSH 0.2.1 – 0.3.x** · In this relea
 
 <div>
 <a href="https://modelgo.ai/?utm_source=dsh-market&amp;utm_medium=sponsorship&amp;utm_content=market_first_plugin&amp;campaign_id=dsh-market&amp;ad_group_id=market_first_plugin"><picture>
-<source media="(prefers-reduced-motion: reduce)" srcset="docs/images/sponsors/modelgo-en.webp" />
-<img src="docs/images/sponsors/modelgo-en-motion.webp" width="100%" alt="ModelGo enterprise LLM API · 50% off DeepSeek V4.1 Flash (12.14)" />
+<source media="(prefers-reduced-motion: reduce)" srcset="docs/images/banner/modelgo-en.webp" />
+<img src="docs/images/banner/modelgo-en-motion.webp" width="100%" alt="ModelGo: save up to 70% (vs. vendors' official prices) · 100+ models with one key · OpenAI, Anthropic, Gemini &amp; more APIs · 99.5% SLA · Get started at modelgo.ai" />
 </picture></a>
 </div>
 
@@ -393,4 +393,4 @@ node scripts/official-prices.mjs   # check the catalog's pre-promotion prices ag
 
 MIT
 
-The banner at the top is from `docs/sponsors/` in [d-dev0101/open-sea-skin](https://github.com/d-dev0101/open-sea-skin) (MIT), used unchanged.
+The banner at the top is drawn from `docs/images/banner-src/banner.html` (re-render with `node scripts/render-banner.mjs`); the vendor marks in it are from lobe-icons (MIT, see `LICENSE-lobe-icons`).
