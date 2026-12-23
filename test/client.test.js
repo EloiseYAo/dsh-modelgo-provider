@@ -355,7 +355,7 @@ const useBlock = (page) => page.find((n) => n.props.className === 'mgo-use')[0];
 const said = (node) => (Array.isArray(node) ? node.map(said).join(' ') : node && typeof node === 'object' ? said(node.children) : node == null || typeof node === 'boolean' ? '' : String(node));
 
 test('pick by use: between the prices and the search, one use at a time, with why, the check and the rankings', async () => {
-  for (const [lang, name, other, why, basis, link] of [['zh', '按场景选', /^看图 \/ 拍照$/, /编程排行 73 分，最高；单个任务约 \$27，适合留给难题；上下文 1M，输入 272K 起加价，高峰时段价格 ×2。[^]*编程排行 61 分（最高 73）；单个任务约 \$1\.0，比最高分那款低 96%；输入超过 272K 后加价，高峰时段加价。/, /编程排行[^]*核对于 2026-12-23/, 'https://modelgo.ai/zh/models/rankings/text/code-generation'], ['en', 'Pick by use', /^Images and photos$/, /Coding ranking: 73, the highest; about \$27 per task, keep it for hard problems; 1M context, costs more from 272K input tokens, prices ×2 at peak hours\.[^]*Coding ranking: 61 \(highest: 73\); about \$1\.0 per task, 96% less than the top scorer; costs more above 272K input tokens, costs more at peak hours\./, /coding ranking[^]*checked 2026-12-23/, 'https://modelgo.ai/models/rankings/text/code-generation']]) {
+  for (const [lang, name, other, why, basis, link] of [['zh', '按场景选', /^看图 \/ 拍照$/, /编程排行 73 分，最高；单个任务约 \$27，适合留给难题；上下文 1M，输入 272K 起加价，高峰时段价格 ×2。[^]*编程排行 61 分（最高 73）；单个任务约 \$1\.0，比最高分那款低 96%；输入超过 272K 后加价，高峰时段加价。/, /编程排行[^]*核对于 2026-12-23/, 'https://modelgo.ai/zh/models/rankings/text/code-generation'], ['en', 'Pick by use', /^Images and photos$/, /Coding score 73, the highest; about \$27 per task, for hard problems; 1M context, costs more from 272K input tokens, prices ×2 at peak hours\.[^]*Coding score 61 \(highest: 73\); about \$1\.0 per task, 96% below the top scorer; costs more above 272K input tokens, costs more at peak hours\./, /coding ranking[^]*checked 2026-12-23/, 'https://modelgo.ai/models/rankings/text/code-generation']]) {
     const state = keeper([model('gpt-x'), model('b'), model('c')], { more: { pricing: usePrices(BY_USE) } });
     const { page } = await open({ lang, answer: state.answer });
     const block = useBlock(page);
@@ -375,7 +375,7 @@ test('pick by use: between the prices and the search, one use at a time, with wh
     assert.ok(within([panel(page, 'models').children].flat(Infinity)[at + 1], (n) => n.props.type === 'search').length, 'the search comes right after');
     button(page, other).props.onClick();
     await page.settle();
-    assert.match(said(useBlock(page)), lang === 'zh' ? /对话排行 54 分（符合条件的模型里最高 65）；单个任务约 \$3\.2；超长不加价。/ : /Chat ranking: 54 \(highest among models that qualify: 65\); about \$3\.2 per task; no long-context surcharge\./);
+    assert.match(said(useBlock(page)), lang === 'zh' ? /对话排行 54 分（最高 65）；单个任务约 \$3\.2；超长不加价。/ : /Chat score 54 \(highest: 65\); about \$3\.2 per task; no long-context surcharge\./);
     assert.doesNotMatch(said(useBlock(page)), why);
     assert.equal(within(useBlock(page), (n) => /mgo-use-pos/.test(n.props.className ?? '')).length, 0, 'a position this page does not know has no label');
     assert.match(said(useBlock(page)), lang === 'zh' ? /没有看图排行/ : /no ranking for images/);
@@ -391,12 +391,12 @@ test('pick by use: every card words the figures of the list, rounded in one way,
   };
   const top = (topScore, topCost) => ({ topScore, topCost });
   for (const [lang, scene, position, figures, text] of [
-    ['zh', 'chat', 'balanced', { score: 55, cost: 3.28, ...top(62, 16) }, '对话排行 55 分（30 秒内答完的成绩里最高 62）；折算价约 $3.3 / 百万 token，比最高分那款低 80%。'],
-    ['zh', 'chat', 'best', { score: 62, cost: 16, ...top(62, 16) }, '对话排行 62 分，30 秒内答完的成绩里最高；折算价约 $16 / 百万 token。'],
-    ['zh', 'bulk', 'balanced', { score: 29, cost: 0.245525, ...top(30, 0.386225) }, '对话排行 29 分（低价模型里最高 30）；折算价约 $0.25 / 百万 token，比最高分那款低 36%。'],
-    ['en', 'bulk', 'best', { score: 30, cost: 0.386225, ...top(30, 0.386225) }, 'Chat ranking: 30, the highest among low-priced models; about $0.39 per million tokens, blended.'],
-    ['en', 'chat', 'budget', { score: 51, cost: 2.73, ...top(62, 16) }, 'Chat ranking: 51 (highest among answers within 30 seconds: 62); about $2.7 per million tokens, blended, 83% less than the top scorer.'],
-    ['zh', 'long', 'best', { score: 65, cost: 26.54, ...top(65, 26.54) }, '对话排行 65 分，符合条件的模型里最高；单个任务约 $27。'],
+    ['zh', 'chat', 'balanced', { score: 55, cost: 3.28, ...top(62, 16) }, '对话排行 55 分（30 秒内最高 62）；折算价约 $3.3，比最高分那款低 80%。'],
+    ['zh', 'chat', 'best', { score: 62, cost: 16, ...top(62, 16) }, '对话排行 62 分，30 秒内答完的里面最高；折算价约 $16。'],
+    ['zh', 'bulk', 'balanced', { score: 29, cost: 0.245525, ...top(30, 0.386225) }, '对话排行 29 分（低价模型里最高 30）；折算价约 $0.25，比最高分那款低 36%。'],
+    ['en', 'bulk', 'best', { score: 30, cost: 0.386225, ...top(30, 0.386225) }, 'Chat score 30, the highest among low-priced models; blended price about $0.39.'],
+    ['en', 'chat', 'budget', { score: 51, cost: 2.73, ...top(62, 16) }, 'Chat score 51 (highest within 30 s: 62); blended price about $2.7, 83% below the top scorer.'],
+    ['zh', 'long', 'best', { score: 65, cost: 26.54, ...top(65, 26.54) }, '对话排行 65 分，符合条件的里面最高；单个任务约 $27。'],
     // Money: two significant digits. A difference: a whole percent, never 0 or 100.
     ['zh', 'code', 'budget', { score: 61, cost: 9.96, ...top(73, 19.92) }, '编程排行 61 分（最高 73）；单个任务约 $10，比最高分那款低 50%。'],
     ['zh', 'code', 'budget', { score: 61, cost: 126, ...top(73, 1000) }, '编程排行 61 分（最高 73）；单个任务约 $130，比最高分那款低 87%。'],

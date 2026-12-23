@@ -197,9 +197,9 @@ window.__ModuleLoader__.load({
       byUsePosition: { best: '效果最好', balanced: '均衡', budget: '省钱' },
       byUseBasis: {
         code: '依据官网编程排行的得分和单个任务的花费。',
-        chat: '依据官网对话排行的得分和折算价（3 份输入、1 份输出），只比排行实测 30 秒内答完的成绩。',
+        chat: '依据官网对话排行的得分和折算价（每百万 token，3 份输入、1 份输出），只比排行实测 30 秒内答完的成绩。',
         long: '官网没有长文档排行：先筛出上下文 100 万以上、超长不加价的模型，再比对话排行的得分和单个任务的花费。',
-        bulk: '依据官网对话排行的得分和折算价（3 份输入、1 份输出），只看折算后每百万 token 不超过 $0.5 的低价模型。',
+        bulk: '依据官网对话排行的得分和折算价（每百万 token，3 份输入、1 份输出），只看折算价不超过 $0.5 的低价模型。',
         vision: '官网没有看图排行：先筛出支持图片、且官方说明专门提到视觉、截图、图像理解或多模态任务的模型，再比对话排行的得分和单个任务的花费。',
       },
       byUseLevels: '均衡和省钱都比最高分那款至少便宜三分之一，花得更多、得分又不更高的先去掉，再优先选不同厂商：均衡在得分至少八成的里面取得分最高的，省钱在得分至少七成的里面取每美元得分最高的。每个模型只按得分最高的推理档位比，开会话时不会替你设档位。',
@@ -208,10 +208,10 @@ window.__ModuleLoader__.load({
       // One line a card, from the figures of the list; `use` is the scene, `top` whether this is its best.
       byUseScore: (use, top, score, topScore) => {
         const said = `${use === 'code' ? '编程' : '对话'}排行 ${score} 分`;
-        const among = { chat: '30 秒内答完的成绩里', long: '符合条件的模型里', bulk: '低价模型里', vision: '符合条件的模型里' }[use] ?? '';
-        return top ? `${said}，${among}最高` : `${said}${topScore ? `（${among}最高 ${topScore}）` : ''}`;
+        const among = { chat: '30 秒内答完的里面', long: '符合条件的里面', bulk: '低价模型里', vision: '符合条件的里面' }[use] ?? '';
+        return top ? `${said}，${among}最高` : `${said}${topScore ? `（${use === 'chat' ? '30 秒内' : use === 'bulk' ? among : ''}最高 ${topScore}）` : ''}`;
       },
-      byUseCost: (use, cost) => (use === 'chat' || use === 'bulk' ? `折算价约 $${cost} / 百万 token` : `单个任务约 $${cost}`),
+      byUseCost: (use, cost) => (use === 'chat' || use === 'bulk' ? `折算价约 $${cost}` : `单个任务约 $${cost}`),
       byUseLess: (n) => `比最高分那款低 ${n}%`,
       byUseHard: '适合留给难题',
       byUseWhy: (parts) => `${parts.join('；')}。`,
@@ -667,22 +667,22 @@ window.__ModuleLoader__.load({
       byUsePosition: { best: 'Top score', balanced: 'Balanced', budget: 'Budget' },
       byUseBasis: {
         code: 'By score and cost per task in the coding ranking on modelgo.ai.',
-        chat: 'By score in the chat ranking on modelgo.ai and blended price (3 parts input to 1 part output), among results that ranking timed within 30 seconds.',
+        chat: 'By score in the chat ranking on modelgo.ai and blended price (per million tokens, 3 parts input to 1 part output), among results that ranking timed within 30 seconds.',
         long: 'modelgo.ai has no ranking for long documents: by score and cost per task in its chat ranking, among models with a context of at least 1M and no long-context surcharge.',
-        bulk: 'By score in the chat ranking on modelgo.ai and blended price (3 parts input to 1 part output), among low-priced models: $0.5 or less per million tokens.',
+        bulk: 'By score in the chat ranking on modelgo.ai and blended price (per million tokens, 3 parts input to 1 part output), among low-priced models: $0.5 or less.',
         vision: 'modelgo.ai has no ranking for images: by score and cost per task in its chat ranking, among models that take images and whose description speaks of vision, screenshots or multimodal tasks, not only of image input.',
       },
       byUseLevels: 'Balanced and Budget cost at least a third less than the top scorer; models that cost more than another without scoring higher are dropped, then different vendors come first. Balanced is the highest score among those with at least 80% of the top score, Budget the most score per dollar among those with at least 70%. Each model is compared only at its top-scoring reasoning level; a new chat does not set that level.',
       byUseChecked: (date) => `Scores and costs checked ${date}.`,
       byUseRanking: 'See the model rankings',
       byUseScore: (use, top, score, topScore) => {
-        const said = `${use === 'code' ? 'Coding' : 'Chat'} ranking: ${score}`;
-        const among = { chat: ' among answers within 30 seconds', long: ' among models that qualify', bulk: ' among low-priced models', vision: ' among models that qualify' }[use] ?? '';
-        return top ? `${said}, the highest${among}` : `${said}${topScore ? ` (highest${among}: ${topScore})` : ''}`;
+        const said = `${use === 'code' ? 'Coding' : 'Chat'} score ${score}`;
+        const among = { chat: ' within 30 seconds', long: ' that qualifies', bulk: ' among low-priced models', vision: ' that qualifies' }[use] ?? '';
+        return top ? `${said}, the highest${among}` : `${said}${topScore ? ` (highest${use === 'chat' ? ' within 30 s' : ''}: ${topScore})` : ''}`;
       },
-      byUseCost: (use, cost) => (use === 'chat' || use === 'bulk' ? `about $${cost} per million tokens, blended` : `about $${cost} per task`),
-      byUseLess: (n) => `${n}% less than the top scorer`,
-      byUseHard: 'keep it for hard problems',
+      byUseCost: (use, cost) => (use === 'chat' || use === 'bulk' ? `blended price about $${cost}` : `about $${cost} per task`),
+      byUseLess: (n) => `${n}% below the top scorer`,
+      byUseHard: 'for hard problems',
       byUseWhy: (parts) => `${parts.join('; ')}.`,
       byUseJoin: ', ',
       byUseContext: (n) => `${n} context`,
