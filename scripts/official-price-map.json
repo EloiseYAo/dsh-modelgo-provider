@@ -31,10 +31,10 @@
     "claude-sonnet-5": { "vendor": "Anthropic", "models_dev": ["anthropic/claude-sonnet-5"], "litellm": ["claude-sonnet-5"] },
     "claude-sonnet-4.6": { "vendor": "Anthropic", "models_dev": ["anthropic/claude-sonnet-4-6"], "litellm": ["claude-sonnet-4-6"] },
 
-    "gemini-4-carbon": { "vendor": "Google", "models_dev": ["google/gemini-4-carbon"], "litellm": ["gemini/gemini-4-carbon"] },
+    "gemini-4-carbon": { "vendor": "Google", "models_dev": ["google/gemini-4-carbon"], "litellm": ["gemini/gemini-4-carbon"], "skip": "Held: the backend named its catalog price as wrong (2026-12-22). The catalog now lists the vendor price; a person confirms before it is checked again." },
     "gemini-4-argon": { "vendor": "Google", "models_dev": ["google/gemini-4-argon"], "litellm": ["gemini/gemini-4-argon"] },
-    "gemini-4-neon": { "vendor": "Google", "models_dev": ["google/gemini-4-neon"], "litellm": ["gemini/gemini-4-neon"] },
-    "gemini-4-hydrogen": { "vendor": "Google", "models_dev": ["google/gemini-4-hydrogen"], "litellm": ["gemini/gemini-4-hydrogen"] },
+    "gemini-4-neon": { "vendor": "Google", "models_dev": ["google/gemini-4-neon"], "litellm": ["gemini/gemini-4-neon"], "skip": "Held: the backend named its catalog price as wrong (2026-12-22). The catalog now lists the vendor price; a person confirms before it is checked again." },
+    "gemini-4-hydrogen": { "vendor": "Google", "models_dev": ["google/gemini-4-hydrogen"], "litellm": ["gemini/gemini-4-hydrogen"], "skip": "Held: the backend named its catalog price as wrong (2026-12-22). The catalog now lists the vendor price; a person confirms before it is checked again." },
     "gemini-3.7-flash": { "vendor": "Google", "models_dev": ["google/gemini-3.7-flash"], "litellm": ["gemini/gemini-3.7-flash"] },
     "gemini-3.5-flash": { "vendor": "Google", "models_dev": ["google/gemini-3.5-flash"], "litellm": ["gemini/gemini-3.5-flash"] },
     "gemini-3.5-flash-lite": { "vendor": "Google", "models_dev": ["google/gemini-3.5-flash-lite"], "litellm": ["gemini/gemini-3.5-flash-lite"] },

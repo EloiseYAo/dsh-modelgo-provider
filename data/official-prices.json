@@ -95,39 +95,39 @@
     },
     "glm-5": {
       "currency": "USD",
-      "input": 0.597,
-      "output": 2.6866,
-      "cache_read": 0.1493
+      "input": 0.59758,
+      "output": 2.68911,
+      "cache_read": 0.1494
     },
     "glm-5.1": {
       "currency": "USD",
-      "input": 0.8955,
-      "output": 3.5821,
-      "cache_read": 0.194
+      "input": 0.89637,
+      "output": 3.58548,
+      "cache_read": 0.19421
     },
     "glm-5.2": {
       "currency": "USD",
-      "input": 1.194,
-      "output": 4.1791,
-      "cache_read": 0.2985
+      "input": 1.19516,
+      "output": 4.18306,
+      "cache_read": 0.29879
     },
     "glm-5.3": {
       "currency": "USD",
-      "input": 1.194,
-      "output": 4.1791,
-      "cache_read": 0.2985
+      "input": 1.19516,
+      "output": 4.18306,
+      "cache_read": 0.29879
     },
     "glm-5.3-flash": {
       "currency": "USD",
-      "input": 0.1194,
-      "output": 0.4179,
-      "cache_read": 0.0343
+      "input": 0.11952,
+      "output": 0.41831,
+      "cache_read": 0.03436
     },
     "glm-5.4": {
       "currency": "USD",
-      "input": 1.194,
-      "output": 4.1791,
-      "cache_read": 0.2985
+      "input": 1.19516,
+      "output": 4.18306,
+      "cache_read": 0.29879
     },
     "gpt-5.2": {
       "currency": "USD",
@@ -243,99 +243,99 @@
     },
     "kimi-k2.6": {
       "currency": "USD",
-      "input": 0.9701,
-      "output": 4.0299,
-      "cache_read": 0.1642
+      "input": 0.9711,
+      "output": 4.0337,
+      "cache_read": 0.1643
     },
     "kimi-k2.7-code": {
       "currency": "USD",
-      "input": 0.9701,
-      "output": 4.0299,
-      "cache_read": 0.194
+      "input": 0.9711,
+      "output": 4.0337,
+      "cache_read": 0.1942
     },
     "kimi-k2.7-code-highspeed": {
       "currency": "USD",
-      "input": 1.9403,
-      "output": 8.0597,
-      "cache_read": 0.3881
+      "input": 1.9421,
+      "output": 8.0673,
+      "cache_read": 0.3884
     },
     "kimi-k3": {
       "currency": "USD",
-      "input": 2.9851,
-      "output": 14.9254,
-      "cache_read": 0.2985
+      "input": 2.9879,
+      "output": 14.9395,
+      "cache_read": 0.2988
     },
     "kimi-k3.1-pro": {
       "currency": "USD",
-      "input": 1.9403,
-      "output": 10.1493,
-      "cache_read": 0.194
+      "input": 1.9437,
+      "output": 10.1671,
+      "cache_read": 0.1944
     },
     "kimi-k3.1-pro-highspeed": {
       "currency": "USD",
-      "input": 3.8806,
-      "output": 20.2985,
-      "cache_read": 0.194
+      "input": 3.8874,
+      "output": 20.3342,
+      "cache_read": 0.1944
     },
     "minimax-m2.7": {
       "currency": "USD",
-      "input": 0.3134,
-      "output": 1.2537,
+      "input": 0.3137,
+      "output": 1.2549,
       "cache_read": 0.0627
     },
     "minimax-m3": {
       "currency": "USD",
-      "input": 0.3134,
-      "output": 1.2537,
+      "input": 0.3137,
+      "output": 1.2549,
       "cache_read": 0.0627
     },
     "minimax-m3.1-flash": {
       "currency": "USD",
-      "input": 0.1493,
-      "output": 0.597,
+      "input": 0.1494,
+      "output": 0.5976,
       "cache_read": 0.0149
     },
     "minimax-m4": {
       "currency": "USD",
-      "input": 0.7463,
-      "output": 2.9851,
-      "cache_read": 0.0448
+      "input": 0.7491,
+      "output": 2.9963,
+      "cache_read": 0.0449
     },
     "qwen3.8-flash": {
       "currency": "USD",
-      "input": 0.1194,
-      "output": 0.403,
-      "cache_read": 0.0149
+      "input": 0.11875,
+      "output": 0.40073,
+      "cache_read": 0.014844
     },
     "qwen3.8-max": {
       "currency": "USD",
-      "input": 1.791,
-      "output": 5.3731,
-      "cache_read": 0.2239
+      "input": 1.77744,
+      "output": 5.33231,
+      "cache_read": 0.22218
     },
     "qwen4-35b-a3b": {
       "currency": "USD",
-      "input": 0.0597,
-      "output": 0.3582,
-      "cache_read": 0.00299
+      "input": 0.059939,
+      "output": 0.359633,
+      "cache_read": 0.002997
     },
     "step-3.7-flash": {
       "currency": "USD",
-      "input": 0.2015,
-      "output": 1.209,
-      "cache_read": 0.0403
+      "input": 0.20175,
+      "output": 1.21052,
+      "cache_read": 0.04035
     },
     "step-5": {
       "currency": "USD",
-      "input": 1.0448,
-      "output": 2.9851,
-      "cache_read": 0.1045
+      "input": 1.05043,
+      "output": 3.00124,
+      "cache_read": 0.10504
     },
     "step-5-preview": {
       "currency": "USD",
-      "input": 1.0448,
-      "output": 2.9851,
-      "cache_read": 0.1045
+      "input": 1.04613,
+      "output": 2.98895,
+      "cache_read": 0.10461
     }
   },
   "catalog_overstated": [
