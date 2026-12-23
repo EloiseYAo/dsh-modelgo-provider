@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  band, buildFile, catalogEntry, compare, corroborated, discount, guard, officialFor, readLitellm, readModelsDev,
+  aboveListings, band, buildFile, catalogEntry, compare, corroborated, discount, guard, officialFor, readLitellm, readModelsDev,
 } from '../scripts/official-prices-lib.mjs';
 
 const script = fileURLToPath(new URL('../scripts/official-prices.mjs', import.meta.url));
@@ -93,7 +93,7 @@ test('each catalog model gets one status', () => {
     'gem-half': 'mismatch', // both sources say twice the catalog list price
     'glm-cn': 'match', // the China listing confirms it; the global ones differ, which is expected
     'gpt-a': 'match',
-    ds: 'disputed', // one source confirms, the other (same region) says double
+    ds: 'mismatch', // the catalog's 0.1493 / 0.597 (a CNY price converted) is not DeepSeek's own USD 0.15 / 0.6
     jev: 'skip',
     lost: 'no_source',
     mimo: 'mismatch', // the only listings are the global USD ones, below the CNY-based list
@@ -106,7 +106,7 @@ test('each catalog model gets one status', () => {
 
 test('the vendor price: confirmed catalog figure, else a corroborated higher listing, else nothing', () => {
   assert.deepEqual([officialFor(row('gpt-a')).from, officialFor(row('gpt-a')).input], ['catalog', 2]);
-  assert.equal(officialFor(row('glm-cn')).input, 1.194); // the catalog's own figure, not the listing's 4th digit
+  assert.equal(officialFor(row('glm-cn')).input, 1.19516); // the listing's figure: the catalog's only confirms it is that price
   const g = officialFor(row('gem-half'));
   assert.deepEqual([g.from, g.input, g.output], ['supplement', 4, 20]);
   // Corroborated, but below the catalog list price: a cheaper region's price, not used.
@@ -142,8 +142,33 @@ test('the file holds only supplements, and names the confirmed catalog prices', 
         catalog_list: { input: 2, output: 10 },
       },
     },
-    catalog_verified: ['glm-cn', 'gpt-a'],
+    // The vendor's price as checked, each dimension apart: gpt-a's cache read agreed with the vendor's, glm-cn's vendor lists none.
+    catalog_verified: {
+      'glm-cn': { currency: 'USD', input: 1.19516, output: 4.18306 },
+      'gpt-a': { currency: 'USD', input: 2, output: 10, cache_read: 0.2 },
+    },
   });
+  // Kept by hand: whatever the last file named stays, and nothing is added by the check.
+  assert.deepEqual(buildFile(rows, { date: 'x', overstated: ['gpt-a', 'qwen-x', 'gpt-a'] }).catalog_overstated, ['gpt-a', 'qwen-x']);
+});
+
+test('a struck-out price above every vendor listing by more than 2% is a candidate for a person to check, nothing more', () => {
+  // qwen-x: struck out at 1.791 / 5.3731; the listings say about 1.5 / 4.5.
+  assert.equal(aboveListings(row('qwen-x')), true);
+  // Confirmed, or within 2% of a listing: not overstated.
+  assert.equal(aboveListings(row('gpt-a')), false);
+  assert.equal(aboveListings(row('glm-cn')), false);
+  assert.equal(aboveListings(row('ds')), false, 'one listing has it (the other is higher)');
+  // Below the listings: the catalog understates, the discount shown is smaller than the real one.
+  assert.equal(aboveListings(row('gem-half')), false);
+  // Not a struck-out price (no promotion): nothing is shown against it anyway.
+  assert.equal(aboveListings(row('mimo')), false);
+  // No listing to compare with: not named (the backend's own check, not this one).
+  for (const id of ['jev', 'lost', 'new-one']) assert.equal(aboveListings(row(id)), false, id);
+  // Higher on one side only is enough: the badge takes the less generous side, but the struck-out pair is shown whole.
+  const half = { ...row('gpt-a'), list: { input: 2, output: 10.5 } };
+  assert.equal(aboveListings(half), true);
+  assert.deepEqual(buildFile([], { date: 'x', overstated: [] }).catalog_overstated, [], 'none kept is an empty list, not a missing field');
 });
 
 test('the guard holds a price move over 20%, a model gone, and a listing not fetched', () => {
@@ -165,7 +190,7 @@ test('the guard holds a price move over 20%, a model gone, and a listing not fet
 
   const gone = structuredClone(same);
   delete gone.models['gem-half'];
-  gone.catalog_verified = ['glm-cn'];
+  delete gone.catalog_verified['gpt-a'];
   assert.deepEqual(guard(prev, gone, ['lost']), [
     { id: 'gem-half', kind: 'gone' },
     { id: 'gpt-a', kind: 'gone' },
@@ -175,7 +200,7 @@ test('the guard holds a price move over 20%, a model gone, and a listing not fet
   // The catalog fixing its own list price moves a model from the supplement to verified: fine.
   const fixed = structuredClone(same);
   delete fixed.models['gem-half'];
-  fixed.catalog_verified.push('gem-half');
+  fixed.catalog_verified['gem-half'] = { currency: 'USD', input: 4, output: 20 };
   assert.deepEqual(guard(prev, fixed), []);
 });
 
@@ -194,12 +219,20 @@ test('the script checks offline, writes, and keeps the old file when the guard o
   assert.equal(check.status, 0, check.stderr);
   assert.match(check.stdout, /match: 2/);
   assert.match(check.stdout, /gem-half: catalog 2\/10 \(pricing\).*→ supplement/);
+  assert.match(check.stdout, /to check by hand[^\n]*\n  qwen-x: catalog 1\.791\/5\.3731/);
   assert.equal(fs.existsSync(path.join(dir, 'out.json')), false);
 
   const first = run(['--write']);
   assert.equal(first.status, 0, first.stderr);
   const written = fs.readFileSync(path.join(dir, 'out.json'), 'utf8');
   assert.deepEqual(JSON.parse(written).models, {}, 'the shipped list holds no unconfirmed supplement');
+  assert.deepEqual(JSON.parse(written).catalog_overstated, [], 'the check names candidates; it writes none');
+  // A list kept by hand survives --write as it is.
+  fs.writeFileSync(path.join(dir, 'out.json'), JSON.stringify({ ...JSON.parse(written), catalog_overstated: ['gpt-a'] }));
+  const kept = run(['--write']);
+  assert.equal(kept.status, 0, kept.stderr);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'out.json'), 'utf8')).catalog_overstated, ['gpt-a']);
+  fs.writeFileSync(path.join(dir, 'out.json'), written);
   const pendingFile = () => JSON.parse(fs.readFileSync(path.join(dir, 'pending.json'), 'utf8'));
   assert.deepEqual(Object.keys(pendingFile().models), ['gem-half'], 'it waits in the pending file');
 
@@ -219,7 +252,36 @@ test('the script checks offline, writes, and keeps the old file when the guard o
   assert.equal(confirmed.status, 0, confirmed.stderr);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'out.json'), 'utf8')).models['gem-half'].input, 8, 'once confirmed, into the shipped list');
 
-  const broken = spawnSync(process.execPath, [script, '--catalog', path.join(dir, 'missing.json')], { encoding: 'utf8' });
+  // An old file that cannot be read: --write stops instead of writing one without its hand-kept list.
+  fs.writeFileSync(path.join(dir, 'out.json'), '{"catalog_overstated": [');
+  const unreadable = run(['--write']);
+  assert.equal(unreadable.status, 2, unreadable.stdout);
+  assert.match(unreadable.stderr, /out\.json.*cannot be read/);
+  assert.equal(fs.readFileSync(path.join(dir, 'out.json'), 'utf8'), '{"catalog_overstated": [', 'left as it was');
+  fs.writeFileSync(path.join(dir, 'out.json'), '[]');
+  assert.equal(run(['--write']).status, 2, 'not an object: the same');
+  // The hand-kept list there but not a list: not dropped by the rewrite either.
+  fs.writeFileSync(path.join(dir, 'out.json'), '{"models": {}, "catalog_overstated": "qwen4-max"}');
+  assert.equal(run(['--write']).status, 2, 'a catalog_overstated that is not a list');
+  assert.equal(fs.readFileSync(path.join(dir, 'out.json'), 'utf8'), '{"models": {}, "catalog_overstated": "qwen4-max"}');
+
+  // Every source local, so a catalog that cannot be read never waits on the network.
+  const broken = spawnSync(process.execPath, [
+    script, '--catalog', path.join(dir, 'missing.json'), '--models-dev', put('md.json', MODELS_DEV), '--litellm', put('ll.json', LITELLM),
+    '--map', put('map.json', map), '--out', path.join(dir, 'out.json'), '--pending', path.join(dir, 'pending.json'), '--date', '2026-12-21',
+  ], { encoding: 'utf8' });
   assert.equal(broken.status, 2);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('only what was checked is written: a cache read the vendor prices differently, or a catalog in another currency, is not', () => {
+  const cache = compare([item('gpt-a', 'OpenAI', { input_per_1m: '1.6', output_per_1m: '8', cache_read_per_1m: '0.16' }, promo('2', '10', '50'))], MAP, SRC);
+  assert.equal(cache[0].status, 'match', 'input and output agree');
+  assert.deepEqual(buildFile(cache, { date: 'x' }).catalog_verified, { 'gpt-a': { currency: 'USD', input: 2, output: 10 } }, 'the struck-out cache read 50 against the vendor\'s 0.2: not checked');
+  const cny = compare([item('gpt-a', 'OpenAI', { currency: 'CNY', input_per_1m: '1.6', output_per_1m: '8' }, promo('2', '10'))], MAP, SRC);
+  assert.notEqual(cny[0].status, 'match', 'a CNY figure is never the USD listing\'s');
+  assert.deepEqual(buildFile(cny, { date: 'x' }).catalog_verified, {});
+  // The guard reads a file from before 0.10, whose catalog_verified was a list of names.
+  const now = buildFile(rows, { date: 'x' });
+  assert.deepEqual(guard({ models: {}, catalog_verified: ['glm-cn', 'gpt-a'] }, now), []);
 });

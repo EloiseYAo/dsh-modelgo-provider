@@ -1,5 +1,5 @@
 {
-  "_readme": "ModelGo model_id → where its vendor's own list price is published. Read by scripts/official-prices.mjs. models_dev entries are '<models.dev provider id>/<model key>', litellm entries are keys of LiteLLM's model_prices_and_context_window.json; list only the vendor's first-party listing (not resellers, not cloud marketplaces), the region whose price the ModelGo catalog is based on first (China for Chinese vendors: the catalog converts their CNY prices). A model with no first-party listing anywhere gets 'skip' with the reason instead. Models not listed here (images, video, audio, embeddings, per-call) are out of scope: the plugin only prices text tokens.",
+  "_readme": "ModelGo model_id → where its vendor's own list price is published. Read by scripts/official-prices.mjs. models_dev entries are '<models.dev provider id>/<model key>', litellm entries are keys of LiteLLM's model_prices_and_context_window.json; list only the vendor's first-party listing (not resellers, not cloud marketplaces), the region whose price the ModelGo catalog is based on first (China for Chinese vendors: the catalog converts their CNY prices). A model with no first-party listing anywhere gets 'skip' with the reason instead. 'overstated' ({ checked, reason }) is set by a person, never by the script, for each model named in data/official-prices.json's catalog_overstated: its struck-out price was checked and found above the vendor's, so the plugin shows no discount against it. Models not listed here (images, video, audio, embeddings, per-call) are out of scope: the plugin only prices text tokens.",
   "models": {
     "gpt-6.3-astra": { "vendor": "OpenAI", "models_dev": ["openai/gpt-6.3-astra"], "litellm": ["gpt-6.3-astra"] },
     "gpt-6.2-astra": { "vendor": "OpenAI", "models_dev": ["openai/gpt-6.2-astra"], "litellm": ["gpt-6.2-astra"] },
@@ -31,10 +31,10 @@
     "claude-sonnet-5": { "vendor": "Anthropic", "models_dev": ["anthropic/claude-sonnet-5"], "litellm": ["claude-sonnet-5"] },
     "claude-sonnet-4.6": { "vendor": "Anthropic", "models_dev": ["anthropic/claude-sonnet-4-6"], "litellm": ["claude-sonnet-4-6"] },
 
-    "gemini-4-carbon": { "vendor": "Google", "models_dev": ["google/gemini-4-carbon"], "litellm": ["gemini/gemini-4-carbon"] },
+    "gemini-4-carbon": { "vendor": "Google", "models_dev": ["google/gemini-4-carbon"], "litellm": ["gemini/gemini-4-carbon"], "skip": "Held: the backend named its catalog price as wrong (2026-12-22). The catalog now lists the vendor price; a person confirms before it is checked again." },
     "gemini-4-argon": { "vendor": "Google", "models_dev": ["google/gemini-4-argon"], "litellm": ["gemini/gemini-4-argon"] },
-    "gemini-4-neon": { "vendor": "Google", "models_dev": ["google/gemini-4-neon"], "litellm": ["gemini/gemini-4-neon"] },
-    "gemini-4-hydrogen": { "vendor": "Google", "models_dev": ["google/gemini-4-hydrogen"], "litellm": ["gemini/gemini-4-hydrogen"] },
+    "gemini-4-neon": { "vendor": "Google", "models_dev": ["google/gemini-4-neon"], "litellm": ["gemini/gemini-4-neon"], "skip": "Held: the backend named its catalog price as wrong (2026-12-22). The catalog now lists the vendor price; a person confirms before it is checked again." },
+    "gemini-4-hydrogen": { "vendor": "Google", "models_dev": ["google/gemini-4-hydrogen"], "litellm": ["gemini/gemini-4-hydrogen"], "skip": "Held: the backend named its catalog price as wrong (2026-12-22). The catalog now lists the vendor price; a person confirms before it is checked again." },
     "gemini-3.7-flash": { "vendor": "Google", "models_dev": ["google/gemini-3.7-flash"], "litellm": ["gemini/gemini-3.7-flash"] },
     "gemini-3.5-flash": { "vendor": "Google", "models_dev": ["google/gemini-3.5-flash"], "litellm": ["gemini/gemini-3.5-flash"] },
     "gemini-3.5-flash-lite": { "vendor": "Google", "models_dev": ["google/gemini-3.5-flash-lite"], "litellm": ["gemini/gemini-3.5-flash-lite"] },
@@ -71,7 +71,7 @@
     "minimax-m3": { "vendor": "MiniMax", "models_dev": ["minimax-cn/MiniMax-M3", "minimax/MiniMax-M3"], "litellm": ["minimax/MiniMax-M3"] },
     "minimax-m2.7": { "vendor": "MiniMax", "models_dev": ["minimax-cn/MiniMax-M2.7", "minimax/MiniMax-M2.7"], "litellm": [] },
 
-    "qwen4-max": { "vendor": "Qwen", "models_dev": ["alibaba-cn/qwen4-max", "alibaba/qwen4-max"], "litellm": ["dashscope/qwen4-max"] },
+    "qwen4-max": { "vendor": "Qwen", "models_dev": ["alibaba-cn/qwen4-max", "alibaba/qwen4-max"], "litellm": ["dashscope/qwen4-max"], "overstated": { "checked": "2026-12-22", "reason": "Backend check: the catalog's pre-promotion price is CNY 12 / 36 per million tokens; Alibaba Cloud's China list price is CNY 10 / 30. No discount is shown against it until the catalog is fixed." } },
     "qwen4-35b-a3b": { "vendor": "Qwen", "models_dev": ["alibaba-cn/qwen4-35b-a3b", "alibaba/qwen4-35b-a3b"], "litellm": [] },
     "qwen3.8-max": { "vendor": "Qwen", "models_dev": ["alibaba-cn/qwen3.8-max", "alibaba/qwen3.8-max"], "litellm": ["dashscope/qwen3.8-max"] },
     "qwen3.8-flash": { "vendor": "Qwen", "models_dev": ["alibaba-cn/qwen3.8-flash", "alibaba/qwen3.8-flash"], "litellm": ["dashscope/qwen3.8-flash"] },

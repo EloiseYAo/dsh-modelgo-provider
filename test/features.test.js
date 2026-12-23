@@ -358,8 +358,9 @@ test('models carry the site\'s list price once the catalog is read, and the cata
   assert.deepEqual(Object.keys(answer.value.others).sort(), ['claude-sonnet-5', 'peak-demo']);
   assert.equal(answer.value.url, `${mock.origin}/api/v1/catalog/models`);
   assert.deepEqual(answer.value.source, { kind: 'custom', host: new URL(mock.origin).host }, 'a catalog other than the website\'s is named by its host');
-  assert.deepEqual(await costOf(plugin, 'gpt-5'), { input: 1.25, output: 10, cacheRead: 0.125, cacheWrite: 0 });
-  assert.deepEqual((await costOf(plugin, 'long-context-demo')).tiers, [{ inputTokensAbove: 127_999, input: 4, output: 16, cacheRead: 0.4, cacheWrite: 0 }]);
+  // The mock catalog sets no cache-write price: a write is estimated at the input price, never as free.
+  assert.deepEqual(await costOf(plugin, 'gpt-5'), { input: 1.25, output: 10, cacheRead: 0.125, cacheWrite: 1.25 });
+  assert.deepEqual((await costOf(plugin, 'long-context-demo')).tiers, [{ inputTokensAbove: 127_999, input: 4, output: 16, cacheRead: 0.4, cacheWrite: 4 }]);
   assert.deepEqual(await costOf(plugin, 'not-in-catalog'), { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
   const rows = (await plugin.call('models')).value.models;
   assert.equal(rows.find((m) => m.id === 'gpt-5').price.output, 10);
@@ -419,13 +420,13 @@ const HIDDEN_FLASH = {
 test('a model the website keeps off its list but serves to coding tools gets its price, and is not announced or compared', withMock({ models: ['gpt-5', 'deepseek-v4.1-flash'], hidden: [HIDDEN_FLASH] }, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   const { value } = await plugin.call('pricing');
-  assert.deepEqual(value.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0 });
+  assert.deepEqual(value.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0.0672, cacheWriteAssumed: true });
   assert.equal(value.official.models['deepseek-v4.1-flash'], undefined, 'no official price to compare it with');
   // When it was read and until when the page may use it.
   assert.deepEqual(value.hidden.ids, ['deepseek-v4.1-flash']);
   assert.ok(Number.isFinite(value.hidden.at) && value.hidden.expiresAt === value.hidden.at + 24 * 3600_000);
   assert.equal(value.official.models['gpt-5'].from, 'catalog', 'a listed model keeps its own');
-  assert.deepEqual(await costOf(plugin, 'deepseek-v4.1-flash'), { input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0 });
+  assert.deepEqual(await costOf(plugin, 'deepseek-v4.1-flash'), { input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0.0672 });
   const rows = (await plugin.call('models')).value.models;
   assert.equal(rows.find((m) => m.id === 'deepseek-v4.1-flash').price.input, 0.0672, 'listed with its price where it can be picked');
   const news = (await plugin.call('newModels')).value;
@@ -443,6 +444,11 @@ test('a model the website keeps off its list but serves to coding tools gets its
   assert.equal(usage.total.unpriced, 0);
   assert.ok(Math.abs(usage.total.cost - (3400 * 0.0672 + 40000 * 0.0013 + 260 * 0.2687) / 1e6) < 1e-9, 'priced at its own rate');
   assert.deepEqual([usage.vsOfficial.calls, usage.vsOfficial.uncounted], [0, 1]);
+  // Called new and discounted by its hidden entry, it still gets no label in the picker and no struck-out price.
+  const picked = (await plugin.adapter.listModels('modelgo')).find((m) => m.id === 'deepseek-v4.1-flash');
+  assert.ok(picked, 'it can be picked');
+  assert.equal('badge' in picked, false, 'never "New", never a discount');
+  assert.equal(value.official.models['deepseek-v4.1-flash']?.discount, undefined);
 }));
 
 test('a failed read for hidden models leaves the public list working', withMock({ models: ['gpt-5', 'deepseek-v4.1-flash'], hidden: null }, async (mock) => {
@@ -485,7 +491,9 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   await written(2);
   const lines = fs.readFileSync(usageFile(), 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
   assert.equal(lines.length, 2, 'a call that reports no usage is not counted');
-  assert.deepEqual(Object.keys(lines[0]).sort(), ['c', 'cr', 'cw', 'd', 'ft', 'i', 'm', 'o', 's', 't'], 'counts, estimate and timing only');
+  // The estimate's currency with it; gpt-5's struck-out price is not a checked official one, so no official cost (`oc`).
+  assert.deepEqual(Object.keys(lines[0]).sort(), ['c', 'cr', 'cur', 'cw', 'd', 'ft', 'i', 'm', 'o', 's', 't'], 'counts, estimate and timing only');
+  assert.equal(lines[0].cur, 'USD');
   assert.ok(lines[0].ft <= lines[0].d);
   assert.equal(lines[0].c, (1000 * 1.25 + 4000 * 0.125 + 200 * 10) / 1e6);
   assert.equal(lines[1].p, 'title');
@@ -496,6 +504,8 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   assert.equal(value.enabled, true);
   assert.equal(value.total.calls, 2);
   assert.equal(value.total.sessions, 2);
+  // gpt-5's struck-out catalog price is a list price, not a checked official one: money saved does not count it.
+  assert.deepEqual([value.vsOfficial.calls, value.vsOfficial.uncounted], [0, 2]);
   assert.deepEqual(value.byModel.map((m) => m.model), ['gpt-5', 'claude-sonnet-5']);
   assert.deepEqual(value.bySession.map((s) => s.sessionId).sort(), ['sess-1', 'sess-2']);
   assert.equal(value.recent[0].model, 'claude-sonnet-5');
@@ -507,6 +517,10 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   assert.equal(one.enabled, true);
   assert.equal(one.sessionId, 'sess-2');
   assert.equal(one.total.calls, 1);
+  // Its saving against official prices is the usage page's figure for the same session, worked out once on the Host.
+  assert.deepEqual(one.vsOfficial, value.bySession.find((s) => s.sessionId === 'sess-2').vsOfficial);
+  assert.deepEqual([one.vsOfficial.calls, one.vsOfficial.uncounted], [0, 1]);
+  assert.equal('official' in one.calls[0], false, 'no checked official price: no official cost on the call');
   assert.deepEqual(one.byModel.map((m) => m.model), ['claude-sonnet-5']);
   assert.ok(Number.isFinite(one.timing.totalAvg), 'with timing');
   // Every call of the session, one by one, with the estimate the usage page uses: the tab matches them to the conversation's events.
@@ -648,3 +662,146 @@ test('a clear that cannot delete the records says so; calls that could not be wr
   }
   assert.equal((await plugin.call('usage', { range: 'today' })).value.unwritten, 0, 'written at the next look');
 }));
+
+// ------------------------------------------------------------ website offers
+test('the banner\'s offers are read on the Host from the website\'s list, without a key, and only for the website\'s own gateway', async () => {
+  const ANN = 'https://modelgo-web-api.modelgo.ai/api/v1/catalog/site-announcements';
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    asked.push({ url: String(url), headers: init?.headers ?? {} });
+    if (String(url) === ANN) return new Response(JSON.stringify({ data: { items: [{ id: 'a1', type: 'custom_copy', enabled: true, text_zh: '活动\u200b一', text_en: 'Offer one', target_url: 'http://modelgo.ai/x' }] } }));
+    throw new TypeError('offline');
+  };
+  fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
+  try {
+    const plugin = startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: 'https://api.modelgo.ai' } } } });
+    const answer = await plugin.call('announcements');
+    assert.equal(answer.ok, true);
+    assert.deepEqual(answer.value.items, [{ id: 'a1', kind: 'custom_copy', text: { zh: '活动一', en: 'Offer one' } }], 'checked on the Host: an http link is dropped');
+    const call = asked.find((a) => a.url === ANN);
+    assert.ok(call);
+    assert.equal(call.headers.authorization, undefined);
+    assert.doesNotMatch(JSON.stringify(call.headers), /mgk_/);
+    assert.ok(fs.existsSync(path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'announcements-modelgo.json')), 'kept on disk');
+    // A catalog address set by hand: the website's list is not read.
+    asked.length = 0;
+    fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
+    const custom = startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: 'https://api.modelgo.ai' } }, pricing: { catalogURL: 'https://prices.example/c' } } });
+    assert.deepEqual((await custom.call('announcements')).value, { items: [] });
+    assert.equal(asked.filter((a) => a.url === ANN).length, 0);
+  } finally { globalThis.fetch = real; }
+});
+
+// ------------------------------------------------------------ picker badges
+const newCatalog = CATALOG.map((item) => (item.model_id === 'gpt-5' ? { ...item, is_new: true } : { ...item, is_new: false }));
+test('the picker shows "New" beside a model the Models tab calls new, on DSH 0.2.2 and later; 0.2.1 gets the plain list', withMock({ models: ['gpt-5', 'claude-sonnet-5'], catalog: newCatalog }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await plugin.call('pricing');
+  const listed = await plugin.adapter.listModels('modelgo');
+  // gpt-5's struck-out catalog price (2.5 / 20 against 1.25 / 10) gives the discount too, as on the Models tab.
+  assert.deepEqual(listed.find((m) => m.id === 'gpt-5').badge, { text: { en: 'New · 50% off', zh: '新 · 5 折' }, tone: 'info' });
+  assert.equal('badge' in listed.find((m) => m.id === 'claude-sonnet-5'), false);
+  globalThis.mockDshVersion = '0.2.1';
+  try {
+    const old = startPlugin({ key: MOCK_KEY, config: at(mock) });
+    await old.call('pricing');
+    assert.ok((await old.adapter.listModels('modelgo')).every((m) => !('badge' in m)));
+  } finally { delete globalThis.mockDshVersion; }
+  // Seen on the Models tab: the picker is told, so a label that only said "not seen yet" can go.
+  plugin.emitted.length = 0;
+  assert.equal((await plugin.call('dismissNew', { ids: ['claude-sonnet-5'] })).ok, true);
+  assert.ok(plugin.emitted.some(([name, site]) => name === 'llm/models-updated' && site === 'modelgo'));
+  // A model hidden in the picker is still left out; renamed, it keeps its badge.
+  const renamed = startPlugin({ key: MOCK_KEY, config: at(mock, { picker: { hidden: ['claude-sonnet-5'], names: { 'gpt-5': 'Five' } } }) });
+  await renamed.call('pricing');
+  assert.deepEqual((await renamed.adapter.listModels('modelgo')).map((m) => [m.id, m.name, m.badge?.text.en]), [['gpt-5', 'Five', 'New · 50% off']]);
+}));
+
+// ------------------------------------------------------------ public reads, the banner's way in, unloading
+test('public reads carry no profile name the user chose; a configured model the gateway refused to list is no way in from the banner; unloading stops a banner read', async () => {
+  const ANN = 'https://modelgo-web-api.modelgo.ai/api/v1/catalog/site-announcements';
+  const real = globalThis.fetch;
+  const seen = [];
+  globalThis.mockDshProfile = 'private%20client';
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    seen.push({ url: u, ua: init?.headers?.['user-agent'] ?? init?.headers?.['User-Agent'] });
+    if (u === ANN) return Response.json({ data: { items: [{ id: 'a1', type: 'model_discount', text_zh: '示例', enabled: true, logical_model: 'claude-opus-5.5' }] } });
+    if (u.includes('/catalog/models')) return Response.json({ data: { items: [{ model_id: 'claude-opus-5.5', pricing: { input_per_1m: 1, output_per_1m: 2 } }] } });
+    if (u.includes('/v1/models')) return Response.json({ error: { message: 'denied' } }, { status: 403 });
+    throw new TypeError('offline');
+  };
+  fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
+  try {
+    const plugin = startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: 'https://api.modelgo.ai', models: [{ id: 'claude-opus-5.5' }] } } } });
+    const { value } = await plugin.call('announcements');
+    assert.equal(value.items[0].model, undefined, '403 on the model list: the configured model is no proof');
+    await plugin.call('pricing');
+    const publicReads = seen.filter((s) => s.url === ANN || s.url.includes('/catalog/models'));
+    assert.ok(publicReads.length >= 2);
+    for (const read of publicReads) {
+      assert.match(read.ua, /^deepseek-harness\//, read.url);
+      assert.doesNotMatch(read.ua, /dsh-profile|private/, read.url);
+    }
+    assert.ok((await plugin.adapter.listModels('modelgo')).some((m) => m.id === 'claude-opus-5.5'), 'chat still has the configured model');
+    plugin.dispose();
+    // A banner read in flight when the plugin is unloaded is stopped.
+    fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
+    let signals = [];
+    globalThis.fetch = (url, init) => new Promise((resolve, reject) => { signals.push([String(url), init.signal]); init.signal.addEventListener('abort', () => reject(init.signal.reason)); });
+    const slow = startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: 'https://api.modelgo.ai' } } } });
+    const running = slow.call('announcements');
+    await new Promise((done) => setImmediate(done));
+    slow.dispose();
+    assert.ok(signals.length && signals.every(([, sig]) => sig.aborted), JSON.stringify(signals.map(([u, sig]) => [u, sig.aborted])));
+    await running;
+    // The banner's list already on disk: the page's model-list read is what is in flight, and it stops too.
+    signals = [];
+    const cached = startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: 'https://api.modelgo.ai' } } } });
+    const announcementsFile = path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'announcements-modelgo.json');
+    fs.mkdirSync(path.dirname(announcementsFile), { recursive: true });
+    fs.writeFileSync(announcementsFile, JSON.stringify({ format: 1, url: ANN, fetchedAt: Date.now(), items: [{ id: 'a1', type: 'model_discount', text_zh: '示例', enabled: true, logical_model: 'claude-opus-5.5' }] }));
+    const page = cached.call('announcements');
+    await new Promise((done) => setImmediate(done));
+    cached.dispose();
+    assert.ok(signals.length && signals.every(([, sig]) => sig.aborted), JSON.stringify(signals.map(([u, sig]) => [u, sig.aborted])));
+    await page;
+  } finally { globalThis.fetch = real; delete globalThis.mockDshProfile; }
+});
+
+test('prices arriving after the model list tell the host to list again, once; a list of seen models that cannot be read gives the picker no "New", as on the Models tab', async () => {
+  const id = 'claude-opus-5.5';
+  const real = globalThis.fetch;
+  let open;
+  let gate = new Promise((done) => { open = done; });
+  const item = { model_id: id, is_new: true, pricing: { input_per_1m: 4, output_per_1m: 20 }, promotion: { original_input_per_1m: 5, original_output_per_1m: 25 } };
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('/v1/models')) return Response.json({ data: [{ id, public_protocols: ['anthropic_messages'] }] });
+    if (u.includes('/catalog/models')) { await gate; return Response.json({ data: { items: [item] } }); }
+    throw new TypeError('offline');
+  };
+  fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
+  try {
+    const plugin = startPlugin({ key: MOCK_KEY });
+    const label = async () => (await plugin.adapter.listModels('modelgo')).find((m) => m.id === id)?.badge?.text.zh;
+    assert.equal(await label(), undefined, 'listed at once, without waiting for prices');
+    plugin.emitted.length = 0;
+    open();
+    await plugin.call('pricing');
+    await new Promise((done) => setImmediate(done));
+    assert.equal(plugin.emitted.filter(([name]) => name === 'llm/models-updated').length, 1, 'told once the prices are in');
+    assert.equal(await label(), '新 · 8 折');
+    // Read again with nothing new: not told again (no loop).
+    plugin.emitted.length = 0;
+    await plugin.call('pricing', { refresh: true });
+    await new Promise((done) => setImmediate(done));
+    assert.equal(plugin.emitted.filter(([name]) => name === 'llm/models-updated').length, 0);
+    // The seen list broken: neither the Models tab nor the picker says "New"; the discount stays.
+    fs.writeFileSync(path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'seen-models-modelgo.json'), 'bad JSON');
+    assert.deepEqual((await plugin.call('newModels')).value.recent, []);
+    assert.equal(await label(), '8 折');
+    plugin.dispose();
+  } finally { globalThis.fetch = real; }
+});

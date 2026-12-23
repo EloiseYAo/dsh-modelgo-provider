@@ -15,7 +15,18 @@
  *
  * Which listing is the vendor's own is decided by hand, in
  * scripts/official-price-map.json; nothing here guesses a match by name.
+ *
+ * How a listing confirms the catalog's struck-out price ({@link confirms}):
+ *   - a vendor's own USD price (`global`): the same figures, to the catalog's
+ *     precision (four decimals). 5.10 is not a vendor's 5;
+ *   - a price models.dev converted from CNY (`cn`): within
+ *     {@link SAME_TOLERANCE} of it, and every figure at one common rate (the
+ *     catalog converts at its own rate, the same for input, output and cache
+ *     read). A figure off that rate is not the same price.
+ * What is written as checked is the vendor listing's figures, never the
+ * catalog's: the plugin shows, compares and counts those.
  */
+import { CHECK_TOLERANCE } from '../lib/official.js';
 import { parsePrice } from '../lib/pricing.js';
 
 export const SOURCES = Object.freeze({
@@ -24,8 +35,11 @@ export const SOURCES = Object.freeze({
   litellm: 'https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json',
 });
 
-/** Relative difference within which two prices are the same price (CNY conversions differ in the 4th digit). */
-export const SAME_TOLERANCE = 0.02;
+/**
+ * Relative difference within which two prices are the same price (CNY conversions differ in the 4th digit).
+ * The plugin uses the same figure to tell whether a struck-out price is still the one checked (lib/official.js).
+ */
+export const SAME_TOLERANCE = CHECK_TOLERANCE;
 /** A regenerated price that moved more than this is held for a person to look at. */
 export const CHANGE_LIMIT = 0.2;
 
@@ -44,7 +58,7 @@ const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !=
 /**
  * One catalog item as the check needs it, or undefined when the plugin does
  * not price it (per call, or not text out — same rule as lib/pricing.js).
- * @returns `{ id, vendor, list, listFrom, actual, peakRates }`; prices are `{ input, output, cache_read? }` of the base band.
+ * @returns `{ id, vendor, currency, list, listFrom, actual, peakRates }`; prices are `{ input, output, cache_read? }` of the base band.
  */
 export function catalogEntry(item) {
   const parsed = parsePrice(item);
@@ -61,6 +75,7 @@ export function catalogEntry(item) {
   return {
     id: parsed.id,
     vendor: typeof item.vendor === 'string' ? item.vendor : '',
+    currency: parsed.price.currency ?? 'USD',
     list,
     listFrom: onPromo ? 'promotion' : 'pricing',
     actual,
@@ -113,6 +128,42 @@ export const same = (a, b, tol = SAME_TOLERANCE) => {
 };
 const samePrice = (a, b) => same(a.input, b.input) && same(a.output, b.output);
 
+/** Half a unit of the catalog's last decimal (it keeps four): a vendor's USD figure rounded there is the same figure. */
+const CATALOG_STEP = 0.00005;
+/**
+ * The rate a CNY listing was converted at against the catalog's figures: the
+ * output's (the largest figure, so the least rounded), or undefined.
+ */
+const rateOf = (listing, list) => (listing.output > 0 && list.output > 0 ? list.output / listing.output : undefined);
+/**
+ * Whether one figure of the catalog's is the listing's: for a USD listing the
+ * same to the catalog's precision; for a converted one, the listing's at
+ * `rate`, allowing the catalog's rounding and 0.2% for models.dev's own.
+ */
+function confirmsFigure(listing, list, field, rate) {
+  const a = list[field];
+  const b = listing[field];
+  if (a === undefined || b === undefined) return false;
+  if (listing.region !== 'cn') return Math.abs(a - b) <= CATALOG_STEP + 1e-12;
+  return rate !== undefined && Math.abs(a - b * rate) <= 2 * CATALOG_STEP + 0.002 * a;
+}
+
+/**
+ * Whether a listing confirms the catalog's list price (input and output):
+ * see the module note. A converted listing must also be within
+ * {@link SAME_TOLERANCE} overall.
+ */
+export function confirms(listing, list) {
+  const rate = listing.region === 'cn' ? rateOf(listing, list) : undefined;
+  if (listing.region === 'cn' && !(rate !== undefined && Math.abs(rate - 1) <= SAME_TOLERANCE)) return false;
+  return confirmsFigure(listing, list, 'input', rate) && confirmsFigure(listing, list, 'output', rate);
+}
+
+/** Whether the listing confirms the catalog's cache-read figure too, by the same rule. */
+export function confirmsCacheRead(listing, list) {
+  return confirmsFigure(listing, list, 'cache_read', listing.region === 'cn' ? rateOf(listing, list) : undefined);
+}
+
 /**
  * The catalog against the vendors' listings, one row per priced catalog model.
  * status: `match` (some listing equals the catalog list price), `disputed`
@@ -129,7 +180,8 @@ export function compare(items, map, sources) {
     if (!entry) continue;
     const m = map?.models?.[entry.id];
     const obs = m && !m.skip ? observations(m, sources) : [];
-    const matched = obs.find((o) => samePrice(o, entry.list));
+    // The listings are USD: a catalog price in another currency is never the same price.
+    const matched = entry.currency === 'USD' ? obs.find((o) => confirms(o, entry.list)) : undefined;
     const conflict = obs.some((o) => !samePrice(o, obs[0]));
     let status;
     if (!m) status = 'unmapped';
@@ -163,10 +215,28 @@ export function corroborated(row) {
  * cheaper region's price, and would show a ModelGo price above "official".
  */
 export function officialFor(row) {
-  if (row.status === 'match') return { ...row.matched, ...row.list, from: 'catalog' };
+  // The vendor's figures: the catalog's only said it is still that price.
+  if (row.status === 'match') return { ...row.matched, from: 'catalog' };
   const o = corroborated(row);
   if (o && o.input >= row.list.input && o.output >= row.list.output) return { ...o, from: 'supplement' };
   return undefined;
+}
+
+/** `a` is at least `b`, or the same price within {@link SAME_TOLERANCE}. */
+const atLeast = (a, b) => a >= b || same(a, b);
+
+/**
+ * Whether a row's struck-out price (a promotion's original price) is above
+ * every vendor listing found for it by more than {@link SAME_TOLERANCE}, on
+ * input or output. A candidate for a person to check, nothing more: the
+ * catalog keeps many prices in CNY, converted at its own rounded rate, and a
+ * listing may be the vendor's own promotion price, so either can look like an
+ * overstated price when it is not. A row with no listing, or a list price
+ * that is not struck out, is not named.
+ */
+export function aboveListings(row) {
+  if (row.listFrom !== 'promotion' || !row.obs?.length) return false;
+  return !row.obs.some((o) => atLeast(o.input, row.list.input) && atLeast(o.output, row.list.output));
 }
 
 /**
@@ -194,17 +264,34 @@ const round = (n) => (n === undefined ? undefined : Number(n.toPrecision(6)));
 
 /**
  * data/official-prices.json from the rows: `models` holds only the vendor
- * prices the catalog gets wrong (the supplement); `catalog_verified` names the
- * models whose catalog list price a vendor listing confirmed, so a reader can
- * tell a checked list price from an unchecked one.
+ * prices the catalog gets wrong (the supplement); `catalog_verified` holds,
+ * per model whose catalog list price a vendor listing confirmed, the price
+ * that was checked, each dimension apart: `{ currency, input, output,
+ * cache_read? }`, the cache read only when the confirming listing has one and
+ * it agrees too. The plugin calls a struck-out price official only while it is
+ * still this price, and counts money saved at these figures and on these
+ * dimensions only (lib/official.js). `catalog_overstated`, the
+ * struck-out prices the plugin shows no discount against, is kept by hand
+ * (each with its reason in scripts/official-price-map.json): pass the last
+ * file's as `overstated` and it is written back as it was (anything but a
+ * list writes no such field).
  */
 export function buildFile(rows, { date, overstated } = {}) {
   const models = {};
-  const verified = [];
+  const verified = {};
   for (const row of rows) {
     const o = officialFor(row);
     if (!o) continue;
-    if (o.from === 'catalog') { verified.push(row.id); continue; }
+    if (o.from === 'catalog') {
+      // The vendor listing's figures; its cache read only when the catalog's agrees by the same rule.
+      verified[row.id] = clean({
+        currency: row.currency ?? 'USD',
+        input: round(row.matched.input),
+        output: round(row.matched.output),
+        cache_read: confirmsCacheRead(row.matched, row.list) ? round(row.matched.cache_read) : undefined,
+      });
+      continue;
+    }
     models[row.id] = clean({
       input: round(o.input),
       output: round(o.output),
@@ -216,9 +303,8 @@ export function buildFile(rows, { date, overstated } = {}) {
       catalog_list: { input: row.list.input, output: row.list.output },
     });
   }
-  // `catalog_overstated` is kept as the last file had it (0.9.1 does not work it out).
-  const kept = Array.isArray(overstated) ? overstated.filter((id) => typeof id === 'string' && id).sort() : undefined;
-  return { updated: date, currency: 'USD', models, catalog_verified: verified.sort(), ...(kept ? { catalog_overstated: kept } : {}) };
+  const sorted = Object.fromEntries(Object.keys(verified).sort().map((id) => [id, verified[id]]));
+  return { updated: date, currency: 'USD', models, catalog_verified: sorted, ...(Array.isArray(overstated) ? { catalog_overstated: [...new Set(overstated.filter((id) => typeof id === 'string' && id))].sort() } : {}) };
 }
 
 /**
@@ -230,7 +316,9 @@ export function buildFile(rows, { date, overstated } = {}) {
  */
 export function guard(prev, next, missing = []) {
   const problems = [];
-  const verified = new Set(next.catalog_verified ?? []);
+  // `catalog_verified` is an object of checked prices; a file from before 0.10 had a list of names.
+  const idsOf = (value) => (Array.isArray(value) ? value : Object.keys(value ?? {}));
+  const verified = new Set(idsOf(next.catalog_verified));
   for (const [id, old] of Object.entries(prev?.models ?? {})) {
     const now = next.models?.[id];
     if (!now) { if (!verified.has(id)) problems.push({ id, kind: 'gone' }); continue; }
@@ -242,7 +330,7 @@ export function guard(prev, next, missing = []) {
       if (moved) problems.push({ id, kind: 'changed', field, from: a, to: b });
     }
   }
-  for (const id of prev?.catalog_verified ?? []) {
+  for (const id of idsOf(prev?.catalog_verified)) {
     if (!next.models?.[id] && !verified.has(id)) problems.push({ id, kind: 'gone' });
   }
   for (const id of missing) problems.push({ id, kind: 'unfetched' });
