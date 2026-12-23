@@ -238,7 +238,7 @@ test('every vendor mark sits on the same white square: none on a block of colour
 });
 
 test('every model has a mark, and one nobody here knows is still listed', async () => {
-  const ids = ['claude-opus-5.5', 'gpt-6.2-sol', 'gemini-3.7-flash', 'deepseek-v4-pro', 'qwen4-max', 'glm-5.3', 'kimi-k3.1-pro', 'grok-4.7', 'doubao-seed-2.1-pro', 'MiniMax-M3', 'minimax-m3', 'mimo-v2-6-pro', 'step-5-preview', 'amazon.ergo-1.0', 'jev-1.14.0'];
+  const ids = ['claude-opus-5.5', 'gpt-6.2-sol', 'gemini-3.7-flash', 'deepseek-v4-pro', 'qwen4-max', 'glm-5.3', 'kimi-k3.1-pro', 'grok-4.7', 'doubao-seed-2.1-pro', 'MiniMax-M3', 'minimax-m3', 'mimo-v2-6-pro', 'step-5-preview', 'amazon.ergo-1.0', 'jev-1.14.0', 'jevon-1', 'mystery-2'];
   const { page } = await open({ lang: 'zh', answer: host({ models: { models: ids.map((id) => model(id, { image: true })), showNew: true, untouched: true, pinned: 0, writable: true } }) });
   // A filter unfolds every series it finds.
   button(page, /^可看图$/).props.onClick();
@@ -248,11 +248,12 @@ test('every model has a mark, and one nobody here knows is still listed', async 
     assert.ok(row, `${id} is not listed`);
     const [mark] = within(row, (n) => /^mgo-logo/.test(n.props.className ?? ''));
     const [image] = within(mark, (n) => n.type === 'img');
-    if (id.startsWith('jev')) assert.equal(mark.children.join(''), 'J');
+    if (/^(jev|mystery)/.test(id)) assert.equal(mark.children.join(''), id[0].toUpperCase());
     else assert.match(decodeURIComponent(image.props.src), /^data:image\/svg\+xml,<svg [^>]*xmlns=.*<\/svg>$/, id);
   }
   assert.match(page.text(), /阶跃星辰 显示 1 \/ 1/);
-  assert.match(page.text(), /其他 显示 1 \/ 1/);
+  assert.match(page.text(), /TypeSafe 显示 1 \/ 1/);
+  assert.match(page.text(), /其他 显示 2 \/ 2/, 'an id that only looks like a known one, and one nobody knows');
 });
 
 test('a series is switched as a whole, and only what the filter shows', async () => {
@@ -346,15 +347,15 @@ test('every change is stored the moment it is made, with nothing to save or disc
 });
 
 const BY_USE = { checked: '2026-12-23', scenes: [
-  { id: 'code', models: [{ id: 'gpt-x', reason: { zh: '适用于编程', en: 'For coding' }, facts: [{ context: 1048576 }, { step: 272000 }, { peak: 2 }] }, { id: 'b', reason: { zh: '乙的理由', en: 'Why b' }, facts: [{ step: 272001 }, { peak: true }] }] },
-  { id: 'vision', models: [{ id: 'c', reason: { zh: '能看图', en: 'Takes images' }, facts: [{ flat: true }] }] },
+  { id: 'code', models: [{ id: 'gpt-x', position: 'best', figures: { score: 73, cost: 26.54, topScore: 73, topCost: 26.54 }, facts: [{ context: 1048576 }, { step: 272000 }, { peak: 2 }] }, { id: 'b', position: 'budget', figures: { score: 61, cost: 1.01, topScore: 73, topCost: 26.54 }, facts: [{ step: 272001 }, { peak: true }] }] },
+  { id: 'vision', models: [{ id: 'c', figures: { score: 54, cost: 3.16, topScore: 65 }, facts: [{ flat: true }] }] },
 ] };
 const usePrices = (byUse) => ({ enabled: true, keyed: true, currency: 'USD', source: { kind: 'site', host: 'modelgo.ai' }, prices: { 'gpt-x': { currency: 'USD', input: 1.64, output: 8.2, cacheRead: 0.082, cacheWrite: 1.64 } }, unpriced: [], official: { currency: 'USD', models: {} }, peakNow: {}, ...(byUse ? { byUse } : {}) });
 const useBlock = (page) => page.find((n) => n.props.className === 'mgo-use')[0];
 const said = (node) => (Array.isArray(node) ? node.map(said).join(' ') : node && typeof node === 'object' ? said(node.children) : node == null || typeof node === 'boolean' ? '' : String(node));
 
 test('pick by use: between the prices and the search, one use at a time, with why, the check and the rankings', async () => {
-  for (const [lang, name, other, why, basis, link] of [['zh', '按场景选', /^看图 \/ 拍照$/, /适用于编程；上下文 1M，输入 272K 起加价，高峰时段价格 ×2。[^]*乙的理由；输入超过 272K 后加价，高峰时段加价。/, /核对于 2026-12-23/, 'https://modelgo.ai/zh/models/rankings/agent'], ['en', 'Pick by use', /^Images and photos$/, /For coding; 1M context, costs more from 272K input tokens, prices ×2 at peak hours\.[^]*Why b; costs more above 272K input tokens, costs more at peak hours\./, /checked 2026-12-23/, 'https://modelgo.ai/models/rankings/agent']]) {
+  for (const [lang, name, other, why, basis, link] of [['zh', '按场景选', /^看图 \/ 拍照$/, /编程排行 73 分，最高；单个任务约 \$27，适合留给难题；上下文 1M，输入 272K 起加价，高峰时段价格 ×2。[^]*编程排行 61 分（最高 73）；单个任务约 \$1\.0，比最高分那款低 96%；输入超过 272K 后加价，高峰时段加价。/, /编程排行[^]*核对于 2026-12-23/, 'https://modelgo.ai/zh/models/rankings/text/code-generation'], ['en', 'Pick by use', /^Images and photos$/, /Coding score 73, the highest; about \$27 per task, for hard problems; 1M context, costs more from 272K input tokens, prices ×2 at peak hours\.[^]*Coding score 61 \(highest: 73\); about \$1\.0 per task, 96% below the top scorer; costs more above 272K input tokens, costs more at peak hours\./, /coding ranking[^]*checked 2026-12-23/, 'https://modelgo.ai/models/rankings/text/code-generation']]) {
     const state = keeper([model('gpt-x'), model('b'), model('c')], { more: { pricing: usePrices(BY_USE) } });
     const { page } = await open({ lang, answer: state.answer });
     const block = useBlock(page);
@@ -362,7 +363,9 @@ test('pick by use: between the prices and the search, one use at a time, with wh
     assert.ok(text.includes(name));
     assert.match(text, why);
     assert.match(text, basis);
+    assert.match(text, lang === 'zh' ? /至少便宜三分之一[^]*得分最高的推理档位比/ : /only at its top-scoring reasoning level/);
     assert.match(text, /1\.64/);
+    assert.deepEqual(within(block, (n) => /mgo-use-pos/.test(n.props.className ?? '')).map(said), lang === 'zh' ? ['效果最好', '省钱'] : ['Top score', 'Budget']);
     assert.doesNotMatch(text, /Artificial Analysis/);
     assert.equal(within(block, (n) => n.type === 'a')[0].props.href, link);
     assert.equal(within(block, (n) => n.props['aria-pressed'] !== undefined).length, 2, 'only the uses that have a model');
@@ -372,10 +375,37 @@ test('pick by use: between the prices and the search, one use at a time, with wh
     assert.ok(within([panel(page, 'models').children].flat(Infinity)[at + 1], (n) => n.props.type === 'search').length, 'the search comes right after');
     button(page, other).props.onClick();
     await page.settle();
-    assert.match(said(useBlock(page)), lang === 'zh' ? /能看图；超长不加价。/ : /Takes images; no long-context surcharge\./);
+    assert.match(said(useBlock(page)), lang === 'zh' ? /对话排行 54 分（最高 65）；单个任务约 \$3\.2；超长不加价。/ : /Chat score 54 \(highest: 65\); about \$3\.2 per task; no long-context surcharge\./);
     assert.doesNotMatch(said(useBlock(page)), why);
+    assert.equal(within(useBlock(page), (n) => /mgo-use-pos/.test(n.props.className ?? '')).length, 0, 'a position this page does not know has no label');
+    assert.match(said(useBlock(page)), lang === 'zh' ? /没有看图排行/ : /no ranking for images/);
+    assert.equal(within(useBlock(page), (n) => n.type === 'a')[0].props.href, link.replace('code-generation', 'chat'));
     assert.deepEqual(state.writes, [], 'looking stores nothing');
   }
+});
+
+test('pick by use: every card words the figures of the list, rounded in one way, and no comparison without both costs', async () => {
+  const card = async (lang, scene, position, figures) => {
+    const { page } = await open({ lang, answer: keeper([model('c')], { more: { pricing: usePrices({ checked: '2026-12-23', scenes: [{ id: scene, models: [{ id: 'c', position, figures, facts: [] }] }] }) } }).answer });
+    return said(within(useBlock(page), (n) => n.props.className === 'mgo-use-text')[0].children.filter((n) => n?.type === 'p'));
+  };
+  const top = (topScore, topCost) => ({ topScore, topCost });
+  for (const [lang, scene, position, figures, text] of [
+    ['zh', 'chat', 'balanced', { score: 55, cost: 3.28, ...top(62, 16) }, '对话排行 55 分（30 秒内最高 62）；折算价约 $3.3，比最高分那款低 80%。'],
+    ['zh', 'chat', 'best', { score: 62, cost: 16, ...top(62, 16) }, '对话排行 62 分，30 秒内答完的里面最高；折算价约 $16。'],
+    ['zh', 'bulk', 'balanced', { score: 29, cost: 0.245525, ...top(30, 0.386225) }, '对话排行 29 分（低价模型里最高 30）；折算价约 $0.25，比最高分那款低 36%。'],
+    ['en', 'bulk', 'best', { score: 30, cost: 0.386225, ...top(30, 0.386225) }, 'Chat score 30, the highest among low-priced models; blended price about $0.39.'],
+    ['en', 'chat', 'budget', { score: 51, cost: 2.73, ...top(62, 16) }, 'Chat score 51 (highest within 30 s: 62); blended price about $2.7, 83% below the top scorer.'],
+    ['zh', 'long', 'best', { score: 65, cost: 26.54, ...top(65, 26.54) }, '对话排行 65 分，符合条件的里面最高；单个任务约 $27。'],
+    // Money: two significant digits. A difference: a whole percent, never 0 or 100.
+    ['zh', 'code', 'budget', { score: 61, cost: 9.96, ...top(73, 19.92) }, '编程排行 61 分（最高 73）；单个任务约 $10，比最高分那款低 50%。'],
+    ['zh', 'code', 'budget', { score: 61, cost: 126, ...top(73, 1000) }, '编程排行 61 分（最高 73）；单个任务约 $130，比最高分那款低 87%。'],
+    ['zh', 'code', 'budget', { score: 61, cost: 0.01, ...top(73, 1000) }, '编程排行 61 分（最高 73）；单个任务约 $0.010，比最高分那款低 99%。'],
+    // Nothing to compare with, or no cost at all.
+    ['zh', 'code', 'budget', { score: 61, cost: 1.01, topScore: 73 }, '编程排行 61 分（最高 73）；单个任务约 $1.0。'],
+    ['zh', 'code', 'budget', { score: 61, cost: 1.01 }, '编程排行 61 分；单个任务约 $1.0。'],
+    ['zh', 'code', 'best', { score: 73, topScore: 73 }, '编程排行 73 分，最高。'],
+  ]) assert.equal(await card(lang, scene, position, figures), text);
 });
 
 test('pick by use: absent when nothing passes, and a model this page does not list is left out', async () => {
