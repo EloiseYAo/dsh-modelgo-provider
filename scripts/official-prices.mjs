@@ -22,16 +22,19 @@
  * confirms it, the plugin can use the catalog figure as the vendor price, and
  * the model is named in `catalog_verified`. Where two independent listings
  * agree on a higher price than the catalog's, that price goes in `models` as
- * a supplement. Anything else is left out and reported.
+ * a supplement. Anything else is left out and reported. A struck-out price
+ * above every listing is printed for a person to check; `catalog_overstated`
+ * (no discount shown) is kept by hand, with the reason in the map, and
+ * --write leaves it as it was.
  *
  * Exit status: 0 done; 1 the guard held the old file (a price moved more than
- * 20%, a model is gone, or a mapped listing could not be fetched); 2 a source
- * could not be read. No key is used and nothing is sent anywhere but GETs.
+ * 20%, a model is gone, or a mapped listing could not be fetched); 2 a source,
+ * or with --write the old file, could not be read. No key is used and nothing is sent anywhere but GETs.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SOURCES, band, buildFile, compare, discount, guard, officialFor } from './official-prices-lib.mjs';
+import { SOURCES, band, buildFile, compare, discount, guard, officialFor, aboveListings } from './official-prices-lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -77,7 +80,7 @@ async function catalogItems(where) {
 const pct = (r) => `${Math.round((1 - r) * 100)}%`;
 const fmt = (p) => (p ? `${p.input}/${p.output}` : '-');
 
-function report(rows) {
+function report(rows, overstatedIds = new Set()) {
   const by = (s) => rows.filter((r) => r.status === s);
   const lines = [];
   lines.push(`priced text models in the catalog: ${rows.length}`);
@@ -91,6 +94,8 @@ function report(rows) {
   }
   lines.push('', 'disputed: one listing confirms the catalog, another for the same region does not (left out):');
   for (const r of by('disputed')) lines.push(`  ${r.id}: catalog ${fmt(r.list)}; ${r.obs.map((x) => `${x.source}:${x.ref} ${fmt(x)}`).join('; ')}`);
+  lines.push('', 'struck-out price above every vendor listing by more than 2%, to check by hand (not written; a CNY price converted at another rate, or a vendor promotion, can look like this):');
+  for (const r of rows.filter(aboveListings)) lines.push(`  ${r.id}: catalog ${fmt(r.list)}; ${r.obs.map((x) => `${x.source}:${x.ref} ${fmt(x)}`).join('; ')}${overstatedIds.has(r.id) ? ' (already in catalog_overstated)' : ''}`);
   lines.push('', 'no first-party listing:');
   for (const r of [...by('skip'), ...by('no_source'), ...by('unmapped')]) lines.push(`  ${r.id} (${r.status})${r.reason ? `: ${r.reason}` : ''}`);
   const priced = rows.map((r) => ({ r, d: discount(r.actual, officialFor(r)) })).filter((x) => x.d);
@@ -122,16 +127,28 @@ async function main() {
     return 2;
   }
   const rows = compare(items, map, sources);
-  console.log(report(rows));
+  // The last file: none yet is the first generation; one that cannot be read
+  // is not, and --write stops rather than write a file without its hand-kept list.
+  let last;
+  let unreadable;
+  try {
+    last = JSON.parse(fs.readFileSync(out, 'utf8'));
+    if (!last || typeof last !== 'object' || Array.isArray(last)) throw new Error('not an object');
+  } catch (error) {
+    last = undefined;
+    if (error.code !== 'ENOENT') unreadable = error.message;
+  }
+  if (unreadable) console.error(`${path.relative(root, out)} cannot be read (${unreadable}); its catalog_overstated is unknown.`);
+  const kept = Array.isArray(last?.catalog_overstated) ? last.catalog_overstated.filter((id) => typeof id === 'string' && id) : [];
+  console.log(report(rows, new Set(kept)));
   if (opts.json) fs.writeFileSync(opts.json, `${JSON.stringify(rows, null, 1)}\n`);
   if (!opts.write) return 0;
+  if (unreadable) { console.error('Nothing written: fix or restore the file first (git checkout), then run again.'); return 2; }
 
   const date = opts.date ?? new Date().toISOString().slice(0, 10);
+  const next = buildFile(rows, { date, overstated: kept });
   const missing = rows.filter((r) => r.status === 'no_source').map((r) => r.id);
-  let prev;
-  try { prev = JSON.parse(fs.readFileSync(out, 'utf8')); } catch { /* first generation */ }
-  // The models named as overstated stay named: this script does not work them out yet.
-  const next = buildFile(rows, { date, overstated: prev?.catalog_overstated });
+  let prev = last;
   // The guard sees the supplements wherever they were kept last time.
   let held;
   try { held = JSON.parse(fs.readFileSync(pending, 'utf8')); } catch { /* none pending */ }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CATALOG } from '../scripts/mock-gateway.mjs';
-import { discountFor, loadOfficial, officialCost, officialFor, parseOfficial, tierOf } from '../lib/official.js';
+import { discountFor, loadOfficial, officialCallCost, officialCost, officialFor, officialOnly, parseOfficial, tierOf } from '../lib/official.js';
 import { parseCatalog } from '../lib/pricing.js';
 import { summarize } from '../lib/usage.js';
 
@@ -22,6 +22,7 @@ test('the official list is read as given; entries without both prices, and a mis
   assert.deepEqual(Object.keys(parsed.models), ['c'], 'a price missing or not a number drops the entry');
   assert.equal(parsed.models.c.source, undefined, 'only a web address is kept as the source');
   assert.deepEqual(loadOfficial('/nonexistent/official-prices.json').models, {});
+  assert.equal(loadOfficial('/nonexistent/official-prices.json').broken, true, 'and it says so');
 });
 
 test('four tiers by tenths: 7 and up clear, 4 to 6.9 blue, 2 to 3.9 teal, under 2 the whole band', () => {
@@ -111,8 +112,8 @@ test('the price list the page reads carries the official price and discount of e
     peakHint: { enabled: () => true, now: () => time },
   }).pricing({});
   const none = await listless(PEAK);
-  assert.deepEqual(Object.keys(none.official.models), ['gpt-5'], 'without a list, only the catalog\'s struck-out price is left');
-  assert.deepEqual([none.official.models['gpt-5'].from, none.official.models['gpt-5'].discount.tenths], ['catalog', 5]);
+  assert.deepEqual([none.official.models['gpt-5'].from, none.official.models['gpt-5'].official, none.official.models['gpt-5'].discount.tenths, none.official.models['gpt-5'].discount.official], ['catalog', false, 5, false], 'without a list the catalog\'s struck-out price still gives the discount, as the list price');
+  assert.equal(value.official.models['gpt-5'].discount.official, true, 'the discount says which price it is against');
   assert.deepEqual(none.peakNow, { 'peak-demo': { input: 1, output: 4, cacheRead: 0.02, rate: 2 } }, 'in its peak window with no discount, the list gets the peak price');
   assert.deepEqual((await listless(CALM)).peakNow, {}, 'outside the window nothing is in peak');
   const calm = await createPanel({
@@ -139,7 +140,7 @@ test('a picture model\'s struck-out catalog price gives it a discount on the pag
     peakHint: { enabled: () => true, now: () => CALM },
   }).pricing({});
   const entry = value.official.models['gpt-image-2'];
-  assert.deepEqual([entry.from, entry.input, entry.output], ['catalog', 5, 30]);
+  assert.deepEqual([entry.from, entry.input, entry.output, entry.official], ['catalog', 5, 30, false]);
   assert.deepEqual([entry.discount.tenths, entry.discount.off, entry.discount.input, entry.discount.output], [8.4, 16, 4.2, 25.2], 'the website\'s 16% off');
   assert.equal(value.prices['gpt-image-2'], undefined, 'still not a price the estimates use');
   assert.deepEqual(value.shown['gpt-image-2'], { currency: 'USD', input: 4.2, output: 25.2, original: { input: 5, output: 30 } }, 'the page gets the display price');
@@ -164,21 +165,78 @@ test('a per-call picture model with a struck-out catalog price gets its discount
     peakHint: { enabled: () => true, now: () => CALM },
   }).pricing({});
   const entry = value.official.models['doubao-seedream-5.0-flash'];
-  assert.deepEqual([entry.from, entry.perCall], ['catalog', 0.0179]);
+  assert.deepEqual([entry.from, entry.perCall, entry.official], ['catalog', 0.0179, false]);
   const same = discountFor({ currency: 'USD', input: 0.0111, output: 0.0111 }, { input: 0.0179, output: 0.0179 });
-  assert.deepEqual(entry.discount, same, 'discountFor, the Models tab\'s function');
+  assert.deepEqual(entry.discount, { ...same, official: false }, 'discountFor, the Models tab\'s function');
   assert.deepEqual([entry.discount.tenths, entry.discount.off], [6.2, 38], 'the website\'s 38% off');
   assert.equal(value.official.models['plain-per-call'], undefined);
   assert.equal(value.prices['doubao-seedream-5.0-flash'], undefined, 'still not a price the estimates use');
 });
 
-test('the official price is the list\'s entry, else the catalog\'s struck-out price when higher, else none', () => {
+test('the struck-out price is the list\'s entry, else the catalog\'s; only a listed or confirmed one is called official', () => {
   assert.equal(officialFor('gpt-5', prices['gpt-5'], list).from, 'list');
+  assert.equal(officialFor('gpt-5', prices['gpt-5'], list).official, true, 'a vendor price from the list is official');
   assert.equal(officialFor('gpt-5', prices['gpt-5'], list).vendor, 'Example vendor A');
-  assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], { models: {} }), { input: 2.5, output: 20, from: 'catalog' });
-  assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], undefined), { input: 2.5, output: 20, from: 'catalog' });
-  assert.equal(officialFor('claude-sonnet-5', prices['claude-sonnet-5'], { models: {} }), undefined, 'no promotion, no list: nothing');
-  assert.equal(officialFor('gpt-5', { ...prices['gpt-5'], currency: 'CNY' }, list).from, 'catalog', 'a list in another currency is not used');
+  const confirmed = parseOfficial({ models: {}, catalog_verified: ['gpt-5'] });
+  assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], confirmed), { input: 2.5, output: 20, from: 'catalog', official: true });
+  assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], { models: {} }), { input: 2.5, output: 20, from: 'catalog', official: false }, 'a struck-out price nobody checked is the list price, not the official one');
+  assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], undefined), { input: 2.5, output: 20, from: 'catalog', official: false }, 'no list: still the list price');
+  assert.equal(officialFor('claude-sonnet-5', prices['claude-sonnet-5'], parseOfficial({ catalog_verified: ['claude-sonnet-5'] })), undefined, 'confirmed but no struck-out price: nothing');
+  assert.equal(officialFor('gpt-5', { ...prices['gpt-5'], currency: 'CNY' }, { ...list, verified: new Set(['gpt-5']) }).from, 'catalog', 'a list in another currency is not used');
+  assert.deepEqual(officialFor('gpt-image-2', { currency: 'USD', input: 4.2, output: 25.2, original: { input: 5, output: 30 } }, undefined), { input: 5, output: 30, from: 'catalog', official: false }, 'a picture model the same way');
+});
+
+test('a struck-out price above every vendor listing is not shown at all', () => {
+  const over = parseOfficial({ models: {}, catalog_verified: [], catalog_overstated: ['gpt-5', '', 7] });
+  assert.deepEqual([...over.overstated], ['gpt-5']);
+  assert.equal(officialFor('gpt-5', prices['gpt-5'], over), undefined);
+  assert.equal(officialFor('gpt-5', prices['gpt-5'], parseOfficial({ models: { 'gpt-5': { input: 3, output: 30 } }, catalog_overstated: ['gpt-5'] })).from, 'list', 'a vendor price from the list still stands');
+  assert.deepEqual([...parseOfficial(undefined).overstated], []);
+  assert.deepEqual([...parseOfficial({ catalog_overstated: 'gpt-5' }).overstated], []);
+});
+
+test('money saved is counted against official prices only', () => {
+  assert.equal(officialOnly(officialFor('gpt-5', prices['gpt-5'], { models: {} })), undefined);
+  assert.equal(officialOnly(officialFor('gpt-5', prices['gpt-5'], list)).input, 2.5);
+  assert.equal(officialOnly(undefined), undefined);
+});
+
+test('the list names which catalog list prices a vendor listing confirmed; anything else in that field is ignored', () => {
+  const parsed = parseOfficial({ catalog_verified: ['a', '', 3, 'b', 'a'] });
+  assert.deepEqual([...parsed.verified].sort(), ['a', 'b']);
+  assert.deepEqual([...parseOfficial(undefined).verified], []);
+  assert.deepEqual([...parseOfficial({ catalog_verified: 'a' }).verified], []);
+});
+
+test('the shipped list: no model the backend named as mispriced; Qwen compared at its China price like the other Chinese vendors', () => {
+  const shipped = loadOfficial(fileURLToPath(new URL('../data/official-prices.json', import.meta.url)));
+  const named = ['gpt-5.6-sol', 'qwen3.6-plus', 'qwen3.6-flash', 'qwen3.7-plus', 'qwen4-max', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon'];
+  for (const id of named) assert.equal(shipped.verified.has(id), false, id);
+  // Checked 2026-12-22: CNY 0.8 / 2.7, 12 / 36 and 0.4 / 2.4, the same as Alibaba Cloud's China list prices; a discount is a ratio, so the currency does not change it.
+  for (const id of ['qwen3.8-flash', 'qwen3.8-max', 'qwen4-35b-a3b']) assert.equal(shipped.verified.has(id), true, id);
+  assert.equal(shipped.verified.size, 57);
+});
+
+test('the overstated struck-out prices are kept by hand, each with its reason and the day it was checked', () => {
+  const shipped = loadOfficial(fileURLToPath(new URL('../data/official-prices.json', import.meta.url)));
+  const map = JSON.parse(readFileSync(new URL('../scripts/official-price-map.json', import.meta.url), 'utf8'));
+  // Backend check 2026-12-22: catalog CNY 12 / 36 against Alibaba Cloud's China list price CNY 10 / 30.
+  assert.deepEqual([...shipped.overstated], ['qwen4-max']);
+  const noted = Object.entries(map.models).filter(([, m]) => m.overstated).map(([id]) => id).sort();
+  assert.deepEqual(noted, [...shipped.overstated].sort(), 'every entry has a note in the map, and every note an entry');
+  for (const id of noted) {
+    assert.match(map.models[id].overstated.checked, /^\d{4}-\d{2}-\d{2}$/, id);
+    assert.ok(map.models[id].overstated.reason?.length > 10, id);
+  }
+});
+
+test('a call billed above a model\'s first context band is not compared: the official price is the first band\'s', () => {
+  const banded = { currency: 'USD', input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10, tiers: [{ min: 0, max: 271999, input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 }, { min: 272000, input: 16, output: 60, cacheRead: 0.8, cacheWrite: 20 }] };
+  const official = { input: 10, output: 50, cacheRead: 0.5 };
+  assert.equal(officialCallCost(banded, official, { i: 271_999, o: 10, cr: 0, cw: 0 }), officialCost(official, { i: 271_999, o: 10, cr: 0, cw: 0 }));
+  assert.equal(officialCallCost(banded, official, { i: 200_000, o: 10, cr: 72_000, cw: 0 }), undefined, 'the prompt counts cache reads, as the bill does');
+  assert.equal(officialCallCost(prices['gpt-5'], list.models['gpt-5'], { i: 10, o: 10, cr: 0, cw: 0 }), officialCost(list.models['gpt-5'], { i: 10, o: 10, cr: 0, cw: 0 }));
+  assert.equal(officialCallCost(undefined, list.models['gpt-5'], { i: 10, o: 10, cr: 0, cw: 0 }), undefined);
 });
 
 test('the shipped list holds no supplement that is still waiting to be confirmed; those stay in a file the plugin never reads', () => {
@@ -229,4 +287,46 @@ test('the shipped list names the one model whose struck-out price was checked to
   // qwen4-max: the catalog's pre-promotion price is CNY 12 / 36, the vendor's China price 10 / 30.
   const shipped = loadOfficial(fileURLToPath(new URL('../data/official-prices.json', import.meta.url)));
   assert.deepEqual([...shipped.overstated], ['qwen4-max']);
+});
+
+// ------------------------------------------- a shipped price file that cannot be read
+test('a price file that cannot be read is not an empty list: no discount from any struck-out price, and no saving against official prices', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'official-broken-'));
+  const put = (name, text) => { const f = path.join(dir, name); fs.writeFileSync(f, text); return f; };
+  const broken = [
+    ['missing', path.join(dir, 'nope.json')],
+    ['not JSON', put('bad.json', '{"catalog_verified": [')],
+    ['not an object', put('array.json', '[]')],
+    ['null', put('null.json', 'null')],
+  ];
+  for (const [label, file] of broken) {
+    const read = loadOfficial(file);
+    assert.equal(read.broken, true, label);
+    assert.equal(officialFor('gpt-5', prices['gpt-5'], read), undefined, `${label}: the struck-out catalog price gives no discount`);
+    assert.equal(officialOnly(officialFor('gpt-5', prices['gpt-5'], read)), undefined, label);
+  }
+  // A valid file without the optional fields is a list, not a broken one.
+  const plain = loadOfficial(put('plain.json', '{"updated": "2026-12-23", "currency": "USD", "models": {}}'));
+  assert.equal(plain.broken, undefined);
+  assert.deepEqual([...plain.overstated], []);
+  assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], plain), { input: 2.5, output: 20, from: 'catalog', official: false }, 'no optional field: the catalog\'s list price as usual');
+
+  // The page: no struck-out price or discount at all, picture models per image included.
+  const { createPanel } = await import('../lib/panel.js');
+  const pic = { model_id: 'pic', output_modalities: ['image'], free: false,
+    pricing: { input_per_1m: '0.0111', output_per_1m: '0', cache_read_per_1m: '0', currency: 'USD', mode: 'per_call', per_call_price: '0.0111' },
+    promotion: { original_price: '0.0179' } };
+  const table = { fetchedAt: 1, ...parseCatalog([...CATALOG, pic]) };
+  const value = await createPanel({
+    site: () => ({ id: 'modelgo', models: [] }),
+    requireKey: async () => { throw Object.assign(new Error('no key'), { code: 'MISSING_CREDENTIAL' }); },
+    pricing: async () => ({ enabled: true, url: 'http://x/', table }),
+    official: () => loadOfficial(broken[1][1]),
+    peakHint: { enabled: () => true, now: () => CALM },
+  }).pricing({});
+  assert.deepEqual(value.official.models, {});
+  fs.rmSync(dir, { recursive: true, force: true });
 });

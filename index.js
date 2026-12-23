@@ -23,6 +23,8 @@ import {
 } from '@deepseek-ai/dsh-llm';
 import { credentialRef } from '@deepseek-ai/dsh-credentials';
 import { ModelGoAdapter } from './lib/adapter.js';
+import { Announcements, announcementsUrlFor, visibleAnnouncements } from './lib/announcements.js';
+import { badgesFor, badgesSupported } from './lib/badges.js';
 import { assertUsableApiKey } from './lib/api-key.js';
 import { clientHeaders } from './lib/client-id.js';
 import { Catalog, DEFAULT_TTL_MS, isChatModel } from './lib/catalog.js';
@@ -31,7 +33,7 @@ import { generateImages, imageProtocol, imageRequest, saveImages } from './lib/i
 import { SeenModels } from './lib/new-models.js';
 import { createPanel, panelRoutes } from './lib/panel.js';
 import { normalizePicker, presentModels } from './lib/picker.js';
-import { loadOfficial, officialCost, officialFor } from './lib/official.js';
+import { loadOfficial, officialCallCost, officialFor, officialOnly } from './lib/official.js';
 import { Pricing, catalogUrlFor, estimateCall, priceRow } from './lib/pricing.js';
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
 import { SITES, resolveSites, consoleLink } from './lib/sites.js';
@@ -88,9 +90,9 @@ export const Config = z.object({
     model: z.string().description('Image model id. The tool is offered only once one is set.'),
   }).description('Image generation from a conversation.'),
   pricing: z.object({
-    enabled: z.boolean().default(true).description('Read list prices from the site\'s public catalog (no key is sent) to estimate what each call costs. Estimated at list prices, not your actual bill. Your ModelGo bill is what counts.'),
+    enabled: z.boolean().default(true).description('Read ModelGo\'s published prices from the site\'s public catalog (no key is sent) to estimate what each call costs. Estimated at ModelGo\'s published prices, not your actual bill. Your ModelGo bill is what counts.'),
     catalogURL: z.string().description('Catalog address; empty picks the one that matches the site address.'),
-  }).description('Cost estimates at list price.'),
+  }).description('Cost estimates at ModelGo\'s published prices.'),
   peakHint: z.object({
     enabled: z.boolean().default(true).description('Above the message box, say when the conversation\'s model is in its peak hours: how many times the base price, when they end, and which of your shown models cost less now. Needs cost estimates on.'),
   }).description('Peak-hour hint.'),
@@ -175,6 +177,14 @@ export function apply(ctx, config) {
     return url ? pricing.peek(site.id, url) : undefined;
   };
 
+  // The website's offers and launches, for the banner on the plugin page: public,
+  // read without the key, only when the page asks, kept on disk (lib/announcements.js).
+  const announcements = new Announcements({
+    cacheDir: dataDir,
+    headers: () => attributionHeaders(),
+    onError: (siteId, error) => reportError(`${siteId} announcements`, error),
+  });
+
   // One line per finished ModelGo call, for the "ModelGo usage" page. Only while
   // cost estimates are on; nothing of the conversation is kept.
   const usageLog = new UsageLog({
@@ -232,6 +242,24 @@ export function apply(ctx, config) {
     };
   };
 
+  // The release every DSH package carries, as DSH names itself to providers.
+  const dshVersion = () => /deepseek-harness\/([\w.+-]+)/.exec(attributionHeaders()['user-agent'] ?? '')?.[1];
+  // Vendors' own list prices, shipped with the plugin; read once. No list, no discounts.
+  let officialList;
+  const officialPrices = () => (officialList ??= loadOfficial(OFFICIAL_PRICES));
+  // The models already seen on the Models tab, one list per site, beside the price cache (lib/new-models.js).
+  const seenModels = new SeenModels(path.join(dataDir, `seen-models-${sites()[0].id}.json`));
+  // The picker's "New" and discount labels: the Models tab's own rules, on hosts that show them.
+  const badges = async (provider, resolved) => {
+    if (!badgesSupported(dshVersion())) return undefined;
+    const table = resolved.prices;
+    if (!table) return undefined;
+    // A list this version cannot read announces nothing: no "New" labels then.
+    let seen;
+    try { seen = await seenModels.read(); } catch { seen = new Set(Object.keys(table.fresh ?? {})); }
+    return badgesFor({ ids: resolved.items.map(({ model }) => model.id), table, list: officialPrices(), seen, now: Date.now() });
+  };
+
   // ModelGo calls in flight: an automatic update waits until there are none (lib/updates.js).
   // Counts from the load: what ran before a reload is not known here (see Activity).
   const activity = new Activity(undefined, { since: Date.now() });
@@ -246,6 +274,7 @@ export function apply(ctx, config) {
     retryPolicy: () => resolveRetryPolicy(current().retryPolicy, 'modelgo retryPolicy'),
     streamIdleTimeoutMs: () => current().streamIdleTimeoutMs ?? 300_000,
     onUsage,
+    badges: (provider, resolved) => (provider === sites()[0].id ? badges(provider, resolved) : undefined),
     resolveAttachments: () => ctx.get('attachments'),
     resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(attachments, (hostPath) => ctx.get('fs')?.processPathFromHostPath(hostPath), ref),
   });
@@ -377,7 +406,6 @@ export function apply(ctx, config) {
 
   // ----------------------------------------------------------- plugin updates
   // The host's plugin manager does the installing; this only decides when (lib/updates.js).
-  const dshVersion = () => /deepseek-harness\/([\w.+-]+)/.exec(attributionHeaders()['user-agent'] ?? '')?.[1];
   // Each profile installs its own copy from its own registry, so each keeps its own update record.
   // DSH's launcher names the profile in its User-Agent (`dsh-profile/<name>`, percent-encoded), DSH 0.2.1
   // only by where the plugin is installed under this DSH home (see profileOf). A name that is not a plain
@@ -436,9 +464,6 @@ export function apply(ctx, config) {
   ctx.effect(() => updater.schedule());
 
   // ------------------------------------------------------------ settings page
-  // Vendors' own list prices, shipped with the plugin; read once. No list, no discounts.
-  let officialList;
-  const officialPrices = () => (officialList ??= loadOfficial(OFFICIAL_PRICES));
   const panel = createPanel({
     site: () => structuredClone(sites()[0]),
     picker: () => pickerFor(sites()[0].id),
@@ -464,10 +489,16 @@ export function apply(ctx, config) {
     },
     peakHint: { enabled: () => pricingConfig().enabled && current().peakHint?.enabled !== false, now: () => Date.now() },
     official: officialPrices,
+    announcements: async (site) => {
+      const url = announcementsUrlFor(site.baseURL, current().pricing?.catalogURL);
+      if (!url) return undefined;
+      return { items: visibleAnnouncements((await announcements.get(site.id, url)).items, Date.now()) };
+    },
     // The models already announced, one list per site, beside the price cache.
     newModels: {
       enabled: () => current().newModelNotice?.enabled !== false,
-      seen: new SeenModels(path.join(dataDir, `seen-models-${sites()[0].id}.json`)),
+      seen: seenModels,
+      onSeen: () => { try { ctx.emit('llm/models-updated', sites()[0].id); } catch (error) { ctx.logger.warn(error); } },
       now: () => Date.now(),
     },
     usage: {
@@ -486,7 +517,7 @@ export function apply(ctx, config) {
           return listed ? priceRow(listed, row) : undefined;
         };
         const vendors = officialPrices();
-        const official = (row) => (table?.prices[row.m] ? officialCost(officialFor(row.m, table.prices[row.m], vendors), row) : undefined);
+        const official = (row) => (table?.prices[row.m] ? officialCallCost(table.prices[row.m], officialOnly(officialFor(row.m, table.prices[row.m], vendors)), row) : undefined);
         // Whether prices could be read at all: a model without one is then told apart from a catalog out of reach.
         const catalog = table ? 'ok' : 'unavailable';
         const summary = summarize(rows, { ...options, price, official });

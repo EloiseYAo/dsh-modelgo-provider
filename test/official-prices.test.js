@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  band, buildFile, catalogEntry, compare, corroborated, discount, guard, officialFor, readLitellm, readModelsDev,
+  aboveListings, band, buildFile, catalogEntry, compare, corroborated, discount, guard, officialFor, readLitellm, readModelsDev,
 } from '../scripts/official-prices-lib.mjs';
 
 const script = fileURLToPath(new URL('../scripts/official-prices.mjs', import.meta.url));
@@ -144,6 +144,27 @@ test('the file holds only supplements, and names the confirmed catalog prices', 
     },
     catalog_verified: ['glm-cn', 'gpt-a'],
   });
+  // Kept by hand: whatever the last file named stays, and nothing is added by the check.
+  assert.deepEqual(buildFile(rows, { date: 'x', overstated: ['gpt-a', 'qwen-x', 'gpt-a'] }).catalog_overstated, ['gpt-a', 'qwen-x']);
+});
+
+test('a struck-out price above every vendor listing by more than 2% is a candidate for a person to check, nothing more', () => {
+  // qwen-x: struck out at 1.791 / 5.3731; the listings say about 1.5 / 4.5.
+  assert.equal(aboveListings(row('qwen-x')), true);
+  // Confirmed, or within 2% of a listing: not overstated.
+  assert.equal(aboveListings(row('gpt-a')), false);
+  assert.equal(aboveListings(row('glm-cn')), false);
+  assert.equal(aboveListings(row('ds')), false, 'one listing has it (the other is higher)');
+  // Below the listings: the catalog understates, the discount shown is smaller than the real one.
+  assert.equal(aboveListings(row('gem-half')), false);
+  // Not a struck-out price (no promotion): nothing is shown against it anyway.
+  assert.equal(aboveListings(row('mimo')), false);
+  // No listing to compare with: not named (the backend's own check, not this one).
+  for (const id of ['jev', 'lost', 'new-one']) assert.equal(aboveListings(row(id)), false, id);
+  // Higher on one side only is enough: the badge takes the less generous side, but the struck-out pair is shown whole.
+  const half = { ...row('gpt-a'), list: { input: 2, output: 10.5 } };
+  assert.equal(aboveListings(half), true);
+  assert.deepEqual(buildFile([], { date: 'x', overstated: [] }).catalog_overstated, [], 'none kept is an empty list, not a missing field');
 });
 
 test('the guard holds a price move over 20%, a model gone, and a listing not fetched', () => {
@@ -194,12 +215,20 @@ test('the script checks offline, writes, and keeps the old file when the guard o
   assert.equal(check.status, 0, check.stderr);
   assert.match(check.stdout, /match: 2/);
   assert.match(check.stdout, /gem-half: catalog 2\/10 \(pricing\).*→ supplement/);
+  assert.match(check.stdout, /to check by hand[^\n]*\n  qwen-x: catalog 1\.791\/5\.3731/);
   assert.equal(fs.existsSync(path.join(dir, 'out.json')), false);
 
   const first = run(['--write']);
   assert.equal(first.status, 0, first.stderr);
   const written = fs.readFileSync(path.join(dir, 'out.json'), 'utf8');
   assert.deepEqual(JSON.parse(written).models, {}, 'the shipped list holds no unconfirmed supplement');
+  assert.deepEqual(JSON.parse(written).catalog_overstated, [], 'the check names candidates; it writes none');
+  // A list kept by hand survives --write as it is.
+  fs.writeFileSync(path.join(dir, 'out.json'), JSON.stringify({ ...JSON.parse(written), catalog_overstated: ['gpt-a'] }));
+  const kept = run(['--write']);
+  assert.equal(kept.status, 0, kept.stderr);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'out.json'), 'utf8')).catalog_overstated, ['gpt-a']);
+  fs.writeFileSync(path.join(dir, 'out.json'), written);
   const pendingFile = () => JSON.parse(fs.readFileSync(path.join(dir, 'pending.json'), 'utf8'));
   assert.deepEqual(Object.keys(pendingFile().models), ['gem-half'], 'it waits in the pending file');
 
@@ -218,6 +247,15 @@ test('the script checks offline, writes, and keeps the old file when the guard o
   const confirmed = run(['--write', '--force', '--with-supplements'], { md, ll });
   assert.equal(confirmed.status, 0, confirmed.stderr);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'out.json'), 'utf8')).models['gem-half'].input, 8, 'once confirmed, into the shipped list');
+
+  // An old file that cannot be read: --write stops instead of writing one without its hand-kept list.
+  fs.writeFileSync(path.join(dir, 'out.json'), '{"catalog_overstated": [');
+  const unreadable = run(['--write']);
+  assert.equal(unreadable.status, 2, unreadable.stdout);
+  assert.match(unreadable.stderr, /out\.json.*cannot be read/);
+  assert.equal(fs.readFileSync(path.join(dir, 'out.json'), 'utf8'), '{"catalog_overstated": [', 'left as it was');
+  fs.writeFileSync(path.join(dir, 'out.json'), '[]');
+  assert.equal(run(['--write']).status, 2, 'not an object: the same');
 
   const broken = spawnSync(process.execPath, [script, '--catalog', path.join(dir, 'missing.json')], { encoding: 'utf8' });
   assert.equal(broken.status, 2);

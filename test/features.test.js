@@ -358,8 +358,9 @@ test('models carry the site\'s list price once the catalog is read, and the cata
   assert.deepEqual(Object.keys(answer.value.others).sort(), ['claude-sonnet-5', 'peak-demo']);
   assert.equal(answer.value.url, `${mock.origin}/api/v1/catalog/models`);
   assert.deepEqual(answer.value.source, { kind: 'custom', host: new URL(mock.origin).host }, 'a catalog other than the website\'s is named by its host');
-  assert.deepEqual(await costOf(plugin, 'gpt-5'), { input: 1.25, output: 10, cacheRead: 0.125, cacheWrite: 0 });
-  assert.deepEqual((await costOf(plugin, 'long-context-demo')).tiers, [{ inputTokensAbove: 127_999, input: 4, output: 16, cacheRead: 0.4, cacheWrite: 0 }]);
+  // The mock catalog sets no cache-write price: a write is estimated at the input price, never as free.
+  assert.deepEqual(await costOf(plugin, 'gpt-5'), { input: 1.25, output: 10, cacheRead: 0.125, cacheWrite: 1.25 });
+  assert.deepEqual((await costOf(plugin, 'long-context-demo')).tiers, [{ inputTokensAbove: 127_999, input: 4, output: 16, cacheRead: 0.4, cacheWrite: 4 }]);
   assert.deepEqual(await costOf(plugin, 'not-in-catalog'), { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
   const rows = (await plugin.call('models')).value.models;
   assert.equal(rows.find((m) => m.id === 'gpt-5').price.output, 10);
@@ -496,6 +497,8 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   assert.equal(value.enabled, true);
   assert.equal(value.total.calls, 2);
   assert.equal(value.total.sessions, 2);
+  // gpt-5's struck-out catalog price is a list price, not a checked official one: money saved does not count it.
+  assert.deepEqual([value.vsOfficial.calls, value.vsOfficial.uncounted], [0, 2]);
   assert.deepEqual(value.byModel.map((m) => m.model), ['gpt-5', 'claude-sonnet-5']);
   assert.deepEqual(value.bySession.map((s) => s.sessionId).sort(), ['sess-1', 'sess-2']);
   assert.equal(value.recent[0].model, 'claude-sonnet-5');
@@ -647,4 +650,57 @@ test('a clear that cannot delete the records says so; calls that could not be wr
     fs.chmodSync(usageFile(), 0o600);
   }
   assert.equal((await plugin.call('usage', { range: 'today' })).value.unwritten, 0, 'written at the next look');
+// ------------------------------------------------------------ website offers
+test('the banner\'s offers are read on the Host from the website\'s list, without a key, and only for the website\'s own gateway', async () => {
+  const ANN = 'https://modelgo-web-api.modelgo.ai/api/v1/catalog/site-announcements';
+  const asked = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    asked.push({ url: String(url), headers: init?.headers ?? {} });
+    if (String(url) === ANN) return new Response(JSON.stringify({ data: { items: [{ id: 'a1', type: 'custom_copy', enabled: true, text_zh: '活动\u200b一', text_en: 'Offer one', target_url: 'http://modelgo.ai/x' }] } }));
+    throw new TypeError('offline');
+  };
+  fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
+  try {
+    const plugin = startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: 'https://api.modelgo.ai' } } } });
+    const answer = await plugin.call('announcements');
+    assert.equal(answer.ok, true);
+    assert.deepEqual(answer.value.items, [{ id: 'a1', kind: 'custom_copy', text: { zh: '活动一', en: 'Offer one' } }], 'checked on the Host: an http link is dropped');
+    const call = asked.find((a) => a.url === ANN);
+    assert.ok(call);
+    assert.equal(call.headers.authorization, undefined);
+    assert.doesNotMatch(JSON.stringify(call.headers), /mgk_/);
+    assert.ok(fs.existsSync(path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'announcements-modelgo.json')), 'kept on disk');
+    // A catalog address set by hand: the website's list is not read.
+    asked.length = 0;
+    fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
+    const custom = startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: 'https://api.modelgo.ai' } }, pricing: { catalogURL: 'https://prices.example/c' } } });
+    assert.deepEqual((await custom.call('announcements')).value, { items: [] });
+    assert.equal(asked.filter((a) => a.url === ANN).length, 0);
+  } finally { globalThis.fetch = real; }
+});
+
+// ------------------------------------------------------------ picker badges
+const newCatalog = CATALOG.map((item) => (item.model_id === 'gpt-5' ? { ...item, is_new: true } : { ...item, is_new: false }));
+test('the picker shows "New" beside a model the Models tab calls new, on DSH 0.2.2 and later; 0.2.1 gets the plain list', withMock({ models: ['gpt-5', 'claude-sonnet-5'], catalog: newCatalog }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await plugin.call('pricing');
+  const listed = await plugin.adapter.listModels('modelgo');
+  // gpt-5's struck-out catalog price (2.5 / 20 against 1.25 / 10) gives the discount too, as on the Models tab.
+  assert.deepEqual(listed.find((m) => m.id === 'gpt-5').badge, { text: { en: 'New · 50% off', zh: '新 · 5 折' }, tone: 'info' });
+  assert.equal('badge' in listed.find((m) => m.id === 'claude-sonnet-5'), false);
+  globalThis.mockDshVersion = '0.2.1';
+  try {
+    const old = startPlugin({ key: MOCK_KEY, config: at(mock) });
+    await old.call('pricing');
+    assert.ok((await old.adapter.listModels('modelgo')).every((m) => !('badge' in m)));
+  } finally { delete globalThis.mockDshVersion; }
+  // Seen on the Models tab: the picker is told, so a label that only said "not seen yet" can go.
+  plugin.emitted.length = 0;
+  assert.equal((await plugin.call('dismissNew', { ids: ['claude-sonnet-5'] })).ok, true);
+  assert.ok(plugin.emitted.some(([name, site]) => name === 'llm/models-updated' && site === 'modelgo'));
+  // A model hidden in the picker is still left out; renamed, it keeps its badge.
+  const renamed = startPlugin({ key: MOCK_KEY, config: at(mock, { picker: { hidden: ['claude-sonnet-5'], names: { 'gpt-5': 'Five' } } }) });
+  await renamed.call('pricing');
+  assert.deepEqual((await renamed.adapter.listModels('modelgo')).map((m) => [m.id, m.name, m.badge?.text.en]), [['gpt-5', 'Five', 'New · 50% off']]);
 }));

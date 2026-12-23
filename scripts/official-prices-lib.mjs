@@ -169,6 +169,23 @@ export function officialFor(row) {
   return undefined;
 }
 
+/** `a` is at least `b`, or the same price within {@link SAME_TOLERANCE}. */
+const atLeast = (a, b) => a >= b || same(a, b);
+
+/**
+ * Whether a row's struck-out price (a promotion's original price) is above
+ * every vendor listing found for it by more than {@link SAME_TOLERANCE}, on
+ * input or output. A candidate for a person to check, nothing more: the
+ * catalog keeps many prices in CNY, converted at its own rounded rate, and a
+ * listing may be the vendor's own promotion price, so either can look like an
+ * overstated price when it is not. A row with no listing, or a list price
+ * that is not struck out, is not named.
+ */
+export function aboveListings(row) {
+  if (row.listFrom !== 'promotion' || !row.obs?.length) return false;
+  return !row.obs.some((o) => atLeast(o.input, row.list.input) && atLeast(o.output, row.list.output));
+}
+
 /**
  * What a call pays as a share of the vendor price: input and output apart,
  * and `ratio`, the larger of the two (the badge must not overstate a saving).
@@ -196,7 +213,11 @@ const round = (n) => (n === undefined ? undefined : Number(n.toPrecision(6)));
  * data/official-prices.json from the rows: `models` holds only the vendor
  * prices the catalog gets wrong (the supplement); `catalog_verified` names the
  * models whose catalog list price a vendor listing confirmed, so a reader can
- * tell a checked list price from an unchecked one.
+ * tell a checked list price from an unchecked one. `catalog_overstated`, the
+ * struck-out prices the plugin shows no discount against, is kept by hand
+ * (each with its reason in scripts/official-price-map.json): pass the last
+ * file's as `overstated` and it is written back as it was (anything but a
+ * list writes no such field).
  */
 export function buildFile(rows, { date, overstated } = {}) {
   const models = {};
@@ -216,9 +237,7 @@ export function buildFile(rows, { date, overstated } = {}) {
       catalog_list: { input: row.list.input, output: row.list.output },
     });
   }
-  // `catalog_overstated` is kept as the last file had it (0.9.1 does not work it out).
-  const kept = Array.isArray(overstated) ? overstated.filter((id) => typeof id === 'string' && id).sort() : undefined;
-  return { updated: date, currency: 'USD', models, catalog_verified: verified.sort(), ...(kept ? { catalog_overstated: kept } : {}) };
+  return { updated: date, currency: 'USD', models, catalog_verified: verified.sort(), ...(Array.isArray(overstated) ? { catalog_overstated: [...new Set(overstated.filter((id) => typeof id === 'string' && id))].sort() } : {}) };
 }
 
 /**

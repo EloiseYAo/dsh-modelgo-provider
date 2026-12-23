@@ -309,7 +309,7 @@ test('models the website hides from its list but serves to coding tools are pric
     const table = await new Pricing({ cacheDir, fetchImpl }).get('modelgo', url);
     assert.deepEqual(seen.map((s) => new URL(s.url).search), ['?page_size=100', '?page_size=100&coding_tool=claude-code&include_hidden=true']);
     assert.ok(seen.every((s) => s.auth === undefined), 'neither read carries a key');
-    assert.deepEqual(table.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0 }, 'its own price, with no struck-out price to compare against');
+    assert.deepEqual(table.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0.0672, cacheWriteAssumed: true }, 'its own price, with no struck-out price to compare against (no cache-write price: the input price)');
     assert.equal(table.prices['gpt-5'].input, 1.25, 'a model the public list has keeps its public price');
     assert.equal(table.prices['deepseek-v4-flash'], undefined, 'never priced by a look-alike name');
     assert.deepEqual(table.hidden, ['deepseek-v4.1-flash']);
@@ -518,4 +518,53 @@ test('a caller that gives up does not wait for a hanging hidden read', async () 
   const table = await pricing.get('modelgo', 'http://mock/api/v1/catalog/models', { signal: ctl.signal });
   assert.ok(table.prices['gpt-5']);
   assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+// ------------------------------------------------------- price checks of 2026-12-22 (backend review)
+test('Gemini 4: the head price is the cheapest service tier (flex); the price says so, and the estimate stays at it', () => {
+  const tiers = (bucket, d, f, p) => [['default', d], ['flex', f], ['priority', p]].map(([label, price]) => ({ label, label_en: label, price, unit: 'M', bucket }));
+  // gemini-4-carbon as the catalog lists it today: head 2 / 10 is the flex tier; default is 4 / 20.
+  const carbon = parsePrice(item('gemini-4-carbon', { input_per_1m: '2', output_per_1m: '10', cache_read_per_1m: '0.1' }, {
+    cache_write_5m_per_1m: '2',
+    price_tiers: [...tiers('image_input', '4', '2', '7.2'), ...tiers('output', '20', '10', '36'), ...tiers('input', '4', '2', '7.2'), ...tiers('cache_read', '0.2', '0.1', '0.36')],
+  })).price;
+  assert.equal(carbon.lowestTier, true);
+  assert.equal(carbon.input, 2, 'still the head price: which tier a call used is not reported');
+  // A model whose tiers are only per input kind (image, audio) is not on a service-tier matrix.
+  const opus = parsePrice(item('claude-opus-5.5', { input_per_1m: '4', output_per_1m: '20' }, { cache_write_5m_per_1m: '4.45', price_tiers: [{ label: '图片输入', price: '4', unit: 'M', bucket: 'image_input' }] })).price;
+  assert.equal(opus.lowestTier, undefined);
+  // Tiers whose head price is not the lowest one are not flagged.
+  const head = parsePrice(item('x', { input_per_1m: '4', output_per_1m: '20' }, { price_tiers: tiers('input', '4', '2', '7.2') })).price;
+  assert.equal(head.lowestTier, undefined);
+});
+
+test('a cache-write price of "0" is not configured, not free: cache writes are estimated at the input price of the band', () => {
+  const unset = parsePrice(item('gpt-x', { input_per_1m: '2', output_per_1m: '8', cache_read_per_1m: '0.2' }, { cache_write_5m_per_1m: '0', cache_write_1h_per_1m: '0' })).price;
+  assert.equal(unset.cacheWrite, 2);
+  assert.equal(unset.cacheWriteAssumed, true);
+  assert.ok(estimateCall(unset, { cacheWriteTokens: 1_000_000 }).cost > 0, 'never a free cache write');
+  const missing = parsePrice(item('gpt-y', { input_per_1m: '2', output_per_1m: '8' })).price;
+  assert.deepEqual([missing.cacheWrite, missing.cacheWriteAssumed], [2, true], 'absent is the same as "0"');
+  const set = parsePrice(item('claude-z', { input_per_1m: '2', output_per_1m: '8' }, { cache_write_5m_per_1m: '2.5' })).price;
+  assert.deepEqual([set.cacheWrite, set.cacheWriteAssumed], [2.5, undefined]);
+  // A context band without its own cache-write price scales the assumed one with its input, as it does a set one.
+  const banded = parsePrice(item('gpt-band', { input_per_1m: '2', output_per_1m: '8' }, { cache_write_5m_per_1m: '0', pricing_rules: [
+    { dimension: 'context_length', min: 0, max: 271999, input_per_1m: '2', output_per_1m: '8' },
+    { dimension: 'context_length', min: 272000, input_per_1m: '4', output_per_1m: '12' },
+  ] })).price;
+  assert.equal(ratesFor(banded, { prompt: 300_000 }).cacheWrite, 4);
+  const free = parsePrice(item('gift', { input_per_1m: '0', output_per_1m: '0' }, { free: true })).price;
+  assert.equal(free.cacheWrite, 0, 'a model marked free stays free');
+});
+
+test('promotion.original_price is the highest of every tier when a model has tiers: never a per-image "before" price then', () => {
+  const tiered = parsePrice(item('flux-x', { mode: 'per_call', per_call_price: '0.015', input_per_1m: '0', output_per_1m: '0' }, {
+    output_modalities: ['image'],
+    promotion: { original_price: '0.28' },
+    price_tiers: [{ label: 'Fast 1K', price: '0.015', unit: 'image', bucket: 'per_call' }, { label: 'Quality 4K', price: '0.28', unit: 'image', bucket: 'per_call' }],
+  }));
+  assert.deepEqual(tiered.shown, { currency: 'USD', perCall: 0.015 });
+  // gemini-4-hydrogen: original_price 13.5 is the priority tier's output price; the per-million figures are what count.
+  const hydrogen = parsePrice(item('gemini-4-hydrogen', { input_per_1m: '0.6825', output_per_1m: '3.4125' }, {
+    promotion: { original_price: '13.5', original_input_per_1m: '0.75', original_output_per_1m: '3.75' },
+  })).price;
+  assert.deepEqual(hydrogen.original, { input: 0.75, output: 3.75 });
 });
