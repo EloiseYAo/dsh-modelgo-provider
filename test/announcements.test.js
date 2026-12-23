@@ -196,6 +196,18 @@ test('the page gets each item\'s text in both languages, a tagged link, and a mo
   // A model the key can use but the public catalog does not list (a hidden one) is no way in either.
   const hidden = await panelWith({ items: parse(one({ id: 'h', type: 'model_discount', logical_model: 'deepseek-v4.1-flash' })), usable: ['deepseek-v4.1-flash'], fresh }).announcements({});
   assert.equal(hidden.items[0].model, undefined);
+  // Before the catalog is read (or with prices off) there is no telling a hidden model apart: none is a way in.
+  const unread = await panelWith({ items: parse(one({ id: 'u', type: 'model_discount', logical_model: 'deepseek-flash' })), usable: ['deepseek-flash'] }).announcements({});
+  assert.equal(unread.items[0].model, undefined);
+  // A model the table holds only as a hidden price is no way in, even if a stale launch fact names it.
+  const kept = await createPanel({
+    site: () => ({ id: 'modelgo', models: [] }),
+    requireKey: async () => 'k',
+    modelsFor: async () => ({ items: [{ model: { id: 'deepseek-v4.1-flash', name: 'x' } }] }),
+    pricing: async () => ({ enabled: true, url: 'x', table: { prices: { 'deepseek-v4.1-flash': { input: 1, output: 1 } }, hidden: ['deepseek-v4.1-flash'], unpriced: [], fresh: { 'deepseek-v4.1-flash': {} } } }),
+    announcements: async () => ({ items: parse(one({ id: 'k', type: 'model_discount', logical_model: 'deepseek-v4.1-flash' })) }),
+  }).announcements({});
+  assert.equal(kept.items[0].model, undefined);
   // Without a key the texts still show.
   const keyless = await panelWith({ items, listFails: true, fresh }).announcements({});
   assert.equal(keyless.items.length, 5);

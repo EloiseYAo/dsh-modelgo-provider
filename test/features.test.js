@@ -444,6 +444,11 @@ test('a model the website keeps off its list but serves to coding tools gets its
   assert.equal(usage.total.unpriced, 0);
   assert.ok(Math.abs(usage.total.cost - (3400 * 0.0672 + 40000 * 0.0013 + 260 * 0.2687) / 1e6) < 1e-9, 'priced at its own rate');
   assert.deepEqual([usage.vsOfficial.calls, usage.vsOfficial.uncounted], [0, 1]);
+  // Called new and discounted by its hidden entry, it still gets no label in the picker and no struck-out price.
+  const picked = (await plugin.adapter.listModels('modelgo')).find((m) => m.id === 'deepseek-v4.1-flash');
+  assert.ok(picked, 'it can be picked');
+  assert.equal('badge' in picked, false, 'never "New", never a discount');
+  assert.equal(value.official.models['deepseek-v4.1-flash']?.discount, undefined);
 }));
 
 test('a failed read for hidden models leaves the public list working', withMock({ models: ['gpt-5', 'deepseek-v4.1-flash'], hidden: null }, async (mock) => {
