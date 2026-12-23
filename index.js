@@ -32,7 +32,7 @@ import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
 import { generateImages, imageProtocol, imageRequest, saveImages } from './lib/images.js';
 import { SeenModels } from './lib/new-models.js';
 import { createPanel, panelRoutes } from './lib/panel.js';
-import { isDefaultPicker, normalizePicker, presentModels, shownByDefault } from './lib/picker.js';
+import { isDefaultPicker, isShown, normalizePicker, presentModels } from './lib/picker.js';
 import { loadOfficial, officialAtCall, officialFor, officialOnly } from './lib/official.js';
 import { Pricing, catalogUrlFor, estimateCall, priceRow } from './lib/pricing.js';
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
@@ -631,6 +631,9 @@ export function apply(ctx, config) {
     requireKey: keyFor,
     catalog,
     modelsFor,
+    usableCount: async (site, apiKey, opts) => (await listFor(site, apiKey, opts)).entries.filter(isChatModel).length,
+    catalogReading: (site) => { const url = pricesUrl(site); return Boolean(url) && pricing.reading(site.id, url); },
+    catalogRest: async (site, signal) => { const url = pricesUrl(site); if (url) await pricing.rest(site.id, url, signal); },
     pricing: async (site, { signal, force } = {}) => {
       const url = pricesUrl(site);
       if (!url) return { enabled: false };
@@ -685,7 +688,10 @@ export function apply(ctx, config) {
         if (options?.sessionId) return { ...summary, catalog, unwritten, calls: rows.slice(-SESSION_CALLS).map((row) => callOf(row, price(row), currency)) };
         return { ...summary, catalog, unwritten };
       },
-      clear: () => usageLog.clear(),
+      // A model kept only because it was called lately goes with the records: the picker is told (after a failed clear too, which may have deleted some).
+      clear: async () => {
+        try { await usageLog.clear(); } finally { for (const { id } of sites()) await onPrices(id).catch((error) => ctx.logger.warn(error)); }
+      },
       file: usageLog.file,
     },
     settings: () => ctx.get('settings'),
@@ -717,9 +723,10 @@ export function apply(ctx, config) {
       const site = { ...structuredClone(known), ...(root ? { baseURL: root } : {}) };
       const apiKey = request.apiKey ? assertUsableApiKey(request.apiKey, 'modelgo', site.apiKeyEnv) : await keyFor(site);
       const listed = await listFor(site, apiKey, { signal, force: true });
-      // Not offered as something to add, as in the picker; one in use here is.
+      // A model the marketplace does not show is offered when the picker has it: turned on, in use, or in a choice from before.
       const aside = await standing(site);
-      return listed.entries.filter((entry) => isChatModel(entry) && shownByDefault(entry.id, aside)).map((entry) => {
+      const picker = pickerFor(site.id);
+      return listed.entries.filter((entry) => isChatModel(entry) && (!aside.unlisted.has(entry.id) || isShown(picker, entry.id, aside))).map((entry) => {
         const { model } = resolveModel(site, entry) ?? {};
         return model && { id: model.id, name: model.name, contextWindow: model.contextWindow, maxTokens: model.maxTokens, inputModalities: model.input };
       }).filter(Boolean);

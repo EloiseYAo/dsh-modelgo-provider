@@ -1475,6 +1475,8 @@ window.__ModuleLoader__.load({
         .mgo-item>.mgo-item-main{flex-basis:100%;flex-wrap:wrap}
         .mgo-item-main .mgo-name{flex-basis:100%}
         .mgo-item .mgo-rename{order:1}
+        /* Over the end of the name's line, not on a line of its own that stays empty until the row is pointed at. */
+        @media (hover:hover){.mgo-item .mgo-rename{position:absolute;right:60px;top:9px}}
         .mgo-facts,.mgo-facts.go{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-left:36px}
         .mgo-facts>.mgo-vis:empty{display:none}
         .mgo-facts .mgo-pcell{flex-direction:row;align-items:baseline;gap:6px}
@@ -1868,9 +1870,10 @@ window.__ModuleLoader__.load({
     /**
      * The stored key as one place on screen sees it: whether there is one, whether
      * it still works, and replacing or removing it.
+     * @param options.call - the plugin's own calls, where the Host has them.
      * @param options.keyConfigured - what the Models page knows; left out elsewhere, where asking the Host answers it.
      */
-    function useKey({ remote, t, keyConfigured, mine = true, onChange }) {
+    function useKey({ remote, call, t, keyConfigured, mine = true, onChange }) {
       const [key, setKey] = useState('');
       const [busy, setBusy] = useState(false);
       // What was learned here since it opened; the Models page's own join catches up afterwards.
@@ -1891,13 +1894,22 @@ window.__ModuleLoader__.load({
         return { ok: true, count: Array.isArray(response.value) ? response.value.length : 0 };
       };
 
+      /**
+       * The list leaves out models the marketplace does not show, so with none in it the stored key may still have
+       * some: how many it can use at all, which is what "check its permissions" is about.
+       */
+      const usable = async (count) => {
+        if (count > 0 || !call) return count;
+        try { return (await call('usable')).count || 0; } catch { return count; }
+      };
+
       /** Read with the stored key: says whether it works and, where nobody told us, whether there is one. */
       const check = async () => {
         const mineNow = turn.current += 1;
         setCount(undefined);
         setProblem(undefined);
         let answer;
-        try { answer = await listModels(); } catch (error) { answer = { ok: false, message: error?.message }; }
+        try { answer = await listModels(); if (answer.ok) answer.count = await usable(answer.count); } catch (error) { answer = { ok: false, message: error?.message }; }
         if (mineNow !== turn.current) return;
         if (answer.ok) { setProbed(true); setCount(answer.count); return; }
         if (!told && /MISSING_CREDENTIAL|no key set/i.test(String(answer.message))) { setProbed(false); return; }
@@ -1927,9 +1939,10 @@ window.__ModuleLoader__.load({
           setKey('');
           setOverride(true);
           setProblem(undefined);
-          setCount(answer.count);
+          const count = await usable(answer.count);
+          setCount(count);
           onChange?.();
-          setResult(answer.count > 0 ? { kind: 'ok', text: t.saved(answer.count) } : { kind: 'warn', text: t.savedEmpty });
+          setResult(count > 0 ? { kind: 'ok', text: t.saved(count) } : { kind: 'warn', text: t.savedEmpty });
           return true;
         } catch (error) {
           return refused(error?.message);
@@ -2003,7 +2016,8 @@ window.__ModuleLoader__.load({
     function ModelGoCard(props) {
       const t = strings();
       const mine = props.provider === undefined || props.provider.provider === ROUTE;
-      const k = useKey({ remote: props.modelgo.remote, t, keyConfigured: props.keyConfigured, mine, onChange: props.onKeyChange });
+      const connection = props.modelgo.connection?.();
+      const k = useKey({ remote: props.modelgo.remote, call: connection && caller(connection), t, keyConfigured: props.keyConfigured, mine, onChange: props.onKeyChange });
       if (!mine) return null;
 
       // One line of state at a time: the outcome of what was just done, else where things stand.
@@ -2193,9 +2207,18 @@ window.__ModuleLoader__.load({
       shown: new Set(from.models.filter((m) => m.shown).map((m) => m.id)),
       names: Object.fromEntries(from.models.filter((m) => m.name).map((m) => [m.id, m.name])),
       showNew: from.showNew,
-      // What this page knew of the marketplace when the choice was made: the Host tells a decision from a list drawn too early.
-      unlisted: from.models.filter((m) => m.unlisted).map((m) => m.id),
       reset: false,
+    });
+    /** What a save says: only what was changed here since the last one, never the list as drawn (lib/panel.js saveModels). */
+    const noChanges = () => ({ reset: false, changes: {}, names: {}, showNew: undefined });
+    /** Notes in `changed` how `next` differs from `was`. */
+    const noteChanges = (changed, was, next) => {
+      for (const id of new Set([...was.shown, ...next.shown])) if (was.shown.has(id) !== next.shown.has(id)) changed.changes[id] = next.shown.has(id);
+      for (const id of new Set([...Object.keys(was.names), ...Object.keys(next.names)])) if ((was.names[id] ?? '') !== (next.names[id] ?? '')) changed.names[id] = next.names[id] ?? '';
+      if (was.showNew !== next.showNew) changed.showNew = next.showNew;
+    };
+    const saveOf = ({ reset, changes, names, showNew }) => ({
+      ...(reset ? { reset } : {}), ...(Object.keys(changes).length ? { changes } : {}), ...(Object.keys(names).length ? { names } : {}), ...(showNew === undefined ? {} : { showNew }),
     });
     /** Whether a model is left out of the ordinary list: only the marketplace keeps it off, and it was not turned on here. */
     const isAside = (m, shown) => m.heldBack === true && !shown.has(m.id);
@@ -2203,8 +2226,8 @@ window.__ModuleLoader__.load({
     /**
      * The stored choice and what is on screen, which every change stores at once.
      * Held by the page, so it outlives a tab. Writes go one at a time and each
-     * carries the whole choice as it stands, so quick changes in a row all arrive
-     * and the last one wins; a failed write puts back what is stored.
+     * carries every change made since the one before, so quick changes in a row all
+     * arrive and the last one wins; a failed write puts back what is stored.
      */
     function useModels(t, call, version) {
       const state = useLoad(call, 'models', version);
@@ -2212,7 +2235,7 @@ window.__ModuleLoader__.load({
       const [message, setMessage] = useState(undefined);
       const data = state.value;
       // `wanted` counts changes; `done` the ones stored or given up. Refs, because handlers can fire before a render.
-      const ref = useRef({ wanted: 0, done: 0, intent: undefined, stored: undefined, queue: Promise.resolve() }).current;
+      const ref = useRef({ wanted: 0, done: 0, intent: undefined, stored: undefined, changed: noChanges(), queue: Promise.resolve() }).current;
       const held = () => ref.wanted !== ref.done;
       // What the Host reads back replaces the screen only while nothing is on its way.
       useEffect(() => { if (data && !held()) { ref.stored = ref.intent = draftOf(data); setDraft(ref.intent); } }, [data]);
@@ -2220,11 +2243,15 @@ window.__ModuleLoader__.load({
       const store = () => {
         ref.queue = ref.queue.then(async () => {
           if (!held()) return;
-          const [mine, body] = [ref.wanted, ref.intent];
+          const [mine, body, payload] = [ref.wanted, ref.intent, saveOf(ref.changed)];
+          ref.changed = noChanges();
+          // A button that changed nothing (all of them were on already).
+          if (!Object.keys(payload).length) { ref.done = mine; return; }
           try {
-            await call('saveModels', body.reset ? { reset: true } : { shown: [...body.shown], names: body.names, showNew: body.showNew, ...(body.unlisted.length ? { unlisted: body.unlisted } : {}) });
+            await call('saveModels', payload);
           } catch (error) {
             ref.done = ref.wanted;
+            ref.changed = noChanges();
             ref.intent = ref.stored;
             setDraft(ref.stored);
             setMessage({ kind: 'bad', text: t.saveFailed(describe(t, error)) });
@@ -2243,7 +2270,10 @@ window.__ModuleLoader__.load({
         locked: !data?.writable,
         /** `change` is the fields to change, or makes them from the choice as it stands. `local` waits for `commit`. */
         edit: (change, local = false) => {
-          ref.intent = { ...ref.intent, reset: false, ...(typeof change === 'function' ? change(ref.intent) : change) };
+          const was = ref.intent;
+          ref.intent = { ...was, reset: false, ...(typeof change === 'function' ? change(was) : change) };
+          // "Restore defaults" drops what was changed before it; what is changed after it goes on top.
+          if (ref.intent.reset) ref.changed = { ...noChanges(), reset: true }; else noteChanges(ref.changed, was, ref.intent);
           setDraft(ref.intent);
           setMessage(undefined);
           ref.wanted += 1;
@@ -2530,9 +2560,6 @@ window.__ModuleLoader__.load({
         }, 60);
         return () => clearTimeout(timer);
       }, [focus?.n]);
-      // The first price read can be what tells which models the marketplace does not show: the list drawn before it is read again.
-      const aside = prices?.value?.hidden?.ids;
-      useEffect(() => { if (aside && data?.models.some((m) => !m.unlisted && aside.includes(m.id))) void models.refresh(); }, [prices?.value]);
       // Image models tagged new live on the Images tab; under "New" they are named here, since the list cannot show them.
       const freshImages = freshRecent(freshValue).filter((m) => m.image);
       const imagesLine = filter === 'fresh' && freshImages.length ? h('p', { key: 'fresh-images', className: 'mgo-notice mgo-fresh-images', role: 'status' },
@@ -2570,7 +2597,7 @@ window.__ModuleLoader__.load({
       const anyUnlisted = data.models.some((m) => m.unlisted);
       const matches = (m) => words.every((w) => `${m.id} ${draft.names[m.id] || m.defaultName} ${familyOf(m.id).names.join(' ')}`.toLowerCase().includes(w));
       const found = (filter === 'unlisted' ? data.models : usual).filter((m) => passes(m) && matches(m));
-      const elsewhere = filter === 'all' && words.length ? data.models.filter((m) => isAside(m, draft.shown) && matches(m)).length : 0;
+      const elsewhere = filter === 'all' && (words.length || !usual.length) ? data.models.filter((m) => isAside(m, draft.shown) && matches(m)).length : 0;
       const groups = [...FAMILIES, OTHER].map((family) => {
         const mine = found.filter((m) => familyOf(m.id) === family);
         return { family, models: [...mine.filter((m) => m.recommended), ...mine.filter((m) => !m.recommended)] };
@@ -2635,7 +2662,7 @@ window.__ModuleLoader__.load({
           data.models.some((m) => m.recommended) ? bulk(t.tickRecommended, () => tick((m) => m.recommended), { disabled: locked || !found.some((m) => m.recommended), title: t.recommendedHint }) : null,
           data.untouched ? null : bulk(t.reset, () => edit({ shown: new Set(data.models.filter((m) => m.byDefault !== false).map((m) => m.id)), names: {}, showNew: true, reset: !data.untouched }), { disabled: locked })),
         message ? h('p', { key: 'failed', className: 'mgo-notice bad mgo-save-failed', role: 'alert' }, message.text) : null,
-        draft.shown.size ? null : h('p', { key: 'none-shown', className: 'mgo-notice warn', role: 'status' }, t.allHidden),
+        draft.shown.size || !usual.length ? null : h('p', { key: 'none-shown', className: 'mgo-notice warn', role: 'status' }, t.allHidden),
         imagesLine,
         filter === 'unlisted' ? h('p', { key: 'unlisted-note', className: 'mgo-note' }, t.unlistedNote) : null,
         failed ? h('p', { key: 'start-failed', className: 'mgo-msg bad', role: 'alert' }, t.startFailed(failed)) : null,
@@ -3018,7 +3045,7 @@ window.__ModuleLoader__.load({
       const [focus, setFocus] = useState(undefined);
       const connection = modelgo.connection();
       const call = connection && caller(connection);
-      const k = useKey({ remote: modelgo.remote, t, onChange: () => setVersion((n) => n + 1) });
+      const k = useKey({ remote: modelgo.remote, call, t, onChange: () => setVersion((n) => n + 1) });
       const glass = useRefraction();
       const models = useModels(t, call, version);
       const image = useImage(t, call, version);
@@ -3047,6 +3074,18 @@ window.__ModuleLoader__.load({
         tried.current = pair;
         if (models.state.at > pricesState.at) setPriceVersion((n) => n + 1); else void models.refresh();
       }, [apart, settled, listStamp, priceStamp]);
+      // Which models are off by default can change behind the list on screen: the catalog was read again, or its second list
+      // came in later. The price answer says how it is now (`marks`); a list from before that, saying otherwise, is read again.
+      const marks = pricesState.failed ? undefined : pricesState.value?.marks;
+      const outdated = Boolean(marks && models.data?.marks !== undefined && models.data.marks !== marks.version && models.state.at < pricesState.at);
+      useEffect(() => { if (outdated && settled && !apart) void models.refresh(); }, [outdated, settled, apart, pricesState.at]);
+      // A catalog read still on its way when the prices were answered: told when it ends, they are asked for again from the Host's table.
+      useEffect(() => {
+        if (!call || pricesState.busy || !marks?.pending) return undefined;
+        let left = false;
+        call('catalogRest').then(() => { if (!left) setPriceVersion((n) => n + 1); }, () => {});
+        return () => { left = true; };
+      }, [pricesState.busy, pricesState.at]);
       const prices = { ...pricesState, byUse: pricesOk && !apart ? pricesState.value.byUse : undefined, reload: () => { freshPrices.current = true; setPriceVersion((n) => n + 1); } };
       const account = useLoad(call, 'account', version);
       const setup = k.known && !k.configured;
@@ -3068,7 +3107,7 @@ window.__ModuleLoader__.load({
       // A DSH without a tool registry has nothing to switch on.
       const tabs = [
         setup ? ['setup', t.tabSetup, () => h(SetupPanel, { t, k })] : null,
-        ['usage', t.tabUsage, () => h(UsageBoard, { t, call, newSession: hostNav.newSession() })],
+        ['usage', t.tabUsage, () => h(UsageBoard, { t, call, newSession: hostNav.newSession(), onCleared: () => void models.refresh() })],
         ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices, fresh: freshValue, call, focus, onModel: showModel, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })],
         image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, prices: prices.value, fresh: freshValue })],
         ['check', t.tabCheck, () => [h(CheckPanel, { key: 'check', t, call, version, onDone: () => { void k.check(); void models.refresh(); } }), h(UpdateSettings, { key: 'updates', t, call, allowed: updateAllowed })]],
@@ -3343,7 +3382,7 @@ window.__ModuleLoader__.load({
         reasoned?.calls ? h('p', { className: 'mgo-note' }, t.phasesReasoning(reasoned.calls, shortTokens(reasoned.tokens))) : null);
     }
 
-    function UsageBoard({ t, call, newSession }) {
+    function UsageBoard({ t, call, newSession, onCleared }) {
       const [range, setRange] = useState('7d');
       const [span, setSpan] = useState({ from: localDay(daysBack(6)), to: localDay(Date.now()) });
       const [outside, setOutside] = useState(false);
@@ -3410,7 +3449,7 @@ window.__ModuleLoader__.load({
         clearFailed ? h('p', { className: 'mgo-msg bad', role: 'alert' }, t.usageClearFailed(clearFailed)) : null,
         data.kept ? h('div', { className: 'mgo-row' },
           confirming
-            ? [h('button', { key: 'yes', type: 'button', className: 'mgo-btn danger', onClick: () => { setConfirming(false); setClearFailed(undefined); void call('usageClear').then((value) => { if (value?.cleared === false && value.problem) { setClearFailed(value.problem.code); setVersion((n) => n + 1); return; } setCleared(true); setVersion((n) => n + 1); }, (error) => setClearFailed(String(error?.code ?? 'FAILED'))); } }, t.usageClearSure),
+            ? [h('button', { key: 'yes', type: 'button', className: 'mgo-btn danger', onClick: () => { setConfirming(false); setClearFailed(undefined); void call('usageClear').then((value) => { onCleared?.(); if (value?.cleared === false && value.problem) { setClearFailed(value.problem.code); setVersion((n) => n + 1); return; } setCleared(true); setVersion((n) => n + 1); }, (error) => setClearFailed(String(error?.code ?? 'FAILED'))); } }, t.usageClearSure),
               h('button', { key: 'no', type: 'button', className: 'mgo-btn', onClick: () => setConfirming(false) }, t.usageClearCancel)]
             : h('button', { type: 'button', className: 'mgo-btn danger', onClick: () => { setCleared(false); setConfirming(true); } }, t.usageClear)) : null);
 

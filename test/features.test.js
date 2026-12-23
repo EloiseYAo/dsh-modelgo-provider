@@ -62,13 +62,13 @@ test('hiding and renaming change the picker only', withMock({ models: ['a', 'b',
 test('a model the site adds later is shown, or waits, as the user chose', () => {
   const rows = ['a', 'b', 'new'].map((id) => ({ id, name: id }));
   const shown = (picker) => presentModels(normalizePicker(picker), rows).map((r) => r.id);
-  assert.deepEqual(shown(editPicker(normalizePicker(), { showNew: true, shown: ['a'] }, ['a', 'b'])), ['a', 'new']);
-  assert.deepEqual(shown(editPicker(normalizePicker(), { showNew: false, shown: ['a'] }, ['a', 'b'])), ['a']);
+  assert.deepEqual(shown(editPicker(normalizePicker(), { changes: { b: false } }, ['a', 'b'])), ['a', 'new']);
+  assert.deepEqual(shown(editPicker(normalizePicker(), { showNew: false, changes: { b: false } }, ['a', 'b'])), ['a']);
 });
 
 test('choices for a model that is not listed right now are kept', () => {
   const before = normalizePicker({ hidden: ['gone', 'b'], names: { gone: 'Old', a: 'A' } });
-  assert.deepEqual(editPicker(before, { showNew: true, shown: ['a', 'b'], names: { a: '' } }, ['a', 'b']), { showNew: true, hidden: ['gone'], shown: [], names: { gone: 'Old' }, turnedOn: ['b'] }, 'which models are unlisted is not known here, so a model turned on is remembered');
+  assert.deepEqual(editPicker(before, { changes: { b: true, gone: true }, names: { a: '' } }, ['a', 'b']), { showNew: true, hidden: ['gone'], shown: [], names: { gone: 'Old' }, turnedOn: ['b'] }, 'which models are unlisted is not known here, so a model turned on is remembered');
   assert.equal(isDefaultPicker(normalizePicker()), true);
   assert.equal(isDefaultPicker(before), false);
 });
@@ -80,20 +80,21 @@ test('the models list in the config file still decides what is served; the page 
   const { value } = await plugin.call('models');
   assert.equal(value.pinned, 2);
   assert.deepEqual(value.models.map((m) => [m.id, m.defaultName, m.shown]), [['a', 'From file', true], ['b', 'b', false]]);
-  await plugin.call('saveModels', { showNew: true, shown: ['a', 'b'], names: {} });
+  await plugin.call('saveModels', { changes: { b: true } });
   assert.deepEqual(plugin.writes[0].ops.map((op) => op.path), [['sites', 'modelgo', 'picker']], 'nothing else in the configuration is written');
 }));
 
 test('saving stores the choice, reset removes it, and the picker is told', withMock({ models: ['a', 'b'] }, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
-  assert.equal((await plugin.call('saveModels', { showNew: true, shown: ['b'], names: { b: '  Bee ' } })).ok, true);
+  assert.equal((await plugin.call('saveModels', { changes: { a: false }, names: { b: '  Bee ' } })).ok, true);
   assert.deepEqual(plugin.writes[0], { ns: 'modelgo', ops: [{ op: 'set', path: ['sites', 'modelgo', 'picker'], value: { showNew: true, hidden: ['a'], shown: [], names: { b: 'Bee' }, turnedOn: [] } }] });
   plugin.configure(at(mock, { picker: plugin.writes[0].ops[0].value }));
   assert.ok(plugin.emitted.some(([event]) => event === 'llm/models-updated'));
   assert.deepEqual(await pickerOf(plugin), ['b|Bee']);
   await plugin.call('saveModels', { reset: true });
   assert.deepEqual(plugin.writes[1].ops, [{ op: 'unset', path: ['sites', 'modelgo', 'picker'] }]);
-  assert.equal((await plugin.call('saveModels', { shown: 'b' })).ok, false);
+  for (const bad of [{}, { shown: ['b'], names: {}, showNew: true }, { changes: { a: 'no' } }, { changes: ['a'] }, { names: { a: 1 } }, { showNew: 'x' }]) assert.equal((await plugin.call('saveModels', bad)).ok, false, JSON.stringify(bad));
+  assert.equal(plugin.writes.length, 2, 'a whole list, as 0.10.0 pages send it, is refused: it cannot say what was changed');
 }));
 
 // --------------------------------------------------------------- self-check
@@ -204,7 +205,7 @@ test('a host without tools or without extra routes still runs the rest', withMoc
   const noTools = startPlugin({ key: MOCK_KEY, config, services: ['connection'] });
   assert.equal((await noTools.call('image')).value.available, false);
   assert.equal((await noTools.call('models')).value.writable, false);
-  assert.equal((await noTools.call('saveModels', { shown: [] })).error.code, 'modelgo/READ_ONLY');
+  assert.equal((await noTools.call('saveModels', { reset: true })).error.code, 'modelgo/READ_ONLY');
   assert.ok(!(await noTools.call('diagnose')).value.checks.some((c) => c.id === 'image'));
 }));
 

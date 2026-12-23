@@ -47,6 +47,7 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
   const routes = new Map();
   const writes = [];
   let adapter;
+  let discover;
   // What the plugin set up and how to undo it, as DSH runs it when it unloads the plugin.
   const disposers = [];
   const available = {
@@ -65,7 +66,7 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
     llm: {
       registerAdapter: (_routes, value) => { adapter = value; return Object.assign(() => {}, { replace() {} }); },
       registerConfigurableProviders: () => Object.assign(() => {}, { replace() {} }),
-      registerModelDiscovery: () => () => {},
+      registerModelDiscovery: (_ns, run) => { discover = run; return () => {}; },
     },
     get: (name) => available[name],
     effect: (run) => { const undo = run(); if (typeof undo === 'function') disposers.push(undo); },
@@ -76,6 +77,8 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
   apply(ctx, { get: () => stored });
   return {
     adapter, tools, routes, writes, emitted, warnings, entry,
+    /** Settings' "fetch available models". */
+    discover: (request = {}) => discover({ provider: 'modelgo', ...request }),
     /** A host event, as DSH sends it. */
     fire(event, ...args) { listeners.get(event)?.(...args); },
     /** DSH unloads the plugin (a live update removes it): everything it set up is undone, newest first. */
