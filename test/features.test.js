@@ -492,7 +492,7 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   const lines = fs.readFileSync(usageFile(), 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
   assert.equal(lines.length, 2, 'a call that reports no usage is not counted');
   // The estimate's currency with it; gpt-5's struck-out price is not a checked official one, so no official cost (`oc`).
-  assert.deepEqual(Object.keys(lines[0]).sort(), ['c', 'cr', 'cur', 'cw', 'd', 'ft', 'i', 'm', 'o', 's', 't'], 'counts, estimate and timing only');
+  assert.deepEqual(Object.keys(lines[0]).sort(), ['c', 'cr', 'cur', 'cw', 'd', 'ft', 'i', 'm', 'o', 's', 'sg', 't'], 'counts, estimate and timing only');
   assert.equal(lines[0].cur, 'USD');
   assert.ok(lines[0].ft <= lines[0].d);
   assert.equal(lines[0].c, (1000 * 1.25 + 4000 * 0.125 + 200 * 10) / 1e6);
@@ -571,6 +571,71 @@ test('each call keeps its timing; a failed or stopped one is recorded with its k
   assert.deepEqual(value.timingByModel.map((m) => m.model), ['gpt-5', 'claude-sonnet-5']);
   assert.equal(value.recent[0].outcome, 'aborted');
   assert.equal(value.recent[1].code, undefined);
+}));
+
+test('each call also keeps how its input splits by class and how long it thought, wrote and built tool arguments; never the text', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await plugin.call('pricing');
+  const { inner } = await plugin.adapter.bind('modelgo');
+  const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+  inner.stream = async function* () {
+    yield { type: 'block-start', index: 0, blockType: 'reasoning' };
+    yield { type: 'reasoning-delta', index: 0, text: 'hmm' };
+    await pause(60);
+    yield { type: 'reasoning-delta', index: 0, text: 'hmm' };
+    await pause(40);
+    yield { type: 'text-delta', index: 1, text: 'pong' };
+    await pause(30);
+    yield { type: 'tool-call-delta', index: 2, id: 'c', argumentsDelta: '{}' };
+    yield { type: 'usage', usage: { inputTokens: 100, outputTokens: 20, cacheReadTokens: 900, reasoningTokens: 12 } };
+    yield { type: 'finish', reason: { kind: 'tool-calls' } };
+  };
+  const secret = 'PRIVATE-CONVERSATION-TEXT';
+  const options = {
+    provider: 'modelgo', model: 'gpt-5', sessionId: 'sess-b', signal,
+    tools: [{ name: 'read', description: secret.repeat(20), parameters: {} }],
+    messages: [
+      { id: '1', role: 'system', source: { kind: 'system-prompt' }, content: [{ type: 'text', text: secret.repeat(40) }] },
+      { id: '2', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: secret }] },
+    ],
+  };
+  const chunks = [];
+  for await (const chunk of plugin.adapter.stream(options)) chunks.push(chunk);
+  assert.equal(chunks.length, 7, 'the stream passes through untouched');
+  // The request is left as it came: nothing is added to or taken from it.
+  assert.deepEqual(Object.keys(options).sort(), ['messages', 'model', 'provider', 'sessionId', 'signal', 'tools']);
+  assert.equal(options.messages.length, 2);
+  await written(1);
+  const text = fs.readFileSync(usageFile(), 'utf8');
+  assert.doesNotMatch(text, /PRIVATE|pong|hmm/);
+  const [line] = text.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+  assert.deepEqual(Object.keys(line.b).sort(), ['sp', 'td', 'um']);
+  assert.ok(line.b.sp > line.b.td && line.b.td > line.b.um);
+  const [thinking, writing, args] = line.sg;
+  assert.ok(thinking >= 50 && writing >= 30 && args >= 20, `phases ${line.sg}`);
+  assert.ok(thinking + writing + args <= line.d - line.ft);
+  assert.equal(line.rk, 12);
+
+  const { value } = await plugin.call('usage', { range: 'today' });
+  assert.equal(value.inputs.calls, 1);
+  assert.equal(Math.round(Object.values(value.inputs.tokens).reduce((a, b) => a + b, 0)), 1000, 'spread over the real input');
+  assert.equal(value.timing.phases.calls, 1);
+  const tab = (await plugin.call('sessionUsage', { sessionId: 'sess-b' })).value;
+  assert.equal(tab.inputs.calls, 1, 'the session tab gets the same breakdown');
+}));
+
+test('a breakdown that fails to count leaves the call as it was: recorded, without a breakdown', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const { inner } = await plugin.adapter.bind('modelgo');
+  inner.stream = async function* () { yield { type: 'text-delta', index: 0, text: 'ok' }; yield { type: 'usage', usage: { inputTokens: 5, outputTokens: 1 } }; yield { type: 'finish', reason: { kind: 'stop' } }; };
+  const options = { provider: 'modelgo', model: 'gpt-5', sessionId: 's', signal, get tools() { throw new Error('count me not'); }, messages: [{ role: 'user', content: [{ type: 'text', text: 'x' }] }] };
+  const chunks = [];
+  for await (const chunk of plugin.adapter.stream(options)) chunks.push(chunk);
+  assert.deepEqual(chunks.map((c) => c.type), ['text-delta', 'usage', 'finish']);
+  await written(1);
+  const line = JSON.parse(fs.readFileSync(usageFile(), 'utf8').trim());
+  assert.equal(line.b, undefined);
+  assert.equal(line.i, 5);
 }));
 
 test('a custom range reaches the summary', withMock({}, async (mock) => {

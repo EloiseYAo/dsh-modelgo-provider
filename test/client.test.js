@@ -2325,3 +2325,91 @@ test('each place says which records its saving covers: the usage page\'s session
     assert.match(textIn(within(tilesOf(view), (n) => /mgo-tile/.test(n.props.className ?? ''))[0]), kept, lang);
   }
 });
+
+// ------------------------------------------------------------------ where the input went
+const BREAKDOWN_ROWS = [
+  { t: NOW - 3 * DAY, m: 'gpt-5', s: 'sess-a', i: 2000, o: 400, cr: 8000, cw: 0, c: 0.0075 },
+  { t: NOW - 60_000, m: 'gpt-5', s: 'sess-b', i: 6000, o: 900, cr: 54000, cw: 0, c: 0.02, ft: 1500, d: 12000, sg: [6000, 3000, 1000], b: { sp: 2000, td: 3000, um: 200, tr: 9000, th: 500, ar: 300 } },
+  { t: NOW - 30_000, m: 'gpt-5', s: 'sess-b', i: 4000, o: 300, cr: 36000, cw: 0, c: 0.01, ft: 500, d: 4500, sg: [0, 3500, 0], b: { sp: 2000, td: 3000, um: 100, tr: 5000, ij: 400 } },
+];
+// $1.25 per million uncached input tokens, $0.125 per million cache reads; output $10.
+const breakdownPrice = (r) => ({ cost: (r.i * 1.25 + r.cr * 0.125 + r.o * 10) / 1e6, base: 0, saved: r.cr * 1.125 / 1e6 });
+const breakdownUsage = (rows = BREAKDOWN_ROWS) => ({ enabled: true, currency: 'USD', file: '/x/usage-modelgo.jsonl', catalog: 'ok', ...summarize(rows, { now: NOW, range: '7d', price: breakdownPrice }) });
+const inputsBox = (node) => node.find((n) => n.props.className === 'mgo-box mgo-box-inputs')[0];
+
+test('the usage page shows where the input went: each class with ≈ tokens, its share and ≈ input cost, the cache saving, a tip for the largest class, and what it is based on', async () => {
+  const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage: breakdownUsage() }) });
+  const box = inputsBox(page);
+  assert.ok(box, 'the card is drawn');
+  const text = textOf(box);
+  assert.match(text, /输入都花在哪/);
+  const names = within(box, (n) => n.type === 'strong').map((n) => n.children.join(''));
+  assert.deepEqual(names.slice(0, 3), ['工具结果', '工具定义', '系统提示词'], 'largest first');
+  for (const name of ['用户消息', '其他注入内容', '历史里的模型思考', '历史回复和工具调用']) assert.ok(names.includes(name), name);
+  assert.ok(!names.includes('未归属'), 'a class with nothing in it is not listed');
+  assert.match(text, /≈\s?[\d.,]+K? token/, 'tokens are marked as estimates');
+  assert.match(text, /≈\$/, 'so is the input cost');
+  assert.match(text, /缓存帮你省下/);
+  assert.match(text, /其中 2 次调用有构成数据/, 'the older call is left out and said to be');
+  assert.match(text, /按实际输入 token（输入 \+ 缓存读 \+ 缓存写）/, 'how the estimate is made');
+  assert.match(text, /工具结果.*只读需要的部分|只读需要的部分/, 'a tip for the largest class');
+  assert.doesNotMatch(text, /专属折扣/);
+
+  const en = await openUsage({ lang: 'en', answer: usageHost({ usage: breakdownUsage() }) });
+  const enText = textOf(inputsBox(en.page));
+  for (const words of [/Where your input goes/, /Tool results/, /Tool definitions/, /System prompt/, /2 of 3 calls/, /≈/, /Cache savings on these calls/]) assert.match(enText, words);
+});
+
+test('the input card: each tip only where it holds, and an honest empty state', async () => {
+  const toolsHeavy = [{ ...BREAKDOWN_ROWS[1], b: { td: 9000, sp: 1000, tr: 500 } }];
+  const tools = textOf(inputsBox((await openUsage({ lang: 'zh', answer: usageHost({ usage: breakdownUsage(toolsHeavy) }) })).page));
+  assert.match(tools, /关掉用不到的工具或 MCP/);
+  assert.match(tools, /按 1 次调用估算/, 'every call has a breakdown');
+  // The largest class is the system prompt: nothing the user can change, so no tip.
+  const fixed = [{ ...BREAKDOWN_ROWS[1], b: { sp: 9000, td: 1000 } }];
+  const sys = textOf(inputsBox((await openUsage({ lang: 'zh', answer: usageHost({ usage: breakdownUsage(fixed) }) })).page));
+  assert.doesNotMatch(sys, /建议|可以/);
+  // Nothing at all, and only older calls.
+  for (const rows of [[], [BREAKDOWN_ROWS[0]]]) {
+    const empty = await openUsage({ lang: 'zh', answer: usageHost({ usage: breakdownUsage(rows) }) });
+    const box = inputsBox(empty.page);
+    assert.ok(box, 'the card stays');
+    assert.match(textOf(box), /这段时间还没有带输入构成的调用/);
+    assert.doesNotMatch(textOf(box), /NaN|undefined|Infinity/);
+  }
+  const enEmpty = textOf(inputsBox((await openUsage({ lang: 'en', answer: usageHost({ usage: breakdownUsage([]) }) })).page));
+  assert.match(enEmpty, /No call in this period has an input breakdown/);
+});
+
+test('the timing card splits a response into waiting, thinking, text and tool arguments; tool runs are not in it', async () => {
+  const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage: breakdownUsage() }) });
+  const timing = textOf(page.find((n) => n.props.className === 'mgo-box mgo-box-timing')[0]);
+  // Over 16.5 s of two calls: 2 s waiting, 6 s thinking, 6.5 s text, 1 s tool arguments, 1 s other.
+  assert.match(timing, /回应时间花在哪/);
+  assert.match(timing, /思考 36%/);
+  assert.match(timing, /正文 39%/);
+  assert.match(timing, /等首字 12%/);
+  assert.match(timing, /工具参数 6\.1%/);
+  assert.match(timing, /不含工具执行/);
+  const en = textOf((await openUsage({ lang: 'en', answer: usageHost({ usage: breakdownUsage() }) })).page.find((n) => n.props.className === 'mgo-box mgo-box-timing')[0]);
+  assert.match(en, /Thinking 36%/);
+  assert.match(en, /Text 39%/);
+  // Without phases the line is not drawn.
+  const old = textOf((await openUsage({ lang: 'zh', answer: usageHost() })).page.find((n) => n.props.className === 'mgo-box mgo-box-timing')[0]);
+  assert.doesNotMatch(old, /回应时间花在哪/);
+});
+
+test('the session tab shows the same input card for this session', async () => {
+  const rows = BREAKDOWN_ROWS.filter((r) => r.s === 'sess-b');
+  const s = summarize(rows, { now: NOW, range: 'all', price: breakdownPrice });
+  const answer = { enabled: true, currency: 'USD', sessionId: 'sess-b', total: s.total, byModel: s.byModel, shareBy: s.shareBy, timing: s.timing, inputs: s.inputs, recent: s.recent, since: s.since, calls: rows.map((row) => callOf(row, breakdownPrice(row))), catalog: 'ok' };
+  for (const lang of ['zh', 'en']) {
+    const { view } = await openSession({ lang, answer: usageHost({ sessionUsage: answer }) });
+    const box = inputsBox(view);
+    assert.ok(box, lang);
+    assert.match(textOf(box), lang === 'zh' ? /输入都花在哪.*工具结果/ : /Where your input goes.*Tool results/);
+  }
+  // A session without breakdown data: the card says so.
+  const { view } = await openSession({ lang: 'zh', answer: usageHost({ sessionUsage: sessionAnswer('sess-b') }) });
+  assert.match(textOf(inputsBox(view)), /还没有带输入构成的调用/);
+});
