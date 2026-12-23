@@ -24,9 +24,13 @@ import { crc32, deflateSync } from 'node:zlib';
 
 export const MOCK_KEY = 'mgk_smoke_test_key_0001';
 
-const sse = (res, events) => {
+/** An SSE reply; a number among the events is a pause of that many ms, so a stream takes time as a real one does. */
+const sse = async (res, events) => {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-  for (const event of events) res.write(event);
+  for (const event of events) {
+    if (typeof event === 'number') await new Promise((done) => setTimeout(done, event));
+    else res.write(event);
+  }
   res.end();
 };
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
@@ -102,9 +106,10 @@ const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits']
  * @param options.hidden - items the catalog lists only to a coding tool that asks for hidden ones
  *   (`coding_tool` and `include_hidden=true`), as the website does; `null` answers that read with 503.
  * @param options.usage - tokens each chat reports: `{ input, cached, output }` (input excludes cached).
+ * @param options.thinkMs - pause inside the Messages reply's thinking and its text, so their times can be told apart.
  * @returns the origin, every request seen so far, and a close function.
  */
-export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, hidden = [], usage = { input: 5, cached: 0, output: 3 } } = {}) {
+export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, hidden = [], usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0 } = {}) {
   const seen = [];
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://mock');
@@ -183,9 +188,18 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
       const event = (type, data) => `event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`;
       return sse(res, [
         event('message_start', { message: { id: 'msg_smoke', type: 'message', role: 'assistant', model: 'claude-sonnet-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: usage.input, ...(usage.cached ? { cache_read_input_tokens: usage.cached } : {}), output_tokens: 1 } } }),
-        event('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }),
-        event('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'pong-messages' } }),
+        // A short thinking block first, as reasoning models answer: the usage record splits thinking from text.
+        event('content_block_start', { index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } }),
+        event('content_block_delta', { index: 0, delta: { type: 'thinking_delta', thinking: 'The user wants ' } }),
+        thinkMs,
+        event('content_block_delta', { index: 0, delta: { type: 'thinking_delta', thinking: 'one word.' } }),
+        event('content_block_delta', { index: 0, delta: { type: 'signature_delta', signature: 'c2lnbmF0dXJl' } }),
         event('content_block_stop', { index: 0 }),
+        event('content_block_start', { index: 1, content_block: { type: 'text', text: '' } }),
+        event('content_block_delta', { index: 1, delta: { type: 'text_delta', text: 'pong-' } }),
+        thinkMs,
+        event('content_block_delta', { index: 1, delta: { type: 'text_delta', text: 'messages' } }),
+        event('content_block_stop', { index: 1 }),
         event('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: usage.output } }),
         event('message_stop', {}),
       ]);

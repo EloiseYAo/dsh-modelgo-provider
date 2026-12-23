@@ -35,7 +35,7 @@ import { pack } from './pack.mjs';
 
 const exec = promisify(execFile);
 const [dshBin, ...dshArgs] = (process.env.DSH_BIN ?? 'dsh').split(' ');
-const mock = await startMockGateway();
+const mock = await startMockGateway({ thinkMs: 60 });
 const { origin, seen } = mock;
 
 const root = await mkdtemp(path.join(os.tmpdir(), 'dsh-modelgo-e2e-'));
@@ -101,7 +101,16 @@ try {
   assert.ok(usage.every((row) => Number.isInteger(row.d) && row.d >= 0 && (row.ft === undefined || row.ft <= row.d)), `a usage record has no timing: ${usageText}`);
   assert.ok(usage.some((row) => Number.isInteger(row.ft)), 'no record has a first-output time');
   assert.ok(usage.every((row) => row.x === undefined), 'a call that ended normally is recorded as failed');
-  console.log(`ok: ${usage.length} calls recorded for the usage page (models, tokens, session ids, timing; no text)`);
+  // Input breakdown and response phases: counts only, from the request the real host built.
+  assert.ok(usage.every((row) => row.b && Object.values(row.b).every((n) => Number.isInteger(n) && n > 0)), `a usage record has no input breakdown: ${usageText}`);
+  // A helper call (a session title) carries the conversation as its producer's injected context, not as the user's message.
+  assert.ok(usage.every((row) => row.b.sp > 0 && (row.p || row.b.um > 0)), `the system prompt or the user's message is missing from a breakdown: ${usageText}`);
+  assert.ok(usage.some((row) => row.b.td > 0), `no breakdown has tool definitions: ${usageText}`);
+  assert.ok(usage.every((row) => Array.isArray(row.sg) && row.sg.length === 3 && row.sg.every(Number.isInteger)), `a usage record has no response phases: ${usageText}`);
+  assert.doesNotMatch(usageText, /user wants/, 'a usage record holds the model\'s thinking');
+  // The Messages reply thinks, pauses, then writes, pauses: both phases are measured inside the real host.
+  assert.ok(usage.some((row) => row.m === 'claude-sonnet-5' && !row.p && row.sg[0] >= 40 && row.sg[1] >= 40), `thinking and text were not told apart: ${usageText}`);
+  console.log(`ok: ${usage.length} calls recorded for the usage page (models, tokens, session ids, timing, input breakdown ${JSON.stringify(usage[0].b)}, phases ${JSON.stringify(usage.map((row) => row.sg))}; no text)`);
 
   await configure('gpt-5', { picker: { showNew: true, hidden: ['gpt-5'] } });
   const hidden = await task('hidden model', 'Reply with the single word ping.');

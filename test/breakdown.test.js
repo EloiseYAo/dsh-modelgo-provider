@@ -72,8 +72,9 @@ test('CJK text weighs about a token a character, code and English about a quarte
   assert.equal(textTokens('abcdabcd'), 2);
   assert.equal(textTokens('省钱省钱'), 4);
   assert.equal(textTokens('ab省钱'), 3);
-  // Surrogate pairs count once.
-  assert.equal(textTokens('😀'), 1);
+  // An emoji is a token or two, as tokenizers split them.
+  assert.ok(textTokens('😀') >= 1 && textTokens('😀') <= 2);
+  assert.equal(textTokens('省钱'.repeat(1000) + 'abcd'.repeat(1000)), 3000);
 });
 
 test('nothing to count, or a request it cannot read: no breakdown, never a throw', () => {

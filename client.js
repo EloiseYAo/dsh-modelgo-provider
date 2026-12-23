@@ -1189,12 +1189,12 @@ window.__ModuleLoader__.load({
       .mgo-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 0 0;color:var(--mgo-ink2);font-size:12.5px}
       .mgo-legend-item{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
       .mgo-legend-item strong{color:var(--mgo-ink);font-weight:600}
-      .mgo-dot{display:inline-block;width:9px;height:9px;border-radius:3px}
-      .ph-wait{background:var(--mgo-off)}
-      .ph-reasoning{background:color-mix(in srgb,var(--mgo-blue) 45%,var(--mgo-card))}
-      .ph-text{background:var(--mgo-blue)}
-      .ph-toolArgs{background:color-mix(in srgb,var(--mgo-blue) 70%,#0b1a4d)}
-      .ph-other{background:color-mix(in srgb,var(--mgo-off) 50%,var(--mgo-card))}
+      .mgo-swatch{display:inline-block;flex:none;width:9px;height:9px;border-radius:3px}
+      .mgo-ph-wait{background:var(--mgo-off)}
+      .mgo-ph-reasoning{background:color-mix(in srgb,var(--mgo-blue) 45%,var(--mgo-card))}
+      .mgo-ph-text{background:var(--mgo-blue)}
+      .mgo-ph-toolArgs{background:color-mix(in srgb,var(--mgo-blue) 55%,#000)}
+      .mgo-ph-other{background:color-mix(in srgb,var(--mgo-off) 50%,var(--mgo-card))}
       .mgo-right{flex:none;min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
       .mgo-ellipsis{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .mgo-folder{display:grid;flex:none;place-items:center;width:28px;height:28px;border-radius:28%;background:var(--mgo-blue-soft);color:var(--mgo-blue-text);font-size:14px}
@@ -3108,8 +3108,8 @@ window.__ModuleLoader__.load({
       return h('div', { key: 'phases', className: 'mgo-stack' },
         h('h4', { className: 'mgo-label' }, t.phasesTitle),
         h('div', { className: 'mgo-phase-bar', role: 'img', 'aria-label': keys.map((key) => `${t.phaseNames[key]} ${percent(share(key))}`).join(', ') },
-          keys.filter((key) => phases[key] > 0).map((key) => h('span', { key, className: `ph-${key}`, style: { width: `${share(key) * 100}%` } }))),
-        h('div', { className: 'mgo-legend' }, keys.map((key) => h('span', { key, className: 'mgo-legend-item' }, h('i', { className: `mgo-dot ph-${key}`, 'aria-hidden': true }), t.phaseNames[key], ' ', h('strong', null, percent(share(key)))))),
+          keys.filter((key) => phases[key] > 0).map((key) => h('span', { key, className: `mgo-ph-${key}`, style: { width: `${share(key) * 100}%` } }))),
+        h('div', { className: 'mgo-legend' }, keys.map((key) => h('span', { key, className: 'mgo-legend-item' }, h('span', { className: `mgo-swatch mgo-ph-${key}`, 'aria-hidden': true }), t.phaseNames[key], ' ', h('strong', null, percent(share(key)))))),
         h('p', { className: 'mgo-note' }, t.phasesNote(phases.calls)),
         reasoned?.calls ? h('p', { className: 'mgo-note' }, t.phasesReasoning(reasoned.calls, shortTokens(reasoned.tokens))) : null);
     }
