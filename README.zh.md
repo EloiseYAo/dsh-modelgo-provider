@@ -177,7 +177,7 @@ DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没
 
 <img alt="会话顶部「对话」「轨迹」旁边的 ModelGo 页签：本会话估算花费、Token、调用、缓存命中和平均首字；下面是每轮花费和用到的模型" src="docs/images/screenshot-session-zh.png" width="100%">
 
-记录只保存在本机的 `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`（文件权限 `600`），每次调用一行，只有时间、会话 ID、模型、各类 token 数、估算费用，以及 0.7.0 起的耗时：到首个输出的毫秒数、到结束的毫秒数、是否出错或中断，出错只记类别（如 `RATE_LIMIT`）。**不记对话内容、不记报错原文，也不记密钥**。出错的调用即使没有返回 token 数也会记一条，失败率才算得准。保留最近 90 天、最多 5 万条，超出的自动删除；看板底部的**清空记录**会删除整个文件。`pricing.enabled` 关闭时不记录：左侧栏的 ModelGo 页面照常显示（密钥、模型、生图、自检都在），用量页签会说明估算已关闭，会话顶部的 ModelGo 页签不出现；不支持插件侧栏入口的 DSH 版本上不会出现。
+记录只保存在本机的 `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`（文件权限 `600`），每次调用一行，只有时间、会话 ID、模型、各类 token 数、估算费用，以及 0.7.0 起的耗时：到首个输出的毫秒数、到结束的毫秒数、是否出错或中断，出错只记类别（如 `RATE_LIMIT`）。**不记对话内容、不记报错原文，也不记密钥**。出错的调用即使没有返回 token 数也会记一条，失败率才算得准。看板显示最近 90 天、最多 5 万条。文件不改写：当前文件满一周或 1 万条时整体改名为归档（`usage-modelgo.<时间>-<进程>-<随机>.jsonl`），某个归档里的记录全部超出 90 天或不在最新 5 万条之内时，整份删除。几个 DSH 窗口或命令行同时运行时各自往文件末尾追加，不加锁，也不会互相覆盖。看板底部的**清空记录**会删除当前文件和全部归档；有文件删不掉（例如目录只读）时会说没能清空，不会假装已清空。某次调用写不进文件（磁盘满、没有权限）时，看板会写明有几次还没写入，能写入后补上。`pricing.enabled` 关闭时不记录：左侧栏的 ModelGo 页面照常显示（密钥、模型、生图、自检都在），用量页签会说明估算已关闭，会话顶部的 ModelGo 页签不出现；不支持插件侧栏入口的 DSH 版本上不会出现。
 
 #### 高峰省钱提示
 
@@ -287,25 +287,26 @@ ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 
 - **生图请求中断后仍可能扣费。** 插件最多等 10 分钟。断线或超时的时候，图片可能已经生成并扣费；工具会让模型先问你，再决定要不要重试。
 - **有的生图模型会加水印。** Seedream 的图片带有站点默认的“AI生成”标记，插件保留不改。
 - **隐藏模型只影响选择器。** 已经在用它的对话仍能继续，但模型按钮不再显示它的名字，子智能体也不能再按名字指定它。
-- **费用只是估算。** 按官网标价算，不含账单的取整规则；缓存写一律按 5 分钟价计（DSH 不区分 1 小时缓存）；上下文压缩、生成会话标题等不在对话里显示为回答的调用不计入每轮下方的估算，但会计入用量看板。DSH 自带的用量统计仍只显示 token 数。实际费用以 ModelGo 控制台为准。
+- **费用只是估算。** 按官网标价算，不含账单的取整规则；缓存写一律按 5 分钟价计（DSH 不区分 1 小时缓存）；上下文压缩、生成会话标题等不在对话里显示为回答的调用不计入每轮下方的估算，但会计入用量看板。DSH 自带的用量统计仍只显示 token 数。价格目录里没有标价的模型显示“未定价”，只统计 token，不估算金额。实际费用以 ModelGo 控制台为准。
 - **用量看板只看本机。** 只统计装上 0.6.0 之后、这台电脑经插件发出的调用，不含其他电脑或其他工具用同一把 Key 的调用；不显示账户余额（ModelGo 目前没有可以用 Key 读取余额的公开接口），也不显示当前会话的上下文占用。
 
 ## 网络与隐私
 
-- **连哪些地址。** 请求都发往 `sites.modelgo.baseURL`（默认 `https://api.modelgo.ai`），没有统计上报。另外两处：估算费用时读取站点的公开价格目录（默认 `https://modelgo-web-api.modelgo.ai`，不带 Key，可用 `pricing.enabled: false` 关掉）；生图时如果站点返回的是图片链接，插件会从这个链接下载图片，下载时不带 Key。检查插件新版本交给 DSH 的插件管理器去问 npm 源；只有 DSH 0.2.1（没有版本列表接口）时，插件自己读一次 `https://registry.npmjs.org`（读不到再读 `https://registry.npmmirror.com`）上本插件的公开版本信息（每天一次，没读到时一小时后再读），不带 Key 和任何个人信息；不是从 npm 装的不读。
+- **连哪些地址。** 请求都发往 `sites.modelgo.baseURL`（默认 `https://api.modelgo.ai`），没有统计上报。另外两处：估算费用时读取站点的公开价格目录（默认 `https://modelgo-web-api.modelgo.ai/api/v1/catalog/models`，不带 Key，可用 `pricing.enabled: false` 关掉）。同一个地址会再读一次，多带 `coding_tool=claude-code&include_hidden=true` 两个参数，同样不带 Key：有些模型（如 `deepseek-v4.1-flash`、`deepseek-v4-flash`）能调用，但不在官网的公开列表里，这一次读到的价格只用来给它们估算费用，不会当成新模型提示，也不和官方价对比；这一次读取在后台进行，不耽误其余模型估算；读不到时沿用 24 小时内最近一次读到的价格，约一分钟后重试，超过 24 小时都没读到，这些模型显示“未定价”。和站点币种不同的价格不用。生图时如果站点返回的是图片链接，插件会从这个链接下载图片，下载时不带 Key。检查插件新版本交给 DSH 的插件管理器去问 npm 源；只有 DSH 0.2.1（没有版本列表接口）时，插件自己读一次 `https://registry.npmjs.org`（读不到再读 `https://registry.npmmirror.com`）上本插件的公开版本信息（每天一次，没读到时一小时后再读），不带 Key 和任何个人信息；不是从 npm 装的不读。
   - `GET /v1/models`：读取模型列表，也用来在保存前验证 Key；
   - `GET /v1/models/{model}/endpoints`：查询某个模型开放的协议；
   - `POST /v1/messages` 或 `POST /v1/chat/completions`：你的对话请求；
   - `POST /v1/images/generations` 或 `POST /v1/modelgo/images`：生成图片，只在打开生图工具、并且模型调用它时才会发出。
 
   一键自检只用前两个。
+- **会打开哪些链接。** 插件页上的**控制台**打开 ModelGo 控制台的总览页 `https://console.modelgo.ai/dashboard`；还没有密钥时的**获取密钥**（插件页顶部、开始使用页签、设置 → 模型里的密钥输入框旁）打开 API 密钥页 `https://console.modelgo.ai/api-keys`；“未定价”旁的**查看账单**打开账单页 `https://console.modelgo.ai/billing`。都在浏览器里打开，带界面语言（`lang=zh` 或 `lang=en`）和推广参数（`utm_source=dsh-market`、`utm_medium=sponsorship`，`utm_content` 标明是哪个位置的链接，如 `plugin_console`、`plugin_get_key`），不带 Key 和任何个人信息。页面一时问不到插件（例如设置页取不到站点信息）时，链接直接指向这几个页面，只带界面语言、不带推广参数。没有登录时，控制台会先让你登录，再回到这一页。
 - **请求里带什么。** Key（作为鉴权头）、DSH 自带的 `User-Agent`、标明本插件的 `X-ModelGo-Client` 头，以及你在 `sites.modelgo.headers` 里加的头。对话内容会发给 ModelGo，再由 ModelGo 转给上游模型服务。生图请求只带模型写的图片描述和尺寸等参数，不带对话内容。
 - **`X-ModelGo-Client` 头。** 用来让 ModelGo 认出这次调用来自本插件。内容是插件版本、DSH 版本，以及是哪个 DSH 应用发出的（`desktop`、`web`、`headless` 等），例如 `dsh-modelgo-provider/0.9.0 (dsh/0.3.0-rc.4; desktop)`。读不到的部分直接省略；你自己起名的 profile 不会发出去。里面没有任何个人信息：不含 Key、账户、对话、文件路径或设备信息。只在发往 ModelGo 地址（`*.modelgo.ai`）的上述网关请求里带；价格目录、生图结果的下载链接，以及 `baseURL` 改到别处时都不带。
 - **本机存了什么。** 都在 `~/.dsh` 下（设置了 `DSH_HOME` 时在它下面）：
   - `plugin-data/dsh-modelgo-provider/models-modelgo.json`，文件权限 `600`：模型列表和 Key 的单向摘要（用来判断缓存是否属于当前 Key），没有 Key 本身；
   - `plugin-data/dsh-modelgo-provider/prices-modelgo.json`，文件权限 `600`：官网价格目录的副本；
   - `plugin-data/dsh-modelgo-provider/seen-models-modelgo.json`，文件权限 `600`：已经看过的模型 ID（计数时打开过模型页签，或第一次运行时已经在的），用来判断下次哪些算新上线；
-  - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`，文件权限 `600`：用量记录（时间、会话 ID、模型、token 数、估算费用、耗时和出错类别；不含对话、报错原文和密钥），保留 90 天、最多 5 万条，可在看板里清空；
+  - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl` 和它的归档 `usage-modelgo.*.jsonl`，文件权限 `600`：用量记录（时间、会话 ID、模型、token 数、估算费用、耗时和出错类别；不含对话、报错原文和密钥），超出 90 天或最新 5 万条之外的整份归档会删除，可在看板里清空；
   - `plugin-data/dsh-modelgo-provider/images/`：生图工具生成的图片，文件权限 `600`，由你自己删除；
   - `plugin-data/dsh-modelgo-provider/updates-<profile>.json`：插件更新记录，每个 profile 一份（认不出 profile 时是 `updates-_unknown.json`），内容是上次检查时间、可更新的版本、上次更新的结果和 DSH 给出的失败原因，没有个人信息。旁边会短暂出现 `updates-<profile>.<id>.receipt.json`：被 DSH 停下的那一份留下的某次更新的回答，读过就删；
   - profile 的 `cordis.patch.yml`：你在插件页做的选择（显示哪些模型、显示名称、生图工具），没有 Key。

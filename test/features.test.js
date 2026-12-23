@@ -24,6 +24,24 @@ const withMock = (options, run) => async () => {
   fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
   try { await run(mock); } finally { mock.close(); }
 };
+const usageFile = () => path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'usage-modelgo.jsonl');
+const settle = () => new Promise((done) => setTimeout(done, 30));
+/**
+ * Wait until the usage file holds `n` whole lines: the plugin
+ * writes in the background, and a fixed pause was too short on a slow CI runner (Node 22).
+ */
+const written = async (n) => {
+  const until = Date.now() + 5000;
+  for (;;) {
+    let text = '';
+    try { text = fs.readFileSync(usageFile(), 'utf8'); } catch { /* not yet */ }
+    // Whole lines only: one still being written does not parse.
+    if (text.split('\n').filter((l) => { try { JSON.parse(l); return true; } catch { return false; } }).length >= n) return;
+    if (Date.now() > until) throw new Error(`the usage file did not reach ${n} line(s): ${JSON.stringify(text)}`);
+    await new Promise((done) => setTimeout(done, 5));
+  }
+};
+
 const at = (mock, extra = {}, rest = {}) => ({ sites: { modelgo: { baseURL: mock.origin, ...extra } }, ...rest });
 const pickerOf = async (plugin) => (await plugin.adapter.listModels('modelgo')).map((m) => `${m.id}|${m.name}`);
 
@@ -336,6 +354,8 @@ test('models carry the site\'s list price once the catalog is read, and the cata
   assert.equal(answer.value.currency, 'USD');
   assert.deepEqual(Object.keys(answer.value.prices), ['gpt-5', 'long-context-demo']);
   assert.deepEqual(answer.value.unpriced, [{ id: 'not-in-catalog', reason: 'unlisted' }]);
+  // Models this key is not served (another key used them before) keep a price for estimates only.
+  assert.deepEqual(Object.keys(answer.value.others).sort(), ['claude-sonnet-5', 'peak-demo']);
   assert.equal(answer.value.url, `${mock.origin}/api/v1/catalog/models`);
   assert.deepEqual(answer.value.source, { kind: 'custom', host: new URL(mock.origin).host }, 'a catalog other than the website\'s is named by its host');
   assert.deepEqual(await costOf(plugin, 'gpt-5'), { input: 1.25, output: 10, cacheRead: 0.125, cacheWrite: 0 });
@@ -347,6 +367,14 @@ test('models carry the site\'s list price once the catalog is read, and the cata
   const catalogCalls = mock.seen.filter((s) => s.catalog);
   assert.ok(catalogCalls.length > 0 && catalogCalls.every((s) => s.authorization === undefined));
   assert.doesNotMatch(answer.raw, /mgk_/);
+}));
+
+test('with the catalog out of reach, the usage page and the session tab say so, not that a model has no price', withMock({ catalog: null }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 5 } });
+  await written(1);
+  assert.equal((await plugin.call('usage', { range: 'today' })).value.catalog, 'unavailable');
+  assert.equal((await plugin.call('sessionUsage', { sessionId: 'sess-1' })).value.catalog, 'unavailable');
 }));
 
 test('an unreachable catalog costs nothing but the estimate', withMock({ catalog: null }, async (mock) => {
@@ -381,6 +409,50 @@ test('a model list that cannot be read is told apart from a missing key', withMo
   assert.deepEqual([keyless.keyed, keyless.listFailed], [false, undefined]);
 }));
 
+const HIDDEN_FLASH = {
+  ...CATALOG[0], id: 'cat-deepseek-v4.1-flash', model_id: 'deepseek-v4.1-flash', name: 'deepseek-v4.1-flash', display_name: 'DeepSeek V4.1 Flash',
+  pricing: { input_per_1m: '0.0672', output_per_1m: '0.2687', cache_read_per_1m: '0.0013', currency: 'USD', mode: 'token', per_call_price: '0' },
+  promotion: { original_input_per_1m: '0.1493', original_output_per_1m: '0.597', discount_label: '限时45折', discount_label_en: '55% OFF' },
+  is_new: true, released_at: '2026-12-20', coding_tools: ['claude-code', 'codex'],
+};
+
+test('a model the website keeps off its list but serves to coding tools gets its price, and is not announced or compared', withMock({ models: ['gpt-5', 'deepseek-v4.1-flash'], hidden: [HIDDEN_FLASH] }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const { value } = await plugin.call('pricing');
+  assert.deepEqual(value.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0 });
+  assert.equal(value.official.models['deepseek-v4.1-flash'], undefined, 'no official price to compare it with');
+  // When it was read and until when the page may use it.
+  assert.deepEqual(value.hidden.ids, ['deepseek-v4.1-flash']);
+  assert.ok(Number.isFinite(value.hidden.at) && value.hidden.expiresAt === value.hidden.at + 24 * 3600_000);
+  assert.equal(value.official.models['gpt-5'].from, 'catalog', 'a listed model keeps its own');
+  assert.deepEqual(await costOf(plugin, 'deepseek-v4.1-flash'), { input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0 });
+  const rows = (await plugin.call('models')).value.models;
+  assert.equal(rows.find((m) => m.id === 'deepseek-v4.1-flash').price.input, 0.0672, 'listed with its price where it can be picked');
+  const news = (await plugin.call('newModels')).value;
+  assert.ok(!news.models.some((m) => m.id === 'deepseek-v4.1-flash') && !news.recent.some((m) => m.id === 'deepseek-v4.1-flash'), 'never shown as new');
+  assert.ok(mock.seen.filter((s) => s.catalog).every((s) => s.authorization === undefined));
+  assert.ok(mock.seen.some((s) => s.hidden), 'the coding-tool read was made');
+  // Without a key the plugin lists the catalog's own models, not the hidden ones.
+  const keyless = (await startPlugin({ config: at(mock) }).call('pricing')).value;
+  assert.equal(keyless.prices['deepseek-v4.1-flash'], undefined);
+  // A call with it is priced on the usage page, and not counted against official prices.
+  await plugin.call('pricing');
+  await chatOnce(plugin, { model: 'deepseek-v4.1-flash', sessionId: 'sess-h', usage: { inputTokens: 3400, outputTokens: 260, cacheReadTokens: 40000, cacheWriteTokens: 0 } });
+  await written(1);
+  const usage = (await plugin.call('usage', { range: 'today' })).value;
+  assert.equal(usage.total.unpriced, 0);
+  assert.ok(Math.abs(usage.total.cost - (3400 * 0.0672 + 40000 * 0.0013 + 260 * 0.2687) / 1e6) < 1e-9, 'priced at its own rate');
+  assert.deepEqual([usage.vsOfficial.calls, usage.vsOfficial.uncounted], [0, 1]);
+}));
+
+test('a failed read for hidden models leaves the public list working', withMock({ models: ['gpt-5', 'deepseek-v4.1-flash'], hidden: null }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const { value } = await plugin.call('pricing');
+  assert.equal(value.problem, undefined);
+  assert.equal(value.prices['gpt-5'].input, 1.25);
+  assert.deepEqual(value.unpriced, [{ id: 'deepseek-v4.1-flash', reason: 'unlisted' }]);
+}));
+
 // ------------------------------------------------------------------ usage records
 /** One finished call through the plugin's adapter, with the inner adapter reporting `usage`. */
 const chatOnce = async (plugin, { model = 'gpt-5', sessionId = 'sess-1', usage, purpose, wait = 0, fail, finish = { kind: 'stop' }, stopAfter } = {}) => {
@@ -402,8 +474,6 @@ const chatOnce = async (plugin, { model = 'gpt-5', sessionId = 'sess-1', usage, 
   } catch (error) { if (!fail) throw error; }
   return chunks;
 };
-const usageFile = () => path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'usage-modelgo.jsonl');
-const settle = () => new Promise((done) => setTimeout(done, 30));
 
 test('each finished call is recorded with its estimate; nothing of the conversation is kept', withMock({}, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
@@ -412,8 +482,8 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   assert.deepEqual(chunks.map((c) => c.type), ['text-delta', 'usage', 'finish'], 'the stream passes through untouched');
   await chatOnce(plugin, { model: 'claude-sonnet-5', sessionId: 'sess-2', usage: { inputTokens: 10, outputTokens: 5 }, purpose: 'title' });
   await chatOnce(plugin, { model: 'gpt-5', usage: undefined });
-  await settle();
-  const lines = fs.readFileSync(usageFile(), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  await written(2);
+  const lines = fs.readFileSync(usageFile(), 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
   assert.equal(lines.length, 2, 'a call that reports no usage is not counted');
   assert.deepEqual(Object.keys(lines[0]).sort(), ['c', 'cr', 'cw', 'd', 'ft', 'i', 'm', 'o', 's', 't'], 'counts, estimate and timing only');
   assert.ok(lines[0].ft <= lines[0].d);
@@ -439,6 +509,12 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   assert.equal(one.total.calls, 1);
   assert.deepEqual(one.byModel.map((m) => m.model), ['claude-sonnet-5']);
   assert.ok(Number.isFinite(one.timing.totalAvg), 'with timing');
+  // Every call of the session, one by one, with the estimate the usage page uses: the tab matches them to the conversation's events.
+  assert.equal(one.catalog, 'ok');
+  assert.deepEqual(one.calls.map((c) => [c.model, c.purpose, c.input, c.output, c.cost]), [['claude-sonnet-5', 'title', 10, 5, lines[1].c]]);
+  assert.ok(Number.isFinite(one.calls[0].time) && Number.isFinite(one.calls[0].durationMs));
+  const mine = (await plugin.call('sessionUsage', { sessionId: 'sess-1' })).value;
+  assert.equal(mine.calls[0].cost, lines[0].c, 'the estimate saved with the call, not one made again');
   assert.equal((await plugin.call('sessionUsage', { sessionId: 'never-seen' })).value.total.calls, 0, 'a session without calls is all zeros');
   assert.equal((await plugin.call('sessionUsage', {})).ok, false, 'no session id, no answer');
 
@@ -459,9 +535,9 @@ test('each call keeps its timing; a failed or stopped one is recorded with its k
   await chatOnce(plugin, { model: 'claude-sonnet-5', finish: { kind: 'error', failure: { code: 'TRANSPORT', message: 'socket hang up at 10.0.0.1' } } });
   await chatOnce(plugin, { model: 'claude-sonnet-5', finish: { kind: 'error', failure: { code: 'a message, not a code', message: 'x' } } });
   await chatOnce(plugin, { model: 'gpt-5', stopAfter: 1 });
-  await settle();
+  await written(5);
   const text = fs.readFileSync(usageFile(), 'utf8');
-  const lines = text.trim().split('\n').map((l) => JSON.parse(l));
+  const lines = text.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
   assert.equal(lines.length, 5, 'failed and stopped calls count, with or without usage');
   const [ok, thrown, finished, odd, stopped] = lines;
   assert.ok(ok.ft >= 100 && ok.d >= ok.ft + 100, `first output and end are measured: ${ok.ft}/${ok.d}`);
@@ -486,7 +562,7 @@ test('each call keeps its timing; a failed or stopped one is recorded with its k
 test('a custom range reaches the summary', withMock({}, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 5 } });
-  await settle();
+  await written(1);
   const today = new Date();
   const day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const { value } = await plugin.call('usage', { range: 'custom', from: day, to: day });
@@ -498,7 +574,7 @@ test('a custom range reaches the summary', withMock({}, async (mock) => {
 test('a call made before prices were read is priced when the page asks', withMock({}, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   await chatOnce(plugin, { usage: { inputTokens: 1_000_000, outputTokens: 0 } });
-  await settle();
+  await written(1);
   assert.equal(JSON.parse(fs.readFileSync(usageFile(), 'utf8')).c, undefined);
   assert.equal((await plugin.call('usage')).value.total.cost, 1.25);
 }));
@@ -546,4 +622,29 @@ test('the peak hint can be switched off, and is off with cost estimates', withMo
     const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, {}, rest) });
     assert.deepEqual((await at$(mondayCst(10), () => plugin.call('peakHint', { model: 'peak-demo' }))).value, { enabled: false });
   }
+}));
+
+test('a clear that cannot delete the records says so; calls that could not be written are counted for the page', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 5 } });
+  await written(1);
+  const folder = path.dirname(usageFile());
+  fs.chmodSync(folder, 0o500);
+  try {
+    const answer = (await plugin.call('usageClear')).value;
+    assert.deepEqual(answer, { cleared: false, problem: { code: 'EACCES' } });
+    assert.doesNotMatch(JSON.stringify(answer), /plugin-data/, 'no path reaches the page');
+    // The folder cannot be written: a new call stays in memory and is counted.
+    fs.chmodSync(usageFile(), 0o400);
+    await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 5 } });
+    await settle();
+    const usage = (await plugin.call('usage', { range: 'today' })).value;
+    assert.equal(usage.total.calls, 2, 'both shown');
+    assert.equal(usage.unwritten, 1);
+    assert.equal((await plugin.call('sessionUsage', { sessionId: 'sess-1' })).value.unwritten, 1);
+  } finally {
+    fs.chmodSync(folder, 0o700);
+    fs.chmodSync(usageFile(), 0o600);
+  }
+  assert.equal((await plugin.call('usage', { range: 'today' })).value.unwritten, 0, 'written at the next look');
 }));

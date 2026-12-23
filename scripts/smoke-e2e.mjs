@@ -93,7 +93,7 @@ try {
 
   // Each finished call is recorded for the usage page: counts and estimate, no conversation.
   const usageText = await readFile(path.join(env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider', 'usage-modelgo.jsonl'), 'utf8');
-  const usage = usageText.trim().split('\n').map((line) => JSON.parse(line));
+  const usage = usageText.split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
   for (const c of cases) assert.ok(usage.some((row) => row.m === c.model && row.i > 0 && row.o > 0), `${c.model}: no usage record`);
   assert.ok(usage.every((row) => typeof row.s === 'string' && row.s), 'a usage record has no session id');
   assert.doesNotMatch(usageText, /pong|ping|mgk_/, 'a usage record holds conversation text or the key');

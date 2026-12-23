@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { UsageLog, customRange, dayOf, rangeBounds, summarize, timingOf, usageRow } from '../lib/usage.js';
+import { UNWRITTEN_MAX, UsageLog, customRange, dayOf, rangeBounds, summarize, timingOf, usageRow } from '../lib/usage.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-usage-'));
@@ -11,6 +11,10 @@ test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 let n = 0;
 const fileFor = () => path.join(dir, `usage-${n += 1}.jsonl`);
 const row = (t, m = 'gpt-5', more = {}) => ({ t, m, i: 100, o: 10, cr: 300, cw: 0, c: 0.001, ...more });
+/** A log's files: the current one and its archives (`usage-N.<stamp>.jsonl`). */
+const filesOf = (file) => { const base = path.basename(file); const stem = base.replace(/\.jsonl$/, ''); return fs.readdirSync(path.dirname(file)).filter((n) => n === base || /^\d+-\d+-[a-z0-9]+\.jsonl$/.test(n.slice(stem.length + 1)) && n.startsWith(`${stem}.`)).map((n) => path.join(path.dirname(file), n)); };
+/** Every row on disk for a log, oldest first. */
+const onDisk = (file) => filesOf(file).flatMap((f) => fs.readFileSync(f, 'utf8').split('\n').flatMap((l) => { try { const r = JSON.parse(l); return r && typeof r === 'object' ? [r] : []; } catch { return []; } })).sort((a, b) => a.t - b.t);
 
 test('a stored row holds counts and the estimate only', () => {
   const r = usageRow({ time: 1000.4, sessionId: 's', model: 'm', purpose: 'title', usage: { inputTokens: 5, outputTokens: 2.6, cacheReadTokens: -1, totalTokens: 9 }, estimate: { cost: 0.5, tier: { label: '128K+' }, peak: { label: '09:00–12:00' } } });
@@ -32,21 +36,21 @@ test('a peak-hour row from 0.6.0 is priced again; one priced as the bill prices 
   assert.equal(summarize([row(t, 'gpt-5', { c: 0.7 })], { now, range: 'today', price }).total.cost, 0.7, 'off-peak rows keep theirs');
 });
 
-test('rows survive a restart; old ones, the overflow and a torn line are dropped', async () => {
+test('rows survive a restart; what is past retention or the cap is not shown, a dead line is skipped, and nothing is rewritten', async () => {
   const file = fileFor();
   const now = Date.parse('2026-12-21T12:00:00Z');
   const first = new UsageLog({ file, now: () => now, maxRows: 3 });
   first.record(row(now - 100 * DAY));
   for (let i = 4; i >= 1; i -= 1) first.record(row(now - i * 1000));
-  await first.rows();
+  assert.deepEqual((await first.rows()).map((r) => now - r.t), [3000, 2000, 1000]);
   await first.settled();
-  fs.appendFileSync(file, '{"t":1,"m":');
+  // A line whose writer died, after which another call was written on a line of its own.
+  fs.appendFileSync(file, '{"t":1,"m":\n');
   const second = new UsageLog({ file, now: () => now, maxRows: 3 });
-  const kept = await second.rows();
-  assert.deepEqual(kept.map((r) => now - r.t), [3000, 2000, 1000]);
+  assert.deepEqual((await second.rows()).map((r) => now - r.t), [3000, 2000, 1000]);
   await second.settled();
-  assert.equal(fs.readFileSync(file, 'utf8').trim().split('\n').length, 3, 'the file is rewritten without them');
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.deepEqual(onDisk(file).map((r) => now - r.t), [100 * DAY, 4000, 3000, 2000, 1000], 'every call is still on disk: trimming deletes whole old archives only');
+  assert.equal(fs.statSync(filesOf(file)[0]).mode & 0o777, 0o600);
 });
 
 test('a record made while the file is still being read is written once', async () => {
@@ -58,7 +62,48 @@ test('a record made while the file is still being read is written once', async (
   await log.settled();
   await new Promise((done) => setTimeout(done, 20));
   await log.settled();
-  assert.equal(fs.readFileSync(file, 'utf8').trim().split('\n').length, 2);
+  assert.equal(onDisk(file).length, 3, 'the two that were there and the new one, once');
+});
+
+test('records another DSH process adds to the same file are seen without a restart', async () => {
+  const file = fileFor();
+  const now = Date.now();
+  const page = new UsageLog({ file });
+  const other = new UsageLog({ file });
+  page.record(row(now - 3000, 'gpt-5', { s: 'mine' }));
+  await page.rows();
+  await page.settled();
+  // The other process starts after this one read the file, and adds its own calls.
+  other.record(row(now - 2000, 'deepseek-v4.1-flash', { s: 'theirs' }));
+  await other.rows();
+  await other.settled();
+  assert.deepEqual((await page.rows()).map((r) => r.s), ['mine', 'theirs'], 'the page process sees the other\'s call');
+  // Both keep writing; neither loses or doubles a row.
+  page.record(row(now - 1000, 'gpt-5', { s: 'mine' }));
+  other.record(row(now - 500, 'deepseek-v4.1-flash', { s: 'theirs' }));
+  await page.rows();
+  await page.settled();
+  await other.rows();
+  await other.settled();
+  assert.deepEqual((await page.rows()).map((r) => r.t), [now - 3000, now - 2000, now - 1000, now - 500]);
+  assert.deepEqual((await other.rows()).map((r) => r.t), [now - 3000, now - 2000, now - 1000, now - 500]);
+  assert.equal(onDisk(file).length, 4);
+  // Cleared by the other process: gone here too.
+  await other.clear();
+  assert.deepEqual(await page.rows(), []);
+});
+
+test('a record not yet on disk survives a reread of a file another process changed', async () => {
+  const file = fileFor();
+  const now = Date.now();
+  const page = new UsageLog({ file });
+  await page.rows();
+  fs.appendFileSync(file, `${JSON.stringify(row(now - 2000, 'gpt-5', { s: 'theirs' }))}\n`);
+  page.record(row(now - 1000, 'gpt-5', { s: 'mine' }));
+  const seen = await page.rows();
+  assert.deepEqual(seen.map((r) => r.s).sort(), ['mine', 'theirs']);
+  await page.settled();
+  assert.equal(onDisk(file).length, 2, 'written once');
 });
 
 test('clearing forgets everything, on disk too', async () => {
@@ -68,7 +113,7 @@ test('clearing forgets everything, on disk too', async () => {
   await log.rows();
   await log.settled();
   await log.clear();
-  assert.equal(fs.existsSync(file), false);
+  assert.deepEqual(filesOf(file), [], 'no file and no archive left');
   assert.deepEqual(await log.rows(), []);
   assert.deepEqual(await new UsageLog({ file }).rows(), []);
 });
@@ -91,7 +136,7 @@ test('the summary: one range at a time, by model and session, a chart, activity,
   assert.equal(s.total.unpriced, 1);
   assert.equal(s.total.hitRate, 0.75);
   assert.ok(Math.abs(s.total.saved - 0.03) < 1e-12);
-  assert.deepEqual(s.rules, { tier: { calls: 1, extra: 0.3 }, peak: { calls: 1, extra: 0 } });
+  assert.deepEqual(s.rules, { tier: { calls: 1, extra: 0.3, unpriced: 0 }, peak: { calls: 1, extra: 0, unpriced: 1 } }, 'the peak call has no price: its extra is not known');
   assert.deepEqual(s.byModel.map((m) => m.model), ['claude-sonnet-5', 'gpt-5', 'deepseek-flash']);
   assert.equal(s.shareBy, 'cost');
   assert.deepEqual(s.bySession.map((x) => x.sessionId), [undefined, 'b'], 'latest first; calls outside a session together');
@@ -190,3 +235,280 @@ test('a custom range: both days included, inside retention, oldest first', () =>
   assert.equal(one.series.points.find((p) => p.calls).calls, 1);
   assert.equal(one.activity.length, 13 * 7, 'activity still shows its weeks');
 });
+
+test('calls two processes append out of time order are read oldest first', async () => {
+  const file = fileFor();
+  const now = Date.now();
+  const page = new UsageLog({ file });
+  page.record(row(now - 3000, 'gpt-5', { s: 'mine' }));
+  await page.rows();
+  await page.settled();
+  // The other process finishes a call that started earlier, after one that started later.
+  fs.appendFileSync(file, `${JSON.stringify(row(now - 1000, 'gpt-5', { s: 'theirs' }))}\n${JSON.stringify(row(now - 2000, 'gpt-5', { s: 'theirs' }))}\n`);
+  assert.deepEqual((await page.rows()).map((r) => r.t), [now - 3000, now - 2000, now - 1000]);
+  // And a fresh start reads them the same way.
+  assert.deepEqual((await new UsageLog({ file }).rows()).map((r) => r.t), [now - 3000, now - 2000, now - 1000]);
+});
+
+// ------------------------------------------- several DSH processes on one file (review of PR #16)
+const lines = (file) => fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
+const times = (file) => lines(file).flatMap((l) => { try { return [JSON.parse(l).t]; } catch { return []; } });
+
+test('the cap: the newest calls are shown, another process\'s included, and none is dropped from disk while it is inside the window', async () => {
+  const file = fileFor();
+  const now = Date.now();
+  const a = new UsageLog({ file, maxRows: 10 });
+  for (let i = 100; i > 90; i -= 1) a.record(row(now - i * 1000));
+  await a.rows();
+  const b = new UsageLog({ file, maxRows: 10 });
+  b.record(row(now - 50_000, 'theirs'));
+  await b.settled();
+  a.record(row(now - 10_000));
+  a.record(row(now - 9_000));
+  const shown = (await a.rows()).map((r) => r.t);
+  assert.equal(shown.length, 10);
+  assert.ok(shown.includes(now - 50_000), 'the other process\'s call is shown');
+  assert.ok(onDisk(file).some((r) => r.t === now - 50_000), 'and on disk');
+  assert.deepEqual((await new UsageLog({ file, maxRows: 10 }).rows()).map((r) => r.t), shown);
+});
+
+test('trimming is whole files: the current file becomes an archive when old or long enough, and an archive goes once all of it is out of the window', async () => {
+  const file = fileFor();
+  let now = Date.parse('2026-12-21T12:00:00Z');
+  const log = new UsageLog({ file, now: () => now, retentionDays: 90, rotateRows: 3 });
+  for (let i = 3; i >= 1; i -= 1) log.record(row(now - i * 1000, 'early'));
+  await log.rows();
+  assert.equal(filesOf(file).filter((f) => f !== file).length, 1, 'three rows: archived');
+  log.record(row(now, 'later'));
+  await log.rows();
+  assert.deepEqual(onDisk(file).map((r) => r.m), ['early', 'early', 'early', 'later']);
+  now += 91 * DAY;
+  assert.deepEqual((await log.rows()).map((r) => r.m), [], 'all past retention: none shown');
+  await log.settled();
+  assert.deepEqual(onDisk(file).map((r) => r.m), ['later'], 'the archive past retention is deleted; the current file is renamed, never rewritten');
+});
+
+test('two processes turning the file into an archive at once lose nothing', async () => {
+  const file = fileFor();
+  const now = Date.now();
+  const writer = new UsageLog({ file });
+  for (let i = 0; i < 6; i += 1) writer.record(row(now - 10_000 + i, `r${i}`));
+  await writer.settled();
+  const a = new UsageLog({ file, rotateRows: 2 });
+  const b = new UsageLog({ file, rotateRows: 2 });
+  await Promise.all([a.rows(), b.rows(), a.rows(), b.rows()]);
+  a.record(row(now, 'a'));
+  b.record(row(now + 1, 'b'));
+  await Promise.all([a.rows(), b.rows()]);
+  assert.deepEqual(onDisk(file).map((r) => r.m), ['r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'a', 'b']);
+  assert.deepEqual((await new UsageLog({ file }).rows()).map((r) => r.m), ['r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'a', 'b']);
+});
+
+test('an older version appending lines of its own (no leading newline) does not break or lose a line', async () => {
+  const file = fileFor();
+  const now = Date.now();
+  const log = new UsageLog({ file });
+  log.record(row(now - 3000, 'mine'));
+  await log.settled();
+  fs.appendFileSync(file, `${JSON.stringify(row(now - 2000, 'old-version'))}\n`);
+  log.record(row(now - 1000, 'mine'));
+  assert.deepEqual((await log.rows()).map((r) => r.m), ['mine', 'old-version', 'mine']);
+});
+
+test('after clearing, calls read before the clear never come back; calls made after it are kept', async () => {
+  const file = fileFor();
+  const log = new UsageLog({ file });
+  await log.rows();
+  fs.appendFileSync(file, `${JSON.stringify(row(Date.now() - 5000, 'x'))}\n`);
+  await Promise.all([log.rows(), log.clear()]);
+  assert.deepEqual(await log.rows(), []);
+  assert.equal(fs.existsSync(file), false);
+  // A call that ends while the clear is still on its way is after it: kept.
+  const clearing = log.clear();
+  log.record(row(Date.now(), 'y'));
+  await clearing;
+  await log.settled();
+  assert.deepEqual((await log.rows()).map((r) => r.m), ['y']);
+  assert.deepEqual((await new UsageLog({ file }).rows()).map((r) => r.m), ['y']);
+});
+
+test('an unfinished last line: not counted, not rewritten away, and the next call starts on a line of its own', async () => {
+  const file = fileFor();
+  const now = Date.now();
+  const log = new UsageLog({ file, maxRows: 1 });
+  await log.rows();
+  fs.appendFileSync(file, `${JSON.stringify(row(now - 3000))}\n${JSON.stringify(row(now - 2000))}\n{"t":${now - 1500},"m":"gpt`);
+  assert.deepEqual((await log.rows()).map((r) => r.t), [now - 2000], 'over the cap: the newest whole row shown');
+  await log.settled();
+  assert.match(fs.readFileSync(file, 'utf8'), /"m":"gpt$/, 'another process may still be writing that line: the file is not rewritten under it');
+  // That process finishes its line: it is read.
+  fs.appendFileSync(file, '-5","i":1,"o":1,"cr":0,"cw":0}\n');
+  assert.deepEqual((await log.rows()).map((r) => r.m), ['gpt-5'], 'its line, now whole, is the newest');
+  await log.settled();
+  // A line that will never be finished (its writer died): the next call still gets a line of its own.
+  const other = fileFor();
+  const writer = new UsageLog({ file: other });
+  await writer.rows();
+  fs.appendFileSync(other, '{"t":1,"m":');
+  await writer.rows();
+  writer.record(row(now, 'next'));
+  await writer.settled();
+  assert.deepEqual((await new UsageLog({ file: other }).rows()).map((r) => r.m), ['next']);
+});
+
+test('a file rewritten in place to the same length is read again', async () => {
+  const file = fileFor();
+  fs.writeFileSync(file, `${JSON.stringify(row(1000, 'aaaaa'))}\n`);
+  const log = new UsageLog({ file, now: () => 2000 });
+  assert.deepEqual((await log.rows()).map((r) => r.m), ['aaaaa']);
+  const fd = fs.openSync(file, 'r+');
+  fs.writeSync(fd, `${JSON.stringify(row(1000, 'bbbbb'))}\n`, 0);
+  fs.closeSync(fd);
+  const later = (Date.now() + 5000) / 1000;
+  fs.utimesSync(file, later, later);
+  assert.deepEqual((await log.rows()).map((r) => r.m), ['bbbbb']);
+});
+
+test('calls this process finishes out of time order are kept oldest first', async () => {
+  const file = fileFor();
+  const now = Date.now();
+  const log = new UsageLog({ file });
+  await log.rows();
+  log.record(row(now, 'later'));
+  log.record(row(now - 8 * DAY, 'earlier'));
+  assert.deepEqual((await log.rows()).map((r) => r.m), ['earlier', 'later']);
+});
+
+// ------------------------------------------- second review of PR #16: what a failure may cost
+test('a write asked for before a clear never takes a call recorded after it; that call is written', async () => {
+  const file = fileFor();
+  const log = new UsageLog({ file });
+  await log.rows();
+  log.record(row(Date.now() - 1000, 'pre'));
+  const clearing = log.clear();
+  log.record(row(Date.now(), 'post'));
+  await clearing;
+  await log.settled();
+  assert.deepEqual(onDisk(file).map((r) => r.m), ['post']);
+  assert.deepEqual((await log.rows()).map((r) => r.m), ['post']);
+});
+
+test('a batch cut short by a failed write is not written twice', async () => {
+  const file = fileFor();
+  const log = new UsageLog({ file, onError: () => {} });
+  await log.rows();
+  const open = fs.promises.open;
+  let fail = true;
+  let calls = 0;
+  fs.promises.open = async (...args) => {
+    const handle = await open(...args);
+    if (fail && args[1] === 'a') {
+      const write = handle.write.bind(handle);
+      // The first call goes whole; the second gets half its bytes out, then the disk is full.
+      handle.write = async (buffer, offset, length) => {
+        calls += 1;
+        if (calls === 1) return write(buffer, offset, length);
+        if (calls === 2) return write(buffer, offset, Math.floor(length / 2));
+        fail = false;
+        throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+      };
+    }
+    return handle;
+  };
+  try {
+    log.record(row(Date.now() - 2000, 'A', { c: 1 }));
+    log.record(row(Date.now() - 1000, 'B', { c: 1 }));
+    await log.settled();
+  } finally { fs.promises.open = open; }
+  // B's half line is on disk; B was written again on a line of its own, A was not written again.
+  assert.match(fs.readFileSync(file, 'utf8'), /"m":"B"\n?[^\n]*\n\{.*"m":"B"/s);
+  assert.deepEqual((await log.rows()).map((r) => r.m), ['A', 'B'], 'once each');
+  assert.deepEqual(onDisk(file).map((r) => r.m), ['A', 'B']);
+  assert.equal(log.unwritten(), 0);
+});
+
+test('a folder that cannot be written: calls are kept and counted as unwritten, written once it can be; past the limit they are counted as lost', async () => {
+  const folder = fs.mkdtempSync(path.join(dir, 'ro-'));
+  const file = path.join(folder, 'usage.jsonl');
+  fs.writeFileSync(file, `${JSON.stringify(row(Date.now() - 5000, 'old'))}\n`);
+  fs.chmodSync(file, 0o400);
+  fs.chmodSync(folder, 0o500);
+  const log = new UsageLog({ file, onError: () => {} });
+  try {
+    log.record(row(Date.now() - 1000, 'x'));
+    await log.settled();
+    assert.equal(log.unwritten(), 1);
+    assert.deepEqual((await log.rows()).map((r) => r.m), ['old', 'x'], 'still shown here');
+    // Clearing cannot delete the file: it says so, and nothing is forgotten.
+    await assert.rejects(log.clear(), (error) => ['EACCES', 'EPERM'].includes(error.code));
+    assert.deepEqual((await log.rows()).map((r) => r.m), ['old', 'x']);
+    assert.equal(log.unwritten(), 1, 'the unwritten call is still kept');
+    for (let i = 0; i < UNWRITTEN_MAX + 5; i += 1) log.record(row(Date.now() + i, `n${i}`));
+    await log.settled();
+    assert.equal(log.unwritten(), UNWRITTEN_MAX + 6, 'kept ones and lost ones are both counted');
+    assert.equal(log.pending.length, UNWRITTEN_MAX, 'memory is bounded');
+  } finally {
+    fs.chmodSync(folder, 0o700);
+    fs.chmodSync(file, 0o600);
+  }
+  await log.rows();
+  assert.equal(log.unwritten(), 6, 'the kept ones are written once the folder can be; the dropped ones stay counted');
+  assert.equal(onDisk(file).length, 1 + UNWRITTEN_MAX);
+});
+
+test('a process that cannot write does not wait to exit', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const folder = fs.mkdtempSync(path.join(dir, 'exit-'));
+  fs.chmodSync(folder, 0o500);
+  try {
+    const started = Date.now();
+    const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+      const { UsageLog } = await import(${JSON.stringify(new URL('../lib/usage.js', import.meta.url).href)});
+      const log = new UsageLog({ file: ${JSON.stringify(path.join(folder, 'u.jsonl'))} });
+      for (const m of ['X', 'Y']) log.record({ t: Date.now(), m, i: 1, o: 1, cr: 0, cw: 0 });
+      await log.settled();
+      console.log(log.unwritten());`], { encoding: 'utf8', timeout: 10_000 });
+    assert.equal(child.stdout.trim(), '2', 'it knows the two calls are not written');
+    assert.ok(Date.now() - started < 3000, `exited in ${Date.now() - started} ms`);
+  } finally { fs.chmodSync(folder, 0o700); }
+});
+
+// ------------------------------------------- third check of PR #16
+test('a read queued before a clear never writes a call recorded after it (it would be deleted with the rest)', async () => {
+  const file = fileFor();
+  const now = Date.now();
+  const log = new UsageLog({ file });
+  await log.load();
+  log.record(row(now - 3000, 'old-a'));
+  const reading = log.rows();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  const clearing = log.clear();
+  log.record(row(now, 'post'));
+  await reading; await clearing; await log.settled();
+  assert.deepEqual(onDisk(file).map((r) => r.m), ['post']);
+  assert.deepEqual((await log.rows()).map((r) => r.m), ['post']);
+});
+
+test('calls pushed out of the unwritten queue while they are being written: the newest are not dropped, and those written are not counted as lost', async () => {
+  const folder = fs.mkdtempSync(path.join(dir, 'over-'));
+  const file = path.join(folder, 'usage.jsonl');
+  const now = Date.now();
+  const log = new UsageLog({ file, onError: () => {} });
+  await log.load();
+  fs.chmodSync(folder, 0o500);
+  try {
+    for (let k = 0; k < UNWRITTEN_MAX; k += 1) log.record(row(now - 100_000 + k, `f${k}`));
+    await log.settled();
+  } finally { fs.chmodSync(folder, 0o700); }
+  log.record(row(now - 10, 'trigger'));
+  await new Promise((done) => setImmediate(done));
+  for (let k = 0; k < 5; k += 1) log.record(row(now + k, `late${k}`));
+  await log.settled();
+  await log.rows();
+  const names = onDisk(file).map((r) => r.m);
+  for (let k = 0; k < 5; k += 1) assert.ok(names.includes(`late${k}`), `late${k} on disk`);
+  assert.equal(names.length, new Set(names).size, 'none twice');
+  assert.equal(names.includes('f0'), false, 'f0 was pushed out before any write could take it');
+  assert.equal(log.unwritten(), 1, 'only f0 is lost');
+});
+

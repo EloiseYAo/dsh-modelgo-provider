@@ -177,6 +177,8 @@ test('every page is read, without a key, and the table survives a restart', asyn
   const seen = [];
   const fetchImpl = async (url, init) => {
     seen.push({ url: String(url), auth: init.headers.authorization });
+    // This site keeps no model off its list (see the tests on hidden models below).
+    if (hiddenRead(url)) return page([], false, null);
     const cursor = new URL(url).searchParams.get('cursor');
     return cursor === '2' ? page(CATALOG.slice(2), false, null) : page(CATALOG.slice(0, 2), true, '2');
   };
@@ -186,7 +188,7 @@ test('every page is read, without a key, and the table survives a restart', asyn
     assert.equal(pricing.peek('modelgo', url), undefined, 'peeking never waits');
     const table = await pricing.get('modelgo', url);
     assert.equal(Object.keys(table.prices).length, 4);
-    assert.deepEqual(seen.map((s) => new URL(s.url).search), ['?page_size=100', '?page_size=100&cursor=2'], 'the read peeking started is the one waited on');
+    assert.deepEqual(seen.filter((s) => !hiddenRead(s.url)).map((s) => new URL(s.url).search), ['?page_size=100', '?page_size=100&cursor=2'], 'the read peeking started is the one waited on');
     assert.ok(seen.every((s) => s.auth === undefined), 'the public catalog never gets a key');
 
     const offline = new Pricing({ cacheDir, wait: async () => {}, fetchImpl: async () => { throw new Error('offline'); } });
@@ -208,7 +210,8 @@ test('a failed read keeps what was there and is tried again soon; a cursor that 
   let clock = 0;
   let mode = 'ok';
   let calls = 0;
-  const fetchImpl = async () => {
+  const fetchImpl = async (url) => {
+    if (hiddenRead(url)) return page([], false, null);
     calls += 1;
     if (mode === 'down') return new Response('{"code":503}', { status: 503 });
     if (mode === 'loop') return page(CATALOG.slice(0, 1), true, '0');
@@ -239,7 +242,7 @@ test('a first read that fails on the way is tried twice more, after a pause, bef
   // Down once, then up: the caller gets the table and never sees the failure.
   let answers = [() => { throw new TypeError('fetch failed'); }, () => page(CATALOG, false, null)];
   let calls = 0;
-  const fetchImpl = async () => { calls += 1; return answers.shift()(); };
+  const fetchImpl = async (url) => { if (hiddenRead(url)) return page([], false, null); calls += 1; return answers.shift()(); };
   const errors = [];
   const pricing = new Pricing({ fetchImpl, wait, onError: (_site, error) => errors.push(error.code) });
   const table = await pricing.get('modelgo', url);
@@ -281,4 +284,238 @@ test('a recorded call priced again: its estimate, the base price without band or
   const peak = prices['peak-demo'];
   const atPeak = priceRow(peak, { t: Date.parse('2026-12-21T02:00:00Z'), i: 1_000_000, cr: 0, cw: 0, o: 0 });
   assert.deepEqual([atPeak.cost, atPeak.base, atPeak.saved], [1, 0.5, 0]);
+});
+
+// ------------------------------------------------- models the website keeps hidden
+// deepseek-v4.1-flash and deepseek-v4-flash are served to coding tools but hidden from the
+// public list; the catalog gives them only with `coding_tool` and `include_hidden=true`.
+const HIDDEN_FLASH = item('deepseek-v4.1-flash', { input_per_1m: '0.0672', output_per_1m: '0.2687', cache_read_per_1m: '0.0013' }, {
+  is_new: true, released_at: '2026-12-20', coding_tools: ['claude-code', 'codex'],
+  promotion: { original_input_per_1m: '0.1493', original_output_per_1m: '0.597', discount_label_en: '55% OFF' },
+});
+const hiddenRead = (url) => new URL(url).searchParams.get('include_hidden') === 'true';
+
+test('models the website hides from its list but serves to coding tools are priced from their own entry, and from nothing else', async () => {
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-prices-'));
+  const seen = [];
+  // The coding-tool read lists fewer models, and here a different price for one the public list has: the public one stands.
+  const cheaper = { ...CATALOG[0], pricing: { ...CATALOG[0].pricing, input_per_1m: '0.01' } };
+  const fetchImpl = async (url, init) => {
+    seen.push({ url: String(url), auth: init.headers.authorization });
+    return hiddenRead(url) ? page([cheaper, HIDDEN_FLASH], false, null) : page(CATALOG, false, null);
+  };
+  try {
+    const url = 'https://modelgo-web-api.modelgo.ai/api/v1/catalog/models';
+    const table = await new Pricing({ cacheDir, fetchImpl }).get('modelgo', url);
+    assert.deepEqual(seen.map((s) => new URL(s.url).search), ['?page_size=100', '?page_size=100&coding_tool=claude-code&include_hidden=true']);
+    assert.ok(seen.every((s) => s.auth === undefined), 'neither read carries a key');
+    assert.deepEqual(table.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0 }, 'its own price, with no struck-out price to compare against');
+    assert.equal(table.prices['gpt-5'].input, 1.25, 'a model the public list has keeps its public price');
+    assert.equal(table.prices['deepseek-v4-flash'], undefined, 'never priced by a look-alike name');
+    assert.deepEqual(table.hidden, ['deepseek-v4.1-flash']);
+    assert.equal(Object.hasOwn(table.fresh, 'deepseek-v4.1-flash'), false, 'not news: it is not announced as a new model');
+    // Kept across a restart, like the rest of the table.
+    const offline = new Pricing({ cacheDir, wait: async () => {}, fetchImpl: async () => { throw new Error('offline'); } });
+    assert.equal(offline.peek('modelgo', url).prices['deepseek-v4.1-flash'].input, 0.0672);
+    assert.deepEqual(offline.peek('modelgo', url).hidden, ['deepseek-v4.1-flash']);
+  } finally {
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  }
+});
+
+test('when the read for hidden models fails, the public list is used as ever and the last hidden prices stay', async () => {
+  let clock = 0;
+  let hiddenUp = false;
+  const errors = [];
+  const fetchImpl = async (url) => {
+    if (!hiddenRead(url)) return page(CATALOG, false, null);
+    return hiddenUp ? page([HIDDEN_FLASH], false, null) : new Response('{"code":503}', { status: 503 });
+  };
+  const pricing = new Pricing({ now: () => clock, fetchImpl, wait: async () => {}, onError: (_site, error) => errors.push(error.code) });
+  const url = 'http://mock/api/v1/catalog/models';
+  const first = await pricing.get('modelgo', url);
+  assert.ok(first.prices['gpt-5'], 'the public list is there');
+  assert.equal(first.prices['deepseek-v4.1-flash'], undefined, 'no price for the hidden model yet');
+  assert.deepEqual(errors, ['SERVER'], 'the failure is reported');
+  hiddenUp = true;
+  clock += 7 * 60 * 60 * 1000;
+  assert.equal((await pricing.get('modelgo', url, { force: true })).prices['deepseek-v4.1-flash'].input, 0.0672);
+  hiddenUp = false;
+  clock += 7 * 60 * 60 * 1000;
+  const later = await pricing.get('modelgo', url, { force: true });
+  assert.equal(later.prices['deepseek-v4.1-flash'].input, 0.0672, 'a failed read keeps the last hidden prices, as the public list keeps its own');
+  assert.ok(later.prices['gpt-5']);
+});
+
+test('the read for hidden models never holds up the public list', async () => {
+  const fetchImpl = async (url) => (hiddenRead(url) ? new Promise(() => {}) : page(CATALOG, false, null));
+  const pricing = new Pricing({ fetchImpl, wait: async () => {}, hiddenWaitMs: 10 });
+  const url = 'http://mock/api/v1/catalog/models';
+  const table = await pricing.get('modelgo', url);
+  assert.ok(table.prices['gpt-5'], 'the public list is there while the other read hangs');
+  assert.ok(pricing.peek('modelgo', url).prices['gpt-5']);
+});
+
+test('hidden prices keep their own age: kept a day through failed reads, then "not priced"; a failed read is tried again soon', async () => {
+  let clock = Date.parse('2026-12-22T00:00:00Z');
+  let hiddenUp = true;
+  let hiddenReads = 0;
+  const fetchImpl = async (url) => {
+    if (!hiddenRead(url)) return page(CATALOG, false, null);
+    hiddenReads += 1;
+    return hiddenUp ? page([HIDDEN_FLASH], false, null) : new Response('{"code":503}', { status: 503 });
+  };
+  const pricing = new Pricing({ now: () => clock, fetchImpl, wait: async () => {}, retryDelays: [] });
+  const url = 'http://mock/api/v1/catalog/models';
+  const first = await pricing.get('modelgo', url);
+  assert.equal(first.hiddenAt, clock);
+  const read = clock;
+  hiddenUp = false;
+  clock += 7 * 60 * 60 * 1000;
+  const later = await pricing.get('modelgo', url, { force: true });
+  assert.equal(later.prices['deepseek-v4.1-flash'].input, 0.0672, 'a failed read keeps the last prices for a while');
+  assert.equal(later.hiddenAt, read, 'they are not passed off as just read');
+  assert.ok(later.fetchedAt > read, 'the public list is');
+  const tries = hiddenReads;
+  clock += 61 * 1000;
+  pricing.peek('modelgo', url);
+  await pricing.settled();
+  assert.equal(hiddenReads, tries + 1, 'a failed read is tried again after a minute, not after hours');
+  clock = read + 25 * 60 * 60 * 1000;
+  const old = await pricing.get('modelgo', url, { force: true });
+  assert.equal(old.prices['deepseek-v4.1-flash'], undefined, 'past a day without a good read, not priced');
+  assert.deepEqual(old.hidden, []);
+});
+
+test('a hidden price in another currency than the public list is left out', async () => {
+  const yuan = item('deepseek-v4-flash', { currency: 'CNY', input_per_1m: '2', output_per_1m: '8' });
+  const fetchImpl = async (url) => (hiddenRead(url) ? page([HIDDEN_FLASH, yuan], false, null) : page(CATALOG, false, null));
+  const table = await new Pricing({ fetchImpl, wait: async () => {} }).get('modelgo', 'http://mock/api/v1/catalog/models');
+  assert.equal(table.prices['deepseek-v4-flash'], undefined);
+  assert.equal(table.prices['deepseek-v4.1-flash'].currency, 'USD');
+  assert.deepEqual(table.hidden, ['deepseek-v4.1-flash']);
+});
+
+test('an incomplete answer to the hidden read counts as a failed read and keeps the prices read before', async () => {
+  let clock = Date.parse('2026-12-22T00:00:00Z');
+  let answer = () => page([HIDDEN_FLASH], false, null);
+  const errors = [];
+  const fetchImpl = async (url) => (hiddenRead(url) ? answer(url) : page(CATALOG, false, null));
+  const pricing = new Pricing({ now: () => clock, fetchImpl, wait: async () => {}, retryDelays: [], onError: (_site, error) => errors.push(error.code) });
+  const url = 'http://mock/api/v1/catalog/models';
+  await pricing.get('modelgo', url);
+  for (const [label, next] of [
+    ['no usable item', () => page([{}, null], false, null)],
+    ['more pages but no cursor', () => page([HIDDEN_FLASH], true, null)],
+    ['the same cursor again', (u) => page([HIDDEN_FLASH], true, new URL(u).searchParams.get('cursor') ?? '0')],
+  ]) {
+    answer = next;
+    clock += 7 * 60 * 60 * 1000;
+    const table = await pricing.get('modelgo', url, { force: true });
+    assert.equal(table.prices['deepseek-v4.1-flash']?.input, 0.0672, label);
+    answer = () => page([HIDDEN_FLASH], false, null);
+    clock += 61 * 1000;
+    await pricing.get('modelgo', url, { force: true });
+  }
+  assert.deepEqual(errors, ['INCOMPLETE', 'INCOMPLETE', 'INCOMPLETE']);
+});
+
+test('a catalog address with its own query keeps it, and the page size is a parameter of its own', async () => {
+  const seen = [];
+  const fetchImpl = async (url) => { seen.push(new URL(url)); return page(CATALOG, false, null); };
+  await new Pricing({ fetchImpl, wait: async () => {} }).get('modelgo', 'http://mock/team/catalog?region=us');
+  assert.ok(seen.length >= 2);
+  for (const url of seen) {
+    assert.equal(url.searchParams.get('region'), 'us');
+    assert.equal(url.searchParams.get('page_size'), '100');
+  }
+  assert.ok(seen.some((url) => url.searchParams.get('include_hidden') === 'true' && url.searchParams.get('coding_tool') === 'claude-code'));
+});
+
+// ------------------------------------------- second review of PR #16: only a whole public list, only well-formed prices
+test('a public list that stops short (more pages, no cursor) is a failed read: the last whole list stays, and no public model turns "hidden"', async () => {
+  let clock = Date.parse('2026-12-22T00:00:00Z');
+  const A = item('A', { input_per_1m: '1', output_per_1m: '2' });
+  const B = item('B', { input_per_1m: '1', output_per_1m: '2' });
+  let pub = () => page([A, B], false, null);
+  const errors = [];
+  const fetchImpl = async (url) => (hiddenRead(url) ? page([A, { ...B, pricing: { ...B.pricing, input_per_1m: '90' } }], false, null) : pub());
+  const pricing = new Pricing({ now: () => clock, fetchImpl, wait: async () => {}, retryDelays: [], onError: (_s, e) => errors.push(e.code) });
+  const url = 'http://mock/api/v1/catalog/models';
+  assert.equal((await pricing.get('modelgo', url)).prices.B.input, 1);
+  pub = () => page([A], true, null);
+  clock += 7 * 3600_000;
+  await assert.rejects(pricing.get('modelgo', url, { force: true }), (e) => e.code === 'INCOMPLETE');
+  const held = pricing.peek('modelgo', url);
+  assert.equal(held.prices.B.input, 1, 'B keeps its public price, never the hidden read\'s 90');
+  assert.deepEqual(held.hidden, []);
+  assert.ok(errors.includes('INCOMPLETE'));
+});
+
+test('prices are numbers or plain decimal strings; a malformed entry keeps the price it had, a missing one is "no price"', async () => {
+  assert.equal(parsePrice(item('t', { input_per_1m: true, output_per_1m: '2' })).reason, 'bad', 'a boolean is not a price');
+  assert.equal(parsePrice(item('t', { input_per_1m: '1e3', output_per_1m: '2' })).reason, 'bad');
+  assert.equal(parsePrice(item('t', { input_per_1m: '-1', output_per_1m: '2' })).reason, 'bad');
+  assert.equal(parsePrice({ model_id: 't' }).reason, 'bad', 'no pricing at all');
+  assert.equal(parsePrice(item('t', { input_per_1m: '', output_per_1m: null })).reason, 'no_price', 'listed without a price');
+  assert.equal(parsePrice(item('t', { input_per_1m: 1.5, output_per_1m: '2.25' })).price.output, 2.25);
+  let clock = Date.parse('2026-12-22T00:00:00Z');
+  let hidden = [HIDDEN_FLASH];
+  let pub = CATALOG;
+  const fetchImpl = async (url) => (hiddenRead(url) ? page(hidden, false, null) : page(pub, false, null));
+  const pricing = new Pricing({ now: () => clock, fetchImpl, wait: async () => {}, retryDelays: [] });
+  const url = 'http://mock/api/v1/catalog/models';
+  await pricing.get('modelgo', url);
+  for (const [label, next] of [
+    ['no pricing', [{ model_id: 'deepseek-v4.1-flash' }]],
+    ['a boolean price', [{ ...HIDDEN_FLASH, pricing: { ...HIDDEN_FLASH.pricing, input_per_1m: true } }]],
+  ]) {
+    hidden = next;
+    clock += 7 * 3600_000;
+    const table = await pricing.get('modelgo', url, { force: true });
+    assert.equal(table.prices['deepseek-v4.1-flash']?.input, 0.0672, label);
+    assert.ok(table.hiddenAt < clock, `${label}: and not passed off as just read`);
+  }
+  // The public list: an entry gone bad keeps its price; a null among the entries is a list not whole, and the last one stays.
+  pub = CATALOG.map((i) => (i.model_id === 'gpt-5' ? { ...i, pricing: { ...i.pricing, input_per_1m: 'n/a' } } : i));
+  clock += 7 * 3600_000;
+  assert.equal((await pricing.get('modelgo', url, { force: true })).prices['gpt-5'].input, 1.25);
+  pub = [...CATALOG, null];
+  clock += 7 * 3600_000;
+  await assert.rejects(pricing.get('modelgo', url, { force: true }), (e) => e.code === 'INCOMPLETE');
+  assert.equal(pricing.peek('modelgo', url).prices['gpt-5'].input, 1.25);
+});
+
+test('reading prices again by hand reads the hidden models too; each part keeps the time it was really read', async () => {
+  let clock = Date.parse('2026-12-22T00:00:00Z');
+  let hiddenInput = '0.0672';
+  let hiddenUp = true;
+  const fetchImpl = async (url) => {
+    if (!hiddenRead(url)) return page(CATALOG, false, null);
+    return hiddenUp ? page([{ ...HIDDEN_FLASH, pricing: { ...HIDDEN_FLASH.pricing, input_per_1m: hiddenInput } }], false, null) : new Response('{}', { status: 503 });
+  };
+  const pricing = new Pricing({ now: () => clock, fetchImpl, wait: async () => {}, retryDelays: [] });
+  const url = 'http://mock/api/v1/catalog/models';
+  const first = await pricing.get('modelgo', url);
+  hiddenInput = '0.5';
+  clock += 1000;
+  const again = await pricing.get('modelgo', url, { force: true });
+  assert.equal(again.prices['deepseek-v4.1-flash'].input, 0.5);
+  assert.deepEqual([again.fetchedAt, again.hiddenAt], [clock, clock]);
+  hiddenUp = false;
+  clock += 1000;
+  const failed = await pricing.get('modelgo', url, { force: true });
+  assert.deepEqual([failed.fetchedAt, failed.hiddenAt], [clock, clock - 1000], 'the hidden prices keep their own read time');
+  assert.ok(first.fetchedAt < failed.fetchedAt);
+});
+
+test('a caller that gives up does not wait for a hanging hidden read', async () => {
+  const fetchImpl = async (url) => (hiddenRead(url) ? new Promise(() => {}) : page(CATALOG, false, null));
+  const pricing = new Pricing({ fetchImpl, wait: async () => {} });
+  const ctl = new AbortController();
+  const started = Date.now();
+  setTimeout(() => ctl.abort(), 30);
+  const table = await pricing.get('modelgo', 'http://mock/api/v1/catalog/models', { signal: ctl.signal });
+  assert.ok(table.prices['gpt-5']);
+  assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
 });
