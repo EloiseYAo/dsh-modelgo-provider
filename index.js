@@ -190,8 +190,9 @@ export function apply(ctx, config) {
     headers: () => publicHeaders(),
     onError: (siteId, error) => reportError(`${siteId} announcements`, error),
   });
-  // Unloaded: a read in flight stops rather than finish for nobody.
-  ctx.effect(() => () => announcements.close());
+  // Unloaded: reads in flight stop rather than finish for nobody (the banner's, and those the page's calls wait on).
+  const lifetime = new AbortController();
+  ctx.effect(() => () => { lifetime.abort(new Error('unloaded')); announcements.close(); catalog.close(); pricing.close(); });
 
   // One line per finished ModelGo call, for the "ModelGo usage" page. Only while
   // cost estimates are on; nothing of the conversation is kept.
@@ -556,7 +557,7 @@ export function apply(ctx, config) {
   ctx.inject(['connection'], (scope) => {
     // Absent on hosts whose connection service takes no extra routes; the page then shows the key field alone.
     if (typeof scope.connection?.fetch?.register !== 'function') return;
-    for (const route of panelRoutes(panel, imagesDir)) scope.effect(() => scope.connection.fetch.register(route));
+    for (const route of panelRoutes(panel, imagesDir, lifetime.signal)) scope.effect(() => scope.connection.fetch.register(route));
   });
 
   // ------------------------------------------------------------ model discovery

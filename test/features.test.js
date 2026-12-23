@@ -746,13 +746,24 @@ test('public reads carry no profile name the user chose; a configured model the 
     plugin.dispose();
     // A banner read in flight when the plugin is unloaded is stopped.
     fs.rmSync(path.join(home, 'plugin-data'), { recursive: true, force: true });
-    let signal;
-    globalThis.fetch = (url, init) => new Promise((resolve, reject) => { signal = init.signal; init.signal.addEventListener('abort', () => reject(init.signal.reason)); });
+    let signals = [];
+    globalThis.fetch = (url, init) => new Promise((resolve, reject) => { signals.push([String(url), init.signal]); init.signal.addEventListener('abort', () => reject(init.signal.reason)); });
     const slow = startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: 'https://api.modelgo.ai' } } } });
     const running = slow.call('announcements');
     await new Promise((done) => setImmediate(done));
     slow.dispose();
-    assert.equal(signal?.aborted, true);
+    assert.ok(signals.length && signals.every(([, sig]) => sig.aborted), JSON.stringify(signals.map(([u, sig]) => [u, sig.aborted])));
     await running;
+    // The banner's list already on disk: the page's model-list read is what is in flight, and it stops too.
+    signals = [];
+    const cached = startPlugin({ key: MOCK_KEY, config: { sites: { modelgo: { baseURL: 'https://api.modelgo.ai' } } } });
+    const announcementsFile = path.join(home, 'plugin-data', 'dsh-modelgo-provider', 'announcements-modelgo.json');
+    fs.mkdirSync(path.dirname(announcementsFile), { recursive: true });
+    fs.writeFileSync(announcementsFile, JSON.stringify({ format: 1, url: ANN, fetchedAt: Date.now(), items: [{ id: 'a1', type: 'model_discount', text_zh: '示例', enabled: true, logical_model: 'claude-opus-5.5' }] }));
+    const page = cached.call('announcements');
+    await new Promise((done) => setImmediate(done));
+    cached.dispose();
+    assert.ok(signals.length && signals.every(([, sig]) => sig.aborted), JSON.stringify(signals.map(([u, sig]) => [u, sig.aborted])));
+    await page;
   } finally { globalThis.fetch = real; delete globalThis.mockDshProfile; }
 });
