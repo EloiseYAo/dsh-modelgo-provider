@@ -420,13 +420,13 @@ const HIDDEN_FLASH = {
 test('a model the website keeps off its list but serves to coding tools gets its price, and is not announced or compared', withMock({ models: ['gpt-5', 'deepseek-v4.1-flash'], hidden: [HIDDEN_FLASH] }, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   const { value } = await plugin.call('pricing');
-  assert.deepEqual(value.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0 });
+  assert.deepEqual(value.prices['deepseek-v4.1-flash'], { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0.0672, cacheWriteAssumed: true });
   assert.equal(value.official.models['deepseek-v4.1-flash'], undefined, 'no official price to compare it with');
   // When it was read and until when the page may use it.
   assert.deepEqual(value.hidden.ids, ['deepseek-v4.1-flash']);
   assert.ok(Number.isFinite(value.hidden.at) && value.hidden.expiresAt === value.hidden.at + 24 * 3600_000);
   assert.equal(value.official.models['gpt-5'].from, 'catalog', 'a listed model keeps its own');
-  assert.deepEqual(await costOf(plugin, 'deepseek-v4.1-flash'), { input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0 });
+  assert.deepEqual(await costOf(plugin, 'deepseek-v4.1-flash'), { input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0.0672 });
   const rows = (await plugin.call('models')).value.models;
   assert.equal(rows.find((m) => m.id === 'deepseek-v4.1-flash').price.input, 0.0672, 'listed with its price where it can be picked');
   const news = (await plugin.call('newModels')).value;
@@ -650,6 +650,8 @@ test('a clear that cannot delete the records says so; calls that could not be wr
     fs.chmodSync(usageFile(), 0o600);
   }
   assert.equal((await plugin.call('usage', { range: 'today' })).value.unwritten, 0, 'written at the next look');
+}));
+
 // ------------------------------------------------------------ website offers
 test('the banner\'s offers are read on the Host from the website\'s list, without a key, and only for the website\'s own gateway', async () => {
   const ANN = 'https://modelgo-web-api.modelgo.ai/api/v1/catalog/site-announcements';

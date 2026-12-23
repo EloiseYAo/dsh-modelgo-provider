@@ -1379,7 +1379,7 @@ test('the usage totals say how much was saved against official prices, and how m
   for (const lang of ['zh', 'en']) {
     const { page } = await openUsage({ lang, answer: usageHost({ usage: { ...usage, vsOfficial: { calls: 0, uncounted: 4, official: 0, cost: 0, saved: 0 } } }) });
     const first = page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''))[0].children.filter(Boolean)[0];
-    assert.match(textOf(first), lang === 'zh' ? /比官方价省 — 还没有可对比的调用；4 次没有官方价，未计入/ : /Saved vs\. official — No calls to compare yet; 4 without one not counted/, lang);
+    assert.match(textOf(first), lang === 'zh' ? /比官方价省 — 暂无对照：这些调用的模型还没有核对过的官方价/ : /Saved vs\. official — Nothing to compare: no checked official price for these calls' models yet/, lang);
     assert.doesNotMatch(textOf(first), /\$0|同样的用量|same usage/, lang);
   }
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage: { ...USAGE('7d'), vsOfficial: undefined } }) });
@@ -1872,7 +1872,8 @@ test('usage page, every call without a price: tokens, calls and cache hits first
 test('usage page, some calls priced: the estimate as before, the rest said to be left out', async () => {
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ links: LINKS }) });
   const tiles = tileTexts(page);
-  assert.match(tiles[0], /^估算费用 \$0\.0518 1 次调用没有价格，未计入/, 'the estimate stays first');
+  assert.match(tiles[0], /^比官方价省/, 'the saving leads');
+  assert.match(tiles[1], /^估算费用 \$0\.0518 1 次调用没有价格，未计入/, 'the estimate comes right after it');
   assert.doesNotMatch(page.text(), /未定价/);
   assert.ok(button(page, /^估算费用$/), 'the cost chart is there');
 });
@@ -1984,7 +1985,7 @@ test('usage page: with the catalog out of reach it says so, never that a model h
   // Some calls keep the estimate saved with them; the rest wait for the catalog.
   const some = { enabled: true, currency: 'USD', file: '/x', catalog: 'unavailable', ...summarize([...usageRows, ...unpricedRows(2)], { now: NOW, range: '7d' }) };
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage: some, links: LINKS }) });
-  assert.match(tileTexts(page)[0], /^估算费用 \$\d.* 价格目录暂时读不到，3 次调用未计入/);
+  assert.match(tileTexts(page).find((s) => /^估算费用/.test(s)), /^估算费用 \$\d.* 价格目录暂时读不到，3 次调用未计入/);
 });
 
 test('session tab: a model this key is no longer served is still priced from the catalog', async () => {

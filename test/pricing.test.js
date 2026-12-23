@@ -518,6 +518,8 @@ test('a caller that gives up does not wait for a hanging hidden read', async () 
   const table = await pricing.get('modelgo', 'http://mock/api/v1/catalog/models', { signal: ctl.signal });
   assert.ok(table.prices['gpt-5']);
   assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+});
+
 // ------------------------------------------------------- price checks of 2026-12-22 (backend review)
 test('Gemini 4: the head price is the cheapest service tier (flex); the price says so, and the estimate stays at it', () => {
   const tiers = (bucket, d, f, p) => [['default', d], ['flex', f], ['priority', p]].map(([label, price]) => ({ label, label_en: label, price, unit: 'M', bucket }));
