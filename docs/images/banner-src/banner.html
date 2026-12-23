@@ -1,0 +1,159 @@
+<!doctype html>
+<!--
+  README banner (1600×560). Source of docs/images/banner/modelgo-{zh,en}.webp (still)
+  and modelgo-{zh,en}-motion.webp (animated).
+  Render: node scripts/render-banner.mjs   (headless Chrome + img2webp + cwebp)
+  Opened by hand it plays live; with ?t=<seconds> it holds that frame (the script calls render(t) per frame).
+  Wording: edit TEXT below. No time-limited offers, model prices or "sponsor" wording here.
+  Every frame shows the full message: motion is only shine, glow and highlight, never text coming or going,
+  so the first and last frames (all some viewers ever see) are complete. LOOP is the loop length in seconds.
+  Colours: ModelGo blue (#2f5bff, the plugin's primary button) and the logo band (#0532FF … #0FCC6B).
+  Vendor marks come from client.js (LOGOS, lobe-icons, MIT); the script injects them in place of LOGOS_JSON.
+  So this file opened straight in a browser shows no vendor marks: the row of logos is empty until the script renders it.
+-->
+<html><head><meta charset="utf-8"><title>ModelGo banner</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:1600px;height:560px;overflow:hidden;background:#050a1f}
+body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",-apple-system,"Segoe UI",system-ui,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+.stage{position:relative;width:1600px;height:560px;overflow:hidden;
+  background:radial-gradient(900px 520px at 8% -10%,#1b3cff 0%,rgba(27,60,255,.35) 38%,transparent 70%),
+             radial-gradient(760px 460px at 100% 110%,rgba(26,180,159,.55) 0%,transparent 65%),
+             linear-gradient(120deg,#07103a 0%,#050a1f 55%,#04121f 100%)}
+.grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:40px 40px;-webkit-mask-image:radial-gradient(900px 500px at 70% 50%,#000,transparent 75%)}
+
+.left{position:absolute;left:84px;top:58px;width:820px}
+.brand{display:flex;align-items:center;gap:18px}
+.brand img{width:66px;height:66px;display:block}
+.brand .name{font-size:46px;font-weight:800;letter-spacing:-1px}
+.brand .sep{width:1.5px;height:30px;background:rgba(255,255,255,.3);margin:0 4px}
+.brand .for{font-size:22px;font-weight:600;opacity:.75}
+
+h1{margin:44px 0 0;font-size:104px;line-height:1;font-weight:900;letter-spacing:-2px;white-space:nowrap;display:flex;align-items:baseline;gap:22px}
+/* the figure: a blue-to-green fill, with a white band (--sx) that sweeps across it once a loop */
+h1 .num{--sx:130%;padding-right:.04em;background:linear-gradient(105deg,transparent 40%,#fff 50%,transparent 60%) var(--sx) 0/300% 100% no-repeat,linear-gradient(90deg,#7fb0ff 0%,#5fd0ff 50%,#4fe3a0 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+h1 .note{font-size:28px;font-weight:700;letter-spacing:0;opacity:.82}
+html[lang=en] h1{flex-direction:column;align-items:flex-start;gap:12px;margin-top:36px;font-size:92px}
+html[lang=en] h1 .note{font-size:26px}
+.sub{margin-top:26px;font-size:50px;font-weight:800;letter-spacing:-.5px}
+html[lang=en] .sub{margin-top:22px}
+.sub b{font-weight:900;color:#9fc0ff}
+
+.chips{display:flex;gap:14px;margin-top:34px}
+html[lang=en] .chips{margin-top:28px}
+.chip{display:flex;align-items:center;gap:10px;height:48px;padding:0 22px;border-radius:999px;font-size:22px;font-weight:700;
+  background:rgba(255,255,255,.08);border:1.5px solid rgba(255,255,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.chip i{width:10px;height:10px;border-radius:50%;background:#19d07a;box-shadow:0 0 10px #19d07a}
+
+/* right card: official price vs ModelGo, and the vendors behind one key */
+.card{position:absolute;left:968px;top:56px;width:560px;height:330px;border-radius:30px;padding:30px 36px;display:flex;flex-direction:column;justify-content:center;
+  background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.04));border:1.5px solid rgba(255,255,255,.2);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 30px 60px -30px rgba(0,0,0,.7)}
+.row{display:flex;align-items:center;gap:16px;margin-bottom:22px}
+.row .lab{width:150px;font-size:21px;font-weight:700;opacity:.8;white-space:nowrap}
+.track{position:relative;flex:1;height:40px;border-radius:12px;background:rgba(255,255,255,.06)}
+.bar{position:absolute;left:0;top:0;bottom:0;border-radius:12px;overflow:hidden}
+.bar.off{width:100%;background:linear-gradient(90deg,rgba(255,255,255,.28),rgba(255,255,255,.18))}
+.bar.mg{width:30%;background:linear-gradient(90deg,#0532ff,#2f5bff 40%,#2e7ce1 75%,#1ab49f)}
+.bar.mg .sheen{position:absolute;top:0;bottom:0;width:60px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent)}
+.tag{position:absolute;left:calc(30% + 12px);top:50%;transform:translateY(-50%);height:40px;padding:0 16px;border-radius:12px;display:flex;align-items:center;
+  font-size:23px;font-weight:900;color:#0b2a1a;background:linear-gradient(90deg,#8ff0bd,#19d07a);white-space:nowrap;transform-origin:left center}
+.logos{display:flex;justify-content:space-between;margin-top:14px}
+.logo{width:50px;height:50px;border-radius:14px;background:#fff;display:grid;place-items:center;box-shadow:0 6px 14px -6px rgba(0,0,0,.6);color:#111}
+.logo img{width:28px;height:28px;display:block}
+.more{margin-top:16px;font-size:20px;font-weight:700;opacity:.75}
+
+.cta{position:absolute;left:968px;top:420px;width:560px;height:74px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:14px;overflow:hidden;
+  font-size:30px;font-weight:800;letter-spacing:.2px;
+  background:linear-gradient(100deg,#0532ff,#2f5bff 45%,#2e7ce1);border:1.5px solid rgba(255,255,255,.35);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -8px 14px -8px rgba(120,170,255,.9),0 16px 34px -14px rgba(47,91,255,.9)}
+.cta .arrow{font-size:30px}
+.cta .sheen{position:absolute;top:0;bottom:0;width:120px;background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent)}
+.band{position:absolute;left:84px;bottom:58px;width:520px;height:8px;border-radius:4px;background:linear-gradient(90deg,#0532ff,#244bff 14%,#2e7ce1 30%,#2593cc 44%,#1ab49f 60%,#19d07a 78%,#0fcc6b);box-shadow:0 0 22px rgba(25,208,122,.4)}
+</style></head>
+<body><div class="stage">
+  <div class="grid"></div>
+  <div class="left">
+    <div class="brand"><img src="../../../icon.png" alt=""><span class="name">ModelGo</span><span class="sep"></span><span class="for" id="for"></span></div>
+    <h1><span class="big" id="big"></span><span class="note" id="note"></span></h1>
+    <div class="sub" id="sub"></div>
+    <div class="chips" id="chips"></div>
+  </div>
+  <div class="band"></div>
+  <div class="card">
+    <div class="row"><span class="lab" id="lab-off"></span><div class="track"><div class="bar off"></div></div></div>
+    <div class="row"><span class="lab">ModelGo</span><div class="track"><div class="bar mg"><i class="sheen" id="bar-sheen"></i></div><span class="tag" id="tag"></span></div></div>
+    <div class="logos" id="logos"></div>
+    <div class="more" id="more"></div>
+  </div>
+  <div class="cta"><i class="sheen" id="cta-sheen"></i><span id="cta"></span><span class="arrow">↗</span></div>
+</div>
+<script>
+const LOGOS = /*LOGOS_JSON*/{};
+const ORDER = ['claude', 'gpt', 'gemini', 'deepseek', 'qwen', 'glm', 'kimi', 'doubao', 'minimax'];
+const TEXT = {
+  zh: {
+    for: 'DeepSeek Harness 模型插件',
+    big: '最高省 <span class="num" id="num">70%</span>', note: '（相对厂商官方价）',
+    sub: '一个 Key 用 <b>100+</b> 模型',
+    chips: ['兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%'],
+    off: '厂商官方价', tag: '最高省 70%', more: 'Claude · GPT · Gemini · DeepSeek 等 100+ 模型',
+    cta: '立即开始 modelgo.ai',
+  },
+  en: {
+    for: 'Model provider for DeepSeek Harness',
+    big: 'Save up to <span class="num" id="num">70%</span>', note: "vs. vendors' official prices",
+    sub: '<b>100+</b> models with one key',
+    chips: ['OpenAI, Anthropic, Gemini & more APIs', '99.5% SLA'],
+    off: 'Official price', tag: 'Up to 70% less', more: 'Claude · GPT · Gemini · DeepSeek & more',
+    cta: 'Get started at modelgo.ai',
+  },
+};
+const LOOP = 6;
+const q = new URLSearchParams(location.search);
+const lang = q.get('lang') === 'en' ? 'en' : 'zh';
+const t0 = TEXT[lang];
+document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+const $ = (id) => document.getElementById(id);
+$('for').textContent = t0.for;
+$('big').innerHTML = t0.big;
+$('note').textContent = t0.note;
+$('sub').innerHTML = t0.sub;
+$('chips').innerHTML = t0.chips.map((c) => `<span class="chip"><i></i>${c}</span>`).join('');
+$('lab-off').textContent = t0.off;
+$('tag').textContent = t0.tag;
+$('more').textContent = t0.more;
+$('cta').textContent = t0.cta;
+$('logos').innerHTML = ORDER.filter((k) => LOGOS[k]).map((k) => `<span class="logo"><img alt="" src="data:image/svg+xml;utf8,${encodeURIComponent(LOGOS[k])}"></span>`).join('');
+
+// 0..1 bump between a and b (smooth in and out), 0 outside: every effect is off at t=0 and at the loop end.
+const bump = (t, a, b) => (t <= a || t >= b ? 0 : Math.sin(Math.PI * (t - a) / (b - a)) ** 2);
+const ramp = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+const ease = (x) => x * x * (3 - 2 * x);
+function render(t) {
+  t = ((t % LOOP) + LOOP) % LOOP;
+  // 1. a white band sweeps across the headline figure
+  $('num').style.setProperty('--sx', `${130 - ease(ramp(t, 0.4, 1.6)) * 160}%`);
+  // 2. sheen along the ModelGo bar, then the saving tag swells a little
+  $('bar-sheen').style.left = `${-70 + ease(ramp(t, 1.3, 2.1)) * 260}px`;
+  const g = bump(t, 1.9, 2.7);
+  $('tag').style.transform = `translateY(-50%) scale(${1 + 0.08 * g})`;
+  $('tag').style.boxShadow = `0 0 ${28 * g}px rgba(25,208,122,${0.9 * g})`;
+  // 3. the vendor marks lift one after another
+  document.querySelectorAll('.logo').forEach((el, i) => {
+    const b = bump(t, 2.5 + i * 0.16, 3.2 + i * 0.16);
+    el.style.transform = `translateY(${-6 * b}px)`;
+    el.style.boxShadow = `0 6px 14px -6px rgba(0,0,0,.6), 0 0 ${22 * b}px rgba(120,170,255,${b})`;
+  });
+  // 4. the chips glow in turn
+  document.querySelectorAll('.chip').forEach((el, i) => {
+    const b = bump(t, 3.9 + i * 0.45, 4.8 + i * 0.45);
+    el.style.borderColor = `rgba(${Math.round(255 - 130 * b)},${Math.round(255 - 60 * b)},255,${0.2 + 0.6 * b})`;
+    el.style.background = `rgba(47,91,255,${0.08 + 0.3 * b})`;
+  });
+  // 5. sheen across the call to action
+  $('cta-sheen').style.left = `${-140 + ease(ramp(t, 4.6, 5.6)) * 720}px`;
+}
+render(Number(q.get('t') ?? 0));
+if (q.get('t') == null) { const start = performance.now(); const tick = (now) => { render((now - start) / 1000); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+</script></body></html>

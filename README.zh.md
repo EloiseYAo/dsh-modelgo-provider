@@ -20,8 +20,8 @@
 
 <div>
 <a href="https://modelgo.ai/?utm_source=dsh-market&amp;utm_medium=sponsorship&amp;utm_content=market_first_plugin&amp;campaign_id=dsh-market&amp;ad_group_id=market_first_plugin"><picture>
-<source media="(prefers-reduced-motion: reduce)" srcset="docs/images/sponsors/modelgo-zh.webp" />
-<img src="docs/images/sponsors/modelgo-zh-motion.webp" width="100%" alt="ModelGo 企业级大模型 API 服务 · DeepSeek V4.1 Flash (12.14) 5 折" />
+<source media="(prefers-reduced-motion: reduce)" srcset="docs/images/banner/modelgo-zh.webp" />
+<img src="docs/images/banner/modelgo-zh-motion.webp" width="100%" alt="ModelGo：最高省 70%（相对厂商官方价）· 一个 Key 用 100+ 模型 · 兼容 OpenAI · Anthropic · Gemini 等协议 · SLA 99.5% · 立即开始 modelgo.ai" />
 </picture></a>
 </div>
 
@@ -395,4 +395,6 @@ node scripts/official-prices.mjs   # 手动核对价格目录的折前价和厂�
 
 MIT
 
-顶部横幅图片来自 [d-dev0101/open-sea-skin](https://github.com/d-dev0101/open-sea-skin) 的 `docs/sponsors/`（MIT），原样使用。
+顶部横幅由 `docs/images/banner-src/banner.html` 生成（重新出图：`node scripts/render-banner.mjs`）；图中的模型厂商标志来自 lobe-icons（MIT，见 `LICENSE-lobe-icons`）。
+
+`docs/images/sponsors/` 下的四张图是旧版的顶部横幅，npm 上已发布版本的 README 还在引用。它们来自 [d-dev0101/open-sea-skin](https://github.com/d-dev0101/open-sea-skin) 的 `docs/sponsors/`（MIT），原样使用。
