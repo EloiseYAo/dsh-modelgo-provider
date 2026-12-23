@@ -396,3 +396,5 @@ node scripts/official-prices.mjs   # 手动核对价格目录的折前价和厂�
 MIT
 
 顶部横幅由 `docs/images/banner-src/banner.html` 生成（重新出图：`node scripts/render-banner.mjs`）；图中的模型厂商标志来自 lobe-icons（MIT，见 `LICENSE-lobe-icons`）。
+
+`docs/images/sponsors/` 下的四张图是旧版的顶部横幅，npm 上已发布版本的 README 还在引用。它们来自 [d-dev0101/open-sea-skin](https://github.com/d-dev0101/open-sea-skin) 的 `docs/sponsors/`（MIT），原样使用。

@@ -394,3 +394,5 @@ node scripts/official-prices.mjs   # check the catalog's pre-promotion prices ag
 MIT
 
 The banner at the top is drawn from `docs/images/banner-src/banner.html` (re-render with `node scripts/render-banner.mjs`); the vendor marks in it are from lobe-icons (MIT, see `LICENSE-lobe-icons`).
+
+The four images in `docs/images/sponsors/` are the banner of earlier versions, still shown by the README of versions already on npm. They are from `docs/sponsors/` in [d-dev0101/open-sea-skin](https://github.com/d-dev0101/open-sea-skin) (MIT), used unchanged.
