@@ -357,6 +357,7 @@ window.__ModuleLoader__.load({
       sessionTurns: '每轮花费',
       sessionTurn: (n) => `第 ${n} 轮`,
       sessionTurnSaved: (v) => `比官方价省 ${v}`,
+      sessionTurnMore: (v) => `比官方价多花 ${v}`,
       sessionTurnNoCompare: '暂无对照',
       sessionTurnsLoaded: '只列出对话里已加载的轮次。',
       sessionTurnsWait: '在“对话”页签里看过这个会话后，这里按轮列出花费。',
@@ -731,6 +732,7 @@ window.__ModuleLoader__.load({
       sessionTurns: 'Cost per turn',
       sessionTurn: (n) => `Turn ${n}`,
       sessionTurnSaved: (v) => `Saved ${v} vs. official`,
+      sessionTurnMore: (v) => `${v} more than official`,
       sessionTurnNoCompare: 'No comparison yet',
       sessionTurnsLoaded: 'Only the turns loaded in the conversation are listed.',
       sessionTurnsWait: 'Once this session has been open in the Chat tab, its cost per turn is listed here.',
@@ -872,6 +874,7 @@ window.__ModuleLoader__.load({
       startFailed: (id) => `没能把新会话切换到 ${id}，请在模型选择器里手动选择。`,
       startDone: (id) => `新会话已切换到 ${id}。之后的新会话也会用这个模型，可以在模型选择器里换回。`,
       usageVsOfficial: '比官方价省',
+      usageVsOfficialMore: '比官方价多花',
       usageVsOfficialSub: (calls, left) => (!calls && left ? '暂无对照：这些调用的模型还没有核对过的官方价' : (calls ? `按 ${calls} 次有官方价的调用计` : '还没有可对比的调用') + (left ? `；${left} 次没有官方价，未计入` : '')),
     });
     Object.assign(EN, {
@@ -893,6 +896,7 @@ window.__ModuleLoader__.load({
       startFailed: (id) => `Could not switch the new conversation to ${id}. Choose it in the model picker.`,
       startDone: (id) => `This conversation now uses ${id}. New sessions will use this model too; you can switch back in the model picker.`,
       usageVsOfficial: 'Saved vs. official',
+      usageVsOfficialMore: 'More than official',
       usageVsOfficialSub: (calls, left) => (!calls && left ? 'Nothing to compare: no checked official price for these calls\' models yet' : (calls ? `Over ${calls} calls with an official price` : 'No calls to compare yet') + (left ? `; ${left} without one not counted` : '')),
     });
 
@@ -1366,8 +1370,10 @@ window.__ModuleLoader__.load({
       .mgo-page a.mgo-session-news-text:hover{text-decoration:underline;text-underline-offset:3px}
       .mgo-session-news-text:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:2px;border-radius:4px}
       .mgo-usage-tiles.six{grid-template-columns:minmax(0,1.7fr) repeat(5,minmax(0,1fr))}
-      @container mgo (max-width:820px){.mgo-usage-tiles.six{grid-template-columns:repeat(3,minmax(0,1fr))}.mgo-usage-tiles.six>.mgo-save{grid-column:1 / -1}}
+      @container mgo (max-width:820px){.mgo-usage-tiles.six{grid-template-columns:repeat(3,minmax(0,1fr))}.mgo-usage-tiles.six>:is(.mgo-save,.mgo-more){grid-column:1 / -1}}
       @container mgo (max-width:420px){.mgo-usage-tiles.six{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      .mgo-tile.mgo-more .mgo-label{color:var(--mgo-ink);font-weight:600}
+      .mgo-usage-tiles .mgo-tile.mgo-more .mgo-big{font-size:30px}
       .mgo-tile.mgo-save{border-color:rgba(15,204,107,.45);background:linear-gradient(150deg,rgba(15,204,107,.16),rgba(26,180,159,.08) 55%,transparent),var(--mgo-gl-fill)}
       .mgo-usage-tiles .mgo-tile.mgo-save .mgo-big,.mgo-usage-tiles.six .mgo-tile.mgo-save .mgo-big{font-size:30px;color:#0a9a55}
       body[data-ds-dark-theme] .mgo-usage-tiles .mgo-tile.mgo-save .mgo-big{color:#3ee08f}
@@ -1968,11 +1974,19 @@ window.__ModuleLoader__.load({
     const SYMBOLS = { USD: '$' };
     /** An amount, with enough digits that a small call is not shown as nothing. */
     const money = (n, currency) => {
+      // Signed: a negative amount keeps its sign, never read as a small positive one.
+      if (n < 0) return `-${money(-n, currency)}`;
       const sym = SYMBOLS[currency];
       const text = n === 0 ? '0' : n < 0.0001 ? '0.0001' : n < 1 ? n.toFixed(4) : n.toFixed(2);
       const amount = sym ? `${sym}${text}` : `${text} ${currency ?? ''}`.trim();
       return n > 0 && n < 0.0001 ? `<${amount}` : amount;
     };
+    /**
+     * The difference against official prices (official − ModelGo, signed), in words: "saved" only when it
+     * is not negative, else "cost more", with the amount as a positive figure. The usage page, its session
+     * rows, the session tab and its turns all say it through this, so the four never disagree.
+     */
+    const savingLine = (t, saved, currency) => (saved < 0 ? t.sessionTurnMore(money(-saved, currency)) : t.sessionTurnSaved(money(saved, currency)));
     /** A unit price as the catalog writes it, without trailing zeros. */
     const unit = (n, currency) => { const sym = SYMBOLS[currency]; const text = String(+n.toFixed(4)); return sym ? `${sym}${text}` : `${text} ${currency}`; };
     /**
@@ -2680,9 +2694,12 @@ window.__ModuleLoader__.load({
      * the first and largest total on the usage page and the session tab. Nothing to compare is "—", never $0.
      */
     function saveTile(t, vs, currency) {
-      return h('div', { key: 'save', className: 'mgo-glass mgo-tile wide mgo-save' },
-        h('div', { className: 'mgo-label', title: t.usageVsOfficial }, t.usageVsOfficial),
-        h('div', { className: 'mgo-big' }, h(Amount, { t, value: vs.calls ? vs.saved : undefined, currency })),
+      // Dearer than official overall (peak hours, say): said as such, and not drawn as a saving.
+      const more = vs.calls > 0 && vs.saved < 0;
+      const label = more ? t.usageVsOfficialMore : t.usageVsOfficial;
+      return h('div', { key: 'save', className: `mgo-glass mgo-tile wide ${more ? 'mgo-more' : 'mgo-save'}` },
+        h('div', { className: 'mgo-label', title: label }, label),
+        h('div', { className: 'mgo-big' }, h(Amount, { t, value: vs.calls ? Math.abs(vs.saved) : undefined, currency })),
         h('div', { className: 'mgo-note' },
           vs.calls ? h('span', { className: 'mgo-save-line' }, t.usageVsOfficialLine(money(vs.official, currency), money(vs.cost, currency))) : null,
           vs.calls ? ' ' : null,
@@ -3138,7 +3155,7 @@ window.__ModuleLoader__.load({
               h('div', { className: 'mgo-grow' },
                 // A session without a title (or one since deleted) is named as such; the line below gives its time.
                 ((name) => h('strong', { className: 'mgo-ellipsis', title: name }, name))(row.sessionId ? (known?.title ?? t.usageUntitled) : t.usageNoSession),
-                h('div', { className: 'mgo-note' }, [when(t, row.last), known?.cwd ? folderName(known.cwd) : null, t.usageCallsN(row.calls), `${shortTokens(row.tokens)} ${t.usageTokens}`, row.vsOfficial?.calls ? t.sessionTurnSaved(money(row.vsOfficial.saved, currency)) : null].filter(Boolean).join(' · '))),
+                h('div', { className: 'mgo-note' }, [when(t, row.last), known?.cwd ? folderName(known.cwd) : null, t.usageCallsN(row.calls), `${shortTokens(row.tokens)} ${t.usageTokens}`, row.vsOfficial?.calls ? savingLine(t, row.vsOfficial.saved, currency) : null].filter(Boolean).join(' · '))),
               h('div', { className: 'mgo-right' }, h(Amount, { t, value: costOf(row), currency })));
           })) : nothing, est),
         box('recent', t.usageRecent, est,
@@ -3429,7 +3446,7 @@ window.__ModuleLoader__.load({
           mark: h('span', { className: 'mgo-turn-no', 'aria-hidden': true }, String(row.turn)),
           name: t.sessionTurn(row.turn),
           note: [row.models.join(' · '),
-            vs?.calls ? (row.compared ? t.sessionTurnSaved(money(row.saved, currency)) : t.sessionTurnNoCompare) : null,
+            vs?.calls ? (row.compared ? savingLine(t, row.saved, currency) : t.sessionTurnNoCompare) : null,
             row.unpriced ? (down ? t.usageUnpricedDown(row.unpriced) : t.usageUnpriced(row.unpriced)) : null, fromFile && row.inexact ? t.sessionTurnNow : null].filter(Boolean).join(' · '),
           share: whole$ ? Math.min(1, row.cost / whole$) : 0,
           value: row.priced ? row.cost : undefined,

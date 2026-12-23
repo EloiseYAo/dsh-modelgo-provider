@@ -2240,3 +2240,30 @@ test('session tab: one line of the website\'s offers, the banner\'s first, never
   await bare.settle();
   assert.equal(bare.find((n) => /(^| )mgo-session-news( |$)/.test(n.props.className ?? '')).length, 0);
 });
+
+test('a negative difference is never "saved": all four places say it cost more, with one signed rule, and losses offset savings', async () => {
+  // Turn 1 is cheaper than official (official 0.015 against 0.01), turn 3 dearer (official 0.006 against 0.012): net 0.003 more.
+  const official = (row) => (row.m === 'gpt-5' ? (row.c === 0.01 ? 0.015 : 0.006) : undefined);
+  const answer = saveAnswer(saveRows, official);
+  assert.ok(Math.abs(answer.vsOfficial.saved + 0.001) < 1e-12, 'the Host nets the loss against the saving');
+  for (const [lang, more, saved, lead] of [
+    ['zh', /第 3 轮 gpt-5 · 比官方价多花 \$0\.0060/, /第 1 轮 gpt-5 · 比官方价省 \$0\.0050/, /^比官方价多花 \$0\.0010 /],
+    ['en', /Turn 3 gpt-5 · \$0\.0060 more than official/, /Turn 1 gpt-5 · Saved \$0\.0050 vs\. official/, /^More than official \$0\.0010 /],
+  ]) {
+    const client = loadClient({ lang, events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: answer }) });
+    await ticks();
+    const view = client.mount(VIEW, { sessionId: 'sess-v' });
+    await view.settle();
+    const first = within(tilesOf(view), (n) => /mgo-tile/.test(n.props.className ?? ''))[0];
+    assert.match(textIn(first), lead, lang);
+    assert.doesNotMatch(first.props.className, /\bmgo-save\b/, `${lang}: not drawn as a saving`);
+    assert.match(boxText(view, 'turns'), more, lang);
+    assert.match(boxText(view, 'turns'), saved, lang);
+  }
+  const usage = { enabled: true, currency: 'USD', file: '/x', ...summarize(saveRows, { now: NOW, range: 'all', official }) };
+  const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage }) });
+  const first = page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''))[0].children.filter(Boolean)[0];
+  assert.match(textIn(first), /^比官方价多花 \$0\.0010 /);
+  assert.match(boxText(page, 'sessions'), /比官方价多花 \$0\.0010/);
+  assert.doesNotMatch(page.text(), /比官方价省 [<$]/);
+});
