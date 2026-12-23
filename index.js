@@ -33,7 +33,7 @@ import { generateImages, imageProtocol, imageRequest, saveImages } from './lib/i
 import { SeenModels } from './lib/new-models.js';
 import { createPanel, panelRoutes } from './lib/panel.js';
 import { normalizePicker, presentModels } from './lib/picker.js';
-import { loadOfficial, officialCallCost, officialFor, officialOnly } from './lib/official.js';
+import { loadOfficial, officialAtCall, officialFor, officialOnly } from './lib/official.js';
 import { Pricing, catalogUrlFor, estimateCall, priceRow } from './lib/pricing.js';
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
 import { SITES, resolveSites, consoleLink } from './lib/sites.js';
@@ -44,6 +44,16 @@ import { redact, siteRoot } from './lib/util.js';
 /** Read in turn for the update hint on a host without a version list; the second answers where the first is slow to reach. */
 const REGISTRIES = ['https://registry.npmjs.org', 'https://registry.npmmirror.com'];
 const OFFICIAL_PRICES = new URL('./data/official-prices.json', import.meta.url);
+
+/** The currency most of a table's prices are in: the site's (undefined for an empty table). */
+function siteCurrencyOf(prices) {
+  const votes = new Map();
+  for (const price of Object.values(prices ?? {})) {
+    const currency = typeof price?.currency === 'string' ? price.currency : 'USD';
+    votes.set(currency, (votes.get(currency) ?? 0) + 1);
+  }
+  return [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
 const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
 /** `X-ModelGo-Client` for one site: set on requests to a ModelGo gateway only (see lib/client-id.js). */
@@ -179,9 +189,21 @@ export function apply(ctx, config) {
   /** The price table for a site as held now (never waits), or undefined when estimates are off or not read yet. */
   const pricingConfig = () => ({ enabled: current().pricing?.enabled !== false, catalogURL: current().pricing?.catalogURL || undefined });
   const pricesUrl = (site) => (pricingConfig().enabled ? catalogUrlFor(site.baseURL, pricingConfig().catalogURL) : undefined);
+  // Prices are an extra: whatever goes wrong reading them is "no prices", never a failed model list, chat or record.
   const pricesFor = (site) => {
     const url = pricesUrl(site);
-    return url ? pricing.peek(site.id, url) : undefined;
+    if (!url) return undefined;
+    try {
+      const table = pricing.peek(site.id, url);
+      return table && typeof table.prices === 'object' && table.prices ? table : undefined;
+    } catch (error) {
+      ctx.logger.warn(`modelgo: prices not used: ${error?.message ?? error}`);
+      return undefined;
+    }
+  };
+  /** One model's price in a table, or none when the table cannot give it. */
+  const priceIn = (table, model) => {
+    try { return table?.prices[model]; } catch { return undefined; }
   };
 
   // The website's offers and launches, for the banner on the plugin page: public,
@@ -201,15 +223,29 @@ export function apply(ctx, config) {
     file: path.join(dataDir, 'usage-modelgo.jsonl'),
     onError: (error) => ctx.logger.warn(`modelgo: usage record: ${error?.message ?? error}`),
   });
+  /**
+   * The call's estimate, and what it would have cost at the official price, both decided now
+   * (lib/official.js officialAtCall) and kept with the call. A price that cannot be used is no estimate.
+   */
   const estimateFor = (site, model, usage, time) => {
-    const price = pricesFor(site)?.prices[model];
-    return price ? estimateCall(price, usage, time) : undefined;
+    try {
+      const table = pricesFor(site);
+      const price = priceIn(table, model);
+      if (!price) return {};
+      const estimate = estimateCall(price, usage, time);
+      if (!Number.isFinite(estimate.cost)) return {};
+      const official = officialAtCall(price, officialOnly(officialFor(model, price, officialPrices(), { hidden: table.hidden })), usage);
+      return { estimate, official };
+    } catch (error) {
+      ctx.logger.warn(`modelgo: call recorded without an estimate: ${error?.message ?? error}`);
+      return {};
+    }
   };
   const onUsage = ({ provider, model, sessionId, purpose, usage, time, timing }) => {
     if (!pricingConfig().enabled) return;
     let site;
     try { site = siteFor(provider); } catch { return; }
-    usageLog.record(usageRow({ time, sessionId, model, purpose, usage, timing, estimate: estimateFor(site, model, usage, time) }));
+    usageLog.record(usageRow({ time, sessionId, model, purpose, usage, timing, ...estimateFor(site, model, usage, time) }));
   };
 
   const listFor = async (site, apiKey, opts) => {
@@ -234,7 +270,13 @@ export function apply(ctx, config) {
       ? explicit.map((override) => ({ entry: byId.get(override.id) ?? { id: override.id }, override }))
       : [...byId.values()].filter(isChatModel).map((entry) => ({ entry, override: undefined }));
     const table = pricesFor(site);
-    const items = wanted.map(({ entry, override }) => resolveModel(site, entry, { override, price: table?.prices[entry.id] })).filter(Boolean);
+    // A price that breaks the model's cost is dropped: the model is listed without it.
+    const resolve = (entry, override) => {
+      const price = priceIn(table, entry.id);
+      if (price) { try { return resolveModel(site, entry, { override, price }); } catch { /* listed without its price below */ } }
+      return resolveModel(site, entry, { override });
+    };
+    const items = wanted.map(({ entry, override }) => resolve(entry, override)).filter(Boolean);
     const caps = (listed?.entries ?? []).map((e) => e.maxRequestBytes).filter(Boolean);
     // `served`: the ids the gateway's own list gave, or undefined when it could not be read (the
     // configured models above are then a fallback for chat, not proof that the key may use them).
@@ -545,19 +587,22 @@ export function apply(ctx, config) {
         // One session's rows, for that session's tab.
         const rows = options?.sessionId ? kept.filter((row) => row.s === options.sessionId) : kept;
         const table = pricesFor(site);
+        // Calls priced now (made before prices were read) are priced at today's list; a price that fails is none.
         const price = (row) => {
-          const listed = table?.prices[row.m];
-          return listed ? priceRow(listed, row) : undefined;
+          const listed = priceIn(table, row.m);
+          if (!listed) return undefined;
+          try { return priceRow(listed, row); } catch { return undefined; }
         };
-        const vendors = officialPrices();
-        const official = (row) => (table?.prices[row.m] ? officialCallCost(table.prices[row.m], officialOnly(officialFor(row.m, table.prices[row.m], vendors, { hidden: table.hidden })), row) : undefined);
+        // The page's currency: the site's prices now, else the latest call's, else USD. Rows in another are not added.
+        const currency = (table && siteCurrencyOf(table.prices)) ?? [...kept].reverse().find((row) => typeof row.cur === 'string')?.cur ?? 'USD';
         // Whether prices could be read at all: a model without one is then told apart from a catalog out of reach.
         const catalog = table ? 'ok' : 'unavailable';
-        const summary = summarize(rows, { ...options, price, official });
+        // Against official prices: each call as it was compared when made (its `oc`), nothing worked out again here.
+        const summary = summarize(rows, { ...options, price, currency });
         // One session's calls one by one, for its tab to match against the conversation's events.
         // Calls this process could not write to the usage file yet: the page says how many.
         const unwritten = usageLog.unwritten();
-        if (options?.sessionId) return { ...summary, catalog, unwritten, calls: rows.slice(-SESSION_CALLS).map((row) => callOf(row, price(row), official(row))) };
+        if (options?.sessionId) return { ...summary, catalog, unwritten, calls: rows.slice(-SESSION_CALLS).map((row) => callOf(row, price(row), currency)) };
         return { ...summary, catalog, unwritten };
       },
       clear: () => usageLog.clear(),

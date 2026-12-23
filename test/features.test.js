@@ -491,7 +491,9 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   await written(2);
   const lines = fs.readFileSync(usageFile(), 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
   assert.equal(lines.length, 2, 'a call that reports no usage is not counted');
-  assert.deepEqual(Object.keys(lines[0]).sort(), ['c', 'cr', 'cw', 'd', 'ft', 'i', 'm', 'o', 's', 't'], 'counts, estimate and timing only');
+  // The estimate's currency with it; gpt-5's struck-out price is not a checked official one, so no official cost (`oc`).
+  assert.deepEqual(Object.keys(lines[0]).sort(), ['c', 'cr', 'cur', 'cw', 'd', 'ft', 'i', 'm', 'o', 's', 't'], 'counts, estimate and timing only');
+  assert.equal(lines[0].cur, 'USD');
   assert.ok(lines[0].ft <= lines[0].d);
   assert.equal(lines[0].c, (1000 * 1.25 + 4000 * 0.125 + 200 * 10) / 1e6);
   assert.equal(lines[1].p, 'title');

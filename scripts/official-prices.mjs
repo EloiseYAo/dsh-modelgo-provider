@@ -35,6 +35,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SOURCES, band, buildFile, compare, discount, guard, officialFor, aboveListings } from './official-prices-lib.mjs';
+import { listProblems } from '../lib/official.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -134,8 +135,10 @@ async function main() {
   try {
     last = JSON.parse(fs.readFileSync(out, 'utf8'));
     if (!last || typeof last !== 'object' || Array.isArray(last)) throw new Error('not an object');
-    // The hand-kept list there but not a list: its contents are unknown, so it is not dropped by a rewrite.
-    if (Object.hasOwn(last, 'catalog_overstated') && !Array.isArray(last.catalog_overstated)) throw new Error('catalog_overstated is not a list');
+    // A field of the wrong type (the hand-kept list not a list of ids, a price that is a string): the
+    // plugin reads such a file as broken, and its contents are unknown, so a rewrite does not drop them.
+    const problems = listProblems(last);
+    if (problems.length) throw new Error(problems.slice(0, 3).join('; '));
   } catch (error) {
     last = undefined;
     if (error.code !== 'ENOENT') unreadable = error.message;

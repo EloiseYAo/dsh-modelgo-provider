@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CATALOG } from '../scripts/mock-gateway.mjs';
-import { discountFor, loadOfficial, officialCallCost, officialCost, officialFor, officialOnly, parseOfficial, tierOf } from '../lib/official.js';
+import { discountFor, loadOfficial, officialAtCall, officialCallCost, officialCost, officialFor, officialOnly, parseOfficial, tierOf } from '../lib/official.js';
 import { parseCatalog } from '../lib/pricing.js';
 import { summarize } from '../lib/usage.js';
 
@@ -75,16 +75,17 @@ test('a call at the vendor\'s price, or none when it used a price the list lacks
 test('the usage summary says how much was saved against vendors\' prices, and how many calls were left out', () => {
   const now = new Date(2026, 11, 21, 15, 0).getTime();
   const t = new Date(2026, 11, 21, 9).getTime();
+  // Each row as it was recorded: the official cost (`oc`) only on a call that could be compared when it was made.
   const rows = [
-    { t, m: 'gpt-5', i: 1_000_000, o: 0, cr: 0, cw: 0, c: 1.25 },
-    { t, m: 'gpt-5', i: 0, o: 0, cr: 0, cw: 100, c: 0.0001 },
-    { t, m: 'unlisted', i: 10, o: 10, cr: 0, cw: 0, c: 0.001 },
+    { t, m: 'gpt-5', i: 1_000_000, o: 0, cr: 0, cw: 0, c: 1.25, cur: 'USD', oc: officialCost(list.models['gpt-5'], { i: 1_000_000, o: 0, cr: 0, cw: 0 }) },
+    { t, m: 'gpt-5', i: 0, o: 0, cr: 0, cw: 100, c: 0.0001, cur: 'USD' },
+    { t, m: 'unlisted', i: 10, o: 10, cr: 0, cw: 0, c: 0.001, cur: 'USD' },
     { t, m: 'gpt-5', i: 10, o: 0, cr: 0, cw: 0 },
   ];
-  const official = (row) => officialCost(list.models[row.m], row);
-  const { vsOfficial } = summarize(rows, { now, range: 'today', official });
+  const { vsOfficial } = summarize(rows, { now, range: 'today', currency: 'USD' });
   assert.deepEqual(vsOfficial, { calls: 1, uncounted: 3, official: 2.5, cost: 1.25, saved: 1.25 });
-  assert.deepEqual(summarize(rows, { now, range: 'today' }).vsOfficial, { calls: 0, uncounted: 4, official: 0, cost: 0, saved: 0 });
+  const none = rows.map(({ oc: _oc, ...row }) => row);
+  assert.deepEqual(summarize(none, { now, range: 'today', currency: 'USD' }).vsOfficial, { calls: 0, uncounted: 4, official: 0, cost: 0, saved: 0 });
 });
 
 test('the price list the page reads carries the official price and discount of each model that has one', async () => {
@@ -178,12 +179,12 @@ test('the struck-out price is the list\'s entry, else the catalog\'s; only a lis
   assert.equal(officialFor('gpt-5', prices['gpt-5'], list).official, true, 'a vendor price from the list is official');
   assert.equal(officialFor('gpt-5', prices['gpt-5'], list).vendor, 'Example vendor A');
   const confirmed = parseOfficial({ models: {}, catalog_verified: { 'gpt-5': { currency: 'USD', input: 2.5, output: 20 } } });
-  assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], confirmed), { input: 2.5, output: 20, from: 'catalog', official: true, checked: { input: 2.5, output: 20 } });
-  assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], { models: {} }), { input: 2.5, output: 20, from: 'catalog', official: false }, 'a struck-out price nobody checked is the list price, not the official one');
-  assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], undefined), { input: 2.5, output: 20, from: 'catalog', official: false }, 'no list: still the list price');
+  assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], confirmed), { input: 2.5, output: 20, from: 'catalog', official: true, currency: 'USD', checked: { input: 2.5, output: 20 } });
+  assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], { models: {} }), { input: 2.5, output: 20, from: 'catalog', official: false, currency: 'USD' }, 'a struck-out price nobody checked is the list price, not the official one');
+  assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], undefined), { input: 2.5, output: 20, from: 'catalog', official: false, currency: 'USD' }, 'no list: still the list price');
   assert.equal(officialFor('claude-sonnet-5', prices['claude-sonnet-5'], parseOfficial({ catalog_verified: { 'claude-sonnet-5': { input: 3, output: 15 } } })), undefined, 'confirmed but no struck-out price: nothing');
   assert.equal(officialFor('gpt-5', { ...prices['gpt-5'], currency: 'CNY' }, { ...list, verified: new Map([['gpt-5', { currency: 'USD', input: 2.5, output: 20 }]]) }).from, 'catalog', 'a list in another currency is not used');
-  assert.deepEqual(officialFor('gpt-image-2', { currency: 'USD', input: 4.2, output: 25.2, original: { input: 5, output: 30 } }, undefined), { input: 5, output: 30, from: 'catalog', official: false }, 'a picture model the same way');
+  assert.deepEqual(officialFor('gpt-image-2', { currency: 'USD', input: 4.2, output: 25.2, original: { input: 5, output: 30 } }, undefined), { input: 5, output: 30, from: 'catalog', official: false, currency: 'USD' }, 'a picture model the same way');
 });
 
 test('a struck-out price above every vendor listing is not shown at all', () => {
@@ -237,17 +238,21 @@ test('the overstated struck-out prices are kept by hand, each with its reason an
 test('a call billed above a model\'s first context band is not compared: the official price is the first band\'s', () => {
   const banded = { currency: 'USD', input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10, tiers: [{ min: 0, max: 271999, input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 }, { min: 272000, input: 16, output: 60, cacheRead: 0.8, cacheWrite: 20 }] };
   const official = { input: 10, output: 50, cacheRead: 0.5 };
-  assert.equal(officialCallCost(banded, official, { i: 271_999, o: 10, cr: 0, cw: 0 }), officialCost(official, { i: 271_999, o: 10, cr: 0, cw: 0 }));
-  assert.equal(officialCallCost(banded, official, { i: 200_000, o: 10, cr: 72_000, cw: 0 }), undefined, 'the prompt counts cache reads, as the bill does');
-  assert.equal(officialCallCost(prices['gpt-5'], list.models['gpt-5'], { i: 10, o: 10, cr: 0, cw: 0 }), officialCost(list.models['gpt-5'], { i: 10, o: 10, cr: 0, cw: 0 }));
-  assert.equal(officialCallCost(undefined, list.models['gpt-5'], { i: 10, o: 10, cr: 0, cw: 0 }), undefined);
+  assert.equal(officialAtCall(banded, official, { inputTokens: 271_999, outputTokens: 10 }), officialCost(official, { i: 271_999, o: 10, cr: 0, cw: 0 }));
+  assert.equal(officialAtCall(banded, official, { inputTokens: 200_000, outputTokens: 10, cacheReadTokens: 72_000 }), undefined, 'the prompt counts cache reads, as the bill does');
+  assert.equal(officialAtCall(prices['gpt-5'], list.models['gpt-5'], { inputTokens: 10, outputTokens: 10 }), officialCost(list.models['gpt-5'], { i: 10, o: 10, cr: 0, cw: 0 }));
+  assert.equal(officialAtCall(undefined, list.models['gpt-5'], { inputTokens: 10, outputTokens: 10 }), undefined);
 });
 
 test('the shipped list holds no supplement that is still waiting to be confirmed; those stay in a file the plugin never reads', () => {
   const shipped = loadOfficial(fileURLToPath(new URL('../data/official-prices.json', import.meta.url)));
   assert.deepEqual(shipped.models, {});
   const pending = JSON.parse(readFileSync(new URL('../scripts/official-prices-pending.json', import.meta.url), 'utf8'));
-  assert.deepEqual(Object.keys(pending.models).sort(), ['gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon', 'gpt-5.6-sol']);
+  assert.deepEqual(Object.keys(pending.models).sort(), ['gpt-5.6-sol']);
+  // 2026-12-23: the catalog now lists the Gemini 4 vendor prices, so they are no supplements; the backend named
+  // their catalog price as wrong the day before, so the map holds them until a person confirms (not checked, not shown as official).
+  const map = JSON.parse(readFileSync(new URL('../scripts/official-price-map.json', import.meta.url), 'utf8'));
+  for (const id of ['gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon']) assert.match(map.models[id].skip, /^Held: /, id);
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.ok(!pkg.files.some((f) => f.startsWith('scripts')), 'and it is not in the package');
 });
@@ -316,7 +321,7 @@ test('a price file that cannot be read is not an empty list: no discount from an
   const plain = loadOfficial(put('plain.json', '{"updated": "2026-12-23", "currency": "USD", "models": {}}'));
   assert.equal(plain.broken, undefined);
   assert.deepEqual([...plain.overstated], []);
-  assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], plain), { input: 2.5, output: 20, from: 'catalog', official: false }, 'no optional field: the catalog\'s list price as usual');
+  assert.deepEqual(officialFor('gpt-5', prices['gpt-5'], plain), { input: 2.5, output: 20, from: 'catalog', official: false, currency: 'USD' }, 'no optional field: the catalog\'s list price as usual');
 
   // The page: no struck-out price or discount at all, picture models per image included.
   const { createPanel } = await import('../lib/panel.js');
@@ -341,10 +346,12 @@ test('an official price is the one checked: each dimension apart, in its currenc
   const gpt = prices['gpt-5'];
   assert.equal(officialFor('gpt-5', gpt, checked).official, true);
   // What money saved is counted against: the checked figures, and only the dimensions checked (no cache read here).
-  assert.deepEqual(officialOnly(officialFor('gpt-5', gpt, checked)), { input: 2.5, output: 20, from: 'catalog', official: true });
-  const row = { i: 1_000_000, o: 0, cr: 0, cw: 0 };
-  assert.equal(officialCallCost(gpt, officialOnly(officialFor('gpt-5', gpt, checked)), row), 2.5);
-  assert.equal(officialCallCost(gpt, officialOnly(officialFor('gpt-5', gpt, checked)), { ...row, cr: 1000 }), undefined, 'a cache read nobody checked: the call is left out');
+  assert.deepEqual(officialOnly(officialFor('gpt-5', gpt, checked)), { input: 2.5, output: 20, from: 'catalog', official: true, currency: 'USD' });
+  const row = { inputTokens: 1_000_000 };
+  // The fixture's gpt-5 lists its cache-read price; the official side checked none.
+  const at = (price, list_, usage) => officialAtCall(price, officialOnly(officialFor('gpt-5', price, list_)), usage);
+  assert.equal(at(gpt, checked, row), 2.5);
+  assert.equal(at(gpt, checked, { ...row, cacheReadTokens: 1000 }), undefined, 'a cache read nobody checked: the call is left out');
   // The catalog moved its struck-out price: the list price again, not official, nothing counted.
   const moved = { ...gpt, original: { input: 25, output: 200 } };
   assert.equal(officialFor('gpt-5', moved, checked).official, false);
@@ -352,17 +359,18 @@ test('an official price is the one checked: each dimension apart, in its currenc
   // A small move (the catalog converts CNY at the day's rate) is the same price; money still uses the checked figure.
   const drift = { ...gpt, original: { input: 2.52, output: 20.1 } };
   assert.equal(officialFor('gpt-5', drift, checked).official, true);
-  assert.equal(officialCallCost(drift, officialOnly(officialFor('gpt-5', drift, checked)), row), 2.5, 'never a figure nobody checked');
+  assert.deepEqual([officialFor('gpt-5', drift, checked).input, officialFor('gpt-5', drift, checked).output], [2.5, 20], 'shown at the figures checked, not the catalog\'s 2.52 / 20.1');
+  assert.equal(at(drift, checked, row), 2.5, 'never a figure nobody checked');
   // Another currency: not the price that was checked.
   assert.equal(officialFor('gpt-5', { ...gpt, currency: 'CNY' }, checked).official, false);
   // A cache-read price checked too, and still the catalog's: counted.
   const withCache = parseOfficial({ catalog_verified: { 'gpt-5': { currency: 'USD', input: 2.5, output: 20, cache_read: 0.25 } } });
   const cached = { ...gpt, original: { input: 2.5, output: 20, cacheRead: 0.25 } };
-  assert.equal(officialCallCost(cached, officialOnly(officialFor('gpt-5', cached, withCache)), { ...row, i: 0, cr: 1_000_000 }), 0.25);
+  assert.equal(at(cached, withCache, { cacheReadTokens: 1_000_000 }), 0.25);
   // The catalog's struck-out cache read moved (50 against 0.25 checked): input and output still official, a cache read is not counted.
   const cacheMoved = { ...gpt, original: { input: 2.5, output: 20, cacheRead: 50 } };
   assert.equal(officialFor('gpt-5', cacheMoved, withCache).official, true);
-  assert.equal(officialCallCost(cacheMoved, officialOnly(officialFor('gpt-5', cacheMoved, withCache)), { ...row, i: 0, cr: 1_000_000 }), undefined);
+  assert.equal(at(cacheMoved, withCache, { cacheReadTokens: 1_000_000 }), undefined);
   // The old shape (a list of names, no prices): nothing checked to compare with.
   assert.equal(officialFor('gpt-5', gpt, parseOfficial({ catalog_verified: ['gpt-5'] })).official, false);
 });
@@ -388,18 +396,24 @@ test('a catalog_overstated or catalog_verified of the wrong type makes the file 
 
 test('a call is compared at the band it actually hit: an open-ended first band does not hide a higher one, a recorded higher band stays out, and an unknown service tier shows no discount', () => {
   const official = { input: 5, output: 25 };
-  const row = { i: 1_000_000, o: 0, cr: 0, cw: 0 };
+  const row = { inputTokens: 1_000_000 };
   // The first band has no max; the second starts at 100K: a million-token prompt hits the second.
   const open = { currency: 'USD', input: 4, output: 20, cacheRead: 0.4, cacheWrite: 4, tiers: [{ min: 0, input: 4, output: 20, cacheRead: 0.4, cacheWrite: 4 }, { min: 100_000, input: 4.5, output: 20, cacheRead: 0.45, cacheWrite: 4.5, label: 'higher' }] };
-  assert.equal(officialCallCost(open, official, row), undefined);
-  assert.equal(officialCallCost(open, official, { ...row, i: 50_000 }), 0.25, 'under 100K: the first band, compared');
-  // The call was recorded at a higher band; the catalog is flat now: still not compared.
+  assert.equal(officialAtCall(open, official, row), undefined);
+  assert.equal(officialAtCall(open, official, { inputTokens: 50_000 }), 0.25, 'under 100K: the first band, compared');
+  // One band only, starting at 64K: it is the first in the list, and still not the base price.
+  const onlyHigh = { currency: 'USD', input: 4, output: 20, cacheRead: 0.4, cacheWrite: 4, tiers: [{ min: 65_536, input: 4.5, output: 24, cacheRead: 0.45, cacheWrite: 4.5 }] };
+  assert.equal(officialAtCall(onlyHigh, official, row), undefined);
+  assert.equal(officialAtCall(onlyHigh, official, { inputTokens: 1000 }), 0.005, 'under it: the base price');
+  // A recorded call keeps what it was compared at: the catalog of the day is not asked.
   const flat = { currency: 'USD', input: 4, output: 20, cacheRead: 0.4, cacheWrite: 4 };
-  assert.equal(officialCallCost(flat, official, { ...row, tier: 'higher' }), undefined);
-  assert.equal(officialCallCost(flat, official, row), 5);
-  // A service-tier matrix whose head is the cheapest tier: which tier a call used is not known.
-  const unknown = { ...flat, lowestTier: true };
-  assert.equal(officialCallCost(unknown, official, row), undefined);
-  assert.equal(discountFor(unknown, official, { currency: 'USD' }), undefined, 'no definite discount either');
+  assert.equal(officialCallCost(flat, official, { i: 1_000_000, o: 0, cr: 0, cw: 0, tier: 'higher' }), undefined);
+  assert.equal(officialCallCost(flat, official, { i: 1_000_000, o: 0, cr: 0, cw: 0, oc: 5 }), 5);
+  assert.equal(officialAtCall(flat, official, row), 5);
+  // Several service tiers on any billed dimension: which tier a call used is not known.
+  for (const unknown of [{ ...flat, lowestTier: true }, { ...flat, serviceTiers: true }]) {
+    assert.equal(officialAtCall(unknown, official, row), undefined);
+    assert.equal(discountFor(unknown, official, { currency: 'USD' }), undefined, 'no definite discount either');
+  }
   assert.ok(discountFor(flat, official, { currency: 'USD' }));
 });

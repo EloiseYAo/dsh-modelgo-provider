@@ -93,7 +93,7 @@ test('each catalog model gets one status', () => {
     'gem-half': 'mismatch', // both sources say twice the catalog list price
     'glm-cn': 'match', // the China listing confirms it; the global ones differ, which is expected
     'gpt-a': 'match',
-    ds: 'disputed', // one source confirms, the other (same region) says double
+    ds: 'mismatch', // the catalog's 0.1493 / 0.597 (a CNY price converted) is not DeepSeek's own USD 0.15 / 0.6
     jev: 'skip',
     lost: 'no_source',
     mimo: 'mismatch', // the only listings are the global USD ones, below the CNY-based list
@@ -106,7 +106,7 @@ test('each catalog model gets one status', () => {
 
 test('the vendor price: confirmed catalog figure, else a corroborated higher listing, else nothing', () => {
   assert.deepEqual([officialFor(row('gpt-a')).from, officialFor(row('gpt-a')).input], ['catalog', 2]);
-  assert.equal(officialFor(row('glm-cn')).input, 1.194); // the catalog's own figure, not the listing's 4th digit
+  assert.equal(officialFor(row('glm-cn')).input, 1.19516); // the listing's figure: the catalog's only confirms it is that price
   const g = officialFor(row('gem-half'));
   assert.deepEqual([g.from, g.input, g.output], ['supplement', 4, 20]);
   // Corroborated, but below the catalog list price: a cheaper region's price, not used.
@@ -142,9 +142,9 @@ test('the file holds only supplements, and names the confirmed catalog prices', 
         catalog_list: { input: 2, output: 10 },
       },
     },
-    // The price checked, each dimension apart: gpt-a's cache read agreed with the vendor's, glm-cn's vendor lists none.
+    // The vendor's price as checked, each dimension apart: gpt-a's cache read agreed with the vendor's, glm-cn's vendor lists none.
     catalog_verified: {
-      'glm-cn': { currency: 'USD', input: 1.194, output: 4.1791 },
+      'glm-cn': { currency: 'USD', input: 1.19516, output: 4.18306 },
       'gpt-a': { currency: 'USD', input: 2, output: 10, cache_read: 0.2 },
     },
   });

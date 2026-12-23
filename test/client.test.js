@@ -694,7 +694,15 @@ const usageRows = [
   { t: NOW - 30_000, m: 'deepseek-flash', s: 'sess-b', i: 900, o: 300, cr: 0, cw: 0, c: 0.0002, peak: '09:00–12:00', pv: 2, ft: 420, d: 3420 },
   { t: NOW - 10_000, m: 'odd-one', i: 50, o: 5, cr: 0, cw: 0, d: 640, x: 'error', xc: 'RATE_LIMIT' },
 ];
-const USAGE = (range = '7d', more = {}) => ({ enabled: true, currency: 'USD', file: '/home/me/.dsh/plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl', ...summarize(usageRows, { now: NOW, range, ...more }) });
+/**
+ * Rows as the Host records them when `official` gives a call's official cost: each compared call
+ * carries it (`oc`) and its currency, fixed when it was made (lib/usage.js usageRow).
+ */
+const recorded = (rows, official) => rows.map((row) => {
+  const oc = row.c === undefined ? undefined : official(row);
+  return Number.isFinite(oc) ? { ...row, cur: 'USD', oc } : row;
+});
+const USAGE = (range = '7d', { official, ...more } = {}) => ({ enabled: true, currency: 'USD', file: '/home/me/.dsh/plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl', ...summarize(official ? recorded(usageRows, official) : usageRows, { now: NOW, range, currency: 'USD', ...more }) });
 const usageHost = (over = {}) => host({ pricing: TABLE, usage: USAGE(), ...over });
 const openUsage = async (options) => {
   const client = loadClient(options);
@@ -1214,7 +1222,7 @@ test('a model row: official price struck out, ModelGo price, a badge in its tier
   assert.match(badge('peak-demo').props.className, /\bband\b/);
   assert.equal(badge('claude-sonnet-5'), undefined, 'no list entry and no promotion: no badge');
   assert.equal(within(rowOf(page, 'claude-sonnet-5'), (n) => n.props.className === 'mgo-was').length, 0, 'and no struck-out price');
-  assert.match(page.text(), /官方价更新于 2026-12-21/);
+  assert.match(page.text(), /官方价核对于 2026-12-21/);
   assert.doesNotMatch(page.text(), /专属折扣/);
   const en = await openModels({ lang: 'en', answer: pricedHost(WITH_OFFICIAL) });
   assert.match(textOf(rowOf(en.page, 'gpt-5')), /50% off/);
@@ -1351,7 +1359,7 @@ test('the Images tab shows a picture model\'s official price and badge when the 
 });
 
 test('priced calls with no checked official price: "nothing to compare", never $0', async () => {
-  for (const [lang, line] of [['zh', /比官方价省 — 暂无对照：这些调用暂无可用对照/], ['en', /Saved vs\. official — Nothing to compare: these calls have no usable comparison/]]) {
+  for (const [lang, line] of [['zh', /比官方价省 — 暂无对照：对照在调用当时记下，从升级到本版之后的调用开始/], ['en', /Saved vs\. official — Nothing to compare: a comparison is recorded with each call, from calls made after updating to this version/]]) {
     const { page } = await openUsage({ lang, answer: usageHost({ usage: { ...USAGE('7d'), vsOfficial: { calls: 0, uncounted: 4, official: 0, cost: 0, saved: 0 } } }) });
     assert.match(page.text(), line, lang);
   }
@@ -1362,8 +1370,8 @@ test('the usage totals say how much was saved against official prices, and how m
   const usage = USAGE('7d', { official });
   const [was, now] = [usage.vsOfficial.official, usage.vsOfficial.cost].map((n) => `\\$${n.toFixed(4)}`);
   for (const [lang, line] of [
-    ['zh', new RegExp(`比官方价省 \\$0\\.0220 同样的用量按官方价是 ${was}，ModelGo 是 ${now} 按 2 次可对照的调用计；2 次暂无可用对照，未计入`)],
-    ['en', new RegExp(`Saved vs\\. official \\$0\\.0220 The same usage at official prices: ${was}; on ModelGo: ${now} Over 2 comparable calls; 2 with no usable comparison not counted`)],
+    ['zh', new RegExp(`比官方价省 \\$0\\.0220 同样的用量按官方价是 ${was}，ModelGo 是 ${now} 按 2 次可对照的调用计；2 次暂无可用对照，未计入（对照从升级到本版之后的调用开始）`)],
+    ['en', new RegExp(`Saved vs\\. official \\$0\\.0220 The same usage at official prices: ${was}; on ModelGo: ${now} Over 2 comparable calls; 2 with no usable comparison not counted \\(comparisons start with calls made after updating to this version\\)`)],
   ]) {
     const { page } = await openUsage({ lang, answer: usageHost({ usage }) });
     assert.match(page.text(), line, lang);
@@ -1379,7 +1387,7 @@ test('the usage totals say how much was saved against official prices, and how m
   for (const lang of ['zh', 'en']) {
     const { page } = await openUsage({ lang, answer: usageHost({ usage: { ...usage, vsOfficial: { calls: 0, uncounted: 4, official: 0, cost: 0, saved: 0 } } }) });
     const first = page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''))[0].children.filter(Boolean)[0];
-    assert.match(textOf(first), lang === 'zh' ? /比官方价省 — 暂无对照：这些调用暂无可用对照/ : /Saved vs\. official — Nothing to compare: these calls have no usable comparison/, lang);
+    assert.match(textOf(first), lang === 'zh' ? /比官方价省 — 暂无对照：对照在调用当时记下/ : /Saved vs\. official — Nothing to compare: a comparison is recorded with each call/, lang);
     assert.doesNotMatch(textOf(first), /\$0|同样的用量|same usage/, lang);
   }
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage: { ...USAGE('7d'), vsOfficial: undefined } }) });
@@ -2142,8 +2150,9 @@ const saveRows = [
 // gpt-5 has a checked official price (two and a half times ModelGo's here); odd-one has none.
 const saveOfficial = (row) => (row.m === 'gpt-5' ? row.c * 2.5 : undefined);
 const saveAnswer = (rows = saveRows, official = saveOfficial) => {
-  const s = summarize(rows, { now: NOW, range: 'all', official });
-  return { enabled: true, currency: 'USD', sessionId: 'sess-v', total: s.total, byModel: s.byModel, shareBy: s.shareBy, vsOfficial: s.vsOfficial, timing: s.timing, recent: s.recent, since: s.since, calls: rows.map((row) => callOf(row, undefined, row.c === undefined ? undefined : official(row))), catalog: 'ok' };
+  const kept = recorded(rows, official);
+  const s = summarize(kept, { now: NOW, range: 'all', currency: 'USD' });
+  return { enabled: true, currency: 'USD', sessionId: 'sess-v', total: s.total, byModel: s.byModel, shareBy: s.shareBy, vsOfficial: s.vsOfficial, timing: s.timing, recent: s.recent, since: s.since, calls: kept.map((row) => callOf(row, undefined, 'USD')), catalog: 'ok' };
 };
 const saveEvents = () => {
   const start = (turn) => ({ type: 'turn/start', time: SAVE_TIME, data: { turn } });
@@ -2160,8 +2169,8 @@ test('session tab: the saving against official prices leads, worked out on the H
   const saved = answer.vsOfficial.saved;
   assert.ok(Math.abs(saved - 0.033) < 1e-12);
   for (const [lang, lead, turn1, turn3, none] of [
-    ['zh', /^比官方价省 \$0\.0330 同样的用量按官方价是 \$0\.0550，ModelGo 是 \$0\.0220 按 2 次可对照的调用计；1 次暂无可用对照，未计入/, /第 1 轮 gpt-5 · 比官方价省 \$0\.0150/, /第 3 轮 gpt-5 · 比官方价省 \$0\.0180/, /第 2 轮 odd-one · .*暂无对照/],
-    ['en', /^Saved vs\. official \$0\.0330 The same usage at official prices: \$0\.0550; on ModelGo: \$0\.0220 Over 2 comparable calls; 1 with no usable comparison not counted/, /Turn 1 gpt-5 · Saved \$0\.0150 vs\. official/, /Turn 3 gpt-5 · Saved \$0\.0180 vs\. official/, /Turn 2 odd-one · .*No comparison yet/],
+    ['zh', /^比官方价省 \$0\.0330 同样的用量按官方价是 \$0\.0550，ModelGo 是 \$0\.0220 按 2 次可对照的调用计；1 次暂无可用对照，未计入（对照从升级到本版之后的调用开始）/, /第 1 轮 gpt-5 · 比官方价省 \$0\.0150/, /第 3 轮 gpt-5 · 比官方价省 \$0\.0180/, /第 2 轮 odd-one · .*暂无对照/],
+    ['en', /^Saved vs\. official \$0\.0330 The same usage at official prices: \$0\.0550; on ModelGo: \$0\.0220 Over 2 comparable calls; 1 with no usable comparison not counted \(comparisons start with calls made after updating to this version\)/, /Turn 1 gpt-5 · Saved \$0\.0150 vs\. official/, /Turn 3 gpt-5 · Saved \$0\.0180 vs\. official/, /Turn 2 odd-one · .*No comparison yet/],
   ]) {
     const client = loadClient({ lang, events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: answer }) });
     await ticks();
@@ -2200,7 +2209,7 @@ test('session tab: nothing to compare is said so ("no comparison yet"), never $0
 });
 
 test('the usage page\'s session list gives the same saving as that session\'s tab', async () => {
-  const usage = { enabled: true, currency: 'USD', file: '/x', ...summarize(saveRows, { now: NOW, range: 'all', official: saveOfficial }) };
+  const usage = { enabled: true, currency: 'USD', file: '/x', ...summarize(recorded(saveRows, saveOfficial), { now: NOW, range: 'all', currency: 'USD' }) };
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage }) });
   assert.match(boxText(page, 'sessions'), /比官方价省 \$0\.0330/);
   const client = loadClient({ lang: 'zh', events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: saveAnswer() }) });
@@ -2260,7 +2269,7 @@ test('a negative difference is never "saved": all four places say it cost more, 
     assert.match(boxText(view, 'turns'), more, lang);
     assert.match(boxText(view, 'turns'), saved, lang);
   }
-  const usage = { enabled: true, currency: 'USD', file: '/x', ...summarize(saveRows, { now: NOW, range: 'all', official }) };
+  const usage = { enabled: true, currency: 'USD', file: '/x', ...summarize(recorded(saveRows, official), { now: NOW, range: 'all', currency: 'USD' }) };
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage }) });
   const first = page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''))[0].children.filter(Boolean)[0];
   assert.match(textIn(first), /^比官方价多花 \$0\.0010 /);
@@ -2306,7 +2315,7 @@ test('the offers turn by themselves only while the page is in view, nobody point
 
 test('each place says which records its saving covers: the usage page\'s session rows the chosen period, the session tab every kept record', async () => {
   for (const [lang, period, kept] of [['zh', /按所选时段/, /按本会话全部留存记录/], ['en', /for the chosen period/i, /all of this session's kept records/i]]) {
-    const usage = { enabled: true, currency: 'USD', file: '/x', ...summarize(saveRows, { now: NOW, range: '7d', official: saveOfficial }) };
+    const usage = { enabled: true, currency: 'USD', file: '/x', ...summarize(recorded(saveRows, saveOfficial), { now: NOW, range: '7d', currency: 'USD' }) };
     const { page } = await openUsage({ lang, answer: usageHost({ usage }) });
     assert.match(boxText(page, 'sessions'), period, lang);
     const client = loadClient({ lang, events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: saveAnswer() }) });

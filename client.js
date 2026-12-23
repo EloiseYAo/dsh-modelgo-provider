@@ -377,7 +377,7 @@ window.__ModuleLoader__.load({
       usageCleared: '记录已清空。',
       usageClearFailed: (code) => `没能清空记录（${code}），稍后再试。`,
       usageUnwritten: (n) => `有 ${n} 次调用还没写入用量文件（磁盘或权限问题）：这里显示了，换个窗口或重启后就看不到；能写入后会补上。`,
-      usageKept: (n, days) => `本机保留最近 ${days} 天、最多 5 万条记录，现有 ${n.toLocaleString()} 条。只记时间、会话 ID、模型、token 数、估算费用、耗时和是否出错（只记类别），不记对话内容和密钥。`,
+      usageKept: (n, days) => `本机保留最近 ${days} 天、最多 5 万条记录，现有 ${n.toLocaleString()} 条。只记时间、会话 ID、模型、token 数、估算费用及其币种、按官方价的金额（可以对照时）、耗时和是否出错（只记类别），不记对话内容和密钥。`,
       usageFile: '保存在',
       costIntro: 'ModelGo 回答的每一轮下方会显示本轮和会话累计的估算费用，点“明细”能看到每次调用的用量和费用。DSH 自带的用量统计只显示 token 数，不显示金额。',
       costHow: '算法：接口返回的用量 × ModelGo 官网价格（每百万 token），输入、缓存读、缓存写、输出分别计价。按上下文长度分档的模型，整次调用按提示词长度所在的档计价；有高峰时段的模型，按调用开始时刻所在时段计价，高峰价按目录的倍率乘基础价（缓存读、缓存写也一样）；目录没写星期的高峰时段只在周一到周五生效，法定节假日不单独处理。',
@@ -754,7 +754,7 @@ window.__ModuleLoader__.load({
       usageCleared: 'Records cleared.',
       usageClearFailed: (code) => `The records could not be cleared (${code}). Try again later.`,
       usageUnwritten: (n) => `${n} ${n === 1 ? 'call is' : 'calls are'} not in the usage file yet (a disk or permission problem): shown here, but not in another window or after a restart; written once that works again.`,
-      usageKept: (n, days) => `This computer keeps the last ${days} days, up to 50,000 calls; ${n.toLocaleString()} now. Only the time, session ID, model, token counts, estimate, timing and whether it failed (the kind only) are kept, never the conversation or your key.`,
+      usageKept: (n, days) => `This computer keeps the last ${days} days, up to 50,000 calls; ${n.toLocaleString()} now. Only the time, session ID, model, token counts, estimate and its currency, the cost at the official price (when comparable), timing and whether it failed (the kind only) are kept, never the conversation or your key.`,
       usageFile: 'Kept in',
       costIntro: 'Under each turn answered by ModelGo you see what that turn and the conversation so far cost, estimated. “Details” lists the usage and cost of each call. The usage DSH shows by itself counts tokens only, with no amount.',
       costHow: 'How: the usage the API returns × ModelGo\'s published price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt falls in; a model with peak hours bills at the window the call started in, at the base prices × the catalog’s multiplier (cache reads and writes too). Peak hours the catalog gives no weekdays for apply Monday to Friday; public holidays are not treated apart.',
@@ -863,11 +863,11 @@ window.__ModuleLoader__.load({
       discText: (d) => `${d.tenths} 折`,
       discSub: (d) => `省 ${d.off}%`,
       discLabel: (d) => `${d.tenths} 折，比${d.official ? '官方价' : '标价'}省 ${d.off}%`,
-      priceListNote: '每百万 token 的输入 / 输出价格。划线的是对照价，分两种：“官方价”是和厂商公开价核对过的价格；“标价”是 ModelGo 价格目录里的折前价，没有和厂商公开价核对。鼠标停在划线价上会写明是哪一种。折扣 = ModelGo 实际价 ÷ 对照价，按输入和输出里省得少的一边算，按平时价算。有高峰时段的模型另外写明高峰时段和倍率，正在高峰时写出此刻的价格。没有对照价、不比对照价便宜、或折前价经核对高于厂商官方价的模型不显示折扣。GLM、Kimi、MiniMax、阶跃星辰、通义千问的模型对照的是厂商中国区官方价。用量页的“比官方价省”只算可以对照的调用（有官方价、按基础价计费、用到的各项价格都核对过）。',
-      priceListUpdated: (day) => `官方价更新于 ${day}`,
+      priceListNote: '每百万 token 的输入 / 输出价格。划线的是对照价，分两种：“官方价”是和厂商公开价核对过的价格；“标价”是 ModelGo 价格目录里的折前价，没有和厂商公开价核对。鼠标停在划线价上会写明是哪一种。折扣 = ModelGo 实际价 ÷ 对照价，按输入和输出里省得少的一边算，按平时价算。有高峰时段的模型另外写明高峰时段和倍率，正在高峰时写出此刻的价格。没有对照价、不比对照价便宜、或折前价经核对高于厂商官方价的模型不显示折扣。GLM、Kimi、MiniMax、阶跃星辰、通义千问的模型对照的是厂商中国区官方价。官方价显示的是核对时厂商的价格（目录的折前价只用来判断它是否还是那个价），折扣和“比官方价省”也按这组数算。用量页的“比官方价省”在每次调用当时判定并记下，只算可以对照的调用（有官方价、按基础价计费、用到的各项价格都核对过），之后目录怎么变都不改已记下的调用。',
+      priceListUpdated: (day) => `官方价核对于 ${day}`,
       priceOfficial: (i, o) => `官方 ${i} / ${o}`,
       priceFromList: (o) => [`${o.vendor ?? ''} ${o.vendorModel ?? ''}`.trim(), '官方价', o.source ? `来源：${o.source}` : ''].filter(Boolean).join(' · '),
-      priceFromCatalog: (o) => (o.official ? '官方价：ModelGo 价格目录里的折前价，已和厂商公开价核对' : '标价：ModelGo 价格目录里的折前价'),
+      priceFromCatalog: (o) => (o.official ? `官方价：厂商公开价，${o.checkedOn ? `核对于 ${o.checkedOn}，` : ''}ModelGo 价格目录的折前价与它一致` : '标价：ModelGo 价格目录里的折前价'),
       pricePeakNow: '高峰价',
       priceInPeak: (cell) => `现在是高峰时段：${cell}`,
       pricePeakRule: (days, ranges, how, zone) => `${days} ${ranges} 高峰 ${how}（${zone}）`,
@@ -880,17 +880,17 @@ window.__ModuleLoader__.load({
       usageVsOfficial: '比官方价省',
       usageVsOfficialMore: '比官方价多花',
       // A call is left out for want of a checked price, but also for a higher band, an unchecked cache price or no saved estimate: said as such.
-      usageVsOfficialSub: (calls, left) => (!calls && left ? '暂无对照：这些调用暂无可用对照' : (calls ? `按 ${calls} 次可对照的调用计` : '还没有可对比的调用') + (left ? `；${left} 次暂无可用对照，未计入` : '')),
+      usageVsOfficialSub: (calls, left) => (!calls && left ? '暂无对照：对照在调用当时记下，从升级到本版之后的调用开始；之前的调用和当时无法对照的调用不计入' : (calls ? `按 ${calls} 次可对照的调用计` : '还没有可对比的调用') + (left ? `；${left} 次暂无可用对照，未计入（对照从升级到本版之后的调用开始）` : '')),
     });
     Object.assign(EN, {
       discText: (d) => `${d.off}% off`,
       discSub: () => '',
       discLabel: (d) => `${d.off}% below the ${d.official ? 'official' : 'list'} price`,
-      priceListNote: 'Input / output prices per million tokens. Struck out is the price compared against, of two kinds: the "official price" has been checked against the vendor\'s published price; the "list price" is the pre-promotion price in the ModelGo catalog, not checked against the vendor\'s. Hover the struck-out price to see which. The discount is ModelGo\'s actual price ÷ that price, on whichever of input and output saves less, at the usual price. A model with peak hours has them written under it, with the price it costs right now during them. Models with nothing to compare against, not cheaper, or whose pre-promotion price was checked to be above the vendor\'s official price show no discount. GLM, Kimi, MiniMax, StepFun and Qwen models are compared with the vendor\'s mainland-China official price. "Saved vs. official" on the Usage tab counts comparable calls only (an official price, billed at the base price, every price used checked).',
-      priceListUpdated: (day) => `Official prices as of ${day}`,
+      priceListNote: 'Input / output prices per million tokens. Struck out is the price compared against, of two kinds: the "official price" has been checked against the vendor\'s published price; the "list price" is the pre-promotion price in the ModelGo catalog, not checked against the vendor\'s. Hover the struck-out price to see which. The discount is ModelGo\'s actual price ÷ that price, on whichever of input and output saves less, at the usual price. A model with peak hours has them written under it, with the price it costs right now during them. Models with nothing to compare against, not cheaper, or whose pre-promotion price was checked to be above the vendor\'s official price show no discount. GLM, Kimi, MiniMax, StepFun and Qwen models are compared with the vendor\'s mainland-China official price. An official price is shown as the vendor\'s price when it was checked (the catalog\'s pre-promotion price only tells whether it still is that price); the discount and "Saved vs. official" use the same figures. "Saved vs. official" on the Usage tab is decided and recorded at each call, and counts comparable calls only (an official price, billed at the base price, every price used checked); later catalog changes do not change calls already recorded.',
+      priceListUpdated: (day) => `Official prices checked on ${day}`,
       priceOfficial: (i, o) => `Official ${i} / ${o}`,
       priceFromList: (o) => [`${o.vendor ?? ''} ${o.vendorModel ?? ''}`.trim(), 'official price', o.source ? `source: ${o.source}` : ''].filter(Boolean).join(' · '),
-      priceFromCatalog: (o) => (o.official ? 'Official price: the pre-promotion price in the ModelGo price catalog, checked against the vendor\'s published price' : 'List price: the pre-promotion price in the ModelGo price catalog'),
+      priceFromCatalog: (o) => (o.official ? `Official price: the vendor's published price${o.checkedOn ? `, checked on ${o.checkedOn}` : ''}; the pre-promotion price in the ModelGo price catalog agrees with it` : 'List price: the pre-promotion price in the ModelGo price catalog'),
       pricePeakNow: 'peak',
       priceInPeak: (cell) => `Peak hours now: ${cell}`,
       pricePeakRule: (days, ranges, how, zone) => `Peak hours ${days} ${ranges}: ${how} (${zone})`,
@@ -902,7 +902,7 @@ window.__ModuleLoader__.load({
       startDone: (id) => `This conversation now uses ${id}. New sessions will use this model too; you can switch back in the model picker.`,
       usageVsOfficial: 'Saved vs. official',
       usageVsOfficialMore: 'More than official',
-      usageVsOfficialSub: (calls, left) => (!calls && left ? 'Nothing to compare: these calls have no usable comparison' : (calls ? `Over ${calls} comparable calls` : 'No calls to compare yet') + (left ? `; ${left} with no usable comparison not counted` : '')),
+      usageVsOfficialSub: (calls, left) => (!calls && left ? 'Nothing to compare: a comparison is recorded with each call, from calls made after updating to this version; earlier calls, and calls that could not be compared then, are not counted' : (calls ? `Over ${calls} comparable calls` : 'No calls to compare yet') + (left ? `; ${left} with no usable comparison not counted (comparisons start with calls made after updating to this version)` : '')),
     });
 
     // Strings for the website's offers in the banner, the saving in usage, and a price that may be low.
@@ -3351,7 +3351,8 @@ window.__ModuleLoader__.load({
           inexact: priced.some((one) => one && !one.exact),
           // Against checked official prices, from the Host's figures for each call (none: not compared).
           compared: priced.filter((one) => one?.official !== undefined).length,
-          saved: priced.reduce((total, one) => total + (one?.official !== undefined ? one.official - one.cost : 0), 0),
+          // In the Host's fixed-point units (lib/usage.js compareUnits), so a turn adds up as the totals do: a net zero is zero.
+          saved: priced.reduce((units, one) => units + (one?.official !== undefined ? Math.round(one.official * 1e8) - Math.round(one.cost * 1e8) : 0), 0) / 1e8,
         };
       });
       return { rows, whole };

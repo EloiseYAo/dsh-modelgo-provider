@@ -146,8 +146,8 @@ test('read on the Host, kept on disk, asked again after 10–15 minutes, never w
     await a.settled();
     assert.equal(seen.length, 2);
     assert.deepEqual(a.peek('modelgo', URL_).items.map((i) => i.id), ['fresh']);
-    // A restart reads the disk copy first.
-    const again = reader(dir, []);
+    // A restart (its clock where this one is) reads the disk copy first.
+    const again = reader(dir, [], { t: now.t });
     assert.deepEqual(again.a.peek('modelgo', URL_).items.map((i) => i.id), ['fresh']);
     const file = fs.readdirSync(dir).find((f) => f.startsWith('announcements-'));
     assert.ok(file);

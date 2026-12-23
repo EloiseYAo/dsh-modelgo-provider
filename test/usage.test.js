@@ -18,7 +18,7 @@ const onDisk = (file) => filesOf(file).flatMap((f) => fs.readFileSync(f, 'utf8')
 
 test('a stored row holds counts and the estimate only', () => {
   const r = usageRow({ time: 1000.4, sessionId: 's', model: 'm', purpose: 'title', usage: { inputTokens: 5, outputTokens: 2.6, cacheReadTokens: -1, totalTokens: 9 }, estimate: { cost: 0.5, tier: { label: '128K+' }, peak: { label: '09:00–12:00' } } });
-  assert.deepEqual(r, { t: 1000, m: 'm', i: 5, o: 3, cr: 0, cw: 0, s: 's', p: 'title', c: 0.5, tier: '128K+', peak: '09:00–12:00', pv: 2 });
+  assert.deepEqual(r, { t: 1000, m: 'm', i: 5, o: 3, cr: 0, cw: 0, s: 's', p: 'title', c: 0.5, cur: 'USD', tier: '128K+', peak: '09:00–12:00', pv: 2 });
   const en = usageRow({ time: 1, model: 'm', usage: {}, estimate: { cost: 1, tier: { label: '12.8 万以上', labelEn: 'over 128K' }, peak: { label: '09:00–12:00', labelEn: '09:00–12:00' } } });
   assert.deepEqual([en.tier, en.tierEn, en.peak, en.peakEn], ['12.8 万以上', 'over 128K', '09:00–12:00', undefined], 'the English name is kept only when it differs');
   assert.deepEqual(usageRow({ time: 1, model: 'm', usage: {} }), { t: 1, m: 'm', i: 0, o: 0, cr: 0, cw: 0 });
@@ -522,43 +522,42 @@ test('each session carries its own saving against official prices, the same figu
     row(now - 2000, 'gpt-5', { s: 'b', c: 0.003 }),
     row(now - 1000, 'other', { s: 'b', c: undefined }),
   ];
-  // gpt-5 has a checked official price at twice ModelGo's; `other` has none.
-  const official = (r) => (r.m === 'gpt-5' ? r.c * 2 : undefined);
-  const all = summarize(rows, { now, range: 'all', official });
+  // gpt-5 calls were compared when made, at twice ModelGo's; `other` has no official price.
+  for (const r of rows) if (r.m === 'gpt-5') Object.assign(r, { cur: 'USD', oc: r.c * 2 });
+  const all = summarize(rows, { now, range: 'all', currency: 'USD' });
   const a = all.bySession.find((s) => s.sessionId === 'a');
   assert.deepEqual(a.vsOfficial, { calls: 2, uncounted: 1, official: 0.006, cost: 0.003, saved: 0.003 });
   assert.deepEqual(all.bySession.find((s) => s.sessionId === 'b').vsOfficial, { calls: 1, uncounted: 1, official: 0.006, cost: 0.003, saved: 0.003 });
   // The session tab asks for one session's rows: the very same numbers.
-  const alone = summarize(rows.filter((r) => r.s === 'a'), { now, range: 'all', official });
+  const alone = summarize(rows.filter((r) => r.s === 'a'), { now, range: 'all', currency: 'USD' });
   assert.deepEqual(alone.vsOfficial, a.vsOfficial);
 });
 
 test('one call as the session tab reads it carries its official cost only when it has one and an estimate', () => {
-  const r = row(1000, 'gpt-5', { c: 0.002 });
-  assert.equal(callOf(r, undefined, 0.005).official, 0.005);
-  assert.equal('official' in callOf(r, undefined, undefined), false);
-  assert.equal('official' in callOf({ ...r, c: undefined }, undefined, 0.005), false, 'no estimate: nothing to compare');
+  const r = row(1000, 'gpt-5', { c: 0.002, cur: 'USD', oc: 0.005 });
+  assert.equal(callOf(r, undefined, 'USD').official, 0.005);
+  assert.equal('official' in callOf({ ...r, oc: undefined }, undefined, 'USD'), false);
+  assert.equal('official' in callOf({ ...r, c: undefined }, undefined, 'USD'), false, 'no estimate: nothing to compare');
 });
 
 test('only a call with a valid saved estimate is compared with official prices: priced now, it still counts in the cost, not in the saving', () => {
   const now = Date.now();
   const rows = [
-    row(now - 3000, 'gpt-5', { s: 'a', c: 0.002 }),
+    row(now - 3000, 'gpt-5', { s: 'a', c: 0.002, cur: 'USD', oc: 0.01 }),
     // Ended before the first price read: no saved estimate, priced now.
-    row(now - 2000, 'gpt-5', { s: 'a', c: undefined }),
+    row(now - 2000, 'gpt-5', { s: 'a', c: undefined, oc: 0.01 }),
     // A peak estimate made the 0.6.0 way: not a valid saved one either.
-    row(now - 1000, 'gpt-5', { s: 'a', c: 0.004, peak: '09:00–12:00' }),
+    row(now - 1000, 'gpt-5', { s: 'a', c: 0.004, peak: '09:00–12:00', oc: 0.01 }),
   ];
   const price = () => ({ cost: 0.003, base: 0.003, saved: 0 });
-  const official = () => 0.01;
-  const s = summarize(rows, { now, range: 'all', price, official });
+  const s = summarize(rows, { now, range: 'all', price, currency: 'USD' });
   assert.ok(Math.abs(s.total.cost - 0.008) < 1e-12, 'the cost still has every call');
   assert.deepEqual([s.vsOfficial.calls, s.vsOfficial.uncounted], [1, 2]);
   assert.ok(Math.abs(s.vsOfficial.saved - 0.008) < 1e-12);
   assert.deepEqual(s.bySession[0].vsOfficial, s.vsOfficial, 'the session the same');
   // One by one, the same rule.
-  assert.equal(callOf(rows[0], price(rows[0]), 0.01).official, 0.01);
-  assert.equal('official' in callOf(rows[1], price(rows[1]), 0.01), false);
-  assert.equal('official' in callOf(rows[2], price(rows[2]), 0.01), false);
-  assert.equal(callOf(rows[1], price(rows[1]), 0.01).cost, 0.003, 'priced now for the cost');
+  assert.equal(callOf(rows[0], price(rows[0]), 'USD').official, 0.01);
+  assert.equal('official' in callOf(rows[1], price(rows[1]), 'USD'), false);
+  assert.equal('official' in callOf(rows[2], price(rows[2]), 'USD'), false);
+  assert.equal(callOf(rows[1], price(rows[1]), 'USD').cost, 0.003, 'priced now for the cost');
 });
