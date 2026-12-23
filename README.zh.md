@@ -12,7 +12,7 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-当前版本 **0.10.1** · 适配 **DSH 0.2.1 – 0.4.x** · 本版：**模型**页签新增**按场景选**，给写代码、日常问答、长文档、低成本跑量、看图 / 拍照各推荐最多三个模型，写明理由和价格，可以直接**用它开会话**（DSH 支持时），你的密钥用不了或没读到价格的不显示；“推荐”标记、“推荐”筛选和**只留推荐**改用这份名单；没在 ModelGo 模型广场展示的模型（目前是 deepseek-v4.1-flash、deepseek-v4-flash、gemini-helium）默认不再列出，其中本机最近 30 天用过的、你自己打开过的、写在配置文件里的、是默认模型或打开着的对话在用的照常保留，自己关掉的仍然关着；升级时还存着的模型选择保持原样；**模型**页签新增**未在广场展示**筛选，可以找到并打开这些模型
+当前版本 **0.11.0** · 适配 **DSH 0.2.1 – 0.4.x** · 本版：**模型**页签的**按场景选**改成按定位推荐，每个场景最多三张卡，标着**效果最好**、**均衡**或**省钱**，写明官网排行的得分和花费，以及比最高分那款低多少；写代码里“效果最好”的是 claude-fable-5.2，日常问答把“均衡”放在最前；“推荐”标记、“推荐”筛选和**只留推荐**跟着换成新名单；GLM 模型换成 Z.ai 的标志，`jev-*` 模型（你的列表里有时）单独归到 TypeSafe 一组；点**更新**并确认后，页面右下角有浮层，写着进行到哪一步、已用多久，结束时写明结果（从 0.11.0 往后更新时才有，更新到 0.11.0 的这一次还没有）；发布不满一小时的新版本先不提示；自动更新（默认关闭）只装发布满 24 小时的版本，同一版本反复装不上时，重试前的等待从 24 小时起逐次加倍，最长 8 天；可以装在 DSH 0.4.x 上，包括它的预发布版（在 0.4.0-alpha.1 上验证过）
 
 **中文** | [English](README.md)
 
@@ -34,7 +34,7 @@
 命令行：
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.10.1
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.11.0
 ```
 
 其他 profile 把 `web` 换成 `tui` 或 `headless`。
@@ -317,7 +317,7 @@ ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 
   一键自检只用前两个。
 - **会打开哪些链接。** 插件页上的**控制台**打开 ModelGo 控制台的总览页 `https://console.modelgo.ai/dashboard`；还没有密钥时的**获取密钥**（插件页顶部、开始使用页签、设置 → 模型里的密钥输入框旁）打开 API 密钥页 `https://console.modelgo.ai/api-keys`；“未定价”旁的**查看账单**打开账单页 `https://console.modelgo.ai/billing`。都在浏览器里打开，带界面语言（`lang=zh` 或 `lang=en`）和推广参数（`utm_source=dsh-market`、`utm_medium=sponsorship`，`utm_content` 标明是哪个位置的链接，如 `plugin_console`、`plugin_get_key`），不带 Key 和任何个人信息。页面一时问不到插件（例如设置页取不到站点信息）时，链接直接指向这几个页面，只带界面语言、不带推广参数。没有登录时，控制台会先让你登录，再回到这一页。
 - **请求里带什么。** Key（作为鉴权头）、DSH 自带的 `User-Agent`、标明本插件的 `X-ModelGo-Client` 头，以及你在 `sites.modelgo.headers` 里加的头。对话内容会发给 ModelGo，再由 ModelGo 转给上游模型服务。生图请求只带模型写的图片描述和尺寸等参数，不带对话内容。读公开价格目录和活动列表时不带 Key，`User-Agent` 末尾 DSH 附加的 profile 名称（`dsh-profile/…`）会去掉，你自己起的 profile 名不会随这两类请求发出。
-- **`X-ModelGo-Client` 头。** 用来让 ModelGo 认出这次调用来自本插件。内容是插件版本、DSH 版本，以及是哪个 DSH 应用发出的（`desktop`、`web`、`headless` 等），例如 `dsh-modelgo-provider/0.10.1 (dsh/0.3.0-rc.4; desktop)`。读不到的部分直接省略；你自己起名的 profile 不会发出去。里面没有任何个人信息：不含 Key、账户、对话、文件路径或设备信息。只在发往 ModelGo 地址（`*.modelgo.ai`）的上述网关请求里带；价格目录、生图结果的下载链接，以及 `baseURL` 改到别处时都不带。
+- **`X-ModelGo-Client` 头。** 用来让 ModelGo 认出这次调用来自本插件。内容是插件版本、DSH 版本，以及是哪个 DSH 应用发出的（`desktop`、`web`、`headless` 等），例如 `dsh-modelgo-provider/0.11.0 (dsh/0.3.0-rc.4; desktop)`。读不到的部分直接省略；你自己起名的 profile 不会发出去。里面没有任何个人信息：不含 Key、账户、对话、文件路径或设备信息。只在发往 ModelGo 地址（`*.modelgo.ai`）的上述网关请求里带；价格目录、生图结果的下载链接，以及 `baseURL` 改到别处时都不带。
 - **本机存了什么。** 都在 `~/.dsh` 下（设置了 `DSH_HOME` 时在它下面）：
   - `plugin-data/dsh-modelgo-provider/models-modelgo.json`，文件权限 `600`：模型列表和 Key 的单向摘要（用来判断缓存是否属于当前 Key），没有 Key 本身；
   - `plugin-data/dsh-modelgo-provider/prices-modelgo.json`，文件权限 `600`：官网价格目录的副本；
