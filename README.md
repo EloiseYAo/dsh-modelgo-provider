@@ -12,7 +12,7 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-Current version **0.9.0** · Works with **DSH 0.2.1 – 0.3.x** · In this release: the plugin page says when a new version is out, and **Update** then **Update now** has DSH's plugin manager install it; an optional **Update automatically** switch on the Self-check tab, off by default, which once on installs only while idle (no session running and no ModelGo request for 10 minutes)
+Current version **0.10.0** · Works with **DSH 0.2.1 – 0.3.x** · In this release: **Saved vs. official** comes first on the Usage tab, with two new cards, **Where your input goes** and **Where response time goes**; an **Offers & new** line above the plugin page's banner; from DSH 0.2.2 the model picker shows **New** and the discount; only models checked against the vendor's official price say **Official price**, the rest say **List price**, and a model whose catalog list price is above the official price shows no discount; the session tab counts the calls the conversation itself records and shows what each turn saved against official prices; a model the price catalog does not list shows **Not priced**, counted in tokens only; calls another DSH process adds show up on the usage page at the next refresh; **Console** and **Get a key** open the ModelGo console's overview and API keys pages
 
 [中文](README.zh.md) | **English**
 
@@ -34,7 +34,7 @@ Desktop app: **Plugins → Add plugin**, enter `@model-go/dsh-modelgo-provider`.
 Command line:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.9.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.10.0
 ```
 
 Use `--profile tui` or `--profile headless` for those profiles.
@@ -310,7 +310,7 @@ In DSH conversations the plugin uses the first three chat protocols, and the ima
   The self-check uses the first two only.
 - **Which links it opens.** **Console** on the plugin page opens the ModelGo console's overview, `https://console.modelgo.ai/dashboard`; **Get a key** while no key is set (at the top of the plugin page, on the Get started tab, and beside the key field in Settings → Models) opens the API keys page, `https://console.modelgo.ai/api-keys`; **View bill** beside "Not priced" opens the billing page, `https://console.modelgo.ai/billing`. They open in your browser with the page language (`lang=zh` or `lang=en`) and campaign tags (`utm_source=dsh-market`, `utm_medium=sponsorship`, and a `utm_content` naming where the link was, such as `plugin_console` or `plugin_get_key`), and nothing about you and no key. When the page cannot ask the plugin (Settings without the site's details, say), the links go straight to those pages with the language only, no campaign tags. When you are not signed in, the console asks you to sign in first and then returns to that page.
 - **What a request carries.** Your key (as the auth header), DSH's own `User-Agent`, an `X-ModelGo-Client` header naming this plugin, and any headers you add in `sites.modelgo.headers`. Conversation content goes to ModelGo, which forwards it to an upstream model service. An image request carries the image description the model wrote and settings such as size, not the conversation. Reading the public price catalog and the offers list sends no key, and drops the profile name DSH appends to the `User-Agent` (`dsh-profile/…`), so a profile you named is not sent with either.
-- **The `X-ModelGo-Client` header.** It lets ModelGo tell that a call came from this plugin. It holds the plugin version, the DSH version, and which DSH app sent it (`desktop`, `web`, `headless` and the like), for example `dsh-modelgo-provider/0.9.0 (dsh/0.3.0-rc.4; desktop)`. A part the plugin cannot read is left out, and a profile you named yourself is never sent. It holds nothing about you: no key, account, conversation, file path or device detail. It goes only to a ModelGo address (`*.modelgo.ai`) on the gateway calls listed above. The price catalog, image download links and a `baseURL` pointed elsewhere do not get it.
+- **The `X-ModelGo-Client` header.** It lets ModelGo tell that a call came from this plugin. It holds the plugin version, the DSH version, and which DSH app sent it (`desktop`, `web`, `headless` and the like), for example `dsh-modelgo-provider/0.10.0 (dsh/0.3.0-rc.4; desktop)`. A part the plugin cannot read is left out, and a profile you named yourself is never sent. It holds nothing about you: no key, account, conversation, file path or device detail. It goes only to a ModelGo address (`*.modelgo.ai`) on the gateway calls listed above. The price catalog, image download links and a `baseURL` pointed elsewhere do not get it.
 - **What is kept on disk.** Under `~/.dsh` (or `DSH_HOME` when it is set):
   - `plugin-data/dsh-modelgo-provider/models-modelgo.json`, mode `600`: the model list and a one-way digest of the key, used to tell whether the cache belongs to the current key. It never holds the key itself;
   - `plugin-data/dsh-modelgo-provider/prices-modelgo.json`, mode `600`: a copy of the website's price catalog;
