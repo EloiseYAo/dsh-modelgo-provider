@@ -14,15 +14,17 @@
  * test/fixtures/recommend-snapshot.json (renew it with every change of the list);
  * --top <n> prints more of each ranking (5).
  *
- * It never writes the list: a person takes over the picks, writes the reasons
- * (what the rule says, or the catalog's descriptions), and sets `checked` and `prices`. Scores come from
- * the rankings and are for picking only; they stay out of the list and the plugin.
+ * It never writes the list: a person takes over the picks and what each was
+ * compared by (`basis`: vendor, level, score, cost, and the time for Everyday
+ * questions), and sets `checked` and `prices`. Those figures are in the list and
+ * on the cards; the page words them (client.js), so no reason is written by hand.
+ * For images, read the description too: the rule only looks for certain words.
  *
  * Exit status: 0 nothing out of date; 1 something is; 2 a source could not be
  * read. No key is used and nothing is sent anywhere but GETs. Not in the package.
  */
 import fs from 'node:fs';
-import { candidates, staleness } from './recommend-models-lib.mjs';
+import { candidates, snapshotOf, staleness } from './recommend-models-lib.mjs';
 
 const API = 'https://modelgo-web-api.modelgo.ai/api/v1';
 const ranking = (type, metric) => `${API}/model-discovery/rankings?type=${type}&metric=${metric}&integrated=true`;
@@ -78,10 +80,8 @@ if (!opts.check) {
     for (const [i, m] of models.slice(0, Number(opts.top)).entries()) console.log(`    ${String(i + 1).padStart(2)}. ${line(m)}`);
   }
   if (opts.snapshot) {
-    const only = (item, keys) => Object.fromEntries(keys.filter((key) => item[key] !== undefined).map((key) => [key, item[key]]));
-    const rows = (list) => list.map((row) => only(row, ['modelgo_id', 'model_variant', 'primary_score', 'cost_value', 'end_to_end_latency_ms']));
-    const items = catalog.filter((item) => item.pricing?.mode === 'token').map((item) => only(item, ['model_id', 'vendor', 'input_modalities', 'output_modalities', 'protocols', 'context_length', 'coding_tools', 'input_price', 'output_price', 'pricing', 'pricing_rules', 'description', 'description_en']));
-    fs.writeFileSync(opts.snapshot, `{"taken":"${new Date().toISOString().slice(0, 10)}",\n${Object.entries({ catalog: items, code: rows(rankings.code), chat: rows(rankings.chat) }).map(([key, list]) => `"${key}":[\n${list.map((one) => JSON.stringify(one)).join(',\n')}\n]`).join(',\n')}}\n`);
+    const lines = Object.entries(snapshotOf(catalog, rankings)).map(([key, list]) => `"${key}":[\n${list.map((one) => JSON.stringify(one)).join(',\n')}\n]`);
+    fs.writeFileSync(opts.snapshot, `{"taken":"${new Date().toISOString().slice(0, 10)}",\n${lines.join(',\n')}}\n`);
   }
   if (opts.json) fs.writeFileSync(opts.json, `${JSON.stringify(found, null, 2)}\n`);
   console.log('');

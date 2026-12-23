@@ -4,7 +4,7 @@
  */
 import { isChatModel } from '../lib/catalog.js';
 import { parseCatalog, parsePrice } from '../lib/pricing.js';
-import { NEEDS, POSITIONS, REFRESH_DAYS, ageInDays, recommendationProblems, refusal } from '../lib/recommend.js';
+import { NEEDS, POSITIONS, PROMPT_MS, REFRESH_DAYS, ageInDays, recommendationProblems, refusal } from '../lib/recommend.js';
 
 /** Balanced: at least this share of the top score, for at most this share of the top model's cost. */
 export const NEAR_TOP = 0.8;
@@ -15,13 +15,12 @@ const atMost = (value, bound) => value <= bound * (1 + 1e-9);
 /** A cost that can be compared: a missing, zero or negative one cannot. */
 const costOf = (value) => (Number.isFinite(value) && value > 0 ? value : undefined);
 /** One vendor however it is written; a model without one is on its own. */
-const vendorOf = (m) => (typeof m.vendor === 'string' && m.vendor.trim() ? m.vendor.trim().toLowerCase() : Symbol(m.id));
+const vendorName = (vendor) => (typeof vendor === 'string' && vendor.trim() ? vendor.trim().toLowerCase() : undefined);
+const vendorOf = (m) => vendorName(m.vendor) ?? Symbol(m.id);
 /** On a budget: at least this share of the top score. */
 export const GOOD_ENOUGH = 0.7;
 /** Low cost: a blended price of at most this, in USD per million tokens. */
 export const LOW_PRICE = 0.5;
-/** Everyday questions: only answers finished within this, as the ranking timed them. */
-export const PROMPT_MS = 30_000;
 /** Never recommended, whatever a later catalog or ranking says of them. */
 export const NEVER = Object.freeze(['deepseek-v4.1-flash', 'deepseek-v4-flash', 'gemini-helium']);
 /** A description that speaks of what the model makes of a picture, not only that it takes one. */
@@ -83,7 +82,7 @@ export function scored(items, rows, { cost = 'task', rows: counts = () => true }
  *   balanced  of those at 80% of it or more, the top score, above the budget one's.
  * The last two cost at least a third less than the best, and no other model that
  * qualifies is as good for less or better for as much: so the budget one is never
- * the dearer. Each comes from a vendor not taken yet, unless no other qualifies.
+ * the dearer. Each comes from a vendor not taken yet, unless none of those is left.
  * A position nothing qualifies for stays empty; both do when the best has no cost
  * to compare with.
  */
@@ -96,14 +95,22 @@ export function pickPositions(models) {
   const worthy = qualified.filter((m) => !qualified.some((o) => beats(o, m)));
   const taken = new Set([vendorOf(best)]);
   const isFree = (m) => !taken.has(vendorOf(m));
-  const byValue = [...qualified].sort((a, b) => b.score / b.cost - a.score / a.cost);
-  // Another vendor's best value, or the best value of all when that one is beaten: never a poorer one further down.
-  const other = byValue.find(isFree);
-  const budget = worthy.includes(other) ? other : byValue[0];
+  // Beaten models are out before any is picked, so one that cannot win changes nothing.
+  const byValue = [...worthy].sort((a, b) => b.score / b.cost - a.score / a.cost);
+  const budget = byValue.find(isFree) ?? byValue[0];
   if (budget) taken.add(vendorOf(budget));
   const near = worthy.filter((m) => atLeast(m.score, best.score * NEAR_TOP) && m.score > budget.score);
   const balanced = near.find(isFree) ?? near[0];
   return { best, ...(balanced ? { balanced } : {}), ...(budget ? { budget } : {}) };
+}
+
+/** Catalog fields no rule and no price is read from; anything else is kept, a field added later too. */
+const NOT_READ = new Set(['id', 'name', 'display_name', 'provider', 'modalities', 'max_output_tokens', 'tags', 'providers_count', 'knowledge_cutoff', 'zero_data_retention', 'in_region_routing', 'logo_url', 'experience_disabled', 'supports_web_search', 'compare_enabled', 'slug', 'tagline', 'price_unit', 'price_unit_en']);
+const READ = ['modelgo_id', 'model_variant', 'primary_score', 'cost_value', 'end_to_end_latency_ms'];
+/** The catalog and the rankings cut down to what the rules read: every item and row, so played back they give the same picks and findings. */
+export function snapshotOf(items, { code, chat }) {
+  const rows = (list) => list.map((row) => Object.fromEntries(READ.filter((key) => row[key] !== undefined).map((key) => [key, row[key]])));
+  return { catalog: items.map((item) => Object.fromEntries(Object.entries(item).filter(([key]) => !NOT_READ.has(key)))), code: rows(code), chat: rows(chat) };
 }
 
 /** For each use, its models by score and the one for each position. `rankings`: the rows of `code` and `chat`. */
@@ -162,7 +169,7 @@ export function staleness(list, items, now, rankings) {
       if (row.source.quote && !byId.get(row.id).description?.includes(row.source.quote)) problems.push(`${at}: the description no longer says “${row.source.quote}”`);
     }
   }
-  // The reasons state these ranks and figures, which any other model, score, cost or time can change.
+  // The cards state these ranks and figures, which any other model, score, cost or time can change.
   if (rankings) {
     const found = candidates(items, rankings);
     for (const scene of list.scenes) {
@@ -175,16 +182,21 @@ export function staleness(list, items, now, rankings) {
         const at = `${scene.id}.${position}`;
         if (then?.id !== pick?.id) problems.push(`${at}: the rules now pick ${pick?.id ?? 'none'}, not ${then?.id ?? 'none'}`);
         if (!then) continue;
-        // Its own row first: what the reason says must hold of the very level it was compared at.
-        const { variant, score, cost } = then.basis;
+        const { variant, score, cost, latencyMs, vendor } = then.basis;
+        const name = (level) => level ?? 'no level';
+        // What became of the row the list was made from: it explains most of what follows.
         const rows = rankings[use.ranking].filter((row) => row?.modelgo_id === then.id && (row.model_variant || null) === variant);
-        const level = `${then.id} (${variant ?? 'no level'})`;
-        if (!rows.length) problems.push(`${at}: ${level} is no longer in the ranking`);
-        else if (use.rows && !rows.some(use.rows)) problems.push(`${at}: ${level} is now timed at ${rows[0].end_to_end_latency_ms} ms, over the ${PROMPT_MS} its reason rests on`);
-        else if (!rows.some((row) => row.primary_score === score)) problems.push(`${at}: ${level} now scores ${rows[0].primary_score}, was ${score}`);
+        const timed = rows[0]?.end_to_end_latency_ms;
+        if (!rows.length) problems.push(`${at}: ${then.id} (${name(variant)}) is no longer in the ranking`);
+        else if (use.rows && !rows.some(use.rows)) problems.push(`${at}: ${then.id} (${name(variant)}) ${timed > 0 ? `is now timed at ${timed} ms, over ${PROMPT_MS / 1000} seconds` : 'has no valid time now'}`);
+        if (byId.has(then.id) && vendorName(byId.get(then.id).vendor) !== vendorName(vendor)) notices.push(`${at}: the vendor of ${then.id} is now ${byId.get(then.id).vendor || 'not given'}, was ${vendor ?? 'not given'}`);
         if (then.id !== pick?.id) continue;
-        if (pick.variant !== variant) problems.push(`${at}: ${then.id} is now compared at ${pick.variant ?? 'no level'} (${pick.score}), was ${variant ?? 'no level'} (${score})`);
+        // The figures of the one row it is picked by now, all from that row.
+        if (pick.variant !== variant) problems.push(`${at}: ${then.id} is now compared at ${name(pick.variant)}, was ${name(variant)}`);
+        if (pick.score !== score) problems.push(`${at}: ${then.id} now scores ${pick.score}, was ${score}`);
         if (!(Math.abs((pick.cost ?? 0) - (cost ?? 0)) <= 1e-9)) problems.push(`${at}: ${then.id} now costs ${pick.cost ?? 'nothing known'}, was ${cost ?? 'nothing known'}`);
+        if (use.rows && pick.latencyMs !== latencyMs) notices.push(`${at}: ${then.id} is now timed at ${pick.latencyMs} ms, was ${latencyMs}`);
+        if (position !== 'best' && vendorOf(pick) === vendorOf(picks.best)) notices.push(`${at}: ${then.id} is of the same vendor as ${picks.best.id}, the top score: no other vendor's qualifies`);
       }
     }
   }

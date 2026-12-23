@@ -197,15 +197,25 @@ window.__ModuleLoader__.load({
       byUsePosition: { best: '效果最好', balanced: '均衡', budget: '省钱' },
       byUseBasis: {
         code: '依据官网编程排行的得分和单个任务的花费。',
-        chat: '依据官网对话排行的得分和折算单价（3 份输入、1 份输出），只比官网排行实测 30 秒内答完的成绩。',
+        chat: '依据官网对话排行的得分和折算价（3 份输入、1 份输出），只比排行实测 30 秒内答完的成绩。',
         long: '官网没有长文档排行：先筛出上下文 100 万以上、超长不加价的模型，再比对话排行的得分和单个任务的花费。',
-        bulk: '依据官网对话排行的得分和折算单价（3 份输入、1 份输出），只看折算后每百万 token 不超过 $0.5 的。',
+        bulk: '依据官网对话排行的得分和折算价（3 份输入、1 份输出），只看折算后每百万 token 不超过 $0.5 的低价模型。',
         vision: '官网没有看图排行：先筛出支持图片、且官方说明专门提到视觉、截图、图像理解或多模态任务的模型，再比对话排行的得分和单个任务的花费。',
       },
-      byUseLevels: '每个模型只按其中得分最高的推理档位比，优先选不同厂商；开会话时不会替你设档位。',
-      byUseChecked: (date) => `核对于 ${date}。`,
+      byUseLevels: '均衡和省钱都比最高分那款至少便宜三分之一，花得更多、得分又不更高的先去掉，再优先选不同厂商：均衡在得分至少八成的里面取得分最高的，省钱在得分至少七成的里面取每美元得分最高的。每个模型只按得分最高的推理档位比，开会话时不会替你设档位。',
+      byUseChecked: (date) => `得分和花费核对于 ${date}。`,
       byUseRanking: '看官网模型排行',
-      byUseWhy: (reason, facts) => `${[reason.zh, facts.join('，')].filter(Boolean).join('；')}。`,
+      // One line a card, from the figures of the list; `use` is the scene, `top` whether this is its best.
+      byUseScore: (use, top, score, topScore) => {
+        const said = `${use === 'code' ? '编程' : '对话'}排行 ${score} 分`;
+        const among = { chat: '30 秒内答完的成绩里', long: '符合条件的模型里', bulk: '低价模型里', vision: '符合条件的模型里' }[use] ?? '';
+        return top ? `${said}，${among}最高` : `${said}${topScore ? `（${among}最高 ${topScore}）` : ''}`;
+      },
+      byUseCost: (use, cost) => (use === 'chat' || use === 'bulk' ? `折算价约 $${cost} / 百万 token` : `单个任务约 $${cost}`),
+      byUseLess: (n) => `比最高分那款低 ${n}%`,
+      byUseHard: '适合留给难题',
+      byUseWhy: (parts) => `${parts.join('；')}。`,
+      byUseJoin: '，',
       byUseContext: (n) => `上下文 ${n}`,
       byUseFlat: '超长不加价',
       byUseFrom: (n) => `输入 ${n} 起加价`,
@@ -640,13 +650,22 @@ window.__ModuleLoader__.load({
         code: 'By score and cost per task in the coding ranking on modelgo.ai.',
         chat: 'By score in the chat ranking on modelgo.ai and blended price (3 parts input to 1 part output), among results that ranking timed within 30 seconds.',
         long: 'modelgo.ai has no ranking for long documents: by score and cost per task in its chat ranking, among models with a context of at least 1M and no long-context surcharge.',
-        bulk: 'By score in the chat ranking on modelgo.ai and blended price (3 parts input to 1 part output), among models at $0.5 or less per million tokens.',
+        bulk: 'By score in the chat ranking on modelgo.ai and blended price (3 parts input to 1 part output), among low-priced models: $0.5 or less per million tokens.',
         vision: 'modelgo.ai has no ranking for images: by score and cost per task in its chat ranking, among models that take images and whose description speaks of vision, screenshots or multimodal tasks, not only of image input.',
       },
-      byUseLevels: 'Each model is compared only at its top-scoring reasoning level among these, different vendors first; a new chat does not set that level.',
-      byUseChecked: (date) => `Checked ${date}.`,
+      byUseLevels: 'Balanced and Budget cost at least a third less than the top scorer; models that cost more than another without scoring higher are dropped, then different vendors come first. Balanced is the highest score among those with at least 80% of the top score, Budget the most score per dollar among those with at least 70%. Each model is compared only at its top-scoring reasoning level; a new chat does not set that level.',
+      byUseChecked: (date) => `Scores and costs checked ${date}.`,
       byUseRanking: 'See the model rankings',
-      byUseWhy: (reason, facts) => `${[reason.en, facts.join(', ')].filter(Boolean).join('; ')}.`,
+      byUseScore: (use, top, score, topScore) => {
+        const said = `${use === 'code' ? 'Coding' : 'Chat'} ranking: ${score}`;
+        const among = { chat: ' among answers within 30 seconds', long: ' among models that qualify', bulk: ' among low-priced models', vision: ' among models that qualify' }[use] ?? '';
+        return top ? `${said}, the highest${among}` : `${said}${topScore ? ` (highest${among}: ${topScore})` : ''}`;
+      },
+      byUseCost: (use, cost) => (use === 'chat' || use === 'bulk' ? `about $${cost} per million tokens, blended` : `about $${cost} per task`),
+      byUseLess: (n) => `${n}% less than the top scorer`,
+      byUseHard: 'keep it for hard problems',
+      byUseWhy: (parts) => `${parts.join('; ')}.`,
+      byUseJoin: ', ',
       byUseContext: (n) => `${n} context`,
       byUseFlat: 'no long-context surcharge',
       byUseFrom: (n) => `costs more from ${n} input tokens`,
@@ -2528,6 +2547,19 @@ window.__ModuleLoader__.load({
       return peak ? t.byUsePeak(peak === true ? undefined : +Number(peak).toFixed(2)) : undefined;
     };
 
+    // How a card rounds what the list records: money to two significant digits ($27, $6.1, $1.0, $0.25), a
+    // difference to a whole percent, and never to 0 or 100; undefined when the two cannot be compared.
+    const roughly = (usd) => (usd >= 99.5 ? String(Number(usd.toPrecision(2))) : usd.toPrecision(2));
+    const lessBy = (cost, than) => (cost > 0 && than > cost ? Math.min(99, Math.max(1, Math.round(+((1 - cost / than) * 100).toFixed(6)))) : undefined);
+    /** A card's text: the score, the cost and how much less than the top scorer's, all from the list's figures; then the price rules of the moment. */
+    const whyLine = (t, use, position, figures, facts) => {
+      const { score, cost, topScore, topCost } = figures ?? {};
+      const top = position === 'best';
+      const less = top ? undefined : lessBy(cost, topCost);
+      const costs = [cost > 0 ? t.byUseCost(use, roughly(cost)) : undefined, less ? t.byUseLess(less) : undefined, top && use === 'code' && cost > 0 ? t.byUseHard : undefined];
+      return t.byUseWhy([score > 0 ? t.byUseScore(use, top, score, topScore) : undefined, costs.filter(Boolean).join(t.byUseJoin), facts.map((fact) => factLine(t, fact)).filter(Boolean).join(t.byUseJoin)].filter(Boolean));
+    };
+
     /**
      * Two or three models for each use, with why. The Host sends only those that
      * pass every check now (lib/recommend.js); with none there is no block.
@@ -2544,13 +2576,13 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mgo-row', role: 'group', 'aria-labelledby': 'mgo-use-title' }, scenes.map((s) => h('button', {
             key: s.id, type: 'button', className: 'mgo-pill', 'aria-pressed': s === scene, onClick: () => { setPicked(s.id); setFailed(undefined); },
           }, t.byUseName[s.id])))),
-        h('ul', { className: 'mgo-group', 'aria-label': t.byUseName[scene.id] }, scene.rows.map(({ id, position, reason, facts: known = [] }) => {
+        h('ul', { className: 'mgo-group', 'aria-label': t.byUseName[scene.id] }, scene.rows.map(({ id, position, figures, facts: known = [] }) => {
           const facts = priceFacts(prices, id, listed.get(id).price);
           const { off, discount } = facts;
           const source = off?.from === 'catalog' ? t.priceFromCatalog(off) : off ? t.priceFromList(off) : undefined;
           return h('li', { key: id, className: 'mgo-use-item' },
             h(Logo, { family: familyOf(id), id, size: 32 }),
-            h('div', { className: 'mgo-use-text' }, h('b', null, id), t.byUsePosition[position] ? h('span', { className: `mgo-tag mgo-use-pos${position === 'best' ? '' : ' plain'}` }, t.byUsePosition[position]) : null, h('p', null, t.byUseWhy(reason, known.map((fact) => factLine(t, fact)).filter(Boolean)))),
+            h('div', { className: 'mgo-use-text' }, h('b', null, id), t.byUsePosition[position] ? h('span', { className: `mgo-tag mgo-use-pos${position === 'best' ? '' : ' plain'}` }, t.byUsePosition[position]) : null, h('p', null, whyLine(t, scene.id, position, figures, known))),
             h('div', { className: 'mgo-use-price' }, h(PriceCell, { t, facts }), h(DiscountBadge, { t, discount, title: source, lite: true })),
             h('div', { className: 'mgo-use-go' },
               h('button', { type: 'button', className: 'mgo-btn quiet', 'aria-label': t.byUseFindLabel(id), onClick: () => onModel(id) }, t.byUseFind),
