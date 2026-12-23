@@ -29,8 +29,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Oldest supported, the 0.2.2 line, the 0.2.3 line (no assertUsableApiKey,
-        # new image budget fields), the 0.3 line and the 0.4 line.
+        # 0.2.1-rc.2, the oldest release run here (the declared range starts one
+        # earlier, at 0.2.1-rc.1), the 0.2.2 line, the 0.2.3 line (no
+        # assertUsableApiKey, new image budget fields), the 0.3 line and the 0.4 line.
         dsh: ['0.2.1-rc.2', '0.2.2-rc.1', '0.2.2-rc.5', '0.2.3-alpha.4', '0.3.0-rc.2', '0.4.0-alpha.1']
     steps:
       - uses: actions/checkout@v4

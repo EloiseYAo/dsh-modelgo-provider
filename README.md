@@ -42,7 +42,7 @@ Use `--profile tui` or `--profile headless` for those profiles.
 > [!IMPORTANT]
 > Install by package name, not by GitHub address: DSH offers updates only for plugins installed from npm.
 
-Requires DSH `>=0.2.1-rc.1 <0.5.0` (0.2.x to 0.4.x); CI runs the plugin on 0.2.1-rc.2, 0.2.2-rc.1, 0.2.2-rc.5, 0.2.3-alpha.4, 0.3.0-rc.2 and 0.4.0-alpha.1. DSH 0.2.3 and later need Node.js 24.22.3+ (24.x) or 26.13.1+; the desktop app ships its own.
+Requires DSH 0.2.1-rc.1 or later, including 0.4.x and its prereleases, but not 0.5.0 or its prereleases. CI runs the plugin on 0.2.1-rc.2, 0.2.2-rc.1, 0.2.2-rc.5, 0.2.3-alpha.4, 0.3.0-rc.2 and 0.4.0-alpha.1. DSH 0.2.3 and later need Node.js 24.22.3+ (24.x) or 26.13.1+; the desktop app ships its own.
 
 ## Set your key
 

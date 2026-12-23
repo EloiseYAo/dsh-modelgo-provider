@@ -60,10 +60,12 @@ jobs:
       - run: npm install --global pnpm "@deepseek-ai/dsh@$DSH"
       - run: dsh --version
       # Recorded here, enforced after the e2e run so both results are visible.
-      - name: Check the version against the declared range
+      # Also fails when the Schemastery this DSH uses is refused, or could not be found out.
+      - name: Check the version against the declared ranges
         id: range
         continue-on-error: true
-        run: node scripts/check-dsh-range.mjs "$DSH"
+        shell: bash # with pipefail, so the script's exit code counts
+        run: node scripts/check-dsh-range.mjs "$DSH" 2>&1 | tee "$RUNNER_TEMP/range.txt"
       - id: install
         run: npm run smoke:install
       - id: e2e
@@ -78,9 +80,8 @@ jobs:
           SMOKE: 'smoke:install ${{ steps.install.outcome }}, smoke:e2e ${{ steps.e2e.outcome }}'
         run: |
           if [ -z "$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$TITLE\"" --json title --jq '.[] | select(.title == env.TITLE) | .title')" ]; then
-            range="$(node -p 'require("./package.json").peerDependencies["@deepseek-ai/dsh-llm"]')"
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "$(printf '%s\n\n%s\n\n%s\n\n%s' \
-              "The daily compat run tested DSH \`$DSH\` (dist-tags: $TAGS), which is outside the range declared in package.json peerDependencies: \`$range\`" \
+              "The daily compat run tested DSH \`$DSH\` (dist-tags: $TAGS), which did not pass the check against the ranges declared in package.json:"$'\n\n```\n'"$(cat "$RUNNER_TEMP/range.txt")"$'\n```' \
               "End-to-end result: $SMOKE." \
               "Even if the plugin works on it, installs may be refused or warn about an unmet peer until the range is widened and a release is published." \
               "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")"
@@ -88,7 +89,7 @@ jobs:
       - name: Fail when DSH is outside the declared range
         if: always() && steps.range.outcome == 'failure'
         run: |
-          echo "::error::DSH $DSH is outside the range in package.json peerDependencies"
+          echo "::error::DSH $DSH did not pass the check against the ranges in package.json (see that step)"
           exit 1
       - name: Open a tracking issue on failure
         if: failure() && steps.range.outcome != 'failure'
