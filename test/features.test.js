@@ -146,6 +146,11 @@ test('without a key the error says where to create one: the API keys page of the
   await assert.rejects(() => plugin.adapter.bind('modelgo'), /create one at https:\/\/console\.modelgo\.ai\/api-keys\?/);
 });
 
+test('the page is told which credential the site reads its key from', async () => {
+  assert.deepEqual((await startPlugin({ config: {} }).call('keyRef')).value, { ref: 'MODELGO_API_KEY' });
+  assert.deepEqual((await startPlugin({ config: { sites: { modelgo: { apiKeyEnv: 'TEAM_MODELGO_KEY' } } } }).call('keyRef')).value, { ref: 'TEAM_MODELGO_KEY' });
+});
+
 test('the top of the page sees the key in use masked, or that there is none', async () => {
   const set = await startPlugin({ key: MOCK_KEY, config: at({ origin: 'http://127.0.0.1:9' }) }).call('account');
   assert.deepEqual(set.value.key, { set: true, masked: 'mgk_sm…0001', source: 'dsh' });
@@ -295,7 +300,8 @@ test('how long to wait for the answer is set per request, through the process-wi
     const through = [];
     globalThis[slot] = { dispatch: (options, handler) => { through.push(options.origin); return before.dispatch(options, handler); } };
     try { await patientFetch(30_000)(url); } finally { globalThis[slot] = before; }
-    assert.deepEqual(through.map(String), [url], 'a proxy installed there is used');
+    // Its own request only: a price read an earlier test left behind may be tried again meanwhile.
+    assert.deepEqual(through.map(String).filter((origin) => origin === url), [url], 'a proxy installed there is used');
   } finally { server.closeAllConnections(); server.close(); }
 });
 
@@ -369,8 +375,8 @@ test('models carry the site\'s list price once the catalog is read, and the cata
 test('with the catalog out of reach, the usage page and the session tab say so, not that a model has no price', withMock({ catalog: null }, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 5 } });
-  await written(1);
-  assert.equal((await plugin.call('usage', { range: 'today' })).value.catalog, 'unavailable');
+  const usage = (await plugin.call('usage', { range: 'today' })).value;
+  assert.deepEqual([usage.catalog, usage.total.calls], ['unavailable', 1]);
   assert.equal((await plugin.call('sessionUsage', { sessionId: 'sess-1' })).value.catalog, 'unavailable');
 }));
 
@@ -536,6 +542,95 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   assert.equal((await again.call('usage')).value.kept, 0);
 }));
 
+const recorded = () => { try { return fs.readFileSync(usageFile(), 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l)); } catch { return []; } };
+const USED = { inputTokens: 1000, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0 };
+
+test('the first calls of a new install, ended before the first price read, are recorded with their estimate', withMock({ catalogDelayMs: 300 }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const begun = performance.now();
+  await chatOnce(plugin, { usage: USED });
+  await chatOnce(plugin, { usage: { ...USED, outputTokens: 5 }, purpose: 'title' });
+  assert.ok(performance.now() - begun < 300, 'the calls themselves do not wait for the prices');
+  await written(2);
+  assert.deepEqual(recorded().map((row) => [row.p, row.c]), [[undefined, (1000 * 1.25 + 200 * 10) / 1e6], ['title', (1000 * 1.25 + 5 * 10) / 1e6]]);
+}));
+
+test('a call waiting for the prices is neither lost when the plugin is unloaded nor brought back after a clear', withMock({ catalogDelayMs: 1500 }, async (mock) => {
+  const one = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(one, { usage: USED });
+  assert.deepEqual(recorded(), [], 'waiting');
+  // DSH exits once this is settled: the row is on disk by then, not on its way.
+  await one.dispose();
+  assert.deepEqual(recorded().map((row) => [row.i, row.c]), [[1000, undefined]], 'unloaded before the prices came: kept without an estimate');
+
+  const two = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(two, { usage: USED });
+  assert.deepEqual((await two.call('usageClear')).value, { cleared: true });
+  await two.call('pricing');
+  await settle();
+  assert.deepEqual(recorded(), [], 'cleared with the rest, and not written once the prices are in');
+}));
+
+test('the usage page read while a call waits for the prices counts it', withMock({ catalogDelayMs: 200 }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(plugin, { usage: USED });
+  const { total } = (await plugin.call('usage', { range: 'today' })).value;
+  assert.deepEqual([total.calls, total.unpriced], [1, 0]);
+  await settle();
+  assert.equal(recorded().length, 1, 'once');
+}));
+
+test('a call that waited for the prices is recorded at the time it began, not when it was written', withMock({ catalogDelayMs: 400 }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const begun = Date.now();
+  await chatOnce(plugin, { usage: USED, wait: 60 });
+  const ended = Date.now();
+  await written(1);
+  assert.ok(Date.now() - ended > 100, 'written well after the call');
+  const [row] = recorded();
+  assert.ok(row.t >= begun && row.t <= ended - 100, `${row.t - begun} ms after it began, of ${ended - begun}`);
+}));
+
+test('prices that never come: the call is recorded after 15 seconds, by a timer that does not keep DSH running', withMock({}, async (mock) => {
+  const real = { fetch: globalThis.fetch, setTimeout: globalThis.setTimeout };
+  const waits = [];
+  // The price list never answers.
+  globalThis.fetch = (url, init) => (String(url).includes('/catalog/')
+    ? new Promise((_, reject) => { init.signal.addEventListener('abort', () => reject(init.signal.reason)); }) : real.fetch(url, init));
+  globalThis.setTimeout = (run, ms, ...args) => { const timer = real.setTimeout(run, ms, ...args); if (ms === 15_000) waits.push({ run, timer }); return timer; };
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  try {
+    await chatOnce(plugin, { usage: USED });
+    await settle();
+    assert.deepEqual(recorded(), [], 'waiting');
+    assert.equal(waits.length, 1);
+    assert.equal(waits[0].timer.hasRef(), false);
+    waits[0].run();
+    await written(1);
+    assert.deepEqual(recorded().map((row) => [row.i, row.c]), [[1000, undefined]]);
+  } finally {
+    Object.assign(globalThis, real);
+    await plugin.dispose();
+  }
+  assert.equal(recorded().length, 1, 'once');
+}));
+
+const HIDDEN_MODEL = { ...CATALOG.find((i) => i.model_id === 'gpt-5'), id: 'cat-hidden-demo', model_id: 'hidden-demo' };
+// Longer than a price read waits for that list (2 s).
+test('a model only the hidden list prices waits for that list', withMock({ models: ['gpt-5', 'hidden-demo'], hidden: [HIDDEN_MODEL], hiddenDelayMs: 2300 }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(plugin, { model: 'hidden-demo', usage: USED });
+  await written(1);
+  assert.equal(recorded()[0].c, (1000 * 1.25 + 200 * 10) / 1e6);
+}));
+test('the usage page does not wait for the hidden list to count a call that does', withMock({ models: ['gpt-5', 'hidden-demo'], hidden: [HIDDEN_MODEL], hiddenDelayMs: 4000 }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(plugin, { model: 'hidden-demo', usage: USED });
+  assert.equal((await plugin.call('usage', { range: 'today' })).value.total.calls, 1);
+  await plugin.dispose();
+  assert.equal(recorded().length, 1, 'once');
+}));
+
 test('each call keeps its timing; a failed or stopped one is recorded with its kind, never its message', withMock({}, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   await plugin.call('pricing');
@@ -646,10 +741,13 @@ test('a custom range reaches the summary', withMock({}, async (mock) => {
   assert.equal(before.from, value.bounds.min, 'a day past retention is moved to the first kept day');
 }));
 
-test('a call made before prices were read is priced when the page asks', withMock({}, async (mock) => {
-  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
-  await chatOnce(plugin, { usage: { inputTokens: 1_000_000, outputTokens: 0 } });
+test('a call recorded without an estimate is priced when the page asks', withMock({ catalogDelayMs: 200 }, async (mock) => {
+  const first = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(first, { usage: { inputTokens: 1_000_000, outputTokens: 0 } });
+  // Unloaded before the prices came.
+  first.dispose();
   await written(1);
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   assert.equal(JSON.parse(fs.readFileSync(usageFile(), 'utf8')).c, undefined);
   assert.equal((await plugin.call('usage')).value.total.cost, 1.25);
 }));
@@ -668,6 +766,12 @@ const peakMock = { models: ['gpt-5', 'peak-demo', 'flash-demo'], catalog: [...CA
 /** Shanghai wall clock on Monday 2026-12-21 (peak-demo: 09:00–12:00 and 14:00–18:00, ×2). */
 const mondayCst = (h, m = 0) => Date.UTC(2026, 11, 21, h - 8, m);
 const at$ = async (time, run) => { mocks.timers.enable({ apis: ['Date'], now: time }); try { return await run(); } finally { mocks.timers.reset(); } };
+
+test('the mock gateway says each model\'s protocols, so one that is no chat model is not listed as one', withMock({ models: ['gpt-5', 'claude-sonnet-5', 'jev-1'] }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  assert.deepEqual((await plugin.adapter.listModels('modelgo')).map((m) => m.id), ['gpt-5', 'claude-sonnet-5']);
+  assert.equal(mock.seen.filter((s) => s.route?.endsWith('/endpoints')).length, 0, 'told by the list, not asked model by model');
+}));
 
 test('the peak hint: in the window, the multiplier, the end and a cheaper shown model', withMock(peakMock, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });

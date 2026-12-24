@@ -1,6 +1,6 @@
 // Runs `npm test` with the clock set to moments that once tripped tests up: a
-// weekend night, inside and outside peak hours, both edges of a peak window, and
-// either side of midnight (Beijing time and UTC), so no test leans on today's time.
+// weekend night, inside and outside peak hours, both edges of a peak window, either
+// side of midnight and a one-digit date (Beijing time and UTC), so no test leans on today's time.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +17,7 @@ const moments = [
   '2026-12-23T23:59:57+08:00', // just before midnight
   '2026-12-28T00:00:05+08:00', // just after midnight, a Monday
   '2027-01-01T00:00:10+08:00', // a new year
+  '2027-01-05T15:00:00+08:00', // three days ago was a one-digit day of the month
 ];
 let failed = 0;
 for (const tz of ['Asia/Shanghai', 'UTC']) {

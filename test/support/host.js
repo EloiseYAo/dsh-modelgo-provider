@@ -103,8 +103,8 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
     discover: (request = {}) => discover({ provider: 'modelgo', ...request }),
     /** A host event, as DSH sends it. */
     fire(event, ...args) { listeners.get(event)?.(...args); },
-    /** DSH unloads the plugin (a live update removes it): everything it set up is undone, newest first. */
-    dispose() { for (const undo of disposers.splice(0).reverse()) undo(); },
+    /** DSH unloads the plugin (a live update removes it, or DSH stops): everything it set up is undone, newest first; settled once each undo is, as DSH waits for them. */
+    dispose() { return Promise.all(disposers.splice(0).reverse().map((undo) => undo())); },
     configure(next) { stored = next; listeners.get('loader/volatile-update')(); },
     /** Call one settings-page endpoint the way the browser does. */
     async call(name, payload = {}) {

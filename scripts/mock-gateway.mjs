@@ -35,7 +35,10 @@ const sse = async (res, events) => {
   res.end();
 };
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
-const item = (id) => ({ id, object: 'model', created: 1735689600, context_length: 200000, max_request_bytes: 33554432, input_modalities: ['text', 'image'], output_modalities: ['text'] });
+/** The protocols a model is offered on, in the list and at its endpoints alike. `jev-*` answers text, but on no chat protocol. */
+const protocolsOf = (id) => IMAGE_PROTOCOL[id]
+  ?? [id.startsWith('claude') ? 'anthropic_messages' : id.startsWith('jev-') ? 'typesafe_systemone' : id.startsWith('text-embedding') ? 'openai_embeddings' : 'openai_chat_completions'];
+const item = (id) => ({ id, object: 'model', created: 1735689600, context_length: 200000, max_request_bytes: 33554432, input_modalities: ['text', 'image'], output_modalities: ['text'], public_protocols: protocolsOf(id) });
 
 const imageItem = (id) => ({ ...item(id), output_modalities: ['image'] });
 
@@ -105,15 +108,17 @@ const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits']
  * @param options.imageDelayMs - how long an image takes.
  * @param options.listing - extra or changed `/v1/models` fields, by model id; `undefined` leaves a field out.
  * @param options.catalog - web catalog items; the array may be changed while running. `null` answers the catalog with 503.
+ * @param options.catalogDelayMs - how long the catalog takes to answer.
  * @param options.hidden - items the catalog lists only to a coding tool that asks for hidden ones
  *   (`coding_tool` and `include_hidden=true`), as the website does; `null` answers that read with 503.
+ * @param options.hiddenDelayMs - how much longer than the catalog that read takes.
  * @param options.usage - tokens each chat reports: `{ input, cached, output }` (input excludes cached).
  * @param options.thinkMs - pause inside the Messages reply's thinking and its text, so their times can be told apart.
  * @param options.keyInfo - () => `[status, body, headers]` for `GET /v1/key`.
  * @param options.refuse - () => an `error_class` to refuse chats with (402), or undefined.
  * @returns the origin, every request seen so far, and a close function.
  */
-export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, hidden = [], usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, keyInfo, refuse } = {}) {
+export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, keyInfo, refuse } = {}) {
   const seen = [];
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://mock');
@@ -123,6 +128,8 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
       // Public, like the real one: a key sent here would be a leak, so it is recorded.
       const withHidden = Boolean(url.searchParams.get('coding_tool')) && url.searchParams.get('include_hidden') === 'true';
       seen.push({ method: 'GET', route, catalog: true, ...(withHidden ? { hidden: true } : {}), authorization: req.headers.authorization, cursor: url.searchParams.get('cursor') });
+      const delay = catalogDelayMs + (withHidden ? hiddenDelayMs : 0);
+      if (delay) await new Promise((done) => setTimeout(done, delay));
       if (catalog === null || (withHidden && hidden === null)) return json(res, 503, { code: 503, msg: 'catalog unavailable' });
       // The website answers that read with the coding tools' models only, hidden ones among them.
       const list = withHidden ? [...catalog, ...hidden] : catalog;
@@ -158,8 +165,7 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
     }
     const endpoints = route.match(/^\/v1\/models\/([^/]+)\/endpoints$/);
     if (req.method === 'GET' && endpoints) {
-      const codes = IMAGE_PROTOCOL[endpoints[1]] ?? [endpoints[1].startsWith('claude') ? 'anthropic_messages' : 'openai_chat_completions'];
-      return json(res, 200, { object: 'list', model: endpoints[1], data: codes.map((code) => ({ code })) });
+      return json(res, 200, { object: 'list', model: endpoints[1], data: protocolsOf(endpoints[1]).map((code) => ({ code })) });
     }
     if (req.method === 'POST' && route === '/v1/images/generations') {
       await new Promise((done) => setTimeout(done, imageDelayMs));

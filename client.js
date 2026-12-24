@@ -122,7 +122,8 @@ window.__ModuleLoader__.load({
       badFormat: '密钥以 mgk_ 开头，且不含空格。请检查是否粘贴完整。',
       auth: '这个密钥无效。请确认它没有被删除。',
       network: '无法连接 ModelGo，请检查网络后重试。',
-      notSaved: (m) => `${m}密钥没有保存。`,
+      notSaved: (m) => `密钥没有保存：${m}`,
+      notRemoved: (m) => `密钥没有移除：${m}`,
       storedBroken: (m) => `已保存的密钥无法读取模型列表：${m}`,
       saved: (n) => (n === null ? '已保存。' : `已保存，可用 ${n} 个模型。`),
       savedEmpty: '已保存，但这个密钥目前没有可用的对话模型。请在 ModelGo 控制台检查它的模型权限。',
@@ -640,7 +641,8 @@ window.__ModuleLoader__.load({
       badFormat: 'A key starts with mgk_ and has no spaces. Check that it was pasted completely.',
       auth: 'This key is not valid. Check that it has not been deleted.',
       network: 'Could not reach ModelGo. Check your network and try again.',
-      notSaved: (m) => `${m} The key was not saved.`,
+      notSaved: (m) => `The key was not saved: ${m}`,
+      notRemoved: (m) => `The key was not removed: ${m}`,
       storedBroken: (m) => `The saved key cannot read the model list: ${m}`,
       saved: (n) => (n === null ? 'Saved.' : `Saved — ${n} models available.`),
       savedEmpty: 'Saved, but this key has no chat models available yet. Check its model permissions in the ModelGo console.',
@@ -1164,7 +1166,7 @@ window.__ModuleLoader__.load({
       usageVsOfficial: '比官方价省',
       usageVsOfficialMore: '比官方价多花',
       // A call is left out for want of a checked price, but also for a higher band, an unchecked cache price or no saved estimate: said as such.
-      usageVsOfficialSub: (calls, left) => (!calls && left ? '暂无对照：对照在调用当时记下，从升级到本版之后的调用开始；之前的调用和当时无法对照的调用不计入' : (calls ? `按 ${calls} 次可对照的调用计` : '还没有可对比的调用') + (left ? `；${left} 次暂无可用对照，未计入（对照从升级到本版之后的调用开始）` : '')),
+      usageVsOfficialSub: (calls, left) => (!calls && left ? '暂无对照：对照在调用当时记下，从 0.10.0 版开始；更早的调用和当时无法对照的调用不计入' : (calls ? `按 ${calls} 次可对照的调用计` : '还没有可对比的调用') + (left ? `；${left} 次暂无可用对照，未计入（对照从 0.10.0 版开始记录）` : '')),
     });
     Object.assign(EN, {
       discText: (d) => `${d.off}% off`,
@@ -1186,7 +1188,7 @@ window.__ModuleLoader__.load({
       startDone: (id) => `This conversation now uses ${id}. New sessions will use this model too; you can switch back in the model picker.`,
       usageVsOfficial: 'Saved vs. official',
       usageVsOfficialMore: 'More than official',
-      usageVsOfficialSub: (calls, left) => (!calls && left ? 'Nothing to compare: a comparison is recorded with each call, from calls made after updating to this version; earlier calls, and calls that could not be compared then, are not counted' : (calls ? `Over ${calls} comparable calls` : 'No calls to compare yet') + (left ? `; ${left} with no usable comparison not counted (comparisons start with calls made after updating to this version)` : '')),
+      usageVsOfficialSub: (calls, left) => (!calls && left ? 'Nothing to compare: a comparison is recorded with each call since version 0.10.0; earlier calls, and calls that could not be compared then, are not counted' : (calls ? `Over ${calls} comparable calls` : 'No calls to compare yet') + (left ? `; ${left} with no usable comparison not counted (comparisons are recorded since version 0.10.0)` : '')),
     });
 
     // Strings for the website's offers in the banner, the saving in usage, and a price that may be low.
@@ -1466,6 +1468,8 @@ window.__ModuleLoader__.load({
       .mgo-hero-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
       .mgo-hero-title{font-size:18px;font-weight:600;line-height:1.4}
       .mgo-marks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+      /* As tall as the row of marks it stands in for. */
+      .mgo-hero-said{display:flex;align-items:center;min-height:28px;margin-top:8px}
       .mgo-logo.tile{border-radius:9px;background:rgba(255,255,255,.9);box-shadow:inset 0 0 0 1px rgba(255,255,255,.95),0 1px 3px rgba(5,50,255,.12)}
       body[data-ds-dark-theme] .mgo-logo.tile{background:rgba(255,255,255,.86);box-shadow:inset 0 0 0 1px rgba(255,255,255,.4),0 1px 3px rgba(0,0,0,.3)}
       .mgo-keyval.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.02em}
@@ -2073,6 +2077,11 @@ window.__ModuleLoader__.load({
       const [probed, setProbed] = useState(undefined);
       const turn = useRef(0);
       useFading(result, setResult);
+      /**
+       * Where this site's key lives: the configured `apiKeyEnv`, which only the Host knows. Without the plugin's own
+       * calls it is the default; a call that fails is a failure, never a key put where nothing reads it.
+       */
+      const keyRef = async () => (call ? (await call('keyRef')).ref ?? KEY_REF : KEY_REF);
       const told = keyConfigured !== undefined;
       const configured = override ?? (keyConfigured ?? probed) === true;
 
@@ -2118,6 +2127,9 @@ window.__ModuleLoader__.load({
         return () => { turn.current += 1; };
       }, [configured, keyConfigured]);
 
+      /** `keyRef()`, or undefined once the page says what was not done and why, whatever the error. */
+      const refOr = async (failed) => { try { return await keyRef(); } catch (error) { setResult({ kind: 'bad', text: failed(explain(t, error?.message)) }); return undefined; } };
+
       const save = async () => {
         const value = key.trim();
         if (!value) { setResult({ kind: 'bad', text: t.empty }); return false; }
@@ -2128,7 +2140,9 @@ window.__ModuleLoader__.load({
         try {
           const answer = await listModels(value);
           if (!answer.ok) return refused(answer.message);
-          const stored = await remote.credentials.set(KEY_REF, value);
+          const ref = await refOr(t.notSaved);
+          if (!ref) return false;
+          const stored = await remote.credentials.set(ref, value);
           if (!stored.ok) { setResult({ kind: 'bad', text: stored.error?.message ?? t.refused }); return false; }
           turn.current += 1;
           setKey('');
@@ -2150,7 +2164,9 @@ window.__ModuleLoader__.load({
         setBusy(true);
         setResult(undefined);
         try {
-          const removed = await remote.credentials.unset(KEY_REF);
+          const ref = await refOr(t.notRemoved);
+          if (!ref) return false;
+          const removed = await remote.credentials.unset(ref);
           if (removed && removed.ok === false) { setResult({ kind: 'bad', text: removed.error?.message ?? t.refused }); return false; }
           turn.current += 1;
           setOverride(false);
@@ -3360,15 +3376,17 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-hero-head' },
           h('div', { className: 'mgo-grow' },
             h('h3', { className: 'mgo-hero-title' }, setup && !onSetup ? t.heroStart : t.heroTitle),
-            setup ? h('p', { className: 'mgo-note' }, t.missing)
-              : families.length ? h('div', { className: 'mgo-marks' }, families.map((family) => h(Logo, { key: family.key, family, size: 28, tile: true }))) : null),
+            // Good news leaves by itself, so it takes the place of this line: a block of its own would push the page down and let it back up.
+            k.result?.kind === 'ok' ? h('p', { className: `mgo-msg ok${setup ? '' : ' mgo-hero-said'}`, role: 'status' }, k.result.text)
+              : setup ? h('p', { className: 'mgo-note' }, t.missing)
+                : families.length ? h('div', { className: 'mgo-marks' }, families.map((family) => h(Logo, { key: family.key, family, size: 28, tile: true }))) : null),
           k.configured ? h('button', { ref: opener, type: 'button', className: 'mgo-btn', 'aria-expanded': open, onClick: () => { k.forget(); setEditing(!open); } }, t.replaceKey)
             : setup && onSetup ? h('button', { type: 'button', className: 'mgo-btn', onClick: onSetup }, t.enterKey) : null,
           h(ConsoleLink, { t, place: setup ? 'heroKey' : 'console', className: `mgo-btn${setup ? '' : ' primary'}` }, setup ? t.getKey : t.console)),
         open ? h('div', { key: 'key', className: 'mgo-glass mgo-key' },
           h('label', { className: 'mgo-label', htmlFor: 'mgo-key' }, t.label),
           h(KeyForm, { t, k, id: 'mgo-key', autoFocus: editing === true, onDone: () => setEditing(false), onCancel: k.configured ? () => { k.forget(); setEditing(false); } : undefined })) : null,
-        k.result ? h('div', { className: `mgo-notice ${k.result.kind}`, role: k.result.kind === 'bad' ? 'alert' : 'status' }, k.result.text) : null,
+        k.result && k.result.kind !== 'ok' ? h('div', { className: `mgo-notice ${k.result.kind}`, role: k.result.kind === 'bad' ? 'alert' : 'status' }, k.result.text) : null,
         k.configured && k.problem ? h('div', { className: 'mgo-notice bad' },
           h('span', { className: 'mgo-grow', role: 'alert' }, t.storedBroken(k.problem)), h('button', { type: 'button', className: 'mgo-btn', onClick: () => void k.check().then(() => models.retry()) }, t.retry)) : null,
         h('div', { className: 'mgo-stats' },
@@ -4315,29 +4333,23 @@ window.__ModuleLoader__.load({
 
     // ------------------------------------------------------ the peak-hour hint
     /**
-     * What has been shown and closed, by session and peak period (its end time):
-     * a session is told once per period, and "not again" covers every session
-     * until the period ends. Kept in the browser, pruned as periods end.
+     * Where the hint was closed: `session|end of the peak period`, `*` for every
+     * session ("not again"). Until then each peak model a session is on is hinted.
+     * Kept in the browser, pruned as periods end. Up to 0.13.0 it also held `seen`, one model per session and period.
      */
     const PEAK_STORE = 'modelgo.peakHint';
     const peakMemory = (() => {
-      let state = { seen: {}, closed: {} };
-      try { state = { ...state, ...JSON.parse(globalThis.localStorage?.getItem(PEAK_STORE) ?? '{}') }; } catch { /* private mode */ }
-      const save = () => {
-        const now = Date.now();
-        for (const part of [state.seen, state.closed]) for (const key of Object.keys(part)) if (Number(key.split('|').pop()) < now) delete part[key];
-        try { globalThis.localStorage?.setItem(PEAK_STORE, JSON.stringify(state)); } catch { /* not kept */ }
-      };
+      const closed = {};
+      try { Object.assign(closed, JSON.parse(globalThis.localStorage?.getItem(PEAK_STORE) ?? '{}')?.closed); } catch { /* private mode */ }
       return {
-        /** Whether this session may show the hint for `model` in the period ending `endsAt`; marks it shown. */
-        claim(session, model, endsAt) {
-          if (state.closed[`*|${endsAt}`] || state.closed[`${session}|${endsAt}`]) return false;
-          const key = `${session}|${endsAt}`;
-          if (state.seen[key] && state.seen[key] !== model) return false;
-          if (!state.seen[key]) { state.seen[key] = model; save(); }
-          return true;
+        closed: (session, endsAt) => Boolean(closed[`*|${endsAt}`] || closed[`${session}|${endsAt}`]),
+        close(session, endsAt, everywhere) {
+          const now = Date.now();
+          for (const key of Object.keys(closed)) if (Number(key.split('|').pop()) < now) delete closed[key];
+          // After the pruning: by this page's clock the period may be over while DSH, on another machine, still says peak.
+          closed[`${everywhere ? '*' : session}|${endsAt}`] = true;
+          try { globalThis.localStorage?.setItem(PEAK_STORE, JSON.stringify({ closed })); } catch { /* not kept */ }
         },
-        close(session, endsAt, everywhere) { state.closed[`${everywhere ? '*' : session}|${endsAt}`] = true; save(); },
       };
     })();
     const clock = (t, time) => new Date(time).toLocaleTimeString(t === ZH ? 'zh-CN' : 'en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -4349,12 +4361,18 @@ window.__ModuleLoader__.load({
      */
     function PeakHint({ sessionId, useProjection, useAccess, modelgo }) {
       const t = strings();
+      // What the host publishes: `next`, the model the next message uses (null while the session's initial one does), and `lastUsed`.
       const selection = typeof useProjection === 'function' ? useProjection('modelSelection') : undefined;
-      const chosen = selection?.pending ?? selection?.lastUsed;
+      // A Hook like the others: asked on every draw, before any early return.
+      const allowed = typeof useAccess === 'function' ? useAccess('session/selectModel') !== false : true;
+      // The conversation's turns: each message sent begins one, also on the model used before.
+      const outline = typeof useProjection === 'function' ? useProjection('turnOutline') : undefined;
+      const turn = Array.isArray(outline) ? outline.at(-1)?.turn : undefined;
+      const chosen = selection?.next ?? selection?.lastUsed;
       const model = chosen?.provider === ROUTE ? chosen.model : undefined;
       const [hint, setHint] = useState(undefined);
       const [tick, setTick] = useState(0);
-      const [closed, setClosed] = useState(false);
+      const [, setClosed] = useState(0);
       const [switching, setSwitching] = useState(undefined);
       const [message, setMessage] = useState(undefined);
       const call = modelgo?.call;
@@ -4367,34 +4385,42 @@ window.__ModuleLoader__.load({
       // Look again when the period ends, and every few minutes for one starting.
       useEffect(() => {
         if (!model) return undefined;
-        const wait = hint?.peak ? Math.max(1000, Math.min(hint.endsAt - Date.now() + 1000, 10 * 60_000)) : 10 * 60_000;
+        // Over by this page's clock and still peak by DSH's: asked again now and then, not every second.
+        const wait = hint?.peak ? Math.max(hint.endsAt > Date.now() ? 1000 : 30_000, Math.min(hint.endsAt - Date.now() + 1000, 10 * 60_000)) : 10 * 60_000;
         const timer = setTimeout(() => setTick((n) => n + 1), wait);
         return () => clearTimeout(timer);
-      }, [model, hint?.endsAt]);
-      if (!hint?.enabled || !hint.peak || hint.model !== model || closed || !sessionId) return null;
-      if (!peakMemory.claim(sessionId, model, hint.endsAt)) return null;
+      }, [model, hint?.endsAt, tick]);
+      const lastUsed = selection?.lastUsed?.model;
+      // Switched here: the peak line no longer applies, only the confirmation stays, until it is closed, the
+      // next message is sent, or another model is picked. The host may say the new model is next a moment after its answer.
+      const arrived = message?.kind === 'ok' && model === message.to;
+      useEffect(() => { if (arrived && !message.arrived) setMessage({ ...message, arrived: true }); }, [arrived]);
+      const done = message?.kind === 'ok' && message.lastUsed === lastUsed && message.turn === turn && (arrived || (model === message.from && !message.arrived));
+      // Over is over: picking that model again later does not bring it back.
+      const over = message?.kind === 'ok' && !done;
+      useEffect(() => { if (over) setMessage(undefined); }, [over]);
+      if (done) {
+        return h('div', { className: 'mgo-peak', role: 'status', 'aria-live': 'polite' },
+          h('p', { className: 'mgo-grow mgo-msg ok' }, message.text),
+          h('div', { className: 'mgo-peak-actions' }, h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => { peakMemory.close(sessionId, message.endsAt); setMessage(undefined); } }, '×')));
+      }
+      if (!hint?.enabled || !hint.peak || hint.model !== model || !sessionId) return null;
+      if (peakMemory.closed(sessionId, hint.endsAt)) return null;
       const select = modelgo?.selectModel;
-      let allowed = true;
-      try { if (typeof useAccess === 'function') allowed = useAccess('session/selectModel') !== false; } catch { /* no answer: allowed */ }
       const canSwitch = typeof select === 'function' && allowed;
       const end = clock(t, hint.endsAt);
       const ruleEnd = hint.end && hint.end !== end ? t.peakZone(hint.timeZone, hint.end) : '';
       const pct = (x) => `${Math.round(x * 100)}%`;
-      const close = (everywhere) => { peakMemory.close(sessionId, hint.endsAt, everywhere); setClosed(true); };
+      // Closed for this period only: peakMemory says for which, the state just draws again.
+      const close = (everywhere) => { peakMemory.close(sessionId, hint.endsAt, everywhere); setClosed((n) => n + 1); };
       const swap = (alt) => {
         setSwitching(alt.id);
         setMessage(undefined);
         Promise.resolve().then(() => select({ sessionId, provider: ROUTE, model: alt.id })).then(
-          (result) => { setSwitching(undefined); setMessage(result?.ok === false ? { kind: 'bad', text: t.peakSwitchFailed } : { kind: 'ok', text: t.peakSwitched(alt.name) }); },
+          (result) => { setSwitching(undefined); setMessage(result?.ok === false ? { kind: 'bad', text: t.peakSwitchFailed } : { kind: 'ok', text: t.peakSwitched(alt.name), from: model, to: alt.id, lastUsed, turn, endsAt: hint.endsAt }); },
           () => { setSwitching(undefined); setMessage({ kind: 'bad', text: t.peakSwitchFailed }); },
         );
       };
-      // Switched: the peak line no longer applies; only the confirmation stays until closed.
-      if (message?.kind === 'ok') {
-        return h('div', { className: 'mgo-peak', role: 'status', 'aria-live': 'polite' },
-          h('p', { className: 'mgo-grow mgo-msg ok' }, message.text),
-          h('div', { className: 'mgo-peak-actions' }, h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => close(false) }, '×')));
-      }
       return h('div', { className: 'mgo-peak', role: 'status', 'aria-live': 'polite' },
         h('span', { className: 'mgo-peak-mark', 'aria-hidden': true }, h('svg', { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' }, h('circle', { cx: 12, cy: 12, r: 9 }), h('path', { d: 'M12 7v5l3 2' }))),
         h('div', { className: 'mgo-grow mgo-peak-body' },
@@ -4411,7 +4437,7 @@ window.__ModuleLoader__.load({
             : null,
           // Said before any click: what switching also changes, and that the models are not otherwise alike.
           hint.cheaper?.length ? h('p', { className: 'mgo-note' }, [t.peakCapability, canSwitch ? t.peakSwitchNote : null].filter(Boolean).join(' ')) : null,
-          message ? h('p', { className: `mgo-msg ${message.kind}`, role: message.kind === 'bad' ? 'alert' : 'status' }, message.text) : null),
+          message?.kind === 'bad' ? h('p', { className: 'mgo-msg bad', role: 'alert' }, message.text) : null),
         h('div', { className: 'mgo-peak-actions' },
           h('button', { type: 'button', className: 'mgo-btn quiet', onClick: () => close(true) }, t.peakMute),
           h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => close(false) }, '×')));

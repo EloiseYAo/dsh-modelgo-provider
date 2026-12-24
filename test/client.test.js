@@ -60,6 +60,86 @@ test('both languages say the same things', () => {
   assert.deepEqual(keys('ZH'), keys('EN'));
 });
 
+test('a key is saved and removed under the site\'s own reference, on the plugin page and in Settings → Models', async () => {
+  const CARD = 'settings.models.provider-card#modelgo';
+  const typed = 'mgk_made_up_key_00000001';
+  for (const slot of [PAGE, CARD]) for (const [keyRef, services, ref] of [
+    [{ ref: 'TEAM_MODELGO_KEY' }, undefined, 'TEAM_MODELGO_KEY'], [{ ref: 'MODELGO_API_KEY' }, undefined, 'MODELGO_API_KEY'], [undefined, [], 'MODELGO_API_KEY'],
+  ]) {
+    const stored = [];
+    const credentials = { set: async (...args) => { stored.push(['set', ...args]); return { ok: true }; }, unset: async (...args) => { stored.push(['unset', ...args]); return { ok: true }; } };
+    const client = loadClient({ lang: 'zh', answer: host({ keyRef }), credentials, ...(services ? { services } : {}) });
+    const page = client.mount(slot, slot === PAGE ? { view: 'page' } : { keyConfigured: true });
+    await page.settle();
+    if (slot === PAGE) button(page, /^更换密钥$/).props.onClick();
+    await page.settle();
+    page.find((n) => n.type === 'input' && n.props.type === 'password')[0].props.onChange({ target: { value: typed } });
+    await page.settle();
+    page.find((n) => n.type === 'form')[0].props.onSubmit({ preventDefault() {} });
+    await page.settle();
+    if (slot === PAGE) button(page, /^更换密钥$/).props.onClick();
+    await page.settle();
+    button(page, /^移除$/).props.onClick();
+    await page.settle();
+    page.find((n) => n.type === 'button' && n.props.autoFocus)[0].props.onClick();
+    await page.settle();
+    assert.deepEqual(stored, [['set', ref, typed], ['unset', ref]], `${slot} ${ref}`);
+  }
+});
+
+test('"saved" takes the place of the vendor marks and gives it back, so nothing below moves; a problem still gets a block', async () => {
+  const timers = [];
+  const client = loadClient({ lang: 'zh', answer: host({ models: { models: [{ id: 'gpt-5', name: 'gpt-5', shown: true }], writable: true } }), timers: { setTimeout: (run, ms) => timers.push({ run, ms }), clearTimeout() {} } });
+  const page = client.mount(PAGE, { view: 'page' });
+  await page.settle();
+  const hero = () => page.find((n) => n.props.className === 'mgo-hero')[0];
+  const parts = () => hero().children.flat().filter(Boolean).map((n) => n.props.className);
+  const marks = () => within(hero(), (n) => n.props.className === 'mgo-marks').length;
+  const before = parts();
+  assert.equal(marks(), 1);
+  const save = async (value) => {
+    button(page, /^更换密钥$/).props.onClick();
+    await page.settle();
+    page.find((n) => n.type === 'input' && n.props.type === 'password')[0].props.onChange({ target: { value } });
+    await page.settle();
+    page.find((n) => n.type === 'form')[0].props.onSubmit({ preventDefault() {} });
+    await page.settle();
+  };
+  await save('mgk_made_up_key_00000001');
+  assert.match(page.text(), /已保存，可用 1 个模型。/);
+  assert.deepEqual(parts(), before, 'no block added');
+  assert.equal(marks(), 0);
+  assert.equal(within(hero(), (n) => /mgo-hero-said/.test(n.props.className ?? ''))[0].props.role, 'status');
+  timers.filter((timer) => timer.ms === 6000).at(-1).run();
+  await page.settle();
+  assert.doesNotMatch(page.text(), /已保存/);
+  assert.deepEqual([parts(), marks()], [before, 1]);
+  await save('short');
+  assert.ok(parts().includes('mgo-notice bad'));
+});
+
+test('where the key goes cannot be told: nothing is stored or removed, and the page says so, whatever the error', async () => {
+  for (const [lang, saved, removed, refused] of [['zh', '密钥没有保存：', '密钥没有移除：', 'DSH 拒绝了这次操作。'], ['en', 'The key was not saved: ', 'The key was not removed: ', 'DSH refused this operation.']]) {
+    for (const [message, said] of [['network error', undefined], ['HTTP 404', 'HTTP 404'], ['Unknown endpoint modelgo.keyRef', 'Unknown endpoint modelgo.keyRef'], ['', refused]]) {
+      const asked = [];
+      const credentials = { set: async (...args) => { asked.push(args); return { ok: true }; }, unset: async (...args) => { asked.push(args); return { ok: true }; } };
+      const page = loadClient({ lang, answer: host({ keyRef: { refuse: { message } } }), credentials }).mount('settings.models.provider-card#modelgo', { keyConfigured: true });
+      await page.settle();
+      page.find((n) => n.type === 'input' && n.props.type === 'password')[0].props.onChange({ target: { value: 'mgk_made_up_key_00000001' } });
+      await page.settle();
+      page.find((n) => n.type === 'form')[0].props.onSubmit({ preventDefault() {} });
+      await page.settle();
+      assert.ok(page.text().includes(saved + (said ?? '')), `${lang} save, ${message || 'no message'}: ${page.text()}`);
+      button(page, /^(移除|Remove)$/).props.onClick();
+      await page.settle();
+      page.find((n) => n.type === 'button' && n.props.autoFocus)[0].props.onClick();
+      await page.settle();
+      assert.ok(page.text().includes(removed + (said ?? '')), `${lang} remove, ${message || 'no message'}: ${page.text()}`);
+      assert.deepEqual(asked, []);
+    }
+  }
+});
+
 test('the page is the top block and four tabs, opening on usage; without the plugin\'s own calls it is the top block alone', async () => {
   for (const [lang, labels] of [['zh', ['用量', '模型', '生图', '自检']], ['en', ['Usage', 'Models', 'Images', 'Self-check']]]) {
     const { page } = await open({ lang, answer: host() });
@@ -911,7 +991,7 @@ test('the usage page: totals, a chart and activity, vendors and models with logo
   assert.deepEqual(names('rules'), ['按长上下文档计价的调用', '在高峰时段的调用']);
   assert.ok(page.find((n) => n.props.className?.startsWith?.('mgo-logo')).length >= 8, 'vendor marks');
   assert.match(text, /重构支付回调/, 'a session shows by its title');
-  assert.match(text, /未命名会话 \d{1,2}\/\d\d \d\d:\d\d/, 'one without a title is named as such, with its time');
+  assert.match(text, /未命名会话 \d{1,2}\/\d{1,2} \d\d:\d\d/, 'one without a title is named as such, with its time');
   assert.doesNotMatch(text, /#sess|sess-a/, 'never by its internal id');
   const untitled = page.find((n) => n.type === 'strong' && n.children.join('') === '未命名会话');
   assert.equal(untitled[0].props.title, '未命名会话', 'no internal id in the hover hint either');
@@ -1213,7 +1293,7 @@ const DOCK = 'conversation.input.dock#@model-go/dsh-modelgo-provider/peak-hint';
 const ENDS = Date.now() + 90 * 60_000;
 const PEAK = { enabled: true, peak: true, model: 'peak-demo', currency: 'USD', rate: 2, endsAt: ENDS, end: '23:59', timeZone: 'Asia/Shanghai', current: { input: 1, output: 4 },
   cheaper: [{ id: 'deepseek-flash', name: 'DeepSeek Flash', input: 0.25, output: 1, inputOff: 0.75, outputOff: 0.75 }, { id: 'gpt-5-mini', name: 'gpt-5-mini', input: 0.5, output: 2, inputOff: 0.5, outputOff: 0.5 }] };
-const using = (model, provider = 'modelgo') => ({ sessionId: 'sess-1', useProjection: (key) => (key === 'modelSelection' ? { lastUsed: { provider, model }, pending: null } : undefined), useAccess: () => true });
+const using = (model, provider = 'modelgo') => ({ sessionId: 'sess-1', useProjection: (key) => (key === 'modelSelection' ? { lastUsed: { provider, model }, next: { provider, model } } : undefined), useAccess: () => true });
 const openDock = async ({ hint = PEAK, model = 'peak-demo', provider, lang = 'zh', session, props } = {}) => {
   const client = loadClient({ lang, answer: host({ pricing: TABLE, peakHint: hint }), session });
   await ticks();
@@ -1271,6 +1351,80 @@ test('the peak hint in English; without cheaper models it names the window only;
   assert.match(failing.dock.text(), /没能切换，请在模型选择器里手动切换/);
 });
 
+/** The dock with a selection the test changes, as the host publishes it, and how often each draw asked for access. */
+const liveDock = async ({ selection, hints = {}, access = () => true, localStorage, ...page }) => {
+  const state = { selection, turns: [{ turn: 1, seq: 1 }] };
+  let asked = 0;
+  const client = loadClient({
+    lang: 'zh', answer: async (name, payload) => (name === 'peakHint' ? { ok: true, value: (typeof hints === 'function' ? hints() : hints)[payload.model] ?? { enabled: true, peak: false } } : host({ pricing: TABLE })(name, payload)),
+    session: { selectModel: async ({ provider, model }) => { state.selection = { ...state.selection, next: { provider, model } }; return { ok: true }; } },
+    localStorage, ...page,
+  });
+  await ticks();
+  const dock = client.mount(DOCK, { sessionId: 'sess-1', useProjection: (key) => ({ modelSelection: state.selection, turnOutline: state.turns })[key], useAccess: () => { asked += 1; return access(); } });
+  await dock.settle();
+  return { dock, state, asked: () => asked, calls: () => client.calls.filter((c) => c.method === 'modelgo.peakHint').map((c) => c.payload.model) };
+};
+const on = (model, provider = 'modelgo') => ({ provider, model });
+
+test('the peak hint follows the model the next message uses, not the one last used', async () => {
+  const picked = await liveDock({ selection: { lastUsed: on('gpt-5'), next: on('peak-demo') }, hints: { 'peak-demo': PEAK } });
+  assert.match(picked.dock.text(), /peak-demo 现在是高峰时段/, 'switched to by hand, nothing sent yet');
+  assert.deepEqual(picked.calls(), ['peak-demo']);
+  const left = await liveDock({ selection: { lastUsed: on('peak-demo'), next: on('deepseek-chat', 'deepseek') }, hints: { 'peak-demo': PEAK } });
+  assert.equal(left.dock.text(), '', 'already on another provider: nothing about the old model');
+  assert.deepEqual(left.calls(), []);
+  const initial = await liveDock({ selection: { lastUsed: on('peak-demo'), next: null }, hints: { 'peak-demo': PEAK } });
+  assert.match(initial.dock.text(), /peak-demo 现在是高峰时段/, 'no choice recorded: the model last used');
+});
+
+test('switched from the hint: the confirmation stays until the next message or another choice', async () => {
+  const swapped = async (lastUsed = 'peak-demo') => {
+    const live = await liveDock({ selection: { lastUsed: on(lastUsed), next: on('peak-demo') }, hints: { 'peak-demo': PEAK } });
+    button(live.dock, /^切换$/).props.onClick();
+    await live.dock.settle();
+    assert.equal(live.state.selection.next.model, 'deepseek-flash');
+    assert.match(live.dock.text(), /已切换到 DeepSeek Flash/, 'also once the host says the new model is next');
+    return live;
+  };
+  const sent = await swapped();
+  sent.state.selection = { lastUsed: on('deepseek-flash'), next: on('deepseek-flash') };
+  await sent.dock.settle();
+  assert.equal(sent.dock.text(), '');
+  // The model switched to is the one used before the peak model was tried: only the new turn tells.
+  const same = await swapped('deepseek-flash');
+  same.state.turns = [...same.state.turns, { turn: 2, seq: 9 }];
+  await same.dock.settle();
+  assert.equal(same.dock.text(), '');
+  const other = await swapped();
+  other.state.selection = { ...other.state.selection, next: on('gpt-5') };
+  await other.dock.settle();
+  assert.equal(other.dock.text(), '');
+  other.state.selection = { ...other.state.selection, next: on('deepseek-flash') };
+  await other.dock.settle();
+  assert.equal(other.dock.text(), '', 'picked by hand later: not said again');
+  const back = await swapped();
+  back.state.selection = { ...back.state.selection, next: on('peak-demo') };
+  await back.dock.settle();
+  assert.doesNotMatch(back.dock.text(), /已切换到/, 'back on the model it was switched from');
+  assert.match(back.dock.text(), /peak-demo 现在是高峰时段/);
+});
+
+test('the peak hint asks for access on every draw, shown or not, and never offers a switch that is not allowed', async () => {
+  const quiet = await liveDock({ selection: { lastUsed: null, next: null } });
+  assert.equal(quiet.dock.text(), '');
+  let may = false;
+  const denied = await liveDock({ selection: { lastUsed: null, next: on('peak-demo') }, hints: { 'peak-demo': PEAK }, access: () => may });
+  assert.ok(quiet.asked() > 0);
+  assert.equal(denied.asked(), quiet.asked(), 'a Hook of the host: called as often with a hint as without');
+  assert.match(denied.dock.text(), /DeepSeek Flash/);
+  assert.equal(button(denied.dock, /^切换$/), undefined);
+  assert.doesNotMatch(denied.dock.text(), /新会话/);
+  may = true;
+  await denied.dock.settle();
+  assert.ok(button(denied.dock, /^切换$/), 'allowed again');
+});
+
 test('no peak hint off peak, for another provider, when switched off, or on a host without the row', async () => {
   assert.equal((await openDock({ hint: { enabled: true, peak: false } })).dock.text(), '');
   const other = await openDock({ provider: 'deepseek' });
@@ -1285,7 +1439,103 @@ test('no peak hint off peak, for another provider, when switched off, or on a ho
   assert.equal(old.slots.has(DOCK), false);
 });
 
-test('the peak hint shows once per session and period: closing hides it here, "not again" everywhere until the period ends', async () => {
+test('each peak model a session is switched to is hinted; closing one closes them all for this session and period', async () => {
+  const stored = new Map();
+  const localStorage = { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) };
+  const OTHER = { ...PEAK, model: 'peak-other' };
+  const live = await liveDock({ selection: { lastUsed: on('gpt-5'), next: on('peak-demo') }, hints: { 'peak-demo': PEAK, 'peak-other': OTHER }, localStorage });
+  const pick = async (model) => { live.state.selection = { ...live.state.selection, next: on(model) }; await live.dock.settle(); return live.dock.text(); };
+  assert.match(live.dock.text(), /peak-demo 现在是高峰时段/);
+  assert.match(await pick('peak-other'), /peak-other 现在是高峰时段/, 'tried one after another, nothing sent');
+  assert.match(await pick('peak-demo'), /peak-demo 现在是高峰时段/, 'back on the first: still there');
+  live.dock.find((n) => n.type === 'button' && n.props['aria-label'] === '关闭提示')[0].props.onClick();
+  await live.dock.settle();
+  assert.deepEqual([live.dock.text(), await pick('peak-other'), await pick('peak-demo')], ['', '', '']);
+  // Opened again: closed is kept, for each of them.
+  for (const model of ['peak-demo', 'peak-other']) assert.equal((await liveDock({ selection: { lastUsed: null, next: on(model) }, hints: { 'peak-demo': PEAK, 'peak-other': OTHER }, localStorage })).dock.text(), '', model);
+});
+
+/** A page's clock and timers: `until(to, dock)` moves it on, and what the page scheduled runs when it is due. */
+const movingClock = (start) => {
+  let now = start;
+  let id = 0;
+  const pending = new Map();
+  return {
+    now: () => now,
+    timers: { setTimeout: (run, ms) => { id += 1; pending.set(id, { run, at: now + ms }); return id; }, clearTimeout: (key) => pending.delete(key) },
+    async until(to, dock) {
+      for (;;) {
+        const [key, next] = [...pending].filter(([, timer]) => timer.at <= to).sort((a, b) => a[1].at - b[1].at)[0] ?? [];
+        if (!next) break;
+        pending.delete(key);
+        now = Math.max(now, next.at);
+        next.run();
+        await dock.settle();
+      }
+      now = to;
+      await dock.settle();
+    },
+  };
+};
+
+test('closed for one peak period only: on a page left open the hint is back in the next one', async () => {
+  const HOUR = 3600_000;
+  const start = Date.parse('2026-12-21T10:00:00+08:00');
+  // 09:00–12:00 and 14:00–18:00.
+  const periods = [[start - HOUR, start + 2 * HOUR], [start + 4 * HOUR, start + 8 * HOUR]];
+  for (const label of [/^×$/, /^本时段不再提示$/]) {
+    const page = movingClock(start);
+    const hints = () => { const period = periods.find(([from, to]) => page.now() >= from && page.now() < to); return period ? { 'peak-demo': { ...PEAK, endsAt: period[1] } } : {}; };
+    const { dock } = await liveDock({ selection: { lastUsed: on('peak-demo'), next: on('peak-demo') }, hints, timers: page.timers, clock: page.now });
+    const until = (to) => page.until(to, dock);
+    assert.match(dock.text(), /peak-demo 现在是高峰时段/);
+    button(dock, label).props.onClick();
+    await dock.settle();
+    assert.equal(dock.text(), '');
+    await until(start + 1.9 * HOUR);
+    assert.equal(dock.text(), '', 'the same period');
+    await until(start + 3.9 * HOUR);
+    assert.equal(dock.text(), '', 'between the two');
+    await until(start + 4.3 * HOUR);
+    assert.match(dock.text(), /peak-demo 现在是高峰时段/, `the next period, after ${label}`);
+  }
+});
+
+test('a page whose clock is 3 minutes ahead of DSH: few questions around the end of the period, and closing still closes', async () => {
+  const MINUTE = 60_000;
+  const ends = Date.parse('2026-12-21T12:00:00+08:00');
+  const open = async () => {
+    const page = movingClock(ends - MINUTE);
+    // DSH's clock decides whether it is peak.
+    const hints = () => (page.now() - 3 * MINUTE < ends ? { 'peak-demo': { ...PEAK, endsAt: ends } } : {});
+    return { page, ...await liveDock({ selection: { lastUsed: on('peak-demo'), next: on('peak-demo') }, hints, timers: page.timers, clock: page.now }) };
+  };
+  const left = await open();
+  const before = left.calls().length;
+  await left.page.until(ends + 4 * MINUTE, left.dock);
+  const asked = left.calls().length - before;
+  assert.ok(asked >= 1 && asked < 10, `asked ${asked} times in 5 minutes`);
+  assert.equal(left.dock.text(), '', 'gone once DSH says the period is over');
+  for (const label of [/^×$/, /^本时段不再提示$/]) {
+    const { page, dock } = await open();
+    await page.until(ends + MINUTE, dock);
+    assert.match(dock.text(), /peak-demo 现在是高峰时段/, 'over here, not yet for DSH');
+    button(dock, label).props.onClick();
+    await dock.settle();
+    assert.equal(dock.text(), '', `closed by ${label}`);
+    await page.until(ends + 2.5 * MINUTE, dock);
+    assert.equal(dock.text(), '', 'and stays closed');
+  }
+});
+
+test('what earlier versions kept about the peak hint is read: closed stays closed, a model seen no longer silences another', async () => {
+  const shown = async (kept, model = 'peak-demo') => (await liveDock({ selection: { lastUsed: null, next: on(model) }, hints: { 'peak-demo': PEAK }, localStorage: { getItem: () => kept, setItem() {} } })).dock.text();
+  assert.match(await shown(JSON.stringify({ seen: { [`sess-1|${ENDS}`]: 'peak-other' }, closed: {} })), /高峰时段/);
+  for (const who of ['sess-1', '*']) assert.equal(await shown(JSON.stringify({ seen: { [`sess-1|${ENDS}`]: 'peak-demo' }, closed: { [`${who}|${ENDS}`]: true } })), '', who);
+  for (const kept of ['null', '{}', '{"closed":null}', '[]', '7', 'not json']) assert.match(await shown(kept), /高峰时段/, kept);
+});
+
+test('the peak hint, session by session: closing hides it here, "not again" everywhere until the period ends', async () => {
   const client = loadClient({ lang: 'zh', answer: host({ pricing: TABLE, peakHint: PEAK }) });
   await ticks();
   const first = client.mount(DOCK, using('peak-demo'));
@@ -1585,7 +1835,7 @@ test('the Images tab shows a picture model\'s official price and badge when the 
 });
 
 test('priced calls with no checked official price: "nothing to compare", never $0', async () => {
-  for (const [lang, line] of [['zh', /比官方价省 — 暂无对照：对照在调用当时记下，从升级到本版之后的调用开始/], ['en', /Saved vs\. official — Nothing to compare: a comparison is recorded with each call, from calls made after updating to this version/]]) {
+  for (const [lang, line] of [['zh', /比官方价省 — 暂无对照：对照在调用当时记下，从 0\.10\.0 版开始；更早的调用/], ['en', /Saved vs\. official — Nothing to compare: a comparison is recorded with each call since version 0\.10\.0; earlier calls/]]) {
     const { page } = await openUsage({ lang, answer: usageHost({ usage: { ...USAGE('7d'), vsOfficial: { calls: 0, uncounted: 4, official: 0, cost: 0, saved: 0 } } }) });
     assert.match(page.text(), line, lang);
   }
@@ -1596,8 +1846,8 @@ test('the usage totals say how much was saved against official prices, and how m
   const usage = USAGE('7d', { official });
   const [was, now] = [usage.vsOfficial.official, usage.vsOfficial.cost].map((n) => `\\$${n.toFixed(4)}`);
   for (const [lang, line] of [
-    ['zh', new RegExp(`比官方价省 \\$0\\.0220 同样的用量按官方价是 ${was}，ModelGo 是 ${now} 按 2 次可对照的调用计；2 次暂无可用对照，未计入（对照从升级到本版之后的调用开始）`)],
-    ['en', new RegExp(`Saved vs\\. official \\$0\\.0220 The same usage at official prices: ${was}; on ModelGo: ${now} Over 2 comparable calls; 2 with no usable comparison not counted \\(comparisons start with calls made after updating to this version\\)`)],
+    ['zh', new RegExp(`比官方价省 \\$0\\.0220 同样的用量按官方价是 ${was}，ModelGo 是 ${now} 按 2 次可对照的调用计；2 次暂无可用对照，未计入（对照从 0\\.10\\.0 版开始记录）`)],
+    ['en', new RegExp(`Saved vs\\. official \\$0\\.0220 The same usage at official prices: ${was}; on ModelGo: ${now} Over 2 comparable calls; 2 with no usable comparison not counted \\(comparisons are recorded since version 0\\.10\\.0\\)`)],
   ]) {
     const { page } = await openUsage({ lang, answer: usageHost({ usage }) });
     assert.match(page.text(), line, lang);
@@ -2395,8 +2645,8 @@ test('session tab: the saving against official prices leads, worked out on the H
   const saved = answer.vsOfficial.saved;
   assert.ok(Math.abs(saved - 0.033) < 1e-12);
   for (const [lang, lead, turn1, turn3, none] of [
-    ['zh', /^比官方价省 \$0\.0330 同样的用量按官方价是 \$0\.0550，ModelGo 是 \$0\.0220 按 2 次可对照的调用计；1 次暂无可用对照，未计入（对照从升级到本版之后的调用开始）/, /第 1 轮 gpt-5 · 比官方价省 \$0\.0150/, /第 3 轮 gpt-5 · 比官方价省 \$0\.0180/, /第 2 轮 odd-one · .*暂无对照/],
-    ['en', /^Saved vs\. official \$0\.0330 The same usage at official prices: \$0\.0550; on ModelGo: \$0\.0220 Over 2 comparable calls; 1 with no usable comparison not counted \(comparisons start with calls made after updating to this version\)/, /Turn 1 gpt-5 · Saved \$0\.0150 vs\. official/, /Turn 3 gpt-5 · Saved \$0\.0180 vs\. official/, /Turn 2 odd-one · .*No comparison yet/],
+    ['zh', /^比官方价省 \$0\.0330 同样的用量按官方价是 \$0\.0550，ModelGo 是 \$0\.0220 按 2 次可对照的调用计；1 次暂无可用对照，未计入（对照从 0\.10\.0 版开始记录）/, /第 1 轮 gpt-5 · 比官方价省 \$0\.0150/, /第 3 轮 gpt-5 · 比官方价省 \$0\.0180/, /第 2 轮 odd-one · .*暂无对照/],
+    ['en', /^Saved vs\. official \$0\.0330 The same usage at official prices: \$0\.0550; on ModelGo: \$0\.0220 Over 2 comparable calls; 1 with no usable comparison not counted \(comparisons are recorded since version 0\.10\.0\)/, /Turn 1 gpt-5 · Saved \$0\.0150 vs\. official/, /Turn 3 gpt-5 · Saved \$0\.0180 vs\. official/, /Turn 2 odd-one · .*No comparison yet/],
   ]) {
     const client = loadClient({ lang, events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: answer }) });
     await ticks();
