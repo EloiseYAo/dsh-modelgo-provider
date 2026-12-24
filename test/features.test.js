@@ -976,101 +976,153 @@ test('round 2: a call that read from a cache with no cache-read price keeps no i
 }));
 
 // ------------------------------------------------------------------ reasoning
-// Newer DSH versions (0.3.0-rc.4, 0.4.0-alpha.1) name "off" as the default of a model that can turn thinking off, and their
-// picker sends that for a user who chose nothing. Earlier ones (0.2.1) name no default; what they say is passed on as it is.
+// DSH 0.2.3-alpha.4 and later name "off" as the default of a model that can turn thinking off, and send it for a user who
+// chose nothing. Earlier versions (0.2.1) name no default and send no level. Either way the vendor's default must hold.
 // The adapter inside is built anew when the price list arrives, which would drop a test's stand-ins.
 const NO_PRICES = { pricing: { enabled: false } };
-test('deepseek-flash names no default level, so thinking is not turned off for someone who chose nothing', withMock({ models: ['deepseek-flash', 'deepseek-v4-pro'] }, async (mock) => {
+const EFFORTS = ['off', 'low', 'high'].map((id) => ({ id, name: id }));
+test('no model names "off" as its default level, so nobody has thinking turned off without choosing it', withMock({ models: ['claude-sonnet-5', 'gpt-6-sol', 'deepseek-flash'] }, async (mock) => {
   const { adapter } = startPlugin({ key: MOCK_KEY, config: at(mock, {}, NO_PRICES) });
   const { inner } = await adapter.bind('modelgo');
-  const efforts = ['off', 'low', 'high', 'max'].map((id) => ({ id, name: id }));
-  let named = 'off';
-  const info = (provider, id) => ({ provider, id, name: id, reasoning: { efforts, defaultEffort: named } });
+  let reasoning;
+  const info = (provider, id) => ({ provider, id, name: id, ...(reasoning ? { reasoning } : {}) });
   inner.resolveModel = async (...args) => info(...args);
   inner.prepareCall = async (...args) => ({ model: info(...args), stream: async function* stream() { /* nothing */ } });
-
-  assert.deepEqual((await adapter.resolveModel('modelgo', 'deepseek-flash')).reasoning, { efforts }, 'every level is still offered');
-  assert.deepEqual((await adapter.prepareCall('modelgo', 'deepseek-flash')).model.reasoning, { efforts });
-  assert.equal((await adapter.resolveModel('modelgo', 'deepseek-v4-pro')).reasoning.defaultEffort, 'off', 'other models are as before');
-  named = 'high';
-  assert.equal((await adapter.resolveModel('modelgo', 'deepseek-flash')).reasoning.defaultEffort, 'high', 'only the implied "off" is left out');
+  const told = async (id) => {
+    const model = await adapter.resolveModel('modelgo', id);
+    assert.deepEqual((await adapter.prepareCall('modelgo', id)).model, model, 'both ways in say the same');
+    return model.reasoning;
+  };
+  for (const id of ['claude-sonnet-5', 'gpt-6-sol', 'deepseek-flash']) {
+    reasoning = { efforts: EFFORTS, defaultEffort: 'off' };
+    assert.deepEqual(await told(id), { efforts: EFFORTS }, `${id}: every level is still offered, Off included`);
+    reasoning = { efforts: EFFORTS };
+    assert.deepEqual(await told(id), reasoning, `${id}: a host that names no default is passed on as it is`);
+    reasoning = { efforts: EFFORTS, defaultEffort: 'high' };
+    assert.deepEqual(await told(id), reasoning, `${id}: only the implied "off" is left out`);
+    reasoning = undefined;
+    assert.equal(await told(id), undefined, `${id}: a model without levels stays without`);
+  }
 }));
 
 /**
- * The part of pi-ai's Chat Completions client that decides the thinking fields, as in pi-ai 1.11.0: it reads the model the
- * plugin resolved, lets `onPayload` change the request, and posts it. The real one is not installed for unit tests.
+ * The part of pi-ai's three clients that decides the thinking fields, as in pi-ai 1.11.0: each reads the model the plugin
+ * resolved, writes "off" when no level is named, lets `onPayload` change the request, and posts it. The real ones are not
+ * installed for unit tests.
  */
-const completionsApi = {
+const wireApi = (route, build) => ({
   async *streamSimple(model, { messages, tools }, { apiKey, reasoning, onPayload }) {
-    const effort = reasoning === 'off' ? undefined : reasoning;
-    const payload = {
-      model: model.id, stream: true, ...(tools ? { tools } : {}),
-      messages: messages.map(({ role, content, thinking, toolCalls, toolCallId }) => ({
-        role, content,
-        ...(toolCalls ? { tool_calls: toolCalls } : {}),
-        ...(toolCallId ? { tool_call_id: toolCallId } : {}),
-        ...(thinking ? { reasoning_content: thinking } : role === 'assistant' && model.reasoning && model.compat?.requiresReasoningContentOnAssistantMessages ? { reasoning_content: '' } : {}),
-      })),
-    };
-    if (model.reasoning && model.compat?.thinkingFormat === 'deepseek') {
-      if (effort) Object.assign(payload, { thinking: { type: 'enabled' }, reasoning_effort: model.thinkingLevelMap?.[effort] ?? effort });
-      else if (model.thinkingLevelMap?.off !== null) payload.thinking = { type: 'disabled' };
-    }
+    const level = reasoning === 'off' ? undefined : reasoning;
+    const payload = { model: model.id, stream: true, tools, ...build(model, level && (model.thinkingLevelMap?.[level] ?? level), messages) };
     const body = (await onPayload?.(payload, model)) ?? payload;
-    const response = await fetch(`${model.baseUrl}/chat/completions`, { method: 'POST', headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    assert.equal(response.status, 200);
-    await response.text();
+    await (await fetch(`${model.baseUrl}${route}`, { method: 'POST', headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })).text();
     yield { type: 'finish', reason: 'stop' };
   },
+});
+const canTurnOff = (model) => model.thinkingLevelMap?.off !== null;
+const wireApis = {
+  completions: wireApi('/chat/completions', (model, effort, messages) => {
+    const replay = messages.map(({ role, content, thinking, toolCalls, toolCallId }) => ({
+      role, content,
+      ...(toolCalls ? { tool_calls: toolCalls } : {}),
+      ...(toolCallId ? { tool_call_id: toolCallId } : {}),
+      ...(thinking ? { reasoning_content: thinking } : role === 'assistant' && model.compat?.requiresReasoningContentOnAssistantMessages ? { reasoning_content: '' } : {}),
+    }));
+    const effortField = effort ? { reasoning_effort: effort } : {};
+    switch (model.compat?.thinkingFormat) {
+      case 'qwen': return { messages: replay, enable_thinking: Boolean(effort), ...effortField };
+      case 'zai': return { messages: replay, thinking: effort ? { type: 'enabled', clear_thinking: false } : { type: 'disabled' }, ...effortField };
+      case 'deepseek': return { messages: replay, ...(effort ? { thinking: { type: 'enabled' } } : canTurnOff(model) ? { thinking: { type: 'disabled' } } : {}), ...effortField };
+      default: return { messages: replay, ...(effort ? effortField : typeof model.thinkingLevelMap?.off === 'string' ? { reasoning_effort: model.thinkingLevelMap.off } : {}) };
+    }
+  }),
+  responses: wireApi('/responses', (model, effort, messages) => ({
+    input: messages,
+    ...(effort ? { reasoning: { effort, summary: 'auto' } } : canTurnOff(model) ? { reasoning: { effort: model.thinkingLevelMap?.off ?? 'none' } } : {}),
+  })),
+  messages: wireApi('/v1/messages', (model, effort, messages) => ({
+    messages,
+    ...(effort ? { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort } } : canTurnOff(model) ? { thinking: { type: 'disabled' } } : {}),
+  })),
 };
 
-test('deepseek-flash: what reaches the gateway for each choice of level, and on the second round of a tool call', withMock({ models: ['deepseek-flash'] }, async (mock) => {
-  globalThis.mockCompletionsApi = completionsApi;
+const THINKING_FIELDS = ['thinking', 'enable_thinking', 'reasoning_effort', 'reasoning', 'output_config'];
+const disabled = { thinking: { type: 'disabled' } };
+/** For each wire format and vendor dialect: the route, what Off sends, and what High sends. Choosing nothing sends none of it. */
+const WIRES = {
+  'claude-sonnet-5': ['/v1/messages', disabled, { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: 'high' } }],
+  'gpt-6-sol': ['/v1/chat/completions', { reasoning_effort: 'none' }, { reasoning_effort: 'high' }],
+  'gpt-5.6-sol': ['/v1/responses', { reasoning: { effort: 'none' } }, { reasoning: { effort: 'high', summary: 'auto' } }],
+  'qwen4-max': ['/v1/chat/completions', { enable_thinking: false }, { enable_thinking: true, reasoning_effort: 'high' }],
+  'glm-5.2': ['/v1/chat/completions', disabled, { thinking: { type: 'enabled', clear_thinking: false }, reasoning_effort: 'high' }],
+  'deepseek-flash': ['/v1/chat/completions', disabled, { thinking: { type: 'enabled' }, reasoning_effort: 'high' }],
+};
+const listing = { 'gpt-5.6-sol': { public_protocols: ['openai_responses'] } };
+
+for (const host of ['names "off" as the default', 'names no default']) {
+  test(`what reaches the gateway for each choice of level, both rounds of a tool call, when DSH ${host}`, withMock({ models: Object.keys(WIRES), listing }, async (mock) => {
+    globalThis.mockWireApis = wireApis;
+    try {
+      const { adapter } = startPlugin({ key: MOCK_KEY, config: at(mock, {}, NO_PRICES) });
+      const { inner } = await adapter.bind('modelgo');
+      // As DSH's own adapter does: the model and the wire API come from the provider the plugin built.
+      const { piProvider } = inner.config.profiles().get('modelgo');
+      inner.stream = async function* stream({ model: id, messages, tools, reasoningEffort }) {
+        const model = piProvider.models.find((m) => m.id === id);
+        yield* piProvider.api[model.api].streamSimple(model, { messages, tools }, { apiKey: MOCK_KEY, reasoning: reasoningEffort });
+      };
+      inner.prepareCall = async (provider, id) => ({
+        model: { provider, id, reasoning: { efforts: EFFORTS, ...(host.includes('off') ? { defaultEffort: 'off' } : {}) } },
+        stream: (options) => inner.stream(options),
+      });
+      // As DSH calls: the level the user chose, or else the default the adapter named. stream() is the other way in.
+      const ways = {
+        prepareCall: async (options) => {
+          const call = await adapter.prepareCall('modelgo', options.model);
+          const reasoningEffort = options.reasoningEffort ?? call.model.reasoning.defaultEffort;
+          return call.stream({ ...options, ...(reasoningEffort === undefined ? {} : { reasoningEffort }) });
+        },
+        stream: async (options) => adapter.stream(options),
+      };
+      const tools = [{ type: 'function', function: { name: 'read', parameters: { type: 'object', properties: {} } } }];
+      const asked = { role: 'user', content: 'read it' };
+      const call = { id: 'call_1', type: 'function', function: { name: 'read', arguments: '{}' } };
+      for (const [model, [route, off, high]] of Object.entries(WIRES)) {
+        for (const [level, expected] of [[undefined, {}], ['off', off], ['high', high]]) {
+          // With thinking off the first round had no thinking to bring back.
+          const thinking = level === 'off' ? undefined : 'I should read the file.';
+          const rounds = [[asked], [asked, { role: 'assistant', content: null, thinking, toolCalls: [call] }, { role: 'tool', content: 'text', toolCallId: 'call_1' }]];
+          for (const [way, open] of Object.entries(ways)) {
+            for (const [round, messages] of rounds.entries()) {
+              const label = `${model}, ${way}, ${level ?? 'nothing chosen'}, round ${round + 1}`;
+              mock.seen.length = 0;
+              for await (const chunk of await open({ provider: 'modelgo', model, messages, tools, ...(level ? { reasoningEffort: level } : {}) })) assert.ok(chunk);
+              const sent = mock.seen.filter((s) => s.method === 'POST');
+              assert.deepEqual(sent.map((s) => s.route), [route], label);
+              const { body } = sent[0];
+              assert.deepEqual(Object.fromEntries(THINKING_FIELDS.filter((field) => field in body).map((field) => [field, body[field]])), expected, label);
+              assert.deepEqual(body.tools, tools, label);
+              // DeepSeek needs the field back on every assistant turn, empty when there was no thinking.
+              if (model === 'deepseek-flash' && round === 1) assert.deepEqual(body.messages[1], { role: 'assistant', content: null, tool_calls: [call], reasoning_content: thinking ?? '' }, label);
+            }
+          }
+        }
+      }
+    } finally { delete globalThis.mockWireApis; }
+  }));
+}
+
+test('with nothing chosen, only a field that says "off" is taken out of the request', withMock({ models: ['claude-sonnet-5'] }, async (mock) => {
+  const kept = { thinking: { type: 'adaptive' }, enable_thinking: true, reasoning_effort: 'low', reasoning: { effort: 'low' }, temperature: 0 };
+  globalThis.mockWireApis = { messages: wireApi('/v1/messages', () => kept) };
   try {
     const { adapter } = startPlugin({ key: MOCK_KEY, config: at(mock, {}, NO_PRICES) });
     const { inner } = await adapter.bind('modelgo');
-    // As DSH's own adapter does: the model and the wire API come from the provider the plugin built.
     const { piProvider } = inner.config.profiles().get('modelgo');
-    inner.stream = async function* stream({ model: id, messages, tools, reasoningEffort }) {
-      const model = piProvider.models.find((m) => m.id === id);
-      yield* piProvider.api[model.api].streamSimple(model, { messages, tools }, { apiKey: MOCK_KEY, reasoning: reasoningEffort });
-    };
-    inner.prepareCall = async (provider, id) => ({ model: { provider, id }, stream: (options) => inner.stream(options) });
-
-    const tools = [{ type: 'function', function: { name: 'read', parameters: { type: 'object', properties: {} } } }];
-    const enabled = (reasoning_effort) => ({ thinking: { type: 'enabled' }, reasoning_effort });
-    const cases = [
-      [undefined, {}],
-      ['off', { thinking: { type: 'disabled' } }],
-      ['low', enabled('low')],
-      ['high', enabled('high')],
-      ['max', enabled('max')],
-    ];
-    // DSH calls through prepareCall; stream() is the other way in.
-    const ways = {
-      prepareCall: async (options) => (await adapter.prepareCall('modelgo', 'deepseek-flash')).stream(options),
-      stream: async (options) => adapter.stream(options),
-    };
-    for (const [way, open] of Object.entries(ways)) {
-      for (const [level, expected] of cases) {
-        const label = `${way}, ${level ?? 'nothing chosen'}`;
-        const send = async (messages) => {
-          mock.seen.length = 0;
-          for await (const chunk of await open({ provider: 'modelgo', model: 'deepseek-flash', messages, tools, ...(level ? { reasoningEffort: level } : {}) })) assert.ok(chunk);
-          const sent = mock.seen.filter((s) => s.method === 'POST');
-          assert.deepEqual(sent.map((s) => s.route), ['/v1/chat/completions'], label);
-          const { body } = sent[0];
-          assert.deepEqual(Object.fromEntries(['thinking', 'enable_thinking', 'reasoning_effort'].filter((field) => field in body).map((field) => [field, body[field]])), expected, label);
-          return body;
-        };
-        const asked = { role: 'user', content: 'read it' };
-        await send([asked]);
-        // With thinking off the first round had no thinking to bring back; the field must still be there.
-        const thinking = level === 'off' ? undefined : 'I should read the file.';
-        const call = { id: 'call_1', type: 'function', function: { name: 'read', arguments: '{}' } };
-        const second = await send([asked, { role: 'assistant', content: null, thinking, toolCalls: [call] }, { role: 'tool', content: 'text', toolCallId: 'call_1' }]);
-        assert.deepEqual(second.messages[1], { role: 'assistant', content: null, tool_calls: [call], reasoning_content: thinking ?? '' }, label);
-      }
-    }
-  } finally { delete globalThis.mockCompletionsApi; }
+    inner.stream = async function* stream(options) { yield* piProvider.api['anthropic-messages'].streamSimple(piProvider.models[0], options, { apiKey: MOCK_KEY }); };
+    mock.seen.length = 0;
+    for await (const chunk of adapter.stream({ provider: 'modelgo', model: 'claude-sonnet-5', messages: [] })) assert.ok(chunk);
+    const { body } = mock.seen.find((s) => s.method === 'POST');
+    assert.deepEqual(Object.fromEntries(Object.keys(kept).map((field) => [field, body[field]])), kept);
+  } finally { delete globalThis.mockWireApis; }
 }));
