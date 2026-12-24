@@ -14,7 +14,7 @@ The key is checked against the site before it is saved, so a mistyped key is ref
 
 ## Balance and limits
 
-Below the top block, after the banner, the page shows the key's name, the account balance, what this key can still spend, and its limit and budgets. A team key sees neither the account balance nor any budget amount, only what this key can still spend, its own limit, and whether the budget the team shares is used up. When a call fails because the balance is too low, the conversation offers **Top up** and **Try again** (**Try again** needs DSH 0.2.2-rc.2 or later). This needs support from the ModelGo gateway; when it cannot be read, this part is not shown, except that the last figures stay, greyed out, when the gateway says to try later.
+The dashboard shows the account balance and available key quota. Open **Quota details** to view the key name, limits, budget usage and reset times. Team keys show only the available quota, key limits and shared budget status. If a call fails due to insufficient funds, the conversation offers **Top up** and **Try again** (requires DSH 0.2.2-rc.2 or later). The panel stays hidden on unsupported gateways. If the gateway requests a retry, the panel shows the last available data and its timestamp.
 
 ## Choose which models to show
 

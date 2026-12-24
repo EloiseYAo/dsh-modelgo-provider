@@ -170,36 +170,35 @@ window.__ModuleLoader__.load({
       keyFromEnv: '来自环境变量',
       topup: '去充值',
       balance: '账户余额',
-      balanceLow: '账户余额不足，充值后才能继续调用。',
-      balanceArrears: '账户有欠费，请充值结清。',
-      canSpend: '这把密钥还能花',
-      canSpendKey: '这把密钥的剩余额度',
+      balanceLow: '账户余额不足，请充值后重试。',
+      balanceArrears: '账户已欠费，请充值结清。',
+      canSpend: '密钥可用额度',
       noLimit: '不限',
-      noKeyLimit: '没有设限额',
-      about: (v) => `约 ${v}`,
+      noKeyLimit: '未设限额',
       tinyDebt: (v) => `欠款不足 ${v}`,
-      sharedLabel: '空间或成员预算',
-      sharedUsed: '已用完',
-      sharedFree: '没有用完',
+      sharedLabel: '共享预算',
+      sharedUsed: '已用尽',
+      sharedFree: '未用尽',
       sharedUnknown: '未知',
-      sharedNotice: '空间预算或成员预算已用完，按金额计价的调用会被拦下。请联系空间管理员。',
-      stuck: (names) => `现在卡住的是${names}，已经用完；账户余额正常，充值不能解决。`,
-      stuckUnknown: (v) => `这把密钥现在还能花 ${v}，但读到的数字看不出原因：账户余额正常，列出的限额和预算也没有用完。`,
-      lastSeen: (text) => `上次读到时：${text}`,
-      keyNoBalance: '这把密钥看不到账户余额，余额不足时调用仍会失败。',
-      fundsFor: (name) => `密钥“${name}”的余额和额度`,
-      fundsTitle: '余额和额度',
-      fundsForTeam: (name) => `密钥“${name}”的额度和预算`,
-      fundsTitleTeam: '额度和预算',
+      sharedNotice: '空间或成员预算已用尽，付费调用已暂停。请联系空间管理员。',
+      stuck: (names) => `${names}已用尽，充值不会增加可用额度。`,
+      stuckUnknown: (v) => `密钥可用额度为 ${v}，请在控制台核查额度限制。`,
+      lastSeen: (text) => `上次状态 · ${text}`,
+      keyNoBalance: '团队密钥无法查看账户余额。余额不足时，调用仍可能失败。',
+      fundsTitle: '账户余额与密钥额度',
+      fundsTitleTeam: '密钥额度与共享预算',
+      fundsDetails: '额度明细',
+      fundsName: '密钥名称',
+      fundsUsed: '已用',
+      fundsReset: (time) => `${time} 重置`,
       limitKey: '密钥限额',
       budgetNames: { guardrail_total: '空间总预算', per_member: '成员预算', per_api_key: '密钥预算' },
       budgetOther: '预算',
-      amountLeft: (v) => `剩 ${v}`,
+      amountLeft: (v) => `剩余 ${v}`,
       amountOver: (v) => `超出 ${v}`,
       period: (unit, n) => (n === 1 ? { hour: '每小时', day: '每天', week: '每周', month: '每月' }[unit] : `每 ${n} ${{ hour: '小时', day: '天', week: '周', month: '个月' }[unit]}`),
-      limitLine: (name, period, spent, amount, left, resets) => `${name}（${period}）：约已用 ${spent} / ${amount}，${left}${resets ? `，${resets} 重置` : ''}`,
-      fundsAsOf: (when) => `截至 ${when}。进行中的调用还没有算进去。`,
-      fundsStale: (when) => `暂时读不到最新的数字，这是 ${when} 读到的，可能已经变了。`,
+      fundsAsOf: (when) => `更新于 ${when} · 金额为估算值，未计入进行中的调用`,
+      fundsStale: (when) => `更新失败，当前显示 ${when} 的数据。`,
       blocked: {
         billing_insufficient: 'ModelGo 账户余额不足，这次调用没有成功。充值后点“重试”；用的是团队的密钥时，请联系管理员充值。',
         api_key_limit_reached: '这把密钥的限额已用完，这次调用没有成功。可以在 ModelGo 控制台调高限额，或等限额重置后重试。',
@@ -744,34 +743,33 @@ window.__ModuleLoader__.load({
       balance: 'Account balance',
       balanceLow: 'The account balance is too low. Top up to keep making calls.',
       balanceArrears: 'The account has an amount overdue. Top up to settle it.',
-      canSpend: 'This key can still spend',
-      canSpendKey: 'Left on this key',
+      canSpend: 'Available key quota',
       noLimit: 'No limit',
       noKeyLimit: 'No limit set',
-      about: (v) => `about ${v}`,
       tinyDebt: (v) => `less than ${v} overdue`,
-      sharedLabel: 'Workspace or member budget',
-      sharedUsed: 'Used up',
-      sharedFree: 'Not used up',
+      sharedLabel: 'Shared budget',
+      sharedUsed: 'Exhausted',
+      sharedFree: 'Not exhausted',
       sharedUnknown: 'Unknown',
-      sharedNotice: 'The workspace budget or the member budget is used up, so calls charged by amount are refused. Ask your workspace admin.',
-      stuck: (names) => `What stops calls now is ${names}, which is used up. The account balance is fine; topping up does not help.`,
-      stuckUnknown: (v) => `This key can spend ${v} now, and the figures do not show why: the account balance is fine, and no limit or budget listed is used up.`,
-      lastSeen: (text) => `When last read: ${text}`,
-      keyNoBalance: 'This key cannot see the account balance. Calls still fail when the balance is too low.',
-      fundsFor: (name) => `Balance and limits of the key “${name}”`,
-      fundsTitle: 'Balance and limits',
-      fundsForTeam: (name) => `Limits and budgets of the key “${name}”`,
-      fundsTitleTeam: 'Limits and budgets',
+      sharedNotice: 'Paid calls are paused because the workspace or member budget is exhausted. Contact the workspace admin.',
+      stuck: (names) => `Limit reached for ${names}. Topping up will not increase the available quota.`,
+      stuckUnknown: (v) => `Available key quota is ${v}. Check the limits in the console.`,
+      lastSeen: (text) => `Last known status · ${text}`,
+      keyNoBalance: 'Team keys cannot view the account balance. Calls may fail if the balance is too low.',
+      fundsTitle: 'Account balance and key quota',
+      fundsTitleTeam: 'Key quota and shared budget',
+      fundsDetails: 'Quota details',
+      fundsName: 'Key name',
+      fundsUsed: 'Used',
+      fundsReset: (time) => `Resets ${time}`,
       limitKey: 'Key limit',
       budgetNames: { guardrail_total: 'Workspace total budget', per_member: 'Member budget', per_api_key: 'Key budget' },
       budgetOther: 'Budget',
       amountLeft: (v) => `${v} left`,
       amountOver: (v) => `${v} over`,
       period: (unit, n) => (n === 1 ? { hour: 'hourly', day: 'daily', week: 'weekly', month: 'monthly' }[unit] : `every ${n} ${unit}s`),
-      limitLine: (name, period, spent, amount, left, resets) => `${name} (${period}): about ${spent} of ${amount} used, ${left}${resets ? `, resets ${resets}` : ''}`,
-      fundsAsOf: (when) => `As of ${when}. Calls still running are not counted yet.`,
-      fundsStale: (when) => `The latest figures cannot be read right now. These are from ${when} and may have changed.`,
+      fundsAsOf: (when) => `Updated ${when} · Estimates exclude calls in progress`,
+      fundsStale: (when) => `Update failed. Showing data from ${when}.`,
       blocked: {
         billing_insufficient: 'The ModelGo account balance is too low, so this call did not go through. Top up, then choose Try again. With a team\'s key, ask your admin to top up.',
         api_key_limit_reached: 'This key\'s limit is used up, so this call did not go through. Raise the limit in the ModelGo console, or retry after it resets.',
@@ -1747,14 +1745,40 @@ window.__ModuleLoader__.load({
       .mgo-big .mgo-dot{margin:0}
       .mgo-big small{font-size:12px;font-weight:500;color:var(--mgo-ink2)}
       .mgo-big .mgo-switch{margin-left:auto}
-      .mgo-funds{display:flex;flex-direction:column;gap:8px}
-      .mgo-funds>.mgo-label{font-weight:500;overflow-wrap:anywhere}
-      .mgo-funds.stale .mgo-stats,.mgo-funds.stale .mgo-limits{opacity:.5;filter:grayscale(1)}
-      .mgo-funds .mgo-big .mgo-link{margin-left:auto}
-      .mgo-funds .mgo-stats>.mgo-glass{min-width:0}
-      .mgo-funds .mgo-big{flex-wrap:wrap;overflow-wrap:anywhere}
-      .mgo-funds-room{min-height:176px}
-      .mgo-page .mgo-limits{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
+      .mgo-funds{display:flex;flex-direction:column;gap:8px;font-variant-numeric:tabular-nums}
+      .mgo-funds-room{min-height:58px}
+      .mgo-funds-box{border:1px solid var(--mgo-line);border-radius:11px;font-size:13px;color:var(--mgo-ink2);overflow-wrap:anywhere}
+      .mgo-funds-head{min-height:56px;padding:12px 16px;gap:10px 20px}
+      .mgo-funds-value{gap:3px 10px;min-width:0}
+      .mgo-funds-value+.mgo-funds-value{padding-left:20px;border-left:1px solid var(--mgo-line)}
+      .mgo-funds-value strong{color:var(--mgo-ink);font-weight:600;font-size:18px;line-height:1.3}
+      .mgo-funds-value small{color:var(--mgo-ink2);font-size:14px;font-weight:400;margin-right:3px}
+      .mgo-funds.stale strong{color:var(--mgo-ink2)}
+      .mgo-funds-actions{margin-left:auto;gap:12px}
+      .mgo-funds-actions button,.mgo-funds-actions .mgo-link{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;font:inherit;font-size:12px;font-weight:500;line-height:18px;border:0;border-radius:6px;cursor:pointer}
+      .mgo-funds-actions button{background:none;color:inherit}
+      .mgo-funds-actions button:hover{background:var(--mgo-hover);color:var(--mgo-ink)}
+      .mgo-funds-actions button[aria-expanded=true] svg{transform:rotate(180deg)}
+      .mgo-funds-actions .mgo-link{background:var(--mgo-blue-soft);color:var(--mgo-blue-text)}
+      .mgo-funds-detail{margin:0 16px;border-top:1px solid var(--mgo-line);font-size:12px}
+      .mgo-funds-meta{justify-content:space-between;padding:10px 0;gap:4px 12px}
+      .mgo-funds-detail strong{font-weight:500;color:var(--mgo-ink)}
+      .mgo-limits li{display:grid;grid-template-columns:1.2fr 1fr 1.45fr 1fr 1fr;align-items:center;gap:5px 16px;padding:10px 0;border-bottom:1px solid var(--mgo-hair)}
+      .mgo-limits li>:last-child{text-align:right}
+      .mgo-limits .over{color:var(--mgo-bad)}
+      .mgo-limit-meter{height:5px;background:var(--mgo-soft);overflow:hidden;border-radius:5px}
+      .mgo-limit-meter i{display:block;height:100%;border-radius:inherit;background:var(--mgo-blue)}
+      @container mgo (max-width:700px){
+        .mgo-funds-head{gap:10px 14px}
+        .mgo-funds-value{flex-direction:column;align-items:flex-start}
+        .mgo-funds-value+.mgo-funds-value{padding-left:14px}
+        .mgo-limits li{grid-template-columns:1fr 1fr}
+        .mgo-limit-meter{display:none}
+        .mgo-limits li>:first-child{grid-column:1 / -1}
+        .mgo-limits li>:nth-child(4){text-align:right}
+        .mgo-limits li>:last-child{grid-column:1 / -1;text-align:left}
+        .mgo-limits li>:last-child:empty{display:none}
+      }
       .mgo-blocked p{margin:0}
       .mgo-blocked .mgo-btn{height:28px;font-size:12px}
       .mgo-key{display:flex;flex-direction:column;gap:8px}
@@ -3931,34 +3955,51 @@ window.__ModuleLoader__.load({
       const { name, balance, limit, budgets, canSpend, sharedExhausted: shared, personal, currency, stale } = funds;
       // Less than the smallest amount shown: said as a small debt for the balance, and as nothing left elsewhere.
       const tiny = (n) => n < 0 && n > -0.0001;
-      const about = (n, unit) => t.about(money(n, unit));
+      const [expanded, setExpanded] = useState(false);
+      const estimate = (n, unit) => [h('small', { key: 'approx' }, '≈'), money(n, unit)];
       const rows = [...(limit ? [{ ...limit, name: t.limitKey }] : []), ...budgets.map((row) => ({ ...row, name: t.budgetNames[row.scope] ?? t.budgetOther }))];
-      const tile = (key, label, ...value) => h('div', { key, className: 'mgo-glass' }, h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-big' }, ...value));
-      // An hour slides, and so do several hours, days or weeks: its next moment gives back a part, not the whole amount, so it is not called a reset.
-      // More spent than allowed is said as that, not as a negative rest.
-      const over = (row) => Math.max(-row.remaining, row.spent - row.amount);
-      const rest = (row) => (over(row) >= 0.0001 ? t.amountOver(money(over(row), row.currency)) : t.amountLeft(money(tiny(row.remaining) ? 0 : row.remaining, row.currency)));
-      const line = (row, i) => h('li', { key: i, className: 'mgo-note' }, t.limitLine(row.name, t.period(row.period, row.every),
-        money(row.spent, row.currency), money(row.amount, row.currency), rest(row), row.resetsAt === undefined || row.every > 1 || row.period === 'hour' ? '' : when(t, row.resetsAt)));
+      const metric = (label, value) => h('div', { className: 'mgo-row mgo-funds-value' }, h('span', null, label), h('strong', null, value));
+      const label = (row) => `${row.name}${t === ZH ? '（' : ' ('}${t.period(row.period, row.every)}${t === ZH ? '）' : ')'}`;
+      const line = (row, i) => {
+        const over = Math.max(-row.remaining, row.spent - row.amount);
+        const rest = over >= 0.0001 ? t.amountOver(money(over, row.currency)) : t.amountLeft(money(tiny(row.remaining) ? 0 : row.remaining, row.currency));
+        // Sliding windows release only part of the allowance at a time.
+        const reset = row.resetsAt !== undefined && row.every === 1 && row.period !== 'hour';
+        return h('li', { key: i },
+          h('strong', null, label(row)),
+          h('span', { className: 'mgo-limit-meter', 'aria-hidden': true }, row.amount > 0 ? h('i', { style: { width: `${Math.min(100, 100 * row.spent / row.amount)}%` } }) : null),
+          h('span', null, `${t.fundsUsed} ${money(row.spent, row.currency)} / ${money(row.amount, row.currency)}`),
+          h('strong', { className: over >= 0.0001 ? 'over' : undefined }, rest),
+          h('span', null, reset ? t.fundsReset(when(t, row.resetsAt)) : null));
+      };
       const short = balance && balance.status !== 'ok';
       const topup = (className) => h(TopupLink, { t, href: funds.topup?.[t === ZH ? 'zh' : 'en'], className });
       // Nothing left although there is a balance: what is used up is a limit or a budget, and it is named.
       const title = balance ? t.fundsTitle : t.fundsTitleTeam;
       const stuck = balance && !short && balance.available > 0 && canSpend === 0 && shared !== true;
-      const used = rows.filter((row) => row.remaining <= 0).map((row) => `${row.name}${t === ZH ? '（' : ' ('}${t.period(row.period, row.every)}${t === ZH ? '）' : ')'}`).join(t === ZH ? '、' : ', ');
+      const used = rows.filter((row) => row.remaining <= 0).map(label).join(t === ZH ? '、' : ', ');
+      const asOf = when(t, funds.asOf);
       // Figures that are not from now are no alarm about now.
       const notice = (key, text, ...more) => h('div', { key, className: `mgo-notice${stale ? '' : ' bad'}` }, h('span', { className: 'mgo-grow', role: 'status' }, stale ? t.lastSeen(text) : text), ...more);
       return h('section', { className: `mgo-funds${stale ? ' stale' : ''}`, 'aria-label': title },
-        h('h3', { className: 'mgo-label' }, name ? (balance ? t.fundsFor(name) : t.fundsForTeam(name)) : title),
-        h('div', { className: 'mgo-stats' },
-          balance ? tile('balance', t.balance, tiny(balance.available) ? t.tinyDebt(money(0.0001, balance.currency)) : about(balance.available, balance.currency), short ? null : topup('mgo-link')) : null,
-          tile('spend', personal ? t.canSpend : t.canSpendKey, canSpend === null ? (rows.length || short ? t.sharedUnknown : personal ? t.noLimit : t.noKeyLimit) : about(canSpend, currency)),
-          personal && shared === false ? null : tile('shared', t.sharedLabel, shared === true ? t.sharedUsed : shared === false ? t.sharedFree : t.sharedUnknown)),
+        h('div', { className: 'mgo-funds-box' },
+          h('div', { className: 'mgo-row mgo-funds-head' },
+            balance ? metric(t.balance, tiny(balance.available) ? t.tinyDebt(money(0.0001, balance.currency)) : estimate(balance.available, balance.currency)) : null,
+            metric(t.canSpend, canSpend === null ? (rows.length || short ? t.sharedUnknown : personal ? t.noLimit : t.noKeyLimit) : estimate(canSpend, currency)),
+            personal && shared === false ? null : metric(t.sharedLabel, shared === true ? t.sharedUsed : shared === false ? t.sharedFree : t.sharedUnknown),
+            h('div', { className: 'mgo-row mgo-funds-actions' },
+              h('button', { type: 'button', 'aria-expanded': expanded, onClick: () => setExpanded((open) => !open) }, t.fundsDetails, glyph(13, 'M3 6l5 5 5-5')),
+              balance && !short ? topup('mgo-link') : null)),
+          h('div', { className: 'mgo-funds-detail', hidden: !expanded },
+            rows.length ? h('ul', { className: 'mgo-limits' }, rows.map(line)) : null,
+            h('div', { className: 'mgo-row mgo-funds-meta' },
+              name ? h('span', null, t.fundsName, ' ', h('strong', null, name)) : null,
+              h('span', null, t.fundsAsOf(asOf))))),
+        stale ? h('p', { className: 'mgo-note', role: 'status' }, t.fundsStale(asOf)) : null,
+        personal ? null : h('p', { className: 'mgo-note' }, t.keyNoBalance),
         short ? notice('short', balance.status === 'arrears' ? t.balanceArrears : t.balanceLow, topup(`mgo-btn${stale ? '' : ' primary'}`)) : null,
         stuck ? notice('stuck', used ? t.stuck(used) : t.stuckUnknown(money(0, currency))) : null,
-        shared === true ? notice('used', t.sharedNotice) : null,
-        rows.length ? h('ul', { key: 'limits', className: 'mgo-limits' }, rows.map(line)) : null,
-        h('p', { key: 'asof', className: 'mgo-note' }, [personal ? null : t.keyNoBalance, (stale ? t.fundsStale : t.fundsAsOf)(when(t, funds.asOf))].filter(Boolean).join(t === ZH ? '' : ' ')));
+        shared === true ? notice('used', t.sharedNotice) : null);
     }
 
     /** The first tab while there is no key: where to get one, and the field. */
