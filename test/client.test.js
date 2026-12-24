@@ -1331,10 +1331,11 @@ const WITH_OFFICIAL = {
   },
 };
 
-test('a model row shows the peak price, marked, for a model in its peak window without a discount', async () => {
+test('a model row without a discount keeps the usual price in its peak window, marked as peak', async () => {
   const { page } = await openModels({ lang: 'zh', answer: pricedHost({ ...WITH_OFFICIAL, peakNow: { 'claude-sonnet-5': { input: 6, output: 30 } } }) });
   const row = textOf(rowOf(page, 'claude-sonnet-5'));
-  assert.match(row, /高峰 \$6 \/ \$30/);
+  assert.match(row, /高峰 \$3 \/ \$15/, 'the usual price, as in every other row');
+  assert.doesNotMatch(row, /\$6/);
   assert.equal(within(rowOf(page, 'claude-sonnet-5'), (n) => /mgo-was|mgo-disc /.test(n.props.className ?? '')).length, 0, 'still no struck-out price or badge');
   assert.doesNotMatch(textOf(rowOf(page, 'gpt-5')), /高峰/, 'other rows unchanged');
 });
@@ -1370,11 +1371,12 @@ test('a discounted model outside its peak window shows the discount and its peak
   }
 });
 
-test('a model with peak hours and no discount: the peak price, marked, in its window; the usual price and the peak line outside', async () => {
+test('a model with peak hours and no discount: the usual price in its window and outside, with the peak price said apart in it', async () => {
   for (const [lang, rule, mark, now] of [['zh', PEAK_RULE_ZH, '高峰 ×2', '现在是高峰时段：$1 / $4'], ['en', PEAK_RULE_EN, 'peak ×2', 'Peak hours now: $1 / $4']]) {
     const inPeak = await openModels({ lang, answer: pricedHost({ ...NO_PEAK_DEMO_OFFICIAL, peakNow: PEAK_DEMO_NOW }) });
     const row = rowOf(inPeak.page, 'peak-demo');
-    assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-now')[0]), `${mark} $1 / $4`);
+    assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-now')[0]), `${mark} $0.5 / $2`);
+    assert.match(within(row, (n) => n.props.className === 'mgo-pcell')[0].props.title, /\$0\.5\D.*\$2\D/, 'the hint gives the price the cell shows');
     assert.equal(within(row, (n) => /mgo-disc |mgo-was/.test(n.props.className ?? '')).length, 0);
     assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-item-sub')[0]), `${rule} ${now}`);
     const calm = await openModels({ lang, answer: pricedHost(NO_PEAK_DEMO_OFFICIAL) });
@@ -1382,6 +1384,58 @@ test('a model with peak hours and no discount: the peak price, marked, in its wi
     assert.match(textOf(within(quiet, (n) => n.props.className === 'mgo-now')[0]), /^\$0\.5 \/ \$2$/);
     assert.equal(textOf(within(quiet, (n) => n.props.className === 'mgo-item-sub')[0]), rule);
   }
+});
+
+test('in peak hours every row shows the same kind of price: the usual one, discounted, undiscounted or kept off the public list', async () => {
+  // deepseek-v4.1-flash as Howard saw it (#40): off the public list, so never compared and never discounted.
+  const hiddenId = 'deepseek-v4.1-flash';
+  const window = (start, end) => ({ ...TABLE.prices['peak-demo'].peaks[0], start, end, rate: 2, input: 0.1344, output: 0.5374 });
+  const prices = { ...WITH_OFFICIAL.prices, [hiddenId]: { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0.0672, peaks: [window(540, 720), window(840, 1080)] } };
+  const peakNow = { ...PEAK_DEMO_NOW, [hiddenId]: { input: 0.1344, output: 0.5374, cacheRead: 0.0026, rate: 2 } };
+  const pricing = { ...WITH_OFFICIAL, prices, peakNow, hidden: { ids: [hiddenId], at: Date.now(), expiresAt: Date.now() + 3600_000 } };
+  const models = { models: Object.keys(prices).map((id) => model(id, { price: prices[id], ...(id === hiddenId ? { unlisted: true } : {}) })), showNew: true, untouched: true, pinned: 0, writable: true };
+  for (const [lang, chip, line] of [['zh', '高峰 ×2', '现在是高峰时段：'], ['en', 'peak ×2', 'Peak hours now: ']]) {
+    const { page } = await openModels({ lang, answer: host({ pricing, models }) });
+    for (const [id, usual, now] of [['peak-demo', '$0.5 / $2', '$1 / $4'], [hiddenId, '$0.0672 / $0.2687', '$0.1344 / $0.5374']]) {
+      const row = rowOf(page, id);
+      assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-now')[0]), `${chip} ${usual}`, `${lang} ${id}`);
+      assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-peak-now')[0]), `${line}${now}`, `${lang} ${id}`);
+    }
+    // Outside the window nothing but the chip and the line about now changes.
+    const calm = await openModels({ lang, answer: host({ pricing: { ...pricing, peakNow: {} }, models }) });
+    assert.equal(textOf(within(rowOf(calm.page, hiddenId), (n) => n.props.className === 'mgo-now')[0]), '$0.0672 / $0.2687');
+  }
+});
+
+test('the line under a model row starts below its price: no negative margin draws the peak notice over a two-line price (#40)', () => {
+  const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  const [, margin] = source.match(/^\s*\.mgo-item-sub\{[^}]*margin:([^;}]*)/m);
+  assert.doesNotMatch(margin.split(' ')[0], /^-/, `the first line under the row is pulled up by ${margin.split(' ')[0]}`);
+  // A second line may close part of the gap the first leaves below itself, never more than that.
+  const [, next] = source.match(/^\s*\.mgo-item-sub\+\.mgo-item-sub\{margin-top:(-?\d+)px\}/m);
+  assert.ok(parseInt(margin.split(' ')[2], 10) + Number(next) >= 0, `the second line is pulled ${next}px, over the first`);
+});
+
+test('the peak chip never runs over the column before the price: it wraps above the price where both do not fit (#40)', () => {
+  const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  const now = source.match(/^\s*\.mgo-now\{([^}]*)\}/m)[1];
+  assert.match(now, /display:flex/);
+  assert.match(now, /flex-wrap:wrap/);
+  // Chip and price together take up to 176 px ("peak ×2 $0.6402 / $1.9206").
+  // With and without the New chat button (.go), which is a column of its own.
+  for (const row of ['.mgo-facts', '.mgo-facts.go']) {
+    const rule = source.slice(source.indexOf(`\n      ${row}{`)).match(/grid-template-columns:\d+px (\d+)px/);
+    assert.ok(Number(rule[1]) >= 176, `${row}: at the usual width they share a line`);
+  }
+});
+
+test('the facts of a model row go under its name up to 900 px, where the columns would cut the name off, and not on a desktop page (#40)', () => {
+  const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  const [, block] = source.split('/* Too narrow for the columns beside a readable name');
+  assert.equal(block.match(/@container mgo \(max-width:(\d+)px\)/)[1], '900');
+  assert.match(block.split('/* discount badges')[0], /\.mgo-facts,\.mgo-facts\.go\{display:flex/);
+  // A touch screen always shows Rename: just above that width the price column gives the name its room back.
+  assert.match(source, /@media \(hover:none\)\{@container mgo \(max-width:980px\)\{\s*\.mgo-facts\{grid-template-columns:76px 150px [^}]*\}\s*\.mgo-facts\.go\{grid-template-columns:76px 150px /);
 });
 
 test('a model row: official price struck out, ModelGo price, a badge in its tier, none without a cheaper official price', async () => {

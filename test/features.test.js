@@ -699,6 +699,46 @@ test('the peak hint can be switched off, and is off with cost estimates', withMo
   }
 }));
 
+test('three models as seen in #40: the price list keeps the base price and gives the peak one apart; each call is estimated at base × 2 once in the window, at base outside it', async () => {
+  // The catalog's figures read on 2026-12-24. A rule's own per_1m figures are before the discount: never billed.
+  const item = (id, [input, output, read], was, rule) => ({
+    ...CATALOG[0], id: `cat-${id}`, model_id: id, name: id, display_name: id,
+    pricing: { input_per_1m: input, output_per_1m: output, cache_read_per_1m: read, currency: 'USD', mode: 'token', per_call_price: '0' },
+    promotion: { original_input_per_1m: was[0], original_output_per_1m: was[1] },
+    pricing_rules: [['09:00', '12:00'], ['14:00', '18:00']].map(([start_time, end_time]) => ({ dimension: 'peak_time', label: `${start_time}–${end_time}`, input_per_1m: rule[0], output_per_1m: rule[1], start_time, end_time, timezone: 'Asia/Shanghai', mode: 'multiplier', rate: '2' })),
+  });
+  const base = { 'deepseek-flash': [0.0746, 0.2985, 0.0015], 'deepseek-v4-pro': [0.6402, 1.9206, 0.0053], 'deepseek-v4.1-flash': [0.0672, 0.2687, 0.0013] };
+  const of = (id, was, rule) => item(id, base[id].map(String), was, rule);
+  const catalog = [CATALOG[0], of('deepseek-flash', ['0.1493', '0.597'], ['0.2985', '1.194']), of('deepseek-v4-pro', ['0.66', '1.98'], ['1.32', '3.96'])];
+  const hidden = [of('deepseek-v4.1-flash', ['0.1493', '0.597'], ['0.2985', '1.194'])];
+  const usage = { inputTokens: 1_000_000, cacheReadTokens: 2_000_000, cacheWriteTokens: 0, outputTokens: 500_000 };
+  const cost = ([input, output, read], rate) => rate * (input + 2 * read + 0.5 * output);
+  const near = (actual, expected, what) => assert.ok(Math.abs(actual - expected) < 1e-9, `${what}: ${actual}, expected ${expected}`);
+  const thursday = (h, m = 0) => Date.UTC(2026, 11, 24, h - 8, m);
+  for (const [when, time, rate] of [['in the window', thursday(17, 40), 2], ['after it', thursday(19), 1], ['on a Saturday', Date.UTC(2026, 11, 26, 9, 40), 1]]) {
+    await withMock({ models: ['gpt-5', ...Object.keys(base)], catalog, hidden }, async (mock) => at$(time, async () => {
+      const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+      const { value } = await plugin.call('pricing');
+      assert.deepEqual(value.hidden.ids, ['deepseek-v4.1-flash']);
+      for (const [id, [input, output]] of Object.entries(base)) {
+        assert.deepEqual([value.prices[id].input, value.prices[id].output], [input, output], `${when}: ${id} keeps its base price`);
+        if (rate === 1) assert.equal(value.peakNow[id], undefined, `${when}: ${id}`);
+        else { near(value.peakNow[id].input, input * 2, id); near(value.peakNow[id].output, output * 2, id); }
+        const hint = (await plugin.call('peakHint', { model: id })).value;
+        assert.equal(hint.peak, rate === 2, `${when}: the hint for ${id}`);
+        if (hint.peak) { assert.equal(hint.rate, 2); near(hint.current.input, input * 2, `the hint for ${id}`); }
+        plugin.adapter.host.onUsage({ provider: 'modelgo', model: id, sessionId: id, time, usage });
+      }
+      const total = (await plugin.call('usage', { range: 'today' })).value;
+      for (const [id, prices] of Object.entries(base)) {
+        near(total.byModel.find((m) => m.model === id).cost, cost(prices, rate), `${when}: the usage page for ${id}`);
+        near((await plugin.call('sessionUsage', { sessionId: id })).value.calls[0].cost, cost(prices, rate), `${when}: the session tab for ${id}`);
+      }
+      plugin.dispose?.();
+    }))();
+  }
+});
+
 test('a clear that cannot delete the records says so; calls that could not be written are counted for the page', withMock({}, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 5 } });

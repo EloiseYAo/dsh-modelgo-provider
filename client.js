@@ -1656,17 +1656,6 @@ window.__ModuleLoader__.load({
         .mgo-find{flex-basis:100%}
         .mgo-group-all{display:none}
         .mgo-hero-head>.mgo-grow{flex-basis:100%}
-        .mgo-item{position:relative;gap:4px 8px;padding:8px 60px 8px 19px}
-        .mgo-item>.mgo-item-main{flex-basis:100%;flex-wrap:wrap}
-        .mgo-item-main .mgo-name{flex-basis:100%}
-        .mgo-item .mgo-rename{order:1}
-        /* Over the end of the name's line, not on a line of its own that stays empty until the row is pointed at. */
-        @media (hover:hover){.mgo-item .mgo-rename{position:absolute;right:60px;top:9px}}
-        .mgo-facts,.mgo-facts.go{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-left:36px}
-        .mgo-facts>.mgo-vis:empty{display:none}
-        .mgo-facts .mgo-pcell{flex-direction:row;align-items:baseline;gap:6px}
-        .mgo-facts>.mgo-switch{position:absolute;right:16px;top:12px}
-        .mgo-item-sub{margin-top:0}
       }
       @container mgo (max-width:760px){
         .mgo-use-item{grid-template-columns:32px minmax(0,1fr) auto}
@@ -1830,14 +1819,15 @@ window.__ModuleLoader__.load({
 
       /* prices in the model rows: columns line up from row to row */
       .mgo-item-main{display:flex;flex:1 1 0;align-items:center;gap:10px;min-width:0}
-      .mgo-facts{display:grid;grid-auto-flow:column;grid-template-columns:76px 150px 92px 40px 36px;align-items:center;justify-items:end;gap:10px;margin-left:auto}
-      .mgo-facts.go{grid-template-columns:76px 150px 92px 40px max-content 36px}
+      .mgo-facts{display:grid;grid-auto-flow:column;grid-template-columns:76px 180px 92px 40px 36px;align-items:center;justify-items:end;gap:10px;margin-left:auto}
+      .mgo-facts.go{grid-template-columns:76px 180px 92px 40px max-content 36px}
       .mgo-facts>.mgo-vis{justify-self:start;white-space:nowrap}
       .mgo-facts>.mgo-disc-cell{justify-self:center}
       .mgo-pcell{display:flex;flex-direction:column;align-items:flex-end;min-width:0;line-height:1.3}
       .mgo-was{font-size:11px;color:var(--mgo-ink3);text-decoration:line-through;font-variant-numeric:tabular-nums;white-space:nowrap}
-      .mgo-now{font-size:12.5px;font-weight:600;color:var(--mgo-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
-      .mgo-peak-chip{margin-right:5px;padding:0 5px;border-radius:5px;background:var(--mgo-warn-soft);color:var(--mgo-warn);font-size:10.5px;font-weight:600}
+      /* The peak chip goes above the price where the column is too narrow for both, never over the column before it. */
+      .mgo-now{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:0 5px;font-size:12.5px;font-weight:600;color:var(--mgo-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+      .mgo-peak-chip{padding:0 5px;border-radius:5px;background:var(--mgo-warn-soft);color:var(--mgo-warn);font-size:10.5px;font-weight:600}
       .mgo-peak-now{padding:0 6px;border-radius:5px;background:var(--mgo-warn-soft);color:var(--mgo-warn);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
       .mgo-disc-cell{display:flex;justify-content:center}
       .mgo-facts .mgo-disc{padding:1px 8px;font-size:11.5px}
@@ -1853,7 +1843,8 @@ window.__ModuleLoader__.load({
       .mgo-item :is(.mgo-btn,.mgo-glass-tile,.mgo-disc,.mgo-tag-btn){-webkit-backdrop-filter:none;backdrop-filter:none}
       .mgo-tag-btn{display:inline-flex;align-items:center;gap:3px;border:0;font:inherit;font-size:11px;cursor:pointer}
       .mgo-tag-btn:hover{color:var(--mgo-ink)}
-      .mgo-item-sub{display:flex;flex-basis:100%;flex-wrap:wrap;gap:4px 10px;margin:-6px 0 6px 36px;font-size:12px;color:var(--mgo-ink3);font-variant-numeric:tabular-nums}
+      .mgo-item-sub{display:flex;flex-basis:100%;flex-wrap:wrap;gap:4px 10px;margin:0 0 6px 36px;font-size:12px;color:var(--mgo-ink3);font-variant-numeric:tabular-nums}
+      .mgo-item-sub+.mgo-item-sub{margin-top:-4px}
       .mgo-item-rules{flex-basis:100%;margin:0 0 8px 36px;padding:6px 10px;list-style:none;border-radius:10px;background:var(--mgo-soft);font-size:12px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums}
       .mgo-pricebar{display:flex;flex-direction:column;gap:2px}
       .mgo-pricebar .mgo-row{flex-wrap:nowrap}
@@ -1864,17 +1855,30 @@ window.__ModuleLoader__.load({
       .mgo-pick-price{display:block;margin-top:1px;font-size:12px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums}
       .mgo-pick .mgo-disc{flex:none;padding:1px 8px;font-size:11.5px}
       .mgo-pick .mgo-disc small{display:inline;font-size:10px;font-weight:600;color:inherit}
-      /* Narrower: the struck-out official price goes first, then the context; badge and switch stay. */
-      @container mgo (max-width:760px){
-        .mgo-facts .mgo-was{display:none}
-        .mgo-facts{grid-template-columns:76px 104px 92px 40px 36px}
-        .mgo-facts.go{grid-template-columns:76px 104px 92px 40px max-content 36px}
-      }
-      @container mgo (max-width:660px){
+      /* A touch screen always shows Rename: the peak chip wraps above the price, and the name gets the room. */
+      @media (hover:none){@container mgo (max-width:980px){
+        .mgo-facts{grid-template-columns:76px 150px 92px 40px 36px}
+        .mgo-facts.go{grid-template-columns:76px 150px 92px 40px max-content 36px}
+      }}
+      /* Too narrow for the columns beside a readable name: the name on its own line, the facts under it, no context. */
+      @container mgo (max-width:900px){
         .mgo-facts>.mgo-context{display:none}
-        .mgo-facts{grid-template-columns:76px 104px 92px 36px}
-        .mgo-facts.go{grid-template-columns:76px 104px 92px max-content 36px}
+        .mgo-item{position:relative;gap:4px 8px;padding:8px 60px 8px 19px}
+        .mgo-item>.mgo-item-main{flex-basis:100%;flex-wrap:wrap}
+        .mgo-item-main .mgo-name{flex:0 1 auto}
+        .mgo-item .mgo-rename{order:1}
+        /* In a place kept for it at the end of the name's line: pointing at the row moves and covers nothing. */
+        @media (hover:hover){
+          .mgo-item>.mgo-item-main{box-sizing:border-box;padding-right:80px}
+          .mgo-item .mgo-rename{position:absolute;right:60px;top:9px}
+        }
+        .mgo-facts,.mgo-facts.go{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-left:36px}
+        .mgo-facts>.mgo-vis:empty{display:none}
+        .mgo-facts .mgo-pcell{flex-direction:row;align-items:baseline;gap:6px}
+        .mgo-facts>.mgo-switch{position:absolute;right:16px;top:12px}
       }
+      /* Narrower, the struck-out price would push New chat to another line. */
+      @container mgo (max-width:660px){.mgo-facts .mgo-was{display:none}}
 
       /* discount badges: four tiers from the logo band */
       .mgo-disc{position:relative;isolation:isolate;display:inline-flex;align-items:baseline;gap:4px;padding:3px 11px;border-radius:999px;overflow:hidden;font-size:13px;font-weight:800;line-height:1.4;white-space:nowrap;cursor:default;
@@ -2543,23 +2547,22 @@ window.__ModuleLoader__.load({
 
     /**
      * The price column of a model row: the official price struck out over
-     * ModelGo's. In a peak window the price that applies now is marked: with a
-     * discount the usual price stays (the badge is at the usual price) and a
-     * chip says peak; without one the peak price takes its place.
+     * ModelGo's usual one, the same kind of price in every row whether or not it
+     * has a discount. In a peak window a chip says so; what a call costs right
+     * now is on the chip's hint and in the line under the row.
      */
     function PriceCell({ t, facts }) {
       const { price, off, discount: d, peakNow, unpriced } = facts;
       if (!price) return unpriced ? h('span', { className: 'mgo-pcell' }, h('span', { className: 'mgo-tag plain mgo-nop', title: t.costReason[unpriced] ?? unpriced }, t.costNoPrice)) : h('span', { className: 'mgo-pcell' });
       const cur = price.currency;
-      const shown = !d && peakNow ? peakNow : price;
       const source = off?.from === 'catalog' ? t.priceFromCatalog(off) : off ? t.priceFromList(off) : undefined;
       // The multiplier of the window in force now, as the panel found it; not the first rule's.
       const rate = peakNow?.rate;
-      return h('span', { className: 'mgo-pcell', title: t.priceTitle(unit(shown.input, cur), unit(shown.output, cur), unit(shown.cacheRead ?? price.cacheRead, cur)) },
+      return h('span', { className: 'mgo-pcell', title: t.priceTitle(unit(price.input, cur), unit(price.output, cur), unit(price.cacheRead, cur)) },
         d ? h('span', { className: 'mgo-was', title: source }, t.priceCell(unit(off.input, cur), unit(off.output, cur))) : null,
         h('span', { className: 'mgo-now' },
           peakNow ? h('span', { className: 'mgo-peak-chip', title: t.priceInPeak(t.priceTitle(unit(peakNow.input, cur), unit(peakNow.output, cur), unit(peakNow.cacheRead ?? price.cacheRead, cur))) }, rate !== undefined ? t.peakChipRate(+Number(rate).toFixed(2)) : t.peakChip) : null,
-          t.priceCell(unit(shown.input, cur), unit(shown.output, cur))));
+          t.priceCell(unit(price.input, cur), unit(price.output, cur))));
     }
 
     function ModelRow({ t, m, family, models, prices, start, onStart, isNew, focused = false }) {
