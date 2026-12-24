@@ -4,7 +4,7 @@
 
 <a href="https://modelgo.ai/?utm_source=dsh-market&amp;utm_medium=sponsorship&amp;utm_content=market_first_plugin&amp;campaign_id=dsh-market&amp;ad_group_id=market_first_plugin"><picture>
 <source media="(prefers-reduced-motion: reduce)" srcset="images/banner/modelgo-en.webp" />
-<img src="images/banner/modelgo-en-motion.webp" width="100%" alt="ModelGo: 최대 70% 절약(공급사 공식 가격 대비) · 키 하나로 100+ 모델 · OpenAI, Anthropic, Gemini 등 다양한 API 지원 · SLA 99.5% · modelgo.ai에서 시작하기" />
+<img src="images/banner/modelgo-en-motion.webp" width="100%" alt="ModelGo: 최대 70% 절약(공급사 공식 가격 대비) · 키 하나로 100+ 모델 · OpenAI, Anthropic, Gemini 등 다양한 API 지원 · SLA 99.5% · 가격 비교: 세 모델의 공식 가격, ModelGo 가격, 할인율(출력 가격 기준) · modelgo.ai에서 시작하기" />
 </picture></a>
 
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)(DSH)용 모델 플러그인입니다. [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 키 하나만 붙여넣으면 DSH에서 ModelGo 모델을 쓸 수 있습니다.
@@ -33,14 +33,9 @@ dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.13.0
 
 DSH 0.2.1-rc.1 이상, 0.5.0 미만이 필요합니다(0.5.0과 그 사전 출시 버전은 제외). DSH 0.2.3부터 명령줄 버전에는 Node.js 24.22.3 이상(24.x) 또는 26.13.1 이상이 필요합니다.
 
-> [!NOTE]
-> 이전 버전에서 0.13.0으로 업데이트한 뒤에는 모델 메뉴의 **추론 수준**을 확인하세요.
-> - Default로 표시되는데 사고를 원하지 않으면: Off를 한 번 고르세요.
-> - 여전히 Off로 표시되는데 사고를 원하면: Default를 고르세요.
-
 ## 🔑 키 설정
 
-1. 왼쪽 사이드바에서 **ModelGo**를 클릭합니다.
+1. 왼쪽 사이드바에서 **ModelGo**를 클릭합니다(**Plugins → [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin)** 에서도 같은 페이지를 열 수 있습니다).
 2. API 키를 붙여넣고 **Verify and save**를 클릭합니다. 키는 `mgk_`로 시작하며 [modelgo.ai](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 콘솔에서 만듭니다.
 3. 대화로 돌아가 입력창 오른쪽 아래의 모델 이름을 클릭하고 ModelGo 그룹에서 모델을 고릅니다. 다시 시작할 필요는 없습니다.
 
@@ -70,6 +65,11 @@ DSH 0.2.1-rc.1 이상, 0.5.0 미만이 필요합니다(0.5.0과 그 사전 출�
 ```sh
 export MODELGO_API_KEY=mgk_...
 ```
+
+> [!NOTE]
+> 이전 버전에서 0.13.0으로 업데이트한 뒤에는 모델 메뉴의 **추론 수준**을 확인하세요.
+> - Default로 표시되는데 사고를 원하지 않으면: Off를 한 번 고르세요.
+> - 여전히 Off로 표시되는데 사고를 원하면: Default를 고르세요.
 
 ## ✨ 기능
 

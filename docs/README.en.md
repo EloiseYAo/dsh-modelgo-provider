@@ -4,7 +4,7 @@
 
 <a href="https://modelgo.ai/?utm_source=dsh-market&amp;utm_medium=sponsorship&amp;utm_content=market_first_plugin&amp;campaign_id=dsh-market&amp;ad_group_id=market_first_plugin"><picture>
 <source media="(prefers-reduced-motion: reduce)" srcset="images/banner/modelgo-en.webp" />
-<img src="images/banner/modelgo-en-motion.webp" width="100%" alt="ModelGo: save up to 70% (vs. vendors' official prices) · 100+ models with one key · OpenAI, Anthropic, Gemini &amp; more APIs · 99.5% SLA · Get started at modelgo.ai" />
+<img src="images/banner/modelgo-en-motion.webp" width="100%" alt="ModelGo: save up to 70% (vs. vendors' official prices) · 100+ models with one key · OpenAI, Anthropic, Gemini &amp; more APIs · 99.5% SLA · Price card: three models with the official price, the ModelGo price and the saving (output price) · Get started at modelgo.ai" />
 </picture></a>
 
 A model plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH): paste one [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) key and use ModelGo's models in DSH.
@@ -33,14 +33,9 @@ Use `--profile tui` or `--profile headless` for those profiles.
 
 Requires DSH 0.2.1-rc.1 or later and below 0.5.0, but not 0.5.0 or its prereleases. From DSH 0.2.3, the command-line version needs Node.js 24.22.3+ (24.x) or 26.13.1+.
 
-> [!NOTE]
-> After updating to 0.13.0 from an earlier version, look at the **reasoning level** in the model menu:
-> - It says Default and you do not want the model to think: choose Off once.
-> - It still says Off and you want the model to think: choose Default.
-
 ## 🔑 Set your key
 
-1. Click **ModelGo** in the left sidebar.
+1. Click **ModelGo** in the left sidebar (or open **Plugins → [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin)**: it is the same page).
 2. Paste your API key and click **Verify and save**. A key starts with `mgk_` and is created in the [modelgo.ai](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) console.
 3. Back in a conversation, click the model name at the bottom right of the composer and pick a model from the ModelGo group. No restart is needed.
 
@@ -70,6 +65,11 @@ For headless or scripted use, set the key in the environment that starts DSH ins
 ```sh
 export MODELGO_API_KEY=mgk_...
 ```
+
+> [!NOTE]
+> After updating to 0.13.0 from an earlier version, look at the **reasoning level** in the model menu:
+> - It says Default and you do not want the model to think: choose Off once.
+> - It still says Off and you want the model to think: choose Default.
 
 ## ✨ What it does
 

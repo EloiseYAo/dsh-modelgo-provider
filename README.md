@@ -4,7 +4,7 @@
 
 <a href="https://modelgo.ai/?utm_source=dsh-market&amp;utm_medium=sponsorship&amp;utm_content=market_first_plugin&amp;campaign_id=dsh-market&amp;ad_group_id=market_first_plugin"><picture>
 <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/banner/modelgo-zh.webp" />
-<img src="docs/images/banner/modelgo-zh-motion.webp" width="100%" alt="ModelGo：最高省 70%（相对厂商官方价）· 一个 Key 用 100+ 模型 · 兼容 OpenAI · Anthropic · Gemini 等协议 · SLA 99.5% · 立即开始 modelgo.ai" />
+<img src="docs/images/banner/modelgo-zh-motion.webp" width="100%" alt="ModelGo：最高省 70%（相对厂商官方价）· 一个 Key 用 100+ 模型 · 兼容 OpenAI · Anthropic · Gemini 等协议 · SLA 99.5% · 对比卡：三个模型的厂商官方价、ModelGo 价和省下的比例（按输出价） · 立即开始 modelgo.ai" />
 </picture></a>
 
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）的模型插件：填一个 [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) Key，就能在 DSH 里用 ModelGo 的模型。
@@ -33,14 +33,9 @@ dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.13.0
 
 需要 DSH 0.2.1-rc.1 或更高、低于 0.5.0 的版本，不含 0.5.0 及其预发布版。DSH 0.2.3 起，命令行版要求 Node.js 24.22.3 以上（24.x）或 26.13.1 以上。
 
-> [!NOTE]
-> 从旧版本升级到 0.13.0 后，看一眼模型菜单的**推理等级**：
-> - 显示 Default 而你不想让模型思考：选一次 Off。
-> - 仍显示 Off 而你想让模型思考：改选 Default。
-
 ## 🔑 设置 Key
 
-1. 点左侧栏的 **ModelGo**。
+1. 点左侧栏的 **ModelGo**（也可以从**插件 → [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin)** 进入，是同一个页面）。
 2. 粘贴 API 密钥，点**验证并保存**。密钥以 `mgk_` 开头，在 [modelgo.ai](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 的控制台创建。
 3. 回到对话框，点输入框右下角的模型名称，选择 ModelGo 这一组里的模型。不需要重启。
 
@@ -70,6 +65,11 @@ Key 保存前会先验证，只存在 DSH 凭据库里。插件界面目前提�
 ```sh
 export MODELGO_API_KEY=mgk_...
 ```
+
+> [!NOTE]
+> 从旧版本升级到 0.13.0 后，看一眼模型菜单的**推理等级**：
+> - 显示 Default 而你不想让模型思考：选一次 Off。
+> - 仍显示 Off 而你想让模型思考：改选 Default。
 
 ## ✨ 功能
 

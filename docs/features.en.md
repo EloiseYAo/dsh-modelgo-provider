@@ -2,9 +2,11 @@
 
 # Features in detail
 
+The plugin interface is in Chinese and English.
+
 ## Key and connection
 
-The top of the **ModelGo** page in the left sidebar always shows the key in use (only its first and last few characters, such as `mgk_ab…a3f9`), the connection, **Replace key** and **Console**, whichever tab is open.
+The top of the **ModelGo** page in the left sidebar always shows the key in use (only its first and last few characters, such as `mgk_ab…a3f9`), the connection, **Replace key** and **Console**, whichever tab is open. Without a key, the page opens on the **Get started** tab.
 
 The same field is in the [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) row of **Settings → Models**.
 
@@ -30,6 +32,8 @@ On the **Models** tab of **Plugins → ModelGo**, models are grouped by vendor. 
 ## Self-check
 
 On the **Self-check** tab, **Run self-check** goes through the DSH version, network, key, model list, protocols and image tool, and says what to do next. It calls no model and costs nothing.
+
+**Copy diagnostics** gives you versions, counts and error codes to paste into an issue, without your key.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-self-check-en-dark.png">

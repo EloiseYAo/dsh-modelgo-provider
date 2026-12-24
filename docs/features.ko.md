@@ -2,9 +2,11 @@
 
 # 기능 자세히 보기
 
+플러그인 화면은 중국어와 영어로만 제공됩니다. 이 문서의 버튼과 탭 이름은 영어 화면의 표기를 따릅니다.
+
 ## 키와 연결
 
-왼쪽 사이드바 **ModelGo** 페이지 상단에는 어느 탭에서든 사용 중인 키(`mgk_ab…a3f9`처럼 앞뒤 몇 글자만), 연결 상태, **Replace key**, **Console**이 항상 표시됩니다.
+왼쪽 사이드바 **ModelGo** 페이지 상단에는 어느 탭에서든 사용 중인 키(`mgk_ab…a3f9`처럼 앞뒤 몇 글자만), 연결 상태, **Replace key**, **Console**이 항상 표시됩니다. 키가 없으면 **Get started** 탭이 열립니다.
 
 같은 입력란이 **Settings → Models**의 [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 행에도 있습니다.
 
@@ -30,6 +32,8 @@
 ## 자체 점검
 
 **Self-check** 탭의 **Run self-check**가 DSH 버전, 네트워크, 키, 모델 목록, 프로토콜, 이미지 도구를 차례로 점검하고 다음에 할 일을 알려 줍니다. 모델을 호출하지 않으며 비용도 들지 않습니다.
+
+**Copy diagnostics**로 issue에 붙여넣을 버전, 개수, 오류 코드를 복사할 수 있습니다. 키는 포함되지 않습니다.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-self-check-en-dark.png">

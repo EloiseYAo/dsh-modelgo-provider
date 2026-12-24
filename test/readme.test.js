@@ -280,6 +280,16 @@ test('the claims made in public are the same in every language', () => {
   }
 });
 
+test('setting the key names both ways to the page, and the upgrade tip comes after it', () => {
+  // On a DSH without plugin entries in the sidebar, the Plugins page is the only way.
+  const plugins = { zh: '**插件 → [ModelGo](', en: '**Plugins → [ModelGo](', ja: '**Plugins → [ModelGo](', ko: '**Plugins → [ModelGo](' };
+  for (const { file, lang, text } of PAGES.README) {
+    const step = text.split('\n').find((line) => line.startsWith('1. '));
+    assert.ok(step?.includes('**ModelGo**') && step.includes(plugins[lang]), `${file}: ${step}`);
+    assert.ok(text.indexOf('> - ') > text.indexOf('MODELGO_API_KEY'), `${file}: the upgrade tip`);
+  }
+});
+
 test('the privacy page lists every gateway call the plugin makes', () => {
   const chat = { 'openai-completions': '/v1/chat/completions', 'anthropic-messages': '/v1/messages', 'openai-responses': '/v1/responses' };
   assert.deepEqual(Object.keys(chat).sort(), [...APIS].sort(), 'a chat protocol whose address is not known here');

@@ -2,9 +2,11 @@
 
 # 功能细节
 
+插件界面目前提供中文和英文。
+
 ## 密钥和连接
 
-左侧栏 **ModelGo** 页面的顶部常驻显示正在用的密钥（只露开头和末尾几位，如 `mgk_ab…a3f9`）、连接状态，以及**更换密钥**和**控制台**。切到哪个页签都在。
+左侧栏 **ModelGo** 页面的顶部常驻显示正在用的密钥（只露开头和末尾几位，如 `mgk_ab…a3f9`）、连接状态，以及**更换密钥**和**控制台**。切到哪个页签都在。还没有密钥时，页面打开在**开始使用**页签。
 
 同一个输入框也在**设置 → 模型**的 [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 一行里。
 
@@ -30,6 +32,8 @@
 ## 一键自检
 
 在**自检**页签点**开始自检**，依次检查 DSH 版本、网络、密钥、模型列表、协议和生图工具，并告诉你下一步怎么做。自检不调用模型，不产生费用。
+
+点**复制诊断信息**，得到版本、数量和错误代码，可以直接贴进 issue，其中不含密钥。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-self-check-zh-dark.png">

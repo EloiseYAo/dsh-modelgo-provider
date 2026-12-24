@@ -70,6 +70,15 @@ test('the docs give the same default, in the setting table and under Automatic u
   }
 });
 
+test('the READMEs say the default too, in the row on updating', () => {
+  assert.equal(DEFAULT_AUTO, false, 'the default changed: so must the words below, and the READMEs');
+  const off = { 'README.md': '自动更新默认关闭', 'docs/README.en.md': 'automatic updates are off by default', 'docs/README.ja.md': '自動更新は既定でオフです', 'docs/README.ko.md': '자동 업데이트는 기본적으로 꺼져 있습니다' };
+  for (const [file, words] of Object.entries(off)) {
+    const row = fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').split('\n').find((line) => line.startsWith('| 🔄 '));
+    assert.ok(row?.includes(words), `${file}: ${row}`);
+  }
+});
+
 // ------------------------------------------------------------------ M1
 
 test('M1. a look says whether it worked, and with what', async () => {

@@ -4,7 +4,7 @@
 
 <a href="https://modelgo.ai/?utm_source=dsh-market&amp;utm_medium=sponsorship&amp;utm_content=market_first_plugin&amp;campaign_id=dsh-market&amp;ad_group_id=market_first_plugin"><picture>
 <source media="(prefers-reduced-motion: reduce)" srcset="images/banner/modelgo-en.webp" />
-<img src="images/banner/modelgo-en-motion.webp" width="100%" alt="ModelGo：最大 70% 節約（ベンダー公式価格比）· 1 つのキーで 100+ モデル · OpenAI、Anthropic、Gemini などの API に対応 · SLA 99.5% · modelgo.ai で始める" />
+<img src="images/banner/modelgo-en-motion.webp" width="100%" alt="ModelGo：最大 70% 節約（ベンダー公式価格比）· 1 つのキーで 100+ モデル · OpenAI、Anthropic、Gemini などの API に対応 · SLA 99.5% · 価格比較：3 つのモデルの公式価格、ModelGo 価格、割引率（出力価格） · modelgo.ai で始める" />
 </picture></a>
 
 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）用のモデルプラグインです。[ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) のキーを 1 つ貼り付けるだけで、DSH で ModelGo のモデルを使えます。
@@ -33,14 +33,9 @@ dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.13.0
 
 DSH 0.2.1-rc.1 以降、0.5.0 未満が必要です（0.5.0 とそのプレリリースは対象外）。DSH 0.2.3 以降のコマンドライン版には、Node.js 24.22.3 以上（24.x）または 26.13.1 以上が必要です。
 
-> [!NOTE]
-> 以前のバージョンから 0.13.0 に更新したら、モデルメニューの**推論レベル**を確認してください。
-> - Default と表示されていて、思考させたくない場合：Off を一度選びます。
-> - Off のままで、思考させたい場合：Default を選びます。
-
 ## 🔑 キーの設定
 
-1. 左サイドバーの **ModelGo** をクリックします。
+1. 左サイドバーの **ModelGo** をクリックします（**Plugins → [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin)** からも同じページを開けます）。
 2. API キーを貼り付け、**Verify and save** をクリックします。キーは `mgk_` で始まり、[modelgo.ai](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) のコンソールで作成します。
 3. 会話に戻り、入力欄の右下にあるモデル名をクリックして、ModelGo グループからモデルを選びます。再起動は不要です。
 
@@ -70,6 +65,11 @@ DSH 0.2.1-rc.1 以降、0.5.0 未満が必要です（0.5.0 とそのプレリ�
 ```sh
 export MODELGO_API_KEY=mgk_...
 ```
+
+> [!NOTE]
+> 以前のバージョンから 0.13.0 に更新したら、モデルメニューの**推論レベル**を確認してください。
+> - Default と表示されていて、思考させたくない場合：Off を一度選びます。
+> - Off のままで、思考させたい場合：Default を選びます。
 
 ## ✨ 機能
 

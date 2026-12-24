@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PICKS, RECORD, bannerPrices, compareRecord, eligible, exampleOf, officialList } from '../scripts/banner-prices-lib.mjs';
+import { IMAGES, PICKS, RECORD, bannerPrices, cents, compareRecord, digestOf, eligible, exampleOf, officialList, staleImages } from '../scripts/banner-prices-lib.mjs';
 import { parseOfficial } from '../lib/official.js';
 import { parseCatalog } from '../lib/pricing.js';
 
@@ -25,6 +25,9 @@ test('the figures are the checked official price, the catalog price and the savi
     { id: third, official: 10, modelgo: 8.5, off: 15 },
   ]);
   assert.equal(exampleOf('a', parseCatalog([item('a', 3.71, 10)]).prices, listOf({ a: 10 })).off, 62, '62.9 is 62');
+  assert.deepEqual(exampleOf('a', parseCatalog([item('a', 0.3749, 0.9999)]).prices, listOf({ a: 0.9999 })), { id: 'a', official: 1, modelgo: 0.37, off: 62 });
+  // 0.0951 of 0.1902 is half; as shown, 0.10 of 0.19 is 47%.
+  assert.equal(exampleOf('a', parseCatalog([item('a', 0.0951, 0.1902)]).prices, listOf({ a: 0.1902 })).off, 47, 'never above what the prices shown give');
 });
 
 test('a model that is not checked, drifted, peak priced or no cheaper is never shown', () => {
@@ -35,6 +38,10 @@ test('a model that is not checked, drifted, peak priced or no cheaper is never s
   assert.match(why(item('a', 9.99, 10), { a: 10 }), /not cheaper/);
   const peak = { dimension: 'peak_time', mode: 'multiplier', rate: '2', start_time: '09:00', end_time: '12:00', timezone: 'Asia/Shanghai', input_per_1m: '4', output_per_1m: '20' };
   assert.match(why(item('a', 5, 10, { pricing_rules: [peak] }), { a: 10 }), /peak hours/);
+  // The same bucket at two prices: which one a call pays is not known.
+  const tiers = [{ bucket: 'output', price: '5' }, { bucket: 'output', price: '10' }];
+  assert.match(why(item('a', 5, 10, { price_tiers: tiers }), { a: 10 }), /several service tiers/);
+  assert.equal(why(item('a', 5, 10, { price_tiers: tiers.slice(0, 1) }), { a: 10 }), undefined, 'one tier is one price');
   assert.throws(() => bannerPrices(items.slice(1), list), new RegExp(deep));
 });
 
@@ -49,16 +56,38 @@ test('the check names a figure that moved, and mentions a deeper discount withou
   assert.deepEqual(eligible(items, list).map(({ id }) => id), [deep, second, third]);
 });
 
-test('the figures drawn on the images are those of the picks, each with a checked official price', () => {
-  const record = JSON.parse(readFileSync(RECORD, 'utf8'));
+/** What is wrong with a record's own figures, against the official prices the package ships. */
+const wrong = ({ rows }, { verified }) => rows.flatMap(({ id, official, modelgo, off }) => {
+  const shown = (1 - modelgo / official) * 100;
+  return [
+    ...(cents(verified.get(id)?.output) === official ? [] : [`${id}: official price`]),
+    ...(off <= shown + 1e-6 && off > shown - 2 ? [] : [`${id}: ${off}% is not what $${official} and $${modelgo} give`]),
+    ...(off <= 70 ? [] : [`${id}: above the headline's 70%`]),
+  ];
+});
+const record = JSON.parse(readFileSync(RECORD, 'utf8'));
+const changed = (index, change) => ({ ...record, rows: record.rows.map((row, at) => (at === index ? { ...row, ...change } : row)) });
+
+test('the figures on the images are the official prices shipped, and no saving is above what they give', () => {
   assert.match(record.checked, /^\d{4}-\d{2}-\d{2}$/);
   assert.deepEqual(record.rows.map(({ id }) => id), [...PICKS]);
-  const { verified } = officialList();
-  for (const { id, official, modelgo, off } of record.rows) {
-    assert.ok(verified.has(id), id);
-    assert.ok(Math.abs((1 - modelgo / official) * 100 - off) < 1.1, `${id}: ${off}%`);
-    assert.ok(off <= 70, `${id}: above the headline's 70%`);
-  }
+  const list = officialList();
+  assert.deepEqual(wrong(record, list), []);
+  record.rows.forEach((row, index) => {
+    assert.equal(wrong(changed(index, { off: row.off + 1 }), list).length, 1, `${row.id}: one point too many`);
+    assert.ok(wrong(changed(index, { official: row.official + 0.1 }), list).length > 0, `${row.id}: another official price`);
+  });
   // No figure is typed into the page itself.
   assert.doesNotMatch(readFileSync(new URL('../docs/images/banner-src/banner.html', import.meta.url), 'utf8'), /\$\d/);
+});
+
+test('the images are the ones drawn with the recorded figures', () => {
+  assert.deepEqual(staleImages(record), [], 'redraw them: node scripts/render-banner.mjs');
+  for (const other of [changed(1, { modelgo: record.rows[1].modelgo + 0.1 }), changed(0, { off: 1 }), { ...record, checked: '2020-01-01' }, { ...record, images: undefined }]) {
+    assert.deepEqual(staleImages(other), [...IMAGES], 'figures changed, images not redrawn');
+  }
+  const image = Buffer.from('another image');
+  assert.deepEqual(staleImages(record, () => image), [...IMAGES], 'images changed, figures not');
+  const own = { ...record, images: Object.fromEntries(IMAGES.map((name) => [name, digestOf(record, image)])) };
+  assert.deepEqual(staleImages(own, () => image), []);
 });

@@ -3,10 +3,12 @@
  * Render docs/images/banner-src/banner.html to the README banner:
  *   docs/images/banner/modelgo-{zh,en}.webp         still (the frame at t=0)
  *   docs/images/banner/modelgo-{zh,en}-motion.webp  animated, looping
- * and docs/images/banner-src/prices.json, the price examples drawn on them.
+ * and docs/images/banner-src/prices.json, the price examples drawn on them
+ * and a digest of each image, so that figures changed without redrawing are noticed.
  * With both languages the prices are read afresh from ModelGo's public catalog
  * (scripts/banner-prices-lib.mjs; no key). With one language the recorded prices
- * are drawn again, so that the two never show different figures.
+ * are drawn again, so that the two never show different figures. Do not run two
+ * at once: both write prices.json.
  * Needs Chrome (set CHROME when it is not in the default macOS location) and
  * img2webp / cwebp from libwebp (brew install webp). Nothing here is a
  * dependency of the package. Chrome is driven over the DevTools protocol so the
@@ -30,7 +32,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { PICKS, RECORD, bannerPrices, officialList, readCatalog } from './banner-prices-lib.mjs';
+import { IMAGES, PICKS, RECORD, bannerPrices, digestOf, officialList, readCatalog } from './banner-prices-lib.mjs';
 
 const FPS = 20;
 const LOOP = 6; // seconds; must match LOOP in banner.html
@@ -267,6 +269,11 @@ async function main() {
   }
 
   const record = join(out, 'prices.json');
+  // The images not drawn this time keep the digest they had: one that was already stale stays noticed.
+  prices.images = Object.fromEntries(IMAGES.map((name) => {
+    const drawn = made.find((one) => one.name === name);
+    return [name, drawn ? digestOf(prices, readFileSync(drawn.file)) : prices.images?.[name]];
+  }));
   writeFileSync(record, `${JSON.stringify(prices, null, 2)}\n`);
   made.push({ name: 'prices.json', file: record, to: RECORD });
 

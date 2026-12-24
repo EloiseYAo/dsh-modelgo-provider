@@ -6,10 +6,12 @@
  * A figure is only used when the plugin itself would call the vendor's price
  * "official": the model is in `catalog_verified` of data/official-prices.json and
  * the catalog still agrees with it (lib/official.js officialFor). Prices are the
- * catalog's base output prices per million tokens; peak-hour rules are left out,
- * and so is any model with peak hours or more than one service tier, whose price
+ * catalog's base output prices per million tokens: a model priced by context
+ * length is shown at its base band. Peak-hour rules are left out, and so is any model with peak hours or more than one service tier, whose price
  * is not one figure.
  */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadOfficial, officialFor } from '../lib/official.js';
 import { parseCatalog } from '../lib/pricing.js';
@@ -17,8 +19,10 @@ import { parseCatalog } from '../lib/pricing.js';
 export const CATALOG = 'https://modelgo-web-api.modelgo.ai/api/v1/catalog/models';
 /** The text model with the deepest discount, then two widely known ones. */
 export const PICKS = Object.freeze(['kimi-k3.1-pro', 'gpt-5.5', 'claude-sonnet-5']);
-/** What the images show: written by render-banner.mjs together with them. */
+/** What the images show, with a digest of each image: written by render-banner.mjs together with them. */
 export const RECORD = fileURLToPath(new URL('../docs/images/banner-src/prices.json', import.meta.url));
+export const IMAGES = Object.freeze(['modelgo-zh.webp', 'modelgo-zh-motion.webp', 'modelgo-en.webp', 'modelgo-en-motion.webp']);
+export const imageFile = (name) => fileURLToPath(new URL(`../docs/images/banner/${name}`, import.meta.url));
 export const officialList = () => loadOfficial(fileURLToPath(new URL('../data/official-prices.json', import.meta.url)));
 
 export async function readCatalog(where = CATALOG) {
@@ -43,7 +47,20 @@ export async function readCatalog(where = CATALOG) {
   throw new Error(`more pages than expected from ${where}`);
 }
 
-const cents = (value) => Math.round(value * 100) / 100;
+/** One image's digest, over the figures drawn on it and its bytes: changing either without the other shows. */
+export const digestOf = (record, bytes) => {
+  const { images, ...figures } = record;
+  return createHash('sha256').update(JSON.stringify(figures)).update('\0').update(bytes).digest('hex');
+};
+
+/** The images that are not the ones drawn with the record's figures ([] when all are). */
+export function staleImages(record, read = (name) => readFileSync(imageFile(name))) {
+  return IMAGES.filter((name) => {
+    try { return record.images?.[name] !== digestOf(record, read(name)); } catch { return true; }
+  });
+}
+
+export const cents = (value) => Math.round(value * 100) / 100;
 
 /** One model as the banner shows it, `{ id, official, modelgo, off }`, or `{ id, why }` when it may not be shown. */
 export function exampleOf(id, prices, list) {
@@ -55,7 +72,9 @@ export function exampleOf(id, prices, list) {
   const official = officialFor(id, price, list);
   if (!official?.official) return { id, why: 'no checked official price that the catalog still agrees with' };
   // Rounded down, never up: 62.07 is 62 and 62.9 is 62. The epsilon is for 1 - 0.79 = 0.20999….
-  const off = Math.floor((1 - price.output / official.output) * 100 + 1e-6);
+  // Never above what the two prices as shown, rounded to cents, work out to either.
+  const saving = (modelgo, vendor) => Math.floor((1 - modelgo / vendor) * 100 + 1e-6);
+  const off = Math.min(saving(price.output, official.output), saving(cents(price.output), cents(official.output)));
   if (off < 1) return { id, why: 'not cheaper than the official price' };
   return { id, official: cents(official.output), modelgo: cents(price.output), off };
 }
