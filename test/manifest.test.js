@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const pkg = JSON.parse(read('package.json'));
@@ -53,7 +53,8 @@ test('the plugin ships an icon', () => {
 });
 
 test('nothing shipped still points at the retired modelgo.com site', () => {
-  for (const name of ['README.md', 'docs/README.en.md', 'docs/README.ja.md', 'docs/README.ko.md', 'client.js', 'index.js', 'lib/sites.js', 'lib/pricing.js', 'cordis.patch.yml', 'docs/quickstart.zh.md', 'docs/quickstart.en.md', 'locale/zh.json', 'locale/en.json']) {
+  const pages = readdirSync(new URL('../docs/', import.meta.url)).filter((name) => name.endsWith('.md')).map((name) => `docs/${name}`);
+  for (const name of ['README.md', 'CHANGELOG.md', ...pages, 'client.js', 'index.js', 'lib/sites.js', 'lib/pricing.js', 'cordis.patch.yml', 'locale/zh.json', 'locale/en.json']) {
     // The feedback mailbox is an address, not a link to the old site; the gateway and the console on that domain are in use, for topping up only.
     assert.doesNotMatch(read(name).replaceAll('feedback@modelgo.com', '').replace(/\b(api|console)\.modelgo\.com\b/g, ''), /modelgo\.com/, name);
   }

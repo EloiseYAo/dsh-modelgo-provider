@@ -1,0 +1,26 @@
+{
+  "checked": "2026-12-24",
+  "basis": "output",
+  "per": 1000000,
+  "currency": "USD",
+  "rows": [
+    {
+      "id": "kimi-k3.1-pro",
+      "official": 10.17,
+      "modelgo": 3.86,
+      "off": 62
+    },
+    {
+      "id": "gpt-5.5",
+      "official": 30,
+      "modelgo": 23.7,
+      "off": 21
+    },
+    {
+      "id": "claude-sonnet-5",
+      "official": 10,
+      "modelgo": 8.5,
+      "off": 15
+    }
+  ]
+}

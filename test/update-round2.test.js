@@ -54,19 +54,19 @@ test('the default of "Update automatically" is one constant, and it is off (0.9.
   assert.equal(DEFAULT_AUTO, false);
 });
 
-test('the READMEs give the same default, in the setting table and under Automatic updates', () => {
+test('the docs give the same default, in the setting table and under Automatic updates', () => {
   const off = {
-    'README.md': '- **自动更新：默认关，需要时自己打开。** ',
-    'docs/README.en.md': '- **Automatic updates: off unless you switch them on.** ',
-    'docs/README.ja.md': '- **自動更新：自分でオンにしない限りオフ。** ',
-    'docs/README.ko.md': '- **자동 업데이트: 직접 켜지 않으면 꺼져 있습니다.** ',
+    zh: '- **自动更新：默认关，需要时自己打开。** ',
+    en: '- **Automatic updates: off unless you switch them on.** ',
+    ja: '- **自動更新：自分でオンにしない限りオフ。** ',
+    ko: '- **자동 업데이트: 직접 켜지 않으면 꺼져 있습니다.** ',
   };
-  for (const [file, sentence] of Object.entries(off)) {
-    const lines = fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').split('\n');
-    assert.ok(lines.some((line) => line.startsWith('| `autoUpdate.enabled` | `false` |')), file);
-    const said = lines.filter((line) => line.includes('DEFAULT_AUTO'));
-    assert.equal(said.length, 1, file);
-    assert.ok(said[0].startsWith(sentence), `${file}: ${said[0].slice(0, 60)}`);
+  const linesOf = (file) => fs.readFileSync(new URL(`../docs/${file}`, import.meta.url), 'utf8').split('\n');
+  for (const [lang, sentence] of Object.entries(off)) {
+    assert.ok(linesOf(`configuration.${lang}.md`).some((line) => line.startsWith('| `autoUpdate.enabled` | `false` |')), lang);
+    const said = linesOf(`updates.${lang}.md`).filter((line) => line.includes('DEFAULT_AUTO'));
+    assert.equal(said.length, 1, lang);
+    assert.ok(said[0].startsWith(sentence), `${lang}: ${said[0].slice(0, 60)}`);
   }
 });
 
