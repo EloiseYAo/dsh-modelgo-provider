@@ -1036,7 +1036,7 @@ test('the usage page: totals, a chart and activity, vendors and models with logo
   assert.equal(page.find((n) => /^mgo-heat-day l/.test(n.props.className ?? '') && n.props['aria-label']).length >= 13 * 7 - 6, true, 'a square a day');
   // Every amount says it is an estimate, and the page says what it is not.
   const amounts = page.find((n) => n.props.className === 'mgo-amt');
-  assert.ok(amounts.length > 10);
+  assert.equal(amounts.length, 10, 'no amount placeholder for an unavailable official comparison');
   assert.ok(amounts.every((n) => n.props.title === '按 ModelGo 官网定价估算'));
   assert.match(text, /实际金额以 ModelGo 账单为准/);
   assert.doesNotMatch(text, /不是实际账单/);
@@ -1799,10 +1799,16 @@ test('the Images tab shows a picture model\'s official price and badge when the 
   }
 });
 
-test('priced calls with no checked official price: "nothing to compare", never $0', async () => {
-  for (const [lang, line] of [['zh', /比官方价省 — 暂无对照：对照在调用当时记下，从升级到本版之后的调用开始/], ['en', /Saved vs\. official — Nothing to compare: a comparison is recorded with each call, from calls made after updating to this version/]]) {
-    const { page } = await openUsage({ lang, answer: usageHost({ usage: { ...USAGE('7d'), vsOfficial: { calls: 0, uncounted: 4, official: 0, cost: 0, saved: 0 } } }) });
-    assert.match(page.text(), line, lang);
+test('usage overview omits the official savings tile without a comparison or a net saving', async () => {
+  for (const lang of ['zh', 'en']) {
+    for (const usage of [USAGE(), USAGE('7d', { official: (row) => row.c }), USAGE('7d', { official: (row) => row.c / 2 })]) {
+      const { page } = await openUsage({ lang, answer: usageHost({ usage }) });
+      const grid = tilesOf(page);
+      assert.equal(grid.props.className, 'mgo-usage-tiles', 'cache savings span the full row');
+      assert.equal(grid.children.filter(Boolean).length, 5);
+      assert.equal(within(grid, (n) => n.props.id === 'mgo-official-note').length, 0);
+      assert.match(textIn(grid), lang === 'zh' ? /缓存省下/ : /Cache savings/);
+    }
   }
 });
 
@@ -1834,13 +1840,6 @@ test('the usage totals say how much was saved against official prices, and how m
     assert.match(first.props.className, /\bwide\b.*\bmgo-save\b|\bmgo-save\b.*\bwide\b/, `${lang}: the savings comparison remains available`);
     assert.match(textOf(first), lang === 'zh' ? /^比官方价省/ : /^Saved vs\. official/);
     assert.doesNotMatch(rows[0].children.filter(Boolean)[1].props.className, /\bwide\b/, 'the estimate is a standard metric');
-  }
-  // Nothing to compare yet: no $0, and no "same usage" line.
-  for (const lang of ['zh', 'en']) {
-    const { page } = await openUsage({ lang, answer: usageHost({ usage: { ...usage, vsOfficial: { calls: 0, uncounted: 4, official: 0, cost: 0, saved: 0 } } }) });
-    const first = page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''))[0].children.filter(Boolean)[0];
-    assert.match(textOf(first), lang === 'zh' ? /比官方价省 — 暂无对照：对照在调用当时记下/ : /Saved vs\. official — Nothing to compare: a comparison is recorded with each call/, lang);
-    assert.doesNotMatch(textOf(first), /\$0|同样的用量|same usage/, lang);
   }
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage: { ...USAGE('7d'), vsOfficial: undefined } }) });
   assert.equal(page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''))[0].props.className, 'mgo-usage-tiles', 'five totals (no official comparison) keep the fitting grid');
@@ -2332,8 +2331,7 @@ test('usage page, every call without a price: tokens, calls and cache hits first
     assert.match(cost, new RegExp(UNLISTED));
     const saved = tiles.find((s) => /缓存省下|Cache savings/.test(s));
     assert.match(saved, lang === 'zh' ? /— .*缺少定价数据/ : /— .*no price/i);
-    const official = tiles.find((s) => /比官方价省|Saved vs\. official/.test(s));
-    assert.match(official, lang === 'zh' ? /— .*缺少 ModelGo 定价/ : /— .*no ModelGo price/i);
+    assert.doesNotMatch(tiles.join(' '), /比官方价省|Saved vs\. official/);
     assert.doesNotMatch(tiles.join(' '), /\$0(?!\.)/, `${lang}: no $0 in the totals`);
     assert.equal(within(tilesOf(page), (n) => n.type === 'a')[0]?.props.href, LINKS[lang].billing);
     assert.equal(button(page, lang === 'zh' ? /^估算费用$/ : /^Estimated cost$/), undefined, `${lang}: nothing to chart by cost`);
@@ -2345,8 +2343,7 @@ test('usage page, every call without a price: tokens, calls and cache hits first
 test('usage page, some calls priced: the estimate as before, the rest said to be left out', async () => {
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ links: LINKS }) });
   const tiles = tileTexts(page);
-  assert.match(tiles[0], /^比官方价省/, 'the saving leads');
-  assert.match(tiles[1], /^估算费用 \$0\.0518 1 次调用缺少定价，未计入估算/, 'the estimate comes right after it');
+  assert.match(tiles[0], /^估算费用 \$0\.0518 1 次调用缺少定价，未计入估算/, 'the estimate leads without a price comparison');
   assert.doesNotMatch(page.text(), /未定价/);
   assert.ok(button(page, /^估算费用$/), 'the cost chart is there');
 });
@@ -2765,8 +2762,8 @@ test('session footer omits navigation for a single offer and hides an empty feed
   assert.equal(newsOf(bare), undefined);
 });
 
-test('a negative difference is never "saved": all four places say it cost more, with one signed rule, and losses offset savings', async () => {
-  // Turn 1 is cheaper than official (official 0.015 against 0.01), turn 3 dearer (official 0.006 against 0.012): net 0.003 more.
+test('a net loss hides the overview saving while session and turn details retain signed differences', async () => {
+  // Turn 1 is cheaper than official (official 0.015 against 0.01), turn 3 dearer (official 0.006 against 0.012): net 0.001 more.
   const official = (row) => (row.m === 'gpt-5' ? (row.c === 0.01 ? 0.015 : 0.006) : undefined);
   const answer = saveAnswer(saveRows, official);
   assert.ok(Math.abs(answer.vsOfficial.saved + 0.001) < 1e-12, 'the Host nets the loss against the saving');
@@ -2786,8 +2783,7 @@ test('a negative difference is never "saved": all four places say it cost more, 
   }
   const usage = { enabled: true, currency: 'USD', file: '/x', ...summarize(recorded(saveRows, official), { now: NOW, range: 'all', currency: 'USD' }) };
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage }) });
-  const first = page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''))[0].children.filter(Boolean)[0];
-  assert.match(textIn(first), /^比官方价多花 \$0\.0010 /);
+  assert.doesNotMatch(textIn(tilesOf(page)), /比官方价/);
   assert.match(boxText(page, 'sessions'), /比官方价多花 \$0\.0010/);
   assert.doesNotMatch(page.text(), /比官方价省 [<$]/);
 });

@@ -435,7 +435,6 @@ window.__ModuleLoader__.load({
       usageSavedNone: '缺少定价数据，无法估算缓存节省金额。',
       usageSavedNoNow: '缺少当前定价，无法估算缓存节省金额。',
       usageSavedSome: (n) => `${n} 次调用缺少当前定价，未计入估算`,
-      usageVsOfficialNone: '缺少 ModelGo 定价，无法与厂商官方定价比较。',
       usageHitFact: (p) => `缓存命中率 ${p}`,
       usageChart: '范围用量',
       usageChartTokens: 'Token',
@@ -959,7 +958,6 @@ window.__ModuleLoader__.load({
       usageSavedNone: 'These calls have no price, so there is no saving to work out',
       usageSavedNoNow: 'These calls\' models have no price now, so there is no saving to work out',
       usageSavedSome: (n) => `${n} without a current price not counted`,
-      usageVsOfficialNone: 'These calls have no ModelGo price to compare with the official one',
       usageHitFact: (p) => `${p} of the input was read from the cache.`,
       usageChart: 'Usage in range',
       usageChartTokens: 'Tokens',
@@ -4527,6 +4525,7 @@ window.__ModuleLoader__.load({
 
       const sum = data.total;
       const unpriced = noPrice(sum);
+      const showOfficialSavings = !unpriced && data.vsOfficial?.calls > 0 && data.vsOfficial.saved > 0;
       // Prices out of reach: the calls without a saved estimate wait for the catalog, whatever their model.
       const down = data.catalog === 'unavailable';
       const chartMetric = unpriced ? 'tokens' : metric;
@@ -4573,11 +4572,11 @@ window.__ModuleLoader__.load({
           }),
         }) : nothing);
       const tile = (label, value, sub, wide, field) => {
-        const saved = label === t.usageSaved || label === t.usageVsOfficial;
+        const saved = label === t.usageSaved;
         return h('div', { className: `mgo-glass mgo-tile${wide ? ' wide' : ''}`, 'data-saving': saved || undefined },
           h('div', { className: 'mgo-label', title: label }, label),
           h('div', { className: 'mgo-big' }, value, field ? h(Spark, { field, points: data.series.points }) : null),
-          saved ? h(InfoTip, { label, id: label === t.usageSaved ? 'mgo-cache-note' : 'mgo-official-note' }, sub) : h('div', { className: 'mgo-note' }, sub));
+          saved ? h(InfoTip, { label, id: 'mgo-cache-note' }, sub) : h('div', { className: 'mgo-note' }, sub));
       };
       const tags = (row) => [
         row.tier ? h('span', { key: 'tier', className: 'mgo-tag plain' }, (t === ZH ? row.tier : row.tierEn) || row.tier) : null,
@@ -4618,7 +4617,7 @@ window.__ModuleLoader__.load({
         customRow,
 
         h('div', { key: 'hero', className: 'mgo-hero mgo-usage-hero' },
-          h('div', { className: data.vsOfficial ? 'mgo-usage-tiles six' : 'mgo-usage-tiles' },
+          h('div', { className: showOfficialSavings ? 'mgo-usage-tiles six' : 'mgo-usage-tiles' },
             // Not one call with a price: what was used leads, and no amount is made up for the rest.
             ...(unpriced ? [
               tile(t.usageTokens, shortTokens(sum.tokens), tokensSub, true, 'tokens'),
@@ -4626,11 +4625,9 @@ window.__ModuleLoader__.load({
               tile(t.usageHit, percent(sum.hitRate), t.usageHitSub, false, 'hitRate'),
               tile(t.usageCost, down ? t.usageNoEstimate : t.usageNoPrice, h(NoPriceNote, { t, rows: down ? [] : data.byModel, down })),
               tile(t.usageSaved, '—', t.usageSavedNone),
-              data.vsOfficial ? tile(t.usageVsOfficial, '—', t.usageVsOfficialNone) : null,
             ] : [
-              // No comparison is a dash, never a zero saving.
-              data.vsOfficial ? saveTile(t, data.vsOfficial, currency) : null,
-              tile(t.usageCost, h(Amount, { t, value: costOf(sum), currency }), down && sum.unpriced ? t.usageUnpricedDown(sum.unpriced) : t.usageCostSub(sum.unpriced), !data.vsOfficial, 'cost'),
+              showOfficialSavings ? saveTile(t, data.vsOfficial, currency) : null,
+              tile(t.usageCost, h(Amount, { t, value: costOf(sum), currency }), down && sum.unpriced ? t.usageUnpricedDown(sum.unpriced) : t.usageCostSub(sum.unpriced), !showOfficialSavings, 'cost'),
               tile(t.usageTokens, shortTokens(sum.tokens), tokensSub, false, 'tokens'),
               tile(t.usageColCalls, sum.calls.toLocaleString(), t.sessionCount(sum.sessions), false, 'calls'),
               tile(t.usageHit, percent(sum.hitRate), t.usageHitSub, false, 'hitRate'),
