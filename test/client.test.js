@@ -1321,6 +1321,21 @@ test('switched from the hint: the confirmation stays until the next message or a
   assert.match(back.dock.text(), /peak-demo 现在是高峰时段/);
 });
 
+test('the peak hint asks for access on every draw, shown or not, and never offers a switch that is not allowed', async () => {
+  const quiet = await liveDock({ selection: { lastUsed: null, next: null } });
+  assert.equal(quiet.dock.text(), '');
+  let may = false;
+  const denied = await liveDock({ selection: { lastUsed: null, next: on('peak-demo') }, hints: { 'peak-demo': PEAK }, access: () => may });
+  assert.ok(quiet.asked() > 0);
+  assert.equal(denied.asked(), quiet.asked(), 'a Hook of the host: called as often with a hint as without');
+  assert.match(denied.dock.text(), /DeepSeek Flash/);
+  assert.equal(button(denied.dock, /^切换$/), undefined);
+  assert.doesNotMatch(denied.dock.text(), /新会话/);
+  may = true;
+  await denied.dock.settle();
+  assert.ok(button(denied.dock, /^切换$/), 'allowed again');
+});
+
 test('no peak hint off peak, for another provider, when switched off, or on a host without the row', async () => {
   assert.equal((await openDock({ hint: { enabled: true, peak: false } })).dock.text(), '');
   const other = await openDock({ provider: 'deepseek' });

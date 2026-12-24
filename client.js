@@ -4348,6 +4348,8 @@ window.__ModuleLoader__.load({
       const t = strings();
       // What the host publishes: `next`, the model the next message uses (null while the session's initial one does), and `lastUsed`.
       const selection = typeof useProjection === 'function' ? useProjection('modelSelection') : undefined;
+      // A Hook like the others: asked on every draw, before any early return.
+      const allowed = typeof useAccess === 'function' ? useAccess('session/selectModel') !== false : true;
       const chosen = selection?.next ?? selection?.lastUsed;
       const model = chosen?.provider === ROUTE ? chosen.model : undefined;
       const [hint, setHint] = useState(undefined);
@@ -4383,8 +4385,6 @@ window.__ModuleLoader__.load({
       if (!hint?.enabled || !hint.peak || hint.model !== model || closed || !sessionId) return null;
       if (!peakMemory.claim(sessionId, model, hint.endsAt)) return null;
       const select = modelgo?.selectModel;
-      let allowed = true;
-      try { if (typeof useAccess === 'function') allowed = useAccess('session/selectModel') !== false; } catch { /* no answer: allowed */ }
       const canSwitch = typeof select === 'function' && allowed;
       const end = clock(t, hint.endsAt);
       const ruleEnd = hint.end && hint.end !== end ? t.peakZone(hint.timeZone, hint.end) : '';
