@@ -1213,7 +1213,7 @@ const DOCK = 'conversation.input.dock#@model-go/dsh-modelgo-provider/peak-hint';
 const ENDS = Date.now() + 90 * 60_000;
 const PEAK = { enabled: true, peak: true, model: 'peak-demo', currency: 'USD', rate: 2, endsAt: ENDS, end: '23:59', timeZone: 'Asia/Shanghai', current: { input: 1, output: 4 },
   cheaper: [{ id: 'deepseek-flash', name: 'DeepSeek Flash', input: 0.25, output: 1, inputOff: 0.75, outputOff: 0.75 }, { id: 'gpt-5-mini', name: 'gpt-5-mini', input: 0.5, output: 2, inputOff: 0.5, outputOff: 0.5 }] };
-const using = (model, provider = 'modelgo') => ({ sessionId: 'sess-1', useProjection: (key) => (key === 'modelSelection' ? { lastUsed: { provider, model }, pending: null } : undefined), useAccess: () => true });
+const using = (model, provider = 'modelgo') => ({ sessionId: 'sess-1', useProjection: (key) => (key === 'modelSelection' ? { lastUsed: { provider, model }, next: { provider, model } } : undefined), useAccess: () => true });
 const openDock = async ({ hint = PEAK, model = 'peak-demo', provider, lang = 'zh', session, props } = {}) => {
   const client = loadClient({ lang, answer: host({ pricing: TABLE, peakHint: hint }), session });
   await ticks();
@@ -1269,6 +1269,56 @@ test('the peak hint in English; without cheaper models it names the window only;
   button(failing.dock, /^切换$/).props.onClick();
   await failing.dock.settle();
   assert.match(failing.dock.text(), /没能切换，请在模型选择器里手动切换/);
+});
+
+/** The dock with a selection the test changes, as the host publishes it, and how often each draw asked for access. */
+const liveDock = async ({ selection, hints = {}, access = () => true }) => {
+  const state = { selection };
+  let asked = 0;
+  const client = loadClient({
+    lang: 'zh', answer: async (name, payload) => (name === 'peakHint' ? { ok: true, value: hints[payload.model] ?? { enabled: true, peak: false } } : host({ pricing: TABLE })(name, payload)),
+    session: { selectModel: async ({ provider, model }) => { state.selection = { ...state.selection, next: { provider, model } }; return { ok: true }; } },
+  });
+  await ticks();
+  const dock = client.mount(DOCK, { sessionId: 'sess-1', useProjection: () => state.selection, useAccess: () => { asked += 1; return access(); } });
+  await dock.settle();
+  return { dock, state, asked: () => asked, calls: () => client.calls.filter((c) => c.method === 'modelgo.peakHint').map((c) => c.payload.model) };
+};
+const on = (model, provider = 'modelgo') => ({ provider, model });
+
+test('the peak hint follows the model the next message uses, not the one last used', async () => {
+  const picked = await liveDock({ selection: { lastUsed: on('gpt-5'), next: on('peak-demo') }, hints: { 'peak-demo': PEAK } });
+  assert.match(picked.dock.text(), /peak-demo 现在是高峰时段/, 'switched to by hand, nothing sent yet');
+  assert.deepEqual(picked.calls(), ['peak-demo']);
+  const left = await liveDock({ selection: { lastUsed: on('peak-demo'), next: on('deepseek-chat', 'deepseek') }, hints: { 'peak-demo': PEAK } });
+  assert.equal(left.dock.text(), '', 'already on another provider: nothing about the old model');
+  assert.deepEqual(left.calls(), []);
+  const initial = await liveDock({ selection: { lastUsed: on('peak-demo'), next: null }, hints: { 'peak-demo': PEAK } });
+  assert.match(initial.dock.text(), /peak-demo 现在是高峰时段/, 'no choice recorded: the model last used');
+});
+
+test('switched from the hint: the confirmation stays until the next message or another choice', async () => {
+  const swapped = async () => {
+    const live = await liveDock({ selection: { lastUsed: on('peak-demo'), next: on('peak-demo') }, hints: { 'peak-demo': PEAK } });
+    button(live.dock, /^切换$/).props.onClick();
+    await live.dock.settle();
+    assert.equal(live.state.selection.next.model, 'deepseek-flash');
+    assert.match(live.dock.text(), /已切换到 DeepSeek Flash/, 'also once the host says the new model is next');
+    return live;
+  };
+  const sent = await swapped();
+  sent.state.selection = { lastUsed: on('deepseek-flash'), next: on('deepseek-flash') };
+  await sent.dock.settle();
+  assert.equal(sent.dock.text(), '');
+  const other = await swapped();
+  other.state.selection = { ...other.state.selection, next: on('gpt-5') };
+  await other.dock.settle();
+  assert.equal(other.dock.text(), '');
+  const back = await swapped();
+  back.state.selection = { ...back.state.selection, next: on('peak-demo') };
+  await back.dock.settle();
+  assert.doesNotMatch(back.dock.text(), /已切换到/, 'back on the model it was switched from');
+  assert.match(back.dock.text(), /peak-demo 现在是高峰时段/);
 });
 
 test('no peak hint off peak, for another provider, when switched off, or on a host without the row', async () => {

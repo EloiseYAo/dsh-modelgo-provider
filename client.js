@@ -4346,8 +4346,9 @@ window.__ModuleLoader__.load({
      */
     function PeakHint({ sessionId, useProjection, useAccess, modelgo }) {
       const t = strings();
+      // What the host publishes: `next`, the model the next message uses (null while the session's initial one does), and `lastUsed`.
       const selection = typeof useProjection === 'function' ? useProjection('modelSelection') : undefined;
-      const chosen = selection?.pending ?? selection?.lastUsed;
+      const chosen = selection?.next ?? selection?.lastUsed;
       const model = chosen?.provider === ROUTE ? chosen.model : undefined;
       const [hint, setHint] = useState(undefined);
       const [tick, setTick] = useState(0);
@@ -4368,6 +4369,17 @@ window.__ModuleLoader__.load({
         const timer = setTimeout(() => setTick((n) => n + 1), wait);
         return () => clearTimeout(timer);
       }, [model, hint?.endsAt]);
+      const lastUsed = selection?.lastUsed?.model;
+      // Switched here: the peak line no longer applies, only the confirmation stays, until it is closed, the
+      // next message is sent, or another model is picked. The host may say the new model is next a moment after its answer.
+      const arrived = message?.kind === 'ok' && model === message.to;
+      useEffect(() => { if (arrived && !message.arrived) setMessage({ ...message, arrived: true }); }, [arrived]);
+      const done = message?.kind === 'ok' && !closed && message.lastUsed === lastUsed && (arrived || (model === message.from && !message.arrived));
+      if (done) {
+        return h('div', { className: 'mgo-peak', role: 'status', 'aria-live': 'polite' },
+          h('p', { className: 'mgo-grow mgo-msg ok' }, message.text),
+          h('div', { className: 'mgo-peak-actions' }, h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => { peakMemory.close(sessionId, message.endsAt); setClosed(true); } }, '×')));
+      }
       if (!hint?.enabled || !hint.peak || hint.model !== model || closed || !sessionId) return null;
       if (!peakMemory.claim(sessionId, model, hint.endsAt)) return null;
       const select = modelgo?.selectModel;
@@ -4382,16 +4394,10 @@ window.__ModuleLoader__.load({
         setSwitching(alt.id);
         setMessage(undefined);
         Promise.resolve().then(() => select({ sessionId, provider: ROUTE, model: alt.id })).then(
-          (result) => { setSwitching(undefined); setMessage(result?.ok === false ? { kind: 'bad', text: t.peakSwitchFailed } : { kind: 'ok', text: t.peakSwitched(alt.name) }); },
+          (result) => { setSwitching(undefined); setMessage(result?.ok === false ? { kind: 'bad', text: t.peakSwitchFailed } : { kind: 'ok', text: t.peakSwitched(alt.name), from: model, to: alt.id, lastUsed, endsAt: hint.endsAt }); },
           () => { setSwitching(undefined); setMessage({ kind: 'bad', text: t.peakSwitchFailed }); },
         );
       };
-      // Switched: the peak line no longer applies; only the confirmation stays until closed.
-      if (message?.kind === 'ok') {
-        return h('div', { className: 'mgo-peak', role: 'status', 'aria-live': 'polite' },
-          h('p', { className: 'mgo-grow mgo-msg ok' }, message.text),
-          h('div', { className: 'mgo-peak-actions' }, h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => close(false) }, '×')));
-      }
       return h('div', { className: 'mgo-peak', role: 'status', 'aria-live': 'polite' },
         h('span', { className: 'mgo-peak-mark', 'aria-hidden': true }, h('svg', { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' }, h('circle', { cx: 12, cy: 12, r: 9 }), h('path', { d: 'M12 7v5l3 2' }))),
         h('div', { className: 'mgo-grow mgo-peak-body' },
@@ -4408,7 +4414,7 @@ window.__ModuleLoader__.load({
             : null,
           // Said before any click: what switching also changes, and that the models are not otherwise alike.
           hint.cheaper?.length ? h('p', { className: 'mgo-note' }, [t.peakCapability, canSwitch ? t.peakSwitchNote : null].filter(Boolean).join(' ')) : null,
-          message ? h('p', { className: `mgo-msg ${message.kind}`, role: message.kind === 'bad' ? 'alert' : 'status' }, message.text) : null),
+          message?.kind === 'bad' ? h('p', { className: 'mgo-msg bad', role: 'alert' }, message.text) : null),
         h('div', { className: 'mgo-peak-actions' },
           h('button', { type: 'button', className: 'mgo-btn quiet', onClick: () => close(true) }, t.peakMute),
           h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => close(false) }, '×')));
