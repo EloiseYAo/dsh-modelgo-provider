@@ -148,7 +148,7 @@ test('without a key the error says where to create one: the API keys page of the
 
 test('the top of the page sees the key in use masked, or that there is none', async () => {
   const set = await startPlugin({ key: MOCK_KEY, config: at({ origin: 'http://127.0.0.1:9' }) }).call('account');
-  assert.deepEqual(set.value, { key: { set: true, masked: 'mgk_sm…0001', source: 'dsh' } });
+  assert.deepEqual(set.value.key, { set: true, masked: 'mgk_sm…0001', source: 'dsh' });
   assert.ok(!set.raw.includes(MOCK_KEY) && !set.raw.includes('smoke_test'), 'never the key itself');
   const none = await startPlugin({ config: at({ origin: 'http://127.0.0.1:9' }) }).call('account');
   assert.deepEqual(none.value, { key: { set: false } });
@@ -276,7 +276,7 @@ test('image arguments, requests and error wording', () => {
   assert.equal(imageProtocol(['gemini_generate_content_managed']), undefined);
   assert.equal('n' in imageRequest('openai_images', 'm', { prompt: 'x', n: 1 }), false);
   const say = (error) => explainImageError(error, { model: 'm', protocol: 'openai_images' });
-  assert.match(say({ status: 402, code: 'HTTP' }), /no balance or budget/);
+  assert.match(say({ status: 402, code: 'HTTP' }), /refused to charge.*HTTP 402/);
   assert.match(say({ status: 403, code: 'AUTH' }), /may not use "m"/);
   assert.match(say({ code: 'TIMEOUT' }), /may still have been generated and charged/);
   assert.match(say({ code: 'SERVER', status: 504 }), /may still have been charged. Do not call again/);

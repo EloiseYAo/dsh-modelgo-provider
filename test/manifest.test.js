@@ -60,9 +60,11 @@ test('the plugin ships an icon', () => {
 
 test('nothing shipped still points at the retired modelgo.com site', () => {
   for (const name of ['README.md', 'README.zh.md', 'client.js', 'index.js', 'lib/sites.js', 'lib/pricing.js', 'cordis.patch.yml', 'docs/quickstart.zh.md', 'docs/quickstart.en.md', 'locale/zh.json', 'locale/en.json']) {
-    // The feedback mailbox is an address, not a link to the old site.
-    assert.doesNotMatch(read(name).replaceAll('feedback@modelgo.com', ''), /modelgo\.com/, name);
+    // The feedback mailbox is an address, not a link to the old site; the gateway and the console on that domain are in use, for topping up only.
+    assert.doesNotMatch(read(name).replaceAll('feedback@modelgo.com', '').replace(/\b(api|console)\.modelgo\.com\b/g, ''), /modelgo\.com/, name);
   }
+  const code = ['client.js', 'index.js', 'lib/sites.js', 'lib/pricing.js'].flatMap((name) => read(name).match(/\b(api|console)\.modelgo\.com\b/g) ?? []);
+  assert.deepEqual(code.sort(), ['api.modelgo.com', 'console.modelgo.com', 'console.modelgo.com'], 'the table of consoles to top up at, and the page\'s check of that link');
 });
 
 test('links to modelgo.ai from the docs carry the campaign tags', () => {

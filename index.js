@@ -30,6 +30,8 @@ import { clientHeaders } from './lib/client-id.js';
 import { Catalog, DEFAULT_TTL_MS, isChatModel } from './lib/catalog.js';
 import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
 import { generateImages, imageProtocol, imageRequest, saveImages } from './lib/images.js';
+import { KeyInfo } from './lib/key-info.js';
+import { Refusals } from './lib/refusal.js';
 import { SeenModels } from './lib/new-models.js';
 import { createPanel, panelRoutes } from './lib/panel.js';
 import { isDefaultPicker, isShown, normalizePicker, presentModels } from './lib/picker.js';
@@ -187,6 +189,11 @@ export function apply(ctx, config) {
     onChange: (siteId) => { try { ctx.emit('llm/models-updated', siteId); } catch (error) { ctx.logger.warn(error); } },
     onError: (siteId, error) => reportError(siteId, error),
   });
+
+  // What the key in use may still spend, asked with that key; in memory only, one key at a time (lib/key-info.js).
+  // Which failures of this plugin's own calls were ModelGo refusing for want of money: the page asks (lib/refusal.js).
+  const refusals = new Refusals();
+  const keyInfo = new KeyInfo({ request: (site, apiKey) => catalog.request(site, apiKey) });
 
   // Public reads (the price catalog, the website's offers) go without the key and say
   // nothing about who uses the plugin: DSH's User-Agent without its `dsh-profile/<name>`
@@ -430,6 +437,7 @@ export function apply(ctx, config) {
     retryPolicy: () => resolveRetryPolicy(current().retryPolicy, 'modelgo retryPolicy'),
     streamIdleTimeoutMs: () => current().streamIdleTimeoutMs ?? 300_000,
     onUsage,
+    onRefusal: ({ sessionId, message, refusal }) => refusals.note({ sessionId }, message, refusal),
     badges: (provider, resolved) => (provider === sites()[0].id ? badges(provider, resolved) : undefined),
     resolveAttachments: () => ctx.get('attachments'),
     resolveImageAccess: (attachments, ref) => resolveImageAttachmentAccess(attachments, (hostPath) => ctx.get('fs')?.processPathFromHostPath(hostPath), ref),
@@ -519,11 +527,11 @@ export function apply(ctx, config) {
     const { enabled, model } = current().imageTool ?? {};
     return { enabled: enabled === true, model: model || undefined };
   };
-  const runImage = async (model, args, signal) => {
+  const runImage = async (model, args, signal, callId) => {
     const done = activity.begin();
-    try { return await drawImage(model, args, signal); } finally { done(); }
+    try { return await drawImage(model, args, signal, callId); } finally { done(); }
   };
-  const drawImage = async (model, args, signal) => {
+  const drawImage = async (model, args, signal, callId) => {
     const site = structuredClone(sites()[0]);
     const apiKey = await keyFor(site);
     const known = (await listFor(site, apiKey, { signal })).entries.find((entry) => entry.id === model);
@@ -535,7 +543,9 @@ export function apply(ctx, config) {
       result = await generateImages({ site, apiKey, headers: { ...attributionHeaders(), ...clientHeadersFor(site) }, protocol, body, signal });
     } catch (error) {
       if (signal?.aborted) throw error;
-      throw new Error(redact(explainImageError(error, { model, protocol }), apiKey));
+      const text = redact(explainImageError(error, { model, protocol }), apiKey);
+      if (error?.refusal) refusals.note({ callId }, text, error.refusal);
+      throw new Error(text);
     }
     return { model, images: await saveImages(imagesDir, result.images), ...(result.problems.length ? { problems: result.problems } : {}) };
   };
@@ -549,7 +559,7 @@ export function apply(ctx, config) {
     offered = undefined;
     if (!wanted) return;
     try {
-      offered = { model: wanted, dispose: tools.register(imageTool({ model: wanted, run: (args, signal) => runImage(wanted, args, signal) })) };
+      offered = { model: wanted, dispose: tools.register(imageTool({ model: wanted, run: (args, signal, callId) => runImage(wanted, args, signal, callId) })) };
     } catch (error) {
       ctx.logger.warn(`modelgo: ${IMAGE_TOOL} is not available: ${error.message}`);
     }
@@ -646,6 +656,9 @@ export function apply(ctx, config) {
       try { return { value: assertUsableApiKey(value, 'modelgo', site.apiKeyEnv), source }; } catch { return { code: 'INVALID_CREDENTIAL' }; }
     },
     requireKey: keyFor,
+    keyInfo: (site, apiKey, opts) => keyInfo.get(site, apiKey, opts),
+    keyRev: (site, apiKey) => keyInfo.rev(site, apiKey),
+    refusalOf: (where, text) => refusals.of(where, text),
     catalog,
     modelsFor,
     usableCount: async (site, apiKey, opts) => (await listFor(site, apiKey, opts)).entries.filter(isChatModel).length,

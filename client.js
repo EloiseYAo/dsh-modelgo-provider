@@ -45,6 +45,8 @@ window.__ModuleLoader__.load({
     const SESSION_VIEW = 'modelgo-session';
     const TURN_IMAGES = 'modelgo-images';
     const TURN_COST = 'modelgo-cost';
+    const TURN_BLOCKED = 'modelgo-blocked';
+    const INBOX = 'modelgo-inbox';
     // The session tab's own fold of the same calls, one node per turn, read without the Chat view.
     const TURN_ROWS = 'modelgo-turns';
     // Peak-hour days as lib/pricing.js resolves them, and their names.
@@ -149,6 +151,54 @@ window.__ModuleLoader__.load({
       keyUnset: '未设置',
       keySet: '已设置',
       keyFromEnv: '来自环境变量',
+      topup: '去充值',
+      balance: '账户余额',
+      balanceLow: '账户余额不足，充值后才能继续调用。',
+      balanceArrears: '账户有欠费，请充值结清。',
+      canSpend: '这把密钥还能花',
+      canSpendKey: '这把密钥的剩余额度',
+      noLimit: '不限',
+      noKeyLimit: '没有设限额',
+      about: (v) => `约 ${v}`,
+      tinyDebt: (v) => `欠款不足 ${v}`,
+      sharedLabel: '空间或成员预算',
+      sharedUsed: '已用完',
+      sharedFree: '没有用完',
+      sharedUnknown: '未知',
+      sharedNotice: '空间预算或成员预算已用完，按金额计价的调用会被拦下。请联系空间管理员。',
+      stuck: (names) => `现在卡住的是${names}，已经用完；账户余额正常，充值不能解决。`,
+      stuckUnknown: (v) => `这把密钥现在还能花 ${v}，但读到的数字看不出原因：账户余额正常，列出的限额和预算也没有用完。`,
+      lastSeen: (text) => `上次读到时：${text}`,
+      keyNoBalance: '这把密钥看不到账户余额，余额不足时调用仍会失败。',
+      fundsFor: (name) => `密钥“${name}”的余额和额度`,
+      fundsTitle: '余额和额度',
+      fundsForTeam: (name) => `密钥“${name}”的额度和预算`,
+      fundsTitleTeam: '额度和预算',
+      limitKey: '密钥限额',
+      budgetNames: { guardrail_total: '空间总预算', per_member: '成员预算', per_api_key: '密钥预算' },
+      budgetOther: '预算',
+      amountLeft: (v) => `剩 ${v}`,
+      amountOver: (v) => `超出 ${v}`,
+      period: (unit, n) => (n === 1 ? { hour: '每小时', day: '每天', week: '每周', month: '每月' }[unit] : `每 ${n} ${{ hour: '小时', day: '天', week: '周', month: '个月' }[unit]}`),
+      limitLine: (name, period, spent, amount, left, resets) => `${name}（${period}）：约已用 ${spent} / ${amount}，${left}${resets ? `，${resets} 重置` : ''}`,
+      fundsAsOf: (when) => `截至 ${when}。进行中的调用还没有算进去。`,
+      fundsStale: (when) => `暂时读不到最新的数字，这是 ${when} 读到的，可能已经变了。`,
+      blocked: {
+        billing_insufficient: 'ModelGo 账户余额不足，这次调用没有成功。充值后点“重试”；用的是团队的密钥时，请联系管理员充值。',
+        api_key_limit_reached: '这把密钥的限额已用完，这次调用没有成功。可以在 ModelGo 控制台调高限额，或等限额重置后重试。',
+        key_budget_limit_reached: '这把密钥的预算已用完，这次调用没有成功。请调高预算，或等预算重置后重试。',
+        workspace_budget_limit_reached: '所在空间的预算已用完，这次调用没有成功。请联系空间管理员，处理后再重试。',
+        member_budget_limit_reached: '你在这个空间的成员预算已用完，这次调用没有成功。请联系空间管理员，处理后再重试。',
+      },
+      blockedByHand: 'ModelGo 账户余额不足，这次调用没有成功。充值后，在输入框里再发一次消息继续；用的是团队的密钥时，请联系管理员充值。',
+      blockedRetry: '重试（发一条“继续”）',
+      blockedQueued: '已有排队中的消息，这里不再发送。',
+      blockedRetrySays: '继续',
+      blockedRetrying: '正在重试…',
+      blockedNoTurn: 'DSH 已经收到“继续”，但没有开始新的一轮，可能是那条消息被删掉了。再点重试也不会再发，请在输入框里自己发一条消息继续。',
+      blockedInQueue: 'DSH 已经收到“继续”，还在排队。可以在输入框上方处理排队的消息，或在输入框里自己发一条消息。',
+      blockedRetryFailed: '没能确认重试是否发出。可以再点一次“重试”，不会重复发送；还是不行，就在输入框里再发一次消息。',
+      imageTopup: '充值后，在对话里再说一次要画什么。',
       enterKey: '填写密钥',
       setupSteps: ['在 ModelGo 控制台创建一个 API 密钥（以 mgk_ 开头）。', '粘贴到下面，点“验证并保存”。', '回到对话，在模型选择器里选 ModelGo 的模型。'],
       promo: ['最高省 70%（相对厂商官方价）', '一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%'],
@@ -619,6 +669,54 @@ window.__ModuleLoader__.load({
       keyUnset: 'Not set',
       keySet: 'Set',
       keyFromEnv: 'from the environment',
+      topup: 'Top up',
+      balance: 'Account balance',
+      balanceLow: 'The account balance is too low. Top up to keep making calls.',
+      balanceArrears: 'The account has an amount overdue. Top up to settle it.',
+      canSpend: 'This key can still spend',
+      canSpendKey: 'Left on this key',
+      noLimit: 'No limit',
+      noKeyLimit: 'No limit set',
+      about: (v) => `about ${v}`,
+      tinyDebt: (v) => `less than ${v} overdue`,
+      sharedLabel: 'Workspace or member budget',
+      sharedUsed: 'Used up',
+      sharedFree: 'Not used up',
+      sharedUnknown: 'Unknown',
+      sharedNotice: 'The workspace budget or the member budget is used up, so calls charged by amount are refused. Ask your workspace admin.',
+      stuck: (names) => `What stops calls now is ${names}, which is used up. The account balance is fine; topping up does not help.`,
+      stuckUnknown: (v) => `This key can spend ${v} now, and the figures do not show why: the account balance is fine, and no limit or budget listed is used up.`,
+      lastSeen: (text) => `When last read: ${text}`,
+      keyNoBalance: 'This key cannot see the account balance. Calls still fail when the balance is too low.',
+      fundsFor: (name) => `Balance and limits of the key “${name}”`,
+      fundsTitle: 'Balance and limits',
+      fundsForTeam: (name) => `Limits and budgets of the key “${name}”`,
+      fundsTitleTeam: 'Limits and budgets',
+      limitKey: 'Key limit',
+      budgetNames: { guardrail_total: 'Workspace total budget', per_member: 'Member budget', per_api_key: 'Key budget' },
+      budgetOther: 'Budget',
+      amountLeft: (v) => `${v} left`,
+      amountOver: (v) => `${v} over`,
+      period: (unit, n) => (n === 1 ? { hour: 'hourly', day: 'daily', week: 'weekly', month: 'monthly' }[unit] : `every ${n} ${unit}s`),
+      limitLine: (name, period, spent, amount, left, resets) => `${name} (${period}): about ${spent} of ${amount} used, ${left}${resets ? `, resets ${resets}` : ''}`,
+      fundsAsOf: (when) => `As of ${when}. Calls still running are not counted yet.`,
+      fundsStale: (when) => `The latest figures cannot be read right now. These are from ${when} and may have changed.`,
+      blocked: {
+        billing_insufficient: 'The ModelGo account balance is too low, so this call did not go through. Top up, then choose Try again. With a team\'s key, ask your admin to top up.',
+        api_key_limit_reached: 'This key\'s limit is used up, so this call did not go through. Raise the limit in the ModelGo console, or retry after it resets.',
+        key_budget_limit_reached: 'This key\'s budget is used up, so this call did not go through. Raise the budget, or retry after it resets.',
+        workspace_budget_limit_reached: 'The workspace budget is used up, so this call did not go through. Ask your workspace admin, then retry.',
+        member_budget_limit_reached: 'Your member budget in this workspace is used up, so this call did not go through. Ask your workspace admin, then retry.',
+      },
+      blockedByHand: 'The ModelGo account balance is too low, so this call did not go through. Top up, then send your message again from the message box. With a team\'s key, ask your admin to top up.',
+      blockedRetry: 'Try again (sends "Continue")',
+      blockedQueued: 'A message is already waiting in the queue, so nothing more is sent here.',
+      blockedRetrySays: 'Continue',
+      blockedRetrying: 'Retrying…',
+      blockedNoTurn: 'DSH has "Continue" but started no new turn; the message may have been deleted. Trying again sends nothing more: send a message yourself from the message box to go on.',
+      blockedInQueue: 'DSH has "Continue" and it is still in the queue. Deal with the queued messages above the message box, or send a message yourself.',
+      blockedRetryFailed: 'Could not confirm that the retry was sent. Choose Try again once more; it is not sent twice. If that does not work, send your message again from the message box.',
+      imageTopup: 'After topping up, ask for the picture again in the conversation.',
       enterKey: 'Enter key',
       setupSteps: ['Create an API key in the ModelGo console (it starts with mgk_).', 'Paste it below and choose “Verify and save”.', 'Back in a conversation, pick a ModelGo model in the model picker.'],
       promo: ['Save up to 70% (vs. vendors\' official prices)', '100+ models with one key', 'OpenAI, Anthropic, Gemini & more APIs', '99.5% SLA'],
@@ -1397,6 +1495,16 @@ window.__ModuleLoader__.load({
       .mgo-big .mgo-dot{margin:0}
       .mgo-big small{font-size:12px;font-weight:500;color:var(--mgo-ink2)}
       .mgo-big .mgo-switch{margin-left:auto}
+      .mgo-funds{display:flex;flex-direction:column;gap:8px}
+      .mgo-funds>.mgo-label{font-weight:500;overflow-wrap:anywhere}
+      .mgo-funds.stale .mgo-stats,.mgo-funds.stale .mgo-limits{opacity:.5;filter:grayscale(1)}
+      .mgo-funds .mgo-big .mgo-link{margin-left:auto}
+      .mgo-funds .mgo-stats>.mgo-glass{min-width:0}
+      .mgo-funds .mgo-big{flex-wrap:wrap;overflow-wrap:anywhere}
+      .mgo-funds-room{min-height:176px}
+      .mgo-page .mgo-limits{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
+      .mgo-blocked p{margin:0}
+      .mgo-blocked .mgo-btn{height:28px;font-size:12px}
       .mgo-key{display:flex;flex-direction:column;gap:8px}
       .mgo-hero .mgo-notice{background:var(--mgo-glass)}
 
@@ -1980,18 +2088,24 @@ window.__ModuleLoader__.load({
         try { const all = (await call?.('usable'))?.count; return Number.isInteger(all) ? all : null; } catch { return null; }
       };
 
-      /** Read with the stored key: says whether it works and, where nobody told us, whether there is one. */
-      const check = async () => {
+      /**
+       * Read with the stored key: says whether it works and, where nobody told us, whether there is one.
+       * @param quiet - keep what is on screen until the answer is in.
+       * @returns whether the key works; undefined when something newer was asked or saved meanwhile.
+       */
+      const check = async (quiet = false) => {
         const mineNow = turn.current += 1;
-        setCount(undefined);
-        setProblem(undefined);
+        if (!quiet) { setCount(undefined); setProblem(undefined); }
         let answer;
         try { answer = await listModels(); if (answer.ok) answer.count = await usable(answer.count); } catch (error) { answer = { ok: false, message: error?.message }; }
-        if (mineNow !== turn.current) return;
-        if (answer.ok) { setProbed(true); setCount(answer.count); return; }
-        if (!told && /MISSING_CREDENTIAL|no key set/i.test(String(answer.message))) { setProbed(false); return; }
+        if (mineNow !== turn.current) return undefined;
+        // What the Host says now is newer than what was saved or removed here before.
+        if (answer.ok) { if (!told) setOverride(undefined); setProbed(true); setProblem(undefined); setCount(answer.count); return true; }
+        if (!told && /MISSING_CREDENTIAL|no key set/i.test(String(answer.message))) { setOverride(undefined); setProbed(false); setProblem(undefined); return false; }
         setProbed(true);
+        setCount(undefined);
         setProblem(explain(t, answer.message));
+        return false;
       };
 
       useEffect(() => {
@@ -2088,6 +2202,27 @@ window.__ModuleLoader__.load({
       return h('a', { className, href, target: '_blank', rel: 'noopener noreferrer', 'aria-disabled': href ? undefined : true },
         children, h('span', { 'aria-hidden': true }, ' ↗'), h('span', { className: 'mgo-vh' }, t.newTab));
     };
+
+    /**
+     * "Top up", at the console of the gateway in use, which only the Host can tell (lib/sites.js): without its
+     * word there is no link, as another site's bill is another account's.
+     */
+    const TopupLink = ({ t, href, className }) => {
+      const to = consoleHref(href, true);
+      return to ? h('a', { className, href: to, target: '_blank', rel: 'noopener noreferrer' }, t.topup, h('span', { 'aria-hidden': true }, ' ↗'), h('span', { className: 'mgo-vh' }, t.newTab)) : null;
+    };
+    /** The same in a conversation: asked when it is drawn, again when the settings change and once a minute while looked at, so it follows the address. */
+    function FailedTopup({ t, className, after }) {
+      const [n, setN] = useState(0);
+      const again = () => setN((was) => was + 1);
+      useEffect(() => onChanged(again), []);
+      useEffect(() => {
+        const timer = setTimeout(() => { if (document.visibilityState !== 'hidden') again(); }, FUNDS_MS);
+        return () => clearTimeout(timer);
+      }, [n]);
+      const href = useLoad(pageConnection && caller(pageConnection), 'links', n).value?.[t === ZH ? 'zh' : 'en']?.topupFailed;
+      return consoleHref(href, true) ? [h(TopupLink, { key: 'topup', t, href, className }), after] : null;
+    }
 
     /** The key field in Settings → Models. */
     function ModelGoCard(props) {
@@ -2965,8 +3100,7 @@ window.__ModuleLoader__.load({
 
     /**
      * Which key is in use, masked by the Host (`account`): enough to tell two keys
-     * apart, never enough to use one. The key's name, budget and the balance join
-     * this answer once ModelGo can be asked for them; nothing stands in for them now.
+     * apart, never enough to use one.
      */
     function KeyStat({ t, k, account }) {
       const key = account?.value?.key;
@@ -2977,6 +3111,112 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-label' }, t.keyInUse),
         h('div', { className: `mgo-big mgo-keyval${key?.masked ? ' mono' : ''}` }, shown,
           key?.masked && key.source === 'environment' ? h('small', null, ` ${t.keyFromEnv}`) : null));
+    }
+
+    /**
+     * Runs `listener` when the key, the address or the headers may be others: DSH says a credential or the settings
+     * changed, in whichever window, or the page comes back into view. Not while out of view. After DSH's word once
+     * more a moment later, as the plugin may take the change in only then.
+     * @returns how to stop listening.
+     */
+    let hostEvents;
+    const onChanged = (listener) => {
+      const seen = () => { if (document.visibilityState !== 'hidden') listener(); };
+      let timer;
+      const told = () => { seen(); clearTimeout(timer); timer = setTimeout(seen, 800); };
+      const offs = ['credentials/reference-updated', 'settings/document-updated'].map((name) => { try { return hostEvents?.(name, told); } catch { return undefined; } });
+      document.addEventListener('visibilitychange', seen);
+      return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', seen); for (const off of offs) if (typeof off === 'function') off(); };
+    };
+
+    /** The longest the page goes without asking the plugin again; the plugin decides when the gateway is asked (lib/key-info.js). */
+    const FUNDS_MS = 60_000;
+    /** How often in a row two answers about different keys are asked again before the next look. */
+    const FUNDS_REREADS = 3;
+
+    /**
+     * The key in use (`account`) and what it may still spend (`balance`, lib/key-info.js). They are read apart,
+     * and the key, the address or the headers can change in between, or in another window: each answer says which
+     * credential it is about (`rev`), and only two about the same one are shown together. When they differ, both
+     * are read again. Read when the page opens, when the key changes here, whenever something may have changed
+     * (`onChanged`), and once a minute while the page is looked at. None of that waits for a read under way: its
+     * answer is dropped, as it may be about what was in use before.
+     * @returns `funds`, undefined when nothing can be said about this key's figures; `refused`, that the gateway did
+     *   not accept the key for them; `at`, the place of the last answer about them; `none`, that both answered and there are none.
+     */
+    function useKeyFacts(call, version) {
+      const [tick, setTick] = useState(0);
+      const read = `${version}|${tick}`;
+      const account = useLoad(call, 'account', read);
+      const state = useLoad(call, 'balance', read);
+      const rereads = useRef(0);
+      const again = () => { rereads.current = 0; setTick((n) => n + 1); };
+      useEffect(() => (call ? onChanged(again) : undefined), [Boolean(call)]);
+      const busy = account.busy || state.busy;
+      const next = state.value?.nextMs;
+      useEffect(() => {
+        if (!call) return undefined;
+        const timer = setTimeout(() => { if (document.visibilityState !== 'hidden') again(); }, !busy && Number.isFinite(next) ? Math.min(next, FUNDS_MS) : FUNDS_MS);
+        return () => clearTimeout(timer);
+      }, [read, busy]);
+      const { value } = state;
+      // For the key saved last on this page.
+      const ours = (load) => String(load.of).split('|')[0] === String(version);
+      const both = Boolean(!busy && account.value && value && ours(account) && ours(state));
+      const apart = both && account.value.rev !== value.rev;
+      useEffect(() => {
+        if (!both) return;
+        if (!apart) { rereads.current = 0; return; }
+        if (rereads.current >= FUNDS_REREADS) return;
+        rereads.current += 1;
+        setTick((n) => n + 1);
+      }, [both, apart, account.at, state.at]);
+      // A read of the mask that failed takes nothing off the screen.
+      const held = useRef(undefined);
+      if (account.value && ours(account)) held.current = { version, value: account.value };
+      const key = account.value ?? (held.current?.version === version ? held.current.value : undefined);
+      const same = ours(account) && ours(state) && typeof value?.rev === 'string' && value.rev === account.value?.rev;
+      const funds = same && value.info && (value.state === 'ok' || value.state === 'stale') ? { ...value.info, topup: value.topup, stale: value.state === 'stale' } : undefined;
+      return { account: { ...account, value: key, of: ours(account) ? version : undefined }, funds, refused: Boolean(same && value.refused), at: state.at, none: both && !apart && !funds };
+    }
+
+    /**
+     * The balance and what the key may still spend. A null is said as what it is: no balance to see, no limit
+     * (only where no limit or budget is listed), or not known. For a key that is not personal neither the amount left nor "no limit" means a call goes
+     * through: the shared budget and the unseen balance are said beside it.
+     */
+    function Funds({ t, funds }) {
+      const { name, balance, limit, budgets, canSpend, sharedExhausted: shared, personal, currency, stale } = funds;
+      // Less than the smallest amount shown: said as a small debt for the balance, and as nothing left elsewhere.
+      const tiny = (n) => n < 0 && n > -0.0001;
+      const about = (n, unit) => t.about(money(n, unit));
+      const rows = [...(limit ? [{ ...limit, name: t.limitKey }] : []), ...budgets.map((row) => ({ ...row, name: t.budgetNames[row.scope] ?? t.budgetOther }))];
+      const tile = (key, label, ...value) => h('div', { key, className: 'mgo-glass' }, h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-big' }, ...value));
+      // An hour slides, and so do several hours, days or weeks: its next moment gives back a part, not the whole amount, so it is not called a reset.
+      // More spent than allowed is said as that, not as a negative rest.
+      const over = (row) => Math.max(-row.remaining, row.spent - row.amount);
+      const rest = (row) => (over(row) >= 0.0001 ? t.amountOver(money(over(row), row.currency)) : t.amountLeft(money(tiny(row.remaining) ? 0 : row.remaining, row.currency)));
+      const line = (row, i) => h('li', { key: i, className: 'mgo-note' }, t.limitLine(row.name, t.period(row.period, row.every),
+        money(row.spent, row.currency), money(row.amount, row.currency), rest(row), row.resetsAt === undefined || row.every > 1 || row.period === 'hour' ? '' : when(t, row.resetsAt)));
+      const short = balance && balance.status !== 'ok';
+      const topup = (className) => h(TopupLink, { t, href: funds.topup?.[t === ZH ? 'zh' : 'en'], className });
+      // Nothing left although there is a balance: what is used up is a limit or a budget, and it is named.
+      const title = balance ? t.fundsTitle : t.fundsTitleTeam;
+      const stuck = balance && !short && balance.available > 0 && canSpend === 0 && shared !== true;
+      const used = rows.filter((row) => row.remaining <= 0).map((row) => `${row.name}${t === ZH ? '（' : ' ('}${t.period(row.period, row.every)}${t === ZH ? '）' : ')'}`).join(t === ZH ? '、' : ', ');
+      // Figures that are not from now are no alarm about now.
+      const notice = (key, text, ...more) => h('div', { key, className: `mgo-notice${stale ? '' : ' bad'}` }, h('span', { className: 'mgo-grow', role: 'status' }, stale ? t.lastSeen(text) : text), ...more);
+      return h('section', { className: `mgo-funds${stale ? ' stale' : ''}`, 'aria-label': title },
+        h('h3', { className: 'mgo-label' }, name ? (balance ? t.fundsFor(name) : t.fundsForTeam(name)) : title),
+        h('div', { className: 'mgo-stats' },
+          balance ? tile('balance', t.balance, tiny(balance.available) ? t.tinyDebt(money(0.0001, balance.currency)) : about(balance.available, balance.currency), short ? null : topup('mgo-link')) : null,
+          tile('spend', personal ? t.canSpend : t.canSpendKey, canSpend === null ? (rows.length || short ? t.sharedUnknown : personal ? t.noLimit : t.noKeyLimit) : about(canSpend, currency)),
+          personal && shared === false ? null : tile('shared', t.sharedLabel, shared === true ? t.sharedUsed : shared === false ? t.sharedFree : t.sharedUnknown)),
+        short ? notice('short', balance.status === 'arrears' ? t.balanceArrears : t.balanceLow, topup(`mgo-btn${stale ? '' : ' primary'}`)) : null,
+        stuck ? notice('stuck', used ? t.stuck(used) : t.stuckUnknown(money(0, currency))) : null,
+        shared === true ? notice('used', t.sharedNotice) : null,
+        rows.length ? h('ul', { key: 'limits', className: 'mgo-limits' }, rows.map(line)) : null,
+        h('p', { key: 'asof', className: 'mgo-note' }, [personal ? null : t.keyNoBalance, (stale ? t.fundsStale : t.fundsAsOf)(when(t, funds.asOf))].filter(Boolean).join(t === ZH ? '' : ' ')));
     }
 
     /** The first tab while there is no key: where to get one, and the field. */
@@ -3106,8 +3346,9 @@ window.__ModuleLoader__.load({
       useEffect(() => { if (before.current && !editing) opener.current?.focus(); before.current = editing; }, [editing]);
       const setup = k.known && !k.configured;
       // A key the site refuses can only be replaced, so the field is already there.
+      // Once the key works again that field goes, unless something was typed into it.
       // Without a key the field is the setup tab's, where there is one.
-      const open = (setup && !onSetup) || (editing ?? (k.configured && k.problem === t.auth));
+      const open = (setup && !onSetup) || (editing ?? (k.configured && (k.problem === t.auth || k.value !== '')));
       const stat = (label, ...value) => h('div', { className: 'mgo-glass' }, h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-big' }, ...value));
       const { data } = models;
       const families = data ? FAMILIES.filter((family) => LOGOS[family.key] && data.models.some((m) => familyOf(m.id) === family)) : [];
@@ -3134,6 +3375,22 @@ window.__ModuleLoader__.load({
             : k.count === undefined || k.count === null ? null : stat(t.available, String(k.count)),
           !setup && image.data?.available ? stat(h('span', { id: 'mgo-image-short' }, t.imageShort), image.enabled ? t.imageStateOn : t.imageStateOff,
             h(ImageSwitch, { t, image, feeId: 'mgo-image-short', onToggle: (on) => { if (on) onImageOn(); } })) : null));
+    }
+
+    /**
+     * Whether to keep room for the figures until the first answer about them is in, so that the tabs do not move when
+     * it comes: when there were figures the last time. Only that yes or no is kept in the browser.
+     */
+    const FUNDS_ROOM = 'modelgo.fundsRoom';
+    function useFundsRoom({ funds, none }) {
+      const [was] = useState(() => { try { return globalThis.localStorage?.getItem(FUNDS_ROOM) === '1'; } catch { return false; } });
+      const answered = useRef(false);
+      if (funds || none) answered.current = true;
+      const now = funds ? true : none ? false : undefined;
+      useEffect(() => {
+        try { if (now) globalThis.localStorage?.setItem(FUNDS_ROOM, '1'); else if (now === false) globalThis.localStorage?.removeItem(FUNDS_ROOM); } catch { /* not kept */ }
+      }, [now]);
+      return was && !answered.current;
     }
 
     /** The plugin's own page under Plugins: the key first, so setup finishes where install ended. */
@@ -3199,7 +3456,26 @@ window.__ModuleLoader__.load({
         return () => { left = true; };
       }, [pricesState.busy, pricesState.at]);
       const prices = { ...pricesState, byUse: pricesOk && !apart ? pricesState.value.byUse : undefined, reload: () => { freshPrices.current = true; setPriceVersion((n) => n + 1); } };
-      const account = useLoad(call, 'account', version);
+      const facts = useKeyFacts(call, version);
+      const { account, funds, refused } = facts;
+      // Another credential than the one read before, and it was not saved here: set, replaced or removed elsewhere, or
+      // another address or headers. The whole page is read again, and the key checked.
+      const inUse = useRef(undefined);
+      useEffect(() => {
+        if (account.busy || !account.value || account.of !== version) return;
+        const rev = account.value.rev ?? '';
+        const was = inUse.current;
+        inUse.current = { rev, version };
+        if (was && was.version === version && was.rev !== rev) { setVersion((n) => n + 1); void k.check(); }
+      }, [account.at]);
+      // Not accepted for the figures: whether it still works for models is checked, once, and only that check says so.
+      useEffect(() => { if (refused) void k.check(true); }, [refused]);
+      // While it does not work it is checked again at each look at the figures, so that a passing failure passes here too.
+      useEffect(() => {
+        if (!k.configured || !k.problem || k.busy) return;
+        void k.check(true).then((works) => { if (works) setVersion((n) => n + 1); });
+      }, [facts.at]);
+      const room = useFundsRoom(facts);
       const setup = k.known && !k.configured;
       // New models: the sidebar count, the "New" tags and filter; no notice on the page itself.
       const freshValue = useFresh();
@@ -3242,6 +3518,8 @@ window.__ModuleLoader__.load({
           listed: models.data ? new Set(models.data.models.map((m) => m.id)) : undefined,
           onModel: showModel,
         }),
+        // Under the banner, so that the banner stays where it is whether or not there are figures.
+        funds && !setup ? h(Funds, { key: 'funds', t, funds }) : room && !setup ? h('div', { key: 'room', className: 'mgo-funds-room', 'aria-hidden': true }) : null,
         h(UpdateNotice, { key: 'update', t, allowed: updateAllowed }),
         h('div', { className: 'mgo-tabs', role: 'tablist', 'aria-label': t.tabs, onKeyDown: move, style: lensVars(tabs.findIndex(([id]) => id === tab), tabs.length) }, h(GlassLens, { key: 'lens' }), tabs.map(([id, label]) => h('button', {
           key: id, id: `mgo-tab-${id}`, type: 'button', className: 'mgo-tab', role: 'tab', 'aria-selected': tab === id, 'aria-controls': `mgo-panel-${id}`, tabIndex: tab === id ? 0 : -1, onClick: () => setTab(id),
@@ -4143,6 +4421,8 @@ window.__ModuleLoader__.load({
     // host calls the button is not shown.
     let startSessionCall;
     let selectModelCall;
+    // The host's public "send a message" call, for "Retry" under a call the balance or a limit stopped.
+    let promptCall;
     let pendingStart;
     const START_WINDOW_MS = 20_000;
     const sessionStarter = () => (startSessionCall && selectModelCall ? (model) => {
@@ -4247,6 +4527,36 @@ window.__ModuleLoader__.load({
     };
 
     /**
+     * A failed turn, for the plugin to say whether ModelGo refused one of its own calls for want of money
+     * (lib/refusal.js `Refusals`). The page never reads a reason out of the failure's text, which any provider can write.
+     */
+    const TOPUP = 'billing_insufficient';
+    const turnBlocked = {
+      kind: TURN_BLOCKED,
+      match: (event) => (event.type === 'turn/end' && event.data?.reason?.kind === 'error' ? { id: String(event.data.turn), role: 'start' } : null),
+      start(_context, { event }) {
+        const { message, status } = event.data.reason.error ?? {};
+        return { turn: event.data.turn, seq: event.seq, text: typeof message === 'string' && (status === undefined || status === 402) ? message : undefined };
+      },
+      update: ({ state }) => state,
+      buildLocationData({ state }, scope, previous) {
+        if (scope !== 'turn' || !state?.text) return null;
+        if (previous?.key === TURN_BLOCKED && previous.value === state) return previous;
+        return { kind: 'turn', turn: state.turn, key: TURN_BLOCKED, value: state };
+      },
+    };
+    const REASONS = ['billing_insufficient', 'api_key_limit_reached', 'key_budget_limit_reached', 'workspace_budget_limit_reached', 'member_budget_limit_reached'];
+    /** Asks the plugin about one failure. @param where - `{ sessionId }` or `{ callId }`. @returns `{ by, retry }`, or undefined: not one of those. */
+    function useRefusal(where, text) {
+      const [n, setN] = useState(0);
+      const asks = pageConnection && text && Object.values(where).every(Boolean);
+      const { value, failed, busy } = useLoad(asks ? caller(pageConnection) : undefined, 'refusal', `${n}|${JSON.stringify(where)}|${text}`, () => ({ ...where, text }));
+      // A question that got no answer is asked again when the page comes back into view or something changed.
+      useEffect(() => (asks && failed && !busy ? onChanged(() => setN((was) => was + 1)) : undefined), [Boolean(asks), failed, busy]);
+      return asks && REASONS.includes(value?.by) ? value : undefined;
+    }
+
+    /**
      * The same calls folded for the session tab: one node per turn, ModelGo
      * calls or not, in a target of its own. The host folds a target whenever
      * the session's events are loaded and someone subscribes to it, whichever
@@ -4296,10 +4606,33 @@ window.__ModuleLoader__.load({
       },
     };
 
-    /** This session's TURN_ROWS source, or undefined on a host without per-session targets. */
-    const openTurnSource = (sessionId) => {
+    /**
+     * How many messages wait in the session's queue, from the changes to it DSH records. What came before the loaded
+     * history is not known, only that the queue was at least as long as a change says.
+     */
+    const queued = (state, { target, start = 0, removedCount = 0, inserted }) => ({ ...state, [target]: Math.max(state[target] ?? 0, start + removedCount) - removedCount + (inserted?.length ?? 0) });
+    const inbox = {
+      kind: INBOX,
+      target: INBOX,
+      match: (event) => (event.type === 'agent/inbox/spliced' && event.data ? { id: 'inbox', role: 'start' } : null),
+      start: (_context, { event }) => queued({}, event.data),
+      update: ({ state }, { event }) => queued(state, event.data),
+      buildViewNode: (context) => (context.state ? { key: context.key, kind: context.kind, id: context.id, target: INBOX, data: context.state } : null),
+    };
+    /** That view's snapshot: how many messages wait. */
+    const inboxView = {
+      target: INBOX,
+      create() {
+        let waiting = 0;
+        const read = (nodes) => { for (const node of nodes) waiting = Object.values(node.data).reduce((sum, n) => sum + n, 0); return waiting; };
+        return { empty: 0, replace: ({ nodes }) => { waiting = 0; return read(nodes); }, apply: ({ upserts }) => read(upserts) };
+      },
+    };
+
+    /** This session's TURN_ROWS (or INBOX) source, or undefined on a host without per-session targets. */
+    const openTurnSource = (sessionId, target = TURN_ROWS) => {
       if (!sessionId || !turnSource) return undefined;
-      try { return turnSource(sessionId); } catch { return undefined; }
+      try { return turnSource(sessionId, target); } catch { return undefined; }
     };
 
     /** The price table, read once for the whole page and again after a while. */
@@ -4330,18 +4663,21 @@ window.__ModuleLoader__.load({
      * lib/sites.js (test/manifest.test.js checks); without the campaign tags.
      */
     const CONSOLE_FALLBACK = Object.freeze({ origin: 'https://console.modelgo.ai', pages: Object.freeze({ console: '/dashboard', keys: '/api-keys', billing: '/billing' }) });
+    const CONSOLE_PATHS = Object.values(CONSOLE_FALLBACK.pages);
+    const TOPUP_PAGES = ['https://console.modelgo.ai/billing', 'https://console.modelgo.com/billing'];
     const FALLBACK_PAGE = Object.freeze({ console: 'console', heroKey: 'keys', setupKey: 'keys', settingsKey: 'keys', billing: 'billing' });
     /**
-     * A console link the plugin sent, checked again here: https, on the
-     * console's own host (CONSOLE_FALLBACK), no user, password or port.
+     * A console link the plugin sent, checked again here: https, the console's
+     * own host and one of the pages used, no user, password or port. Topping up
+     * is the bill's page only, at either console.
      * Anything else is undefined, and the built-in address is used instead.
      */
-    const consoleHref = (href) => {
+    const consoleHref = (href, topup = false) => {
       if (typeof href !== 'string' || !href.trim()) return undefined;
       let url;
       try { url = new URL(href); } catch { return undefined; }
-      const own = new URL(CONSOLE_FALLBACK.origin);
-      return url.protocol === 'https:' && url.hostname === own.hostname && !url.port && !url.username && !url.password ? url.href : undefined;
+      const known = topup ? TOPUP_PAGES.includes(`${url.origin}${url.pathname}`) : url.origin === CONSOLE_FALLBACK.origin && CONSOLE_PATHS.includes(url.pathname);
+      return known && !url.username && !url.password ? url.href : undefined;
     };
     const consoleFallback = (place, lang) => (FALLBACK_PAGE[place] ? `${CONSOLE_FALLBACK.origin}${CONSOLE_FALLBACK.pages[FALLBACK_PAGE[place]]}?lang=${lang}` : undefined);
     function useLinks() {
@@ -4465,27 +4801,88 @@ window.__ModuleLoader__.load({
         h('li', { key: 'note', className: 'mgo-note' }, t.costNote)) : null);
     }
 
-    /** What the plugin adds under a finished turn: its pictures, then its estimated cost. */
+    /**
+     * Under a turn ModelGo refused for want of money: why, the way to top up when it is the balance, and
+     * "Retry". Nothing opens or is sent by itself. DSH's own "go on after a failure" (an empty prompt) does
+     * not take this failure, so a retry is a short message, as its button says. Gone once the conversation went on.
+     * Every retry of one failure carries the same `requestId`, on this page, after a reload and in another window:
+     * DSH takes a request it already has as accepted, so an answer that got lost never makes two messages. Where DSH
+     * may take two at the same moment for two (`once` is false, lib/panel.js `promptsOnce`), there is no button.
+     * Nothing stays "retrying" for long: without an answer it can be sent again, and taken but not followed by a turn, the notice says what to do.
+     */
+    const RETRY_MS = 15_000;
+    function BlockedNotice({ t, by, retry: once, turn, seq, sessionId }) {
+      const [state, setState] = useState(undefined);
+      const [, setTick] = useState(0);
+      // A second click in the same moment, before the button is drawn disabled, sends nothing.
+      const sending = useRef(false);
+      const source = useRef({});
+      if (source.current.sessionId !== sessionId) source.current = { sessionId, rows: openTurnSource(sessionId), inbox: openTurnSource(sessionId, INBOX) };
+      const { rows, inbox: queue } = source.current;
+      useEffect(() => {
+        const offs = [rows, queue].map((one) => one?.subscribe(() => setTick((n) => n + 1)));
+        return () => { for (const off of offs) off?.(); };
+      }, [rows, queue]);
+      useEffect(() => {
+        if (state !== 'busy' && state !== 'sent') return undefined;
+        const timer = setTimeout(() => { sending.current = false; setState(state === 'busy' ? 'failed' : 'idle'); }, RETRY_MS);
+        return () => clearTimeout(timer);
+      }, [state]);
+      const tries = useRef(0);
+      if ((rows?.getSnapshot() ?? []).some((row) => row.turn > turn)) return null;
+      const canRetry = Boolean(once && promptCall && sessionId);
+      // Asked again at the click: a message may have been queued since this was drawn.
+      const waiting = () => (queue?.getSnapshot() ?? 0) > 0;
+      const retry = () => {
+        if (sending.current) return;
+        if (waiting()) { setTick((n) => n + 1); return; }
+        sending.current = true;
+        const mine = tries.current += 1;
+        setState('busy');
+        Promise.resolve().then(() => promptCall({ requestId: `modelgo-retry/${sessionId}/${turn}/${seq}`, sessionId, mode: 'queue', content: [{ type: 'text', text: t.blockedRetrySays }] })).then(
+          (result) => result?.ok !== false, () => false,
+          // A late "yes" to an earlier click counts, a late "no" does not.
+        ).then((ok) => { if (ok || mine === tries.current) { sending.current = ok; setState(ok ? 'sent' : 'failed'); } });
+      };
+      const sent = state === 'busy' || state === 'sent';
+      const idle = state === 'idle';
+      const held = canRetry && !sent && !idle && waiting();
+      return h('div', { className: 'mgo-notice warn mgo-blocked' },
+        h('p', { className: 'mgo-grow', role: 'status' }, by === TOPUP && !canRetry ? t.blockedByHand : t.blocked[by]),
+        by === TOPUP ? h(FailedTopup, { key: 'topup', t, className: 'mgo-btn primary' }) : null,
+        canRetry && !idle ? h('button', { key: 'retry', type: 'button', className: 'mgo-btn', disabled: sent || held, onClick: retry }, sent ? t.blockedRetrying : t.blockedRetry) : null,
+        held ? h('p', { key: 'held', className: 'mgo-note', role: 'status' }, t.blockedQueued) : null,
+        idle ? h('p', { key: 'idle', className: 'mgo-note', role: 'status' }, waiting() ? t.blockedInQueue : t.blockedNoTurn) : null,
+        state === 'failed' ? h('p', { key: 'failed', className: 'mgo-msg bad', role: 'alert' }, t.blockedRetryFailed) : null);
+    }
+
+    /** What the plugin adds under a finished turn: its pictures, its estimated cost, and why ModelGo refused to go on. */
     function TurnImages({ turn, openFile, sessionId }) {
       const t = strings();
       const images = turn?.data?.get(TURN_IMAGES);
       const cost = turn?.data?.get(TURN_COST);
       useEffect(() => { if (cost?.calls.length) turnLedger.note(sessionId, cost); }, [sessionId, cost]);
-      if (!images?.length && !cost?.calls.length) return null;
+      const blocked = turn?.data?.get(TURN_BLOCKED);
+      const refusal = useRefusal({ sessionId }, blocked?.text);
+      if (!images?.length && !cost?.calls.length && !refusal) return null;
       return h('div', { className: 'mgo-tool' },
         images?.length ? h(Gallery, { t, images, openFile }) : null,
-        cost?.calls.length ? h(TurnCost, { t, value: cost }) : null);
+        cost?.calls.length ? h(TurnCost, { t, value: cost }) : null,
+        refusal ? h(BlockedNotice, { key: 'blocked', t, by: refusal.by, retry: refusal.retry, turn: blocked.turn, seq: blocked.seq, sessionId }) : null);
     }
 
     /** One call of the image tool. The files are read from the result's text, which every kind of call records. */
-    function ImageToolView({ block, openFile }) {
+    function ImageToolView({ block, openFile, callId = block?.callId }) {
       const t = strings();
+      const said = Array.isArray(block?.content) && block.isError ? textOf(block.content).replace(/^Error: /, '') : undefined;
+      const refusal = useRefusal({ callId }, said);
       if (!Array.isArray(block?.content)) return h('div', { className: 'mgo-tool', role: 'status' }, h('p', null, t.drawing));
       const text = textOf(block.content);
       const images = savedImages(text);
       if (block.isError || !images.length) {
         const stopped = /abort/i.test(text) && !/ModelGo/.test(text);
-        return h('div', { className: 'mgo-tool' }, h('p', null, stopped ? t.drawStopped : t.drawFailed), stopped ? null : h('p', { className: 'mgo-msg bad' }, text.replace(/^Error: /, '')));
+        return h('div', { className: 'mgo-tool' }, h('p', null, stopped ? t.drawStopped : t.drawFailed), stopped ? null : h('p', { className: 'mgo-msg bad' }, text.replace(/^Error: /, '')),
+          refusal?.by === TOPUP ? h('p', { className: 'mgo-note' }, h(FailedTopup, { t, className: 'mgo-link', after: ' ' }), t.imageTopup) : null);
       }
       return h('div', { className: 'mgo-tool' },
         h('p', null, t.drew(images.length)),
@@ -4880,11 +5277,17 @@ window.__ModuleLoader__.load({
         let sessionCalls;
         ctx.inject(['remote.session'], (scope) => {
           const remote = scope.remote?.session;
+          if (typeof remote?.prompt === 'function') {
+            promptCall = (request) => remote.prompt(request);
+            scope.effect(() => () => { promptCall = undefined; });
+          }
           if (typeof remote?.selectModel !== 'function') return;
           sessionCalls = (request) => remote.selectModel(request);
           selectModelCall = sessionCalls;
           scope.effect(() => () => { sessionCalls = undefined; selectModelCall = undefined; });
         });
+        // Which key and settings are in use can change in another window: DSH's own events about it, where it forwards them.
+        if (typeof ctx.remote?.$on === 'function') { hostEvents = (name, listener) => ctx.remote.$on(name, listener); ctx.effect(() => () => { hostEvents = undefined; }); }
         // Optional: the host's plugin manager, for "Update" on the plugin page. Without it the page only says where to update.
         ctx.inject(['remote.pluginManager'], (scope) => {
           const manager = scope.remote?.pluginManager;
@@ -5001,13 +5404,16 @@ window.__ModuleLoader__.load({
           if (typeof scope.uiConversation?.events?.register !== 'function') return;
           scope.uiConversation.events.register(turnImages);
           scope.uiConversation.events.register(turnCost);
+          scope.uiConversation.events.register(turnBlocked);
           // The session tab's turns, folded by the host without the Chat view (DSH 0.2.1 and later).
           const conversation = scope.uiConversation;
           if (typeof conversation.views?.register === 'function' && typeof conversation.binding === 'function') {
             conversation.views.register(turnRowsView);
             conversation.events.register(turnRows);
-            turnSource = (sessionId) => {
-              const target = conversation.binding(sessionId)?.target?.(TURN_ROWS);
+            conversation.views.register(inboxView);
+            conversation.events.register(inbox);
+            turnSource = (sessionId, name) => {
+              const target = conversation.binding(sessionId)?.target?.(name);
               return typeof target?.getSnapshot === 'function' && typeof target.subscribe === 'function' ? target : undefined;
             };
             scope.effect(() => () => { turnSource = undefined; });
