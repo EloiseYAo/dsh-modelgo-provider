@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TOKENS, pickApi, resolveModel, shippedProfiles } from '../lib/profiles.js';
+import { DEFAULT_CONTEXT_WINDOW, DEFAULT_MAX_TOKENS, LEVELS, mergeProfiles, pickApi, resolveModel, shippedProfiles } from '../lib/profiles.js';
 import { SITES, resolveSites } from '../lib/sites.js';
 import { baseUrlFor, redact, siteRoot } from '../lib/util.js';
 
@@ -133,4 +133,40 @@ test('every DeepSeek model carries the switches its multi-turn tool calls need',
     assert.equal(compat?.thinkingFormat, 'deepseek', id);
     assert.equal(compat?.requiresReasoningContentOnAssistantMessages, true, id);
   }
+});
+
+// Read on 2026-12-24, each level then taken by the site:
+//   https://developers.openai.com/api/docs/models/gpt-6.3-astra.md                      low to max; "none" is refused
+//   https://platform.claude.com/docs/en/models/opus-5-6/migration-guide.md (sonnet too) low to max; thinking cannot be disabled, sampling parameters are refused
+//   https://platform.stepfun.ai/docs/en/guides/models/step-5.md                         low to max; no way to turn thinking off is documented
+//   https://platform.minimax.io/docs/api-reference/text-openai-api.md                   low to max; "disabled" and "none" are refused
+//   https://docs.z.ai/guides/capabilities/thinking.md                                   GLM-5.4: low, high and max only; "disabled" is refused
+//   https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions.md
+//     qwen4-35b-a3b: thinking can be turned off; three real levels, low, high and xhigh, the other names map to them
+//   https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html
+//     Ergo always reasons at a fixed effort: low to max are accepted and change nothing, so none is offered
+test('models added on 2026-12-24 offer the levels their vendors document, sized by the site', () => {
+  const five = ['low', 'medium', 'high', 'xhigh', 'max'];
+  const offered = {
+    'gpt-6.3-astra': five, 'claude-opus-5.6': five, 'claude-sonnet-5.6': five, 'step-5': five, 'minimax-m4': five,
+    'glm-5.4': ['low', 'high', 'max'], 'qwen4-35b-a3b': ['off', 'low', 'high', 'xhigh'], 'amazon.ergo-1.0': [],
+  };
+  // As pi-ai reads a level map: null hides a level, and xhigh and max are offered only when named.
+  const levels = ({ reasoning, thinkingLevelMap: map = {} }) => (reasoning ? LEVELS.filter((level) => map[level] !== null && (map[level] !== undefined || !['xhigh', 'max'].includes(level))) : []);
+  for (const [id, expected] of Object.entries(offered)) {
+    const { model, vendorDefault } = resolveModel(site, { id, contextWindow: 1000000, input: ['text', 'image'] });
+    assert.deepEqual(levels(model), expected, id);
+    assert.equal(vendorDefault, false, id);
+    assert.deepEqual([model.contextWindow, model.input], [1000000, ['text', 'image']], id);
+    assert.deepEqual(['contextWindow', 'maxTokens', 'input'].filter((field) => field in shippedProfiles()[id]), [], id);
+  }
+});
+
+test('a manual entry adds a model, or corrects single fields of an imported one', () => {
+  const merged = mergeProfiles({
+    models: { a: { api: 'openai-completions', reasoning: true }, b: { api: 'openai-completions' } },
+    manual: { a: { thinkingLevelMap: { medium: null } }, c: { api: 'anthropic-messages' } },
+  });
+  assert.deepEqual(merged, { a: { api: 'openai-completions', reasoning: true, thinkingLevelMap: { medium: null } }, b: { api: 'openai-completions' }, c: { api: 'anthropic-messages' } });
+  assert.deepEqual(mergeProfiles({}), {});
 });

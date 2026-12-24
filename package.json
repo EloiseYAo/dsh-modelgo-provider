@@ -41,7 +41,8 @@
     "smoke:e2e": "node scripts/smoke-e2e.mjs",
     "smoke:install": "node scripts/smoke-install.mjs",
     "smoke:live": "node scripts/smoke-live.mjs",
-    "profiles:import": "node scripts/import-pi-models.mjs"
+    "profiles:import": "node scripts/import-pi-models.mjs",
+    "profiles:check": "node scripts/check-profiles.mjs"
   },
   "engines": {
     "node": ">=22.19.0",
