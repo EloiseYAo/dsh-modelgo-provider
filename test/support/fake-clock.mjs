@@ -11,5 +11,7 @@ class FakeDate extends RealDate {
   static now() { return RealDate.now() + offset; }
 }
 globalThis.Date = FakeDate;
+// When this process started, on the same clock: the plugin compares it with the time an update began.
+Object.defineProperty(performance, 'timeOrigin', { value: performance.timeOrigin + offset, configurable: true });
 const run = vm.runInNewContext;
 vm.runInNewContext = (code, context = {}, ...rest) => run(code, 'Date' in context ? context : Object.assign(context, { Date: FakeDate }), ...rest);
