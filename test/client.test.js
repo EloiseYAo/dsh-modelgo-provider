@@ -10,7 +10,7 @@ const TAIL = 'conversation.chat.turnTail#@model-go/dsh-modelgo-provider';
 const LANGS = ['zh', 'en'];
 const FILE = 'modelgo-20261217-120000-a1b2c3-1.png';
 
-const model = (id, more = {}) => ({ id, defaultName: id, name: '', shown: true, image: false, contextWindow: 200000, ...more });
+const model = (id, more = {}) => ({ id, defaultName: id, shown: true, image: false, contextWindow: 200000, ...more });
 const host = (over = {}) => {
   const answers = {
     models: { models: [model('a'), model('b'), model('c')], showNew: true, untouched: true, pinned: 0, writable: true },
@@ -34,11 +34,10 @@ const keeper = (list, { gate, fail, more = {} } = {}) => {
     try {
       if (gate) await gate();
       if (fail?.(payload)) return { ok: false, error: { message: 'disk is full' } };
-      if (payload.reset) { for (const m of stored.models) Object.assign(m, { shown: true, name: '' }); stored.showNew = true; stored.untouched = true; }
-      const { changes = {}, names = {}, showNew } = payload;
+      if (payload.reset) { for (const m of stored.models) m.shown = true; stored.showNew = true; stored.untouched = true; }
+      const { changes = {}, showNew } = payload;
       for (const m of stored.models) {
         if (Object.hasOwn(changes, m.id)) m.shown = changes[m.id];
-        if (Object.hasOwn(names, m.id)) m.name = names[m.id].trim();
       }
       if (showNew !== undefined) stored.showNew = showNew;
       if (Object.keys(payload).some((key) => key !== 'reset')) stored.untouched = false;
@@ -536,18 +535,17 @@ test('while prices are read again after a good reading, the block stays', async 
   assert.ok(useBlock(page));
 });
 
-test('a name is stored when the field is left, not on every key', async () => {
-  const host = keeper([model('a'), model('b')]);
+test('model management uses the original name even when an old host returns an alias', async () => {
+  const host = keeper([model('claude-a', { name: 'LegacyAlias' })]);
   const { page } = await open({ lang: 'zh', answer: host.answer });
-  page.find((n) => n.props['aria-label'] === '改名: a')[0].props.onClick();
+  assert.ok(rowOf(page, 'claude-a'));
+  assert.doesNotMatch(textOf(panel(page, 'models')), /LegacyAlias/);
+  assert.equal(page.find((n) => n.props['aria-label'] === '改名: claude-a').length, 0);
+  const search = page.find((n) => n.type === 'input' && n.props.type === 'search')[0];
+  search.props.onChange({ target: { value: 'LegacyAlias' } });
   await page.settle();
-  const field = () => page.find((n) => n.props['aria-label'] === 'a 的显示名称')[0];
-  for (const value of ['M', 'Mi', 'Mine ']) { field().props.onChange({ target: { value } }); await page.settle(); }
+  assert.equal(switchFor(page, 'claude-a'), undefined);
   assert.equal(host.writes.length, 0);
-  field().props.onKeyDown({ key: 'Enter', nativeEvent: {}, preventDefault() {} });
-  await page.settle();
-  assert.deepEqual(host.writes, [{ names: { a: 'Mine ' } }]);
-  assert.equal(host.stored.models[0].name, 'Mine');
 });
 
 test('quick changes in a row are stored one write at a time, and none is lost', async () => {
@@ -591,7 +589,7 @@ test('a write that fails puts the switches back and says why, in one line', asyn
 });
 
 test('restoring defaults is stored at once like any other change', async () => {
-  const host = keeper([model('a', { name: 'Mine' }), model('b', { shown: false })]);
+  const host = keeper([model('a'), model('b', { shown: false })]);
   host.stored.showNew = false;
   host.stored.untouched = false;
   const { page } = await open({ lang: 'zh', answer: host.answer });
@@ -663,23 +661,14 @@ test('an unsupported DSH is told the range as the README words it, prereleases o
 const result = (text, isError = false) => ({ content: [{ type: 'text', text }], isError });
 const SAVED = `Generated 1 image.\n- /images/${FILE} (768x512, 5 KB)`;
 
-test('models a self-check finds show up at once, but never over a name being typed', async () => {
-  for (const editing of [false, true]) {
-    const list = ['a', 'b'];
-    const answer = async (name) => host({ diagnose: { checks: [], text: 'report' }, models: { models: list.map((id) => model(id)), showNew: true, untouched: true, pinned: 0, writable: true } })(name);
-    const { page } = await open({ answer });
-    if (editing) {
-      page.find((n) => n.props['aria-label'] === 'Rename: a')[0].props.onClick();
-      await page.settle();
-      page.find((n) => n.props['aria-label'] === 'Display name for a')[0].props.onChange({ target: { value: 'Half' } });
-      await page.settle();
-    }
-    list.push('c');
-    button(page, /^Run self-check$/).props.onClick();
-    await page.settle();
-    assert.equal(page.find((n) => /^mgo-show-/.test(n.props.id ?? '')).length, editing ? 2 : 3);
-    if (editing) assert.equal(page.find((n) => n.props['aria-label'] === 'Display name for a')[0].props.value, 'Half');
-  }
+test('models a self-check finds show up at once', async () => {
+  const list = ['a', 'b'];
+  const answer = async (name) => host({ diagnose: { checks: [], text: 'report' }, models: { models: list.map((id) => model(id)), showNew: true, untouched: true, pinned: 0, writable: true } })(name);
+  const { page } = await open({ answer });
+  list.push('c');
+  button(page, /^Run self-check$/).props.onClick();
+  await page.settle();
+  assert.equal(page.find((n) => /^mgo-show-/.test(n.props.id ?? '')).length, 3);
 });
 
 test('the tool view shows the picture, the failure, or that it is being drawn', async () => {
@@ -859,8 +848,33 @@ test('a model row shows its list price per million tokens', async () => {
   assert.match(cells[0].props.title, /cache read \$0\.125/);
 });
 
-test('under each turn: its estimated cost and the conversation\'s so far, priced like the host prices them', async () => {
-  const client = loadClient({ answer: host({ pricing: TABLE }) });
+const costToolbar = {};
+function costClient(lang = 'en', pricing = TABLE) {
+  const marker = { closest: (selector) => selector === '[data-turn-tail]' ? {
+    querySelector: (group) => group.includes('_endInfo') ? costToolbar : null,
+  } : null };
+  const dialog = { showPopover() { this.shown = true; } };
+  return loadClient({ lang, answer: host({ pricing }), elementFor: ({ props }) => {
+    if (props.className === 'mgo-cost-anchor') return marker;
+    if (props.role === 'dialog') return dialog;
+    return null;
+  } });
+}
+
+const openTurnCost = async (tail) => {
+  const trigger = tail.find((n) => n.props.className === 'mgo-cost-trigger')[0];
+  assert.equal(trigger.props['aria-expanded'], false);
+  assert.equal(trigger.props['aria-haspopup'], 'dialog');
+  assert.equal(within(trigger, (n) => n.type === 'svg' && n.props['aria-hidden']).length, 1);
+  trigger.props.onClick();
+  await tail.settle();
+  const dialog = tail.find((n) => n.props.role === 'dialog')[0];
+  assert.ok(dialog.props.ref.current.shown);
+  return dialog;
+};
+
+test('the usage toolbar shows only this turn’s amount and opens itemized ModelGo calls', async () => {
+  const client = costClient();
   const definition = client.definitions.find((d) => d.kind === 'modelgo-cost');
   const message = (turn, model, time, usage, provider = 'modelgo') => ({ type: 'assistant/message', time, data: { turn, step: 1, message: { source: { provider, model } }, usage } });
   const peakTime = Date.parse('2026-12-21T02:00:00Z');
@@ -891,31 +905,27 @@ test('under each turn: its estimated cost and the conversation\'s so far, priced
   assert.equal(definition.buildLocationData({ state: states[2] }, 'turn', location), location);
 
   const host$ = (model, event) => estimateCall(TABLE.prices[model], event.data.usage, event.time).cost;
-  const turn1 = host$('gpt-5', calls[1][0]);
   const turn2 = host$('peak-demo', calls[2][0]) + host$('long-context-demo', calls[2][1]);
   const tail = client.mount(TAIL, { turn: { data: new Map([[location.key, location.value]]) } });
   await tail.settle();
-  const text = tail.text();
-  assert.match(text, new RegExp(`This turn \\$${turn2.toFixed(4)}`));
-  assert.match(text, new RegExp(`Conversation \\$${(turn1 + turn2).toFixed(4)}`));
-  assert.match(text, /1 call without a price/);
-  assert.ok(tail.find((n) => typeof n.props.title === 'string' && /See your ModelGo bill for final charges/.test(n.props.title)).length, 'the note is on the line itself');
-
-  await button(tail, /^Details/).props.onClick();
-  await tail.settle();
+  assert.equal(tail.find((n) => n.type === 'portal')[0].props.target, costToolbar);
+  assert.equal(tail.text(), `$${turn2.toFixed(4)}*`, 'partial amount excludes the unpriced call');
+  assert.equal(tail.find((n) => n.props.className === 'mgo-tool').length, 0);
+  const dialog = await openTurnCost(tail);
   const rows = tail.text();
-  assert.match(rows, /Peak hours 09:00–12:00 \$/);
+  assert.match(rows, /1 call has no price/);
+  assert.match(rows, /See your ModelGo bill for final charges/);
+  assert.match(rows, /Peak hours 09:00–12:00/);
   assert.match(rows, /128K\+/);
-  assert.match(rows, /input 50,000 · cache read 0 · cache write 4,000 · output 2,000/, 'cache writes are listed when a call has them');
+  assert.match(rows, /input 50,000 · cache read 0 · cache write 4,000 · output 2,000/);
   assert.match(rows, /input 130,000 · cache read 0 · output 1,000/);
-  assert.match(rows, /odd-one .* no price/);
-
-  // History that starts mid-conversation says so instead of passing for the whole.
-  const partial = definition.start({}, { event: { type: 'turn/start', data: { turn: 7 } } }, { previous: () => undefined });
-  const later = definition.update({ state: partial }, { event: calls[1][0] });
-  const cut = client.mount(TAIL, { turn: { data: new Map([['modelgo-cost', later]]) } });
-  await cut.settle();
-  assert.match(cut.text(), /Loaded part/);
+  assert.match(rows, /odd-one no price/);
+  assert.match(rows, /Uncached input 180,000 tok/);
+  assert.match(rows, /Cache write 4,000 tok/);
+  assert.doesNotMatch(rows, /gpt-5|Conversation|Loaded part/);
+  dialog.props.onToggle({ newState: 'closed' });
+  await tail.settle();
+  assert.equal(tail.find((n) => n.props.role === 'dialog').length, 0);
 });
 
 const ENTRY = 'sidebar.panellist#modelgo-usage';
@@ -1125,16 +1135,16 @@ test('the session\'s "ModelGo" tab: this session\'s cost, models, cache hits and
   assert.deepEqual(calls.filter((c) => c.method === 'modelgo.sessionUsage').map((c) => c.payload), [{ sessionId: 'sess-b' }]);
   const text = view.text();
   assert.match(text, /本会话用量/);
-  assert.match(text, /本会话估算花费 \$0\.0443/, 'this session only');
-  assert.match(text, /调用 2/);
-  assert.match(text, /缓存命中 69%/, '18,400 of 26,600 input tokens read from the cache');
+  assert.match(text, /估算费用 包含标题生成、上下文压缩等辅助调用。 \$0\.0443/, 'this session only');
+  assert.match(text, /调用次数 2/);
+  assert.match(text, /缓存命中率 缓存读 ÷ 全部输入 69%/, '18,400 of 26,600 input tokens read from the cache');
   assert.match(text, /平均首字 1\.14 s/);
-  assert.match(text, /平均总耗时 12\.6 s/);
+  assert.match(text, /平均耗时 12\.6 s/);
   const models = within(view.find((n) => n.props.className === 'mgo-box mgo-box-models')[0], (n) => n.type === 'strong').map((n) => n.children.join(''));
   assert.deepEqual(models, ['claude-sonnet-5', 'deepseek-flash']);
   assert.doesNotMatch(text, /gpt-5|odd-one/, 'other sessions are left out');
-  assert.match(text, /正在读取这个会话的轮次/, 'turns come from the host\'s fold, not the Chat view');
-  assert.doesNotMatch(text, /在“对话”页签里看过/);
+  assert.match(text, /正在加载会话轮次/, 'turns come from the host\'s fold, not the Chat view');
+  assert.doesNotMatch(text, /打开“对话”页签后/);
   const settings = button(view, /设置/);
   assert.ok(settings);
   settings.props.onClick();
@@ -1143,7 +1153,7 @@ test('the session\'s "ModelGo" tab: this session\'s cost, models, cache hits and
   // Without the host's layout there is no Settings button, and nothing breaks.
   const bare = await openSession({ lang: 'en', answer: usageHost({ sessionUsage: sessionAnswer('sess-b') }) });
   assert.equal(button(bare.view, /Settings/), undefined);
-  assert.match(bare.view.text(), /This session/);
+  assert.match(bare.view.text(), /Session usage/);
 });
 
 test('the session tab lists the cost of each turn the Chat view has loaded', async () => {
@@ -1197,14 +1207,14 @@ test('opened straight away, the session tab lists each turn from the host\'s fol
     const cost = (input, output) => estimateCall(TABLE.prices['gpt-5'], { inputTokens: input, outputTokens: output }, time).cost;
     assert.match(view.text(), new RegExp(`\\$${cost(2000, 200).toFixed(4)}`));
     assert.match(view.text(), new RegExp(`\\$${cost(1000, 100).toFixed(4)}`));
-    assert.doesNotMatch(view.text(), /Only the turns loaded|只列出对话里已加载/, 'turn 1 is loaded');
+    assert.doesNotMatch(view.text(), /Only the turns loaded|仅统计已加载的轮次/, 'turn 1 is loaded');
   }
   // Only later turns loaded: listed, and said to be partial.
   const later = loadClient({ lang: 'en', events: { 'sess-t': events['sess-t'].slice(4) }, answer: host({ pricing: TABLE, sessionUsage: sessionAnswer('sess-t') }) });
   await ticks();
   const view = later.mount(VIEW, { sessionId: 'sess-t' });
   await view.settle();
-  assert.match(view.text(), /Turn 3 .*Only the turns loaded in the conversation are listed/);
+  assert.match(view.text(), /Only the turns loaded in the conversation are listed\. .*Turn 3/);
   // Loaded turns without any ModelGo call: says why the list is empty.
   const none = loadClient({ lang: 'en', events: { 'sess-b': [start(7), other(7)] }, answer: host({ pricing: TABLE, sessionUsage: sessionAnswer('sess-b') }) });
   await ticks();
@@ -1219,16 +1229,16 @@ test('on a host without per-session folds the tab still waits for the Chat view'
   assert.equal(client.definitions.some((d) => d.target === 'modelgo-turns'), false);
   const view = client.mount(VIEW, { sessionId: 'sess-b' });
   await view.settle();
-  assert.match(view.text(), /在“对话”页签里看过这个会话后/);
+  assert.match(view.text(), /打开“对话”页签后即可查看各轮费用/);
 });
 
 test('a session without ModelGo calls: zeros and a line on how to start', async () => {
   const { view } = await openSession({ lang: 'zh', answer: usageHost({ sessionUsage: sessionAnswer('nobody') }) }, 'nobody');
   const text = view.text();
-  assert.match(text, /这个会话还没有经 ModelGo 的调用/);
-  assert.match(text, /本会话估算花费 \$0 /);
-  assert.match(text, /缓存命中 0%/);
-  assert.doesNotMatch(text, /在“对话”页签里看过/, 'nothing to wait for');
+  assert.match(text, /本会话暂无 ModelGo 调用记录/);
+  assert.match(text, /估算费用 \$0 /);
+  assert.match(text, /缓存命中率 缓存读 ÷ 全部输入 0%/);
+  assert.doesNotMatch(text, /打开“对话”页签后/, 'nothing to wait for');
 });
 
 test('no session tab while estimates are off, or on a host without session views', async () => {
@@ -1384,48 +1394,58 @@ test('the peak hint sits above the message box: the multiplier, the end, two che
   const { dock, calls } = await openDock({ session: { selectModel: async (request) => { picked.push(request); return { ok: true, value: { selected: request } }; } } });
   const text = dock.text();
   assert.deepEqual(calls.filter((c) => c.method === 'modelgo.peakHint').map((c) => c.payload), [{ model: 'peak-demo' }]);
-  assert.match(text, /peak-demo 现在是高峰时段，价格是平时的 2 倍，\d\d:\d\d 结束。/);
-  assert.match(text, /按 Asia\/Shanghai 时间 23:59/, 'the rule\'s own clock when it differs from this one');
-  assert.match(text, /此刻更便宜的可选模型/);
-  assert.match(text, /DeepSeek Flash 输入低 75% · 输出低 75%/);
-  assert.match(text, /gpt-5-mini 输入低 50% · 输出低 50%/);
-  assert.match(text, /价格对比基于 ModelGo 官网定价，实际金额以账单为准/);
-  assert.match(text, /能力可能不同。 点“切换”后，之后的新会话也会用这个模型。/, 'said before the click');
+  assert.match(text, /高峰 ×2 peak-demo 至 \d\d:\d\d/);
+  const info = dock.find((n) => n.props['aria-label'] === '高峰计费说明')[0];
+  const tip = within(info, (n) => n.props.role === 'tooltip')[0];
+  assert.equal(info.props['aria-describedby'], tip.props.id);
+  assert.equal(info.props.tabIndex, 0);
+  assert.equal(info.props.onFocus, info.props.onMouseEnter);
+  assert.match(textOf(tip), /Asia\/Shanghai 时间 23:59 结束/, 'the rule\'s own clock when it differs from this one');
+  assert.match(textOf(tip), /每百万 Token 输入 \$1.00 · 输出 \$4.00/);
+  assert.match(textOf(tip), /实际费用以账单为准。 模型能力可能有所差异。/);
+  assert.match(text, /DeepSeek Flash 输入 −75% · 输出 −75% 切换并设为默认/);
+  assert.match(text, /gpt-5-mini 输入 −50% · 输出 −50%/);
   assert.doesNotMatch(text, /专属折扣|折扣/);
   assert.equal(dock.find((n) => n.props.role === 'dialog' || n.props.autoFocus).length, 0, 'not a dialog, never takes focus');
   assert.equal(dock.find((n) => n.props.className?.startsWith?.('mgo-logo')).length, 2);
-  dock.find((n) => n.type === 'button' && n.props['aria-label'] === '切换到 DeepSeek Flash')[0].props.onClick();
+  dock.find((n) => n.type === 'button' && n.props['aria-label'] === '切换到 DeepSeek Flash 并设为新会话默认模型')[0].props.onClick();
   await dock.settle();
   assert.deepEqual(JSON.parse(JSON.stringify(picked)), [{ sessionId: 'sess-1', provider: 'modelgo', model: 'deepseek-flash' }]);
-  assert.match(dock.text(), /已切换到 DeepSeek Flash，下一条消息起生效。之后的新会话也会用这个模型，可以在模型选择器里换回。/);
-  assert.doesNotMatch(dock.text(), /高峰时段/, 'the peak line goes once switched');
+  assert.match(dock.text(), /已切换至 DeepSeek Flash，下条消息生效。新会话默认使用该模型。/);
+  assert.doesNotMatch(dock.text(), /高峰 ×2/, 'the peak line goes once switched');
 });
 
 test('the peak hint in English; without cheaper models it names the window only; without the host call it does not offer to switch', async () => {
   const en = await openDock({ lang: 'en', session: { selectModel: async () => ({ ok: true }) } });
-  assert.match(en.dock.text(), /peak-demo is in peak hours now: 2× its usual price until \d\d:\d\d\./);
-  assert.match(en.dock.text(), /Cheaper right now among your models: .*DeepSeek Flash input 75% less · output 75% less/);
-  assert.match(en.dock.text(), /Not again this peak period/);
-  assert.match(en.dock.text(), /Comparison based on ModelGo’s published rates/);
-  assert.match(en.dock.text(), /Capabilities may differ\. New sessions will use this model too\./);
+  assert.match(en.dock.text(), /peak ×2 peak-demo until \d\d:\d\d/);
+  assert.match(en.dock.text(), /DeepSeek Flash In −75% · Out −75% Switch & set default/);
+  assert.equal(en.dock.find((n) => n.props.title === 'Mute all sessions for this peak period').length, 1);
+  assert.match(en.dock.text(), /Based on current ModelGo rates/);
+  assert.match(en.dock.text(), /Model capabilities may differ\./);
 
   const none = await openDock({ hint: { ...PEAK, cheaper: [] }, session: { selectModel: async () => ({ ok: true }) } });
-  assert.match(none.dock.text(), /高峰时段/);
-  assert.doesNotMatch(none.dock.text(), /更便宜|切换|能力可能不同/);
+  assert.match(none.dock.text(), /高峰 ×2/);
+  assert.doesNotMatch(none.dock.text(), /更便宜|切换|模型能力可能有所差异/);
 
   const plain = await openDock({});
   assert.match(plain.dock.text(), /DeepSeek Flash/);
-  assert.equal(button(plain.dock, /^切换$/), undefined, 'a host without session.selectModel: the hint only informs');
-  assert.match(plain.dock.text(), /能力可能不同/);
+  assert.equal(button(plain.dock, /^切换并设为默认$/), undefined, 'a host without session.selectModel: the hint only informs');
+  assert.match(plain.dock.text(), /模型能力可能有所差异/);
   assert.doesNotMatch(plain.dock.text(), /新会话/, 'nothing to switch, nothing to warn about');
 
   const denied = await openDock({ session: { selectModel: async () => ({ ok: true }) }, props: { ...using('peak-demo'), useAccess: () => false } });
-  assert.equal(button(denied.dock, /^切换$/), undefined, 'nor where this peer may not select');
+  assert.equal(button(denied.dock, /^切换并设为默认$/), undefined, 'nor where this peer may not select');
 
   const failing = await openDock({ session: { selectModel: async () => ({ ok: false, error: { code: 'session/model-unavailable' } }) } });
-  button(failing.dock, /^切换$/).props.onClick();
+  button(failing.dock, /^切换并设为默认$/).props.onClick();
   await failing.dock.settle();
-  assert.match(failing.dock.text(), /没能切换，请在模型选择器里手动切换/);
+  assert.match(failing.dock.text(), /切换失败，请在模型选择器中重试/);
+});
+
+test('a peak hint preserves an unchanged rate and a sub-percent reduction', async () => {
+  const alt = { ...PEAK.cheaper[0], input: 1, output: 3.98, inputOff: 0, outputOff: 0.005 };
+  const { dock } = await openDock({ hint: { ...PEAK, cheaper: [alt] } });
+  assert.match(dock.text(), /DeepSeek Flash 输入 0% · 输出 −0.5%/);
 });
 
 test('no peak hint off peak, for another provider, when switched off, or on a host without the row', async () => {
@@ -1442,12 +1462,81 @@ test('no peak hint off peak, for another provider, when switched off, or on a ho
   assert.equal(old.slots.has(DOCK), false);
 });
 
+const peakSwitch = (page) => page.find((n) => n.props.role === 'switch' && n.props['aria-label'] === '高峰计费提醒')[0];
+
+test('the peak setting follows new-model alerts, restores a previous mute and updates mounted conversations', async () => {
+  let stored = JSON.stringify({ closed: { ['*|' + ENDS]: true, ['other|' + ENDS]: true } });
+  const localStorage = {
+    getItem: (key) => key === 'modelgo.peakHint' ? stored : null,
+    setItem(key, value) { if (key === 'modelgo.peakHint') stored = value; },
+  };
+  const state = keeper([model('peak-demo')]);
+  state.stored.peakHint = true;
+  const writes = [];
+  const answer = async (name, payload) => {
+    if (name === 'savePeakHint') {
+      writes.push(payload.enabled);
+      state.stored.peakHint = payload.enabled;
+    }
+    if (name === 'models') return state.answer(name);
+    return host({ pricing: TABLE, peakHint: { ...PEAK, enabled: state.stored.peakHint },
+      newModels: { available: true, notice: true, recent: [], models: [] } })(name);
+  };
+  const options = { lang: 'zh', answer, localStorage };
+  const { page, mount } = await open(options);
+  assert.match(textOf(panel(page, 'models')), /新模型上线提醒.*高峰计费提醒 已静音至 .*取消静音/);
+  assert.doesNotMatch(textOf(panel(page, 'usage')), /高峰计费提醒/);
+  assert.equal(peakSwitch(page).props.checked, true);
+  const dock = mount(DOCK, using('peak-demo'));
+  await dock.settle();
+  assert.equal(dock.text(), '');
+  button(page, /^取消静音$/).props.onClick();
+  await page.settle();
+  await dock.settle();
+  assert.match(dock.text(), /高峰 ×2/);
+  assert.deepEqual(JSON.parse(stored).closed, { ['other|' + ENDS]: true });
+  assert.deepEqual(writes, []);
+  dock.find((n) => n.props['aria-label'] === '本时段内所有会话不再提示')[0].props.onClick();
+  await page.settle();
+  assert.ok(button(page, /^取消静音$/));
+  await peakSwitch(page).props.onChange({ target: { checked: false } });
+  await page.settle();
+  await dock.settle();
+  assert.equal(dock.text(), '');
+  assert.equal(button(page, /^取消静音$/), undefined);
+  const reopened = await open(options);
+  assert.equal(peakSwitch(reopened.page).props.checked, false);
+  const other = reopened.mount(DOCK, using('peak-demo'));
+  await other.settle();
+  await peakSwitch(reopened.page).props.onChange({ target: { checked: true } });
+  await reopened.page.settle();
+  await other.settle();
+  assert.match(other.text(), /高峰 ×2/);
+  assert.deepEqual(writes, [false, true]);
+});
+
+test('the peak setting handles read-only settings, disabled pricing and failed writes', async () => {
+  for (const [writable, enabled] of [[false, true], [true, false], [true, true]]) {
+    const { page } = await open({ lang: 'zh', answer: host({
+      models: { models: [model('peak-demo')], showNew: true, untouched: true, pinned: 0, writable, peakHint: true },
+      pricing: { ...TABLE, enabled }, savePeakHint: { refuse: { message: 'disk is full' } },
+    }) });
+    assert.equal(peakSwitch(page).props.disabled, !writable || !enabled);
+    if (writable && enabled) {
+      await peakSwitch(page).props.onChange({ target: { checked: false } });
+      await page.settle();
+      assert.equal(peakSwitch(page).props.checked, true);
+      assert.match(textOf(panel(page, 'models')), /disk is full/);
+    }
+  }
+});
+
 test('the peak hint shows once per session and period: closing hides it here, "not again" everywhere until the period ends', async () => {
   const client = loadClient({ lang: 'zh', answer: host({ pricing: TABLE, peakHint: PEAK }) });
   await ticks();
   const first = client.mount(DOCK, using('peak-demo'));
   await first.settle();
-  assert.match(first.text(), /高峰时段/);
+  assert.match(first.text(), /高峰 ×2/);
   first.find((n) => n.type === 'button' && n.props['aria-label'] === '关闭提示')[0].props.onClick();
   await first.settle();
   assert.equal(first.text(), '');
@@ -1457,8 +1546,8 @@ test('the peak hint shows once per session and period: closing hides it here, "n
 
   const other = client.mount(DOCK, { ...using('peak-demo'), sessionId: 'sess-2' });
   await other.settle();
-  assert.match(other.text(), /高峰时段/, 'another session is told');
-  button(other, /本时段不再提示/).props.onClick();
+  assert.match(other.text(), /高峰 ×2/, 'another session is told');
+  other.find((n) => n.props['aria-label'] === '本时段内所有会话不再提示')[0].props.onClick();
   await other.settle();
   const third = client.mount(DOCK, { ...using('peak-demo'), sessionId: 'sess-3' });
   await third.settle();
@@ -1468,7 +1557,7 @@ test('the peak hint shows once per session and period: closing hides it here, "n
   await ticks();
   const later = next.mount(DOCK, { ...using('peak-demo'), sessionId: 'sess-3' });
   await later.settle();
-  assert.match(later.text(), /高峰时段/, 'the next period is told again');
+  assert.match(later.text(), /高峰 ×2/, 'the next period is told again');
 });
 
 // ------------------------------------------------------------------ official prices and discounts
@@ -1587,7 +1676,9 @@ test('"New chat" shows only with the host\'s New Session and model choice; it op
   const started = [];
   const picked = [];
   const client = await openModels({ lang: 'zh', answer: pricedHost(WITH_OFFICIAL), session: { selectModel: async (request) => { picked.push(request); return { ok: true }; } }, workspace: { startSession: (...args) => started.push(args) } });
-  const go = within(rowOf(client.page, 'gpt-5'), (n) => n.type === 'button' && /mgo-go/.test(n.props.className))[0];
+  const main = within(rowOf(client.page, 'gpt-5'), (n) => n.props.className === 'mgo-item-main')[0];
+  const go = within(main, (n) => n.type === 'button' && /mgo-go/.test(n.props.className))[0];
+  assert.equal(within(main, (n) => /mgo-rename/.test(n.props.className)).length, 0);
   assert.equal(textOf(go), '开始会话');
   assert.equal(go.props['aria-label'], '开始会话，使用 gpt-5');
   go.props.onClick();
@@ -1595,7 +1686,7 @@ test('"New chat" shows only with the host\'s New Session and model choice; it op
   const dock = client.mount('conversation.input.dock#@model-go/dsh-modelgo-provider/start-model', { sessionId: 'new-1' });
   await dock.settle();
   assert.deepEqual(JSON.parse(JSON.stringify(picked)), [{ sessionId: 'new-1', provider: 'modelgo', model: 'gpt-5' }]);
-  assert.match(dock.text(), /新会话已切换到 gpt-5。之后的新会话也会用这个模型，可以在模型选择器里换回。/, 'the default changes too, and it says so');
+  assert.match(dock.text(), /已切换至 gpt-5，并设为新会话默认模型。/, 'the default changes too, and it says so');
   const other = client.mount('conversation.input.dock#@model-go/dsh-modelgo-provider/start-model', { sessionId: 'other' });
   await other.settle();
   assert.equal(picked.length, 1, 'applied once, to the conversation just opened');
@@ -1604,7 +1695,7 @@ test('"New chat" shows only with the host\'s New Session and model choice; it op
   within(rowOf(refused.page, 'peak-demo'), (n) => n.type === 'button' && /mgo-go/.test(n.props.className))[0].props.onClick();
   const said = refused.mount('conversation.input.dock#@model-go/dsh-modelgo-provider/start-model', { sessionId: 'new-2' });
   await said.settle();
-  assert.match(said.text(), /没能把新会话切换到 peak-demo，请在模型选择器里手动选择。/);
+  assert.match(said.text(), /切换至 peak-demo 失败，请在模型选择器中重试。/);
 });
 
 test('the badge in a model row is the discount lib/official.js works out for that model, from the Host\'s own price list', async () => {
@@ -2169,10 +2260,10 @@ test('session tab: the conversation has ModelGo calls the usage file never recor
     const view = client.mount(VIEW, { sessionId: 'sess-c' });
     await view.settle();
     const text = view.text();
-    assert.doesNotMatch(text, /还没有经 ModelGo 的调用|No ModelGo calls in this session yet/, `${lang}: the conversation has calls`);
-    assert.match(text, lang === 'zh' ? /调用 8 / : /Calls 8 /);
-    assert.match(text, lang === 'zh' ? /Token 349\.3K 输入 27\.2K · 输出 2,080 · 缓存读 320K/ : /Tokens 349\.3K input 27\.2K · output 2,080 · cache read 320K/);
-    assert.match(text, lang === 'zh' ? /缓存命中 92%/ : /Cache hits 92%/);
+    assert.doesNotMatch(text, /本会话暂无 ModelGo 调用记录|No ModelGo calls in this session yet/, `${lang}: the conversation has calls`);
+    assert.match(text, lang === 'zh' ? /调用次数 8 / : /Calls 8 /);
+    assert.match(text, lang === 'zh' ? /Token 349\.3K 输入 27\.2K 输出 2,080/ : /Tokens 349\.3K Input 27\.2K Output 2,080/);
+    assert.match(text, lang === 'zh' ? /缓存命中率 缓存读 ÷ 全部输入 92% 缓存读 320K/ : /Cache hit rate cache reads ÷ all input 92% Cache read 320K/);
     assert.doesNotMatch(boxText(view, 'models'), /这段时间没有调用|No calls in this period/, `${lang}: the models used are listed`);
     assert.match(boxText(view, 'models'), new RegExp(`${UNLISTED}.*8`));
   }
@@ -2183,9 +2274,9 @@ test('session tab: only later turns loaded — the totals say they cover the loa
   await ticks();
   const view = client.mount(VIEW, { sessionId: 'sess-c' });
   await view.settle();
-  const hero = view.find((n) => n.props.className === 'mgo-hero mgo-usage-hero')[0];
-  assert.match(textIn(hero), /用量文件里没有这个会话的记录：以上按对话里记下的调用、现价统计/, 'where the totals come from');
-  assert.match(boxText(view, 'turns'), /只列出对话里已加载的轮次/);
+  const hero = view.find((n) => n.props.className === 'mgo-usage-hero')[0];
+  assert.match(textIn(hero), /本地暂无用量记录。费用按已加载的会话记录和当前价格估算/, 'where the totals come from');
+  assert.match(boxText(view, 'turns'), /仅统计已加载的轮次/);
 });
 
 test('session tab: calls made outside the conversation (titles, compaction) still come from the usage file, on top', async () => {
@@ -2194,7 +2285,7 @@ test('session tab: calls made outside the conversation (titles, compaction) stil
   await ticks();
   const view = client.mount(VIEW, { sessionId: 'sess-c' });
   await view.settle();
-  assert.match(view.text(), /调用 3 /, 'two in the conversation, one title');
+  assert.match(view.text(), /调用次数 3 /, 'two in the conversation, one title');
   assert.match(boxText(view, 'models'), /gpt-5/);
   assert.match(view.text(), /平均首字 /, 'timing still from the usage file');
 });
@@ -2204,7 +2295,7 @@ test('session tab: no calls anywhere — then, and only then, the line on how to
   await ticks();
   const view = client.mount(VIEW, { sessionId: 'sess-n' });
   await view.settle();
-  assert.match(view.text(), /这个会话还没有经 ModelGo 的调用/);
+  assert.match(view.text(), /本会话暂无 ModelGo 调用记录/);
 });
 
 test('every call without a price: "not priced", which model, tokens only, the bill counts; no $0 anywhere', async () => {
@@ -2217,13 +2308,13 @@ test('every call without a price: "not priced", which model, tokens only, the bi
     await view.settle();
     const tiles = tileTexts(view);
     assert.match(tiles[0], /^Token/, `${lang}: tokens first`);
-    const cost = tiles.find((s) => /本会话估算花费|Estimated cost/.test(s));
+    const cost = tiles.find((s) => /估算费用|Estimated cost/.test(s));
     assert.match(cost, lang === 'zh' ? /未定价/ : /Not priced/);
-    assert.match(cost, new RegExp(UNLISTED));
-    assert.match(cost, lang === 'zh' ? /仅统计 Token 用量.*ModelGo 账单/ : /tokens only.*ModelGo bill/);
+    assert.match(textIn(tilesOf(view)), new RegExp(UNLISTED));
+    assert.match(textIn(tilesOf(view)), lang === 'zh' ? /仅统计 Token 用量.*ModelGo 账单/ : /tokens only.*ModelGo bill/);
     assert.doesNotMatch(view.text(), /\$0(?!\.)/, `${lang}: no $0`);
     assert.equal(within(tilesOf(view), (n) => n.type === 'a')[0]?.props.href, LINKS[lang].billing, `${lang}: the bill, in the console`);
-    assert.match(view.text(), lang === 'zh' ? /缓存命中率 92%/ : /92% of the input was read from the cache/);
+    assert.match(view.text(), lang === 'zh' ? /缓存命中率 缓存读 ÷ 全部输入 92%/ : /Cache hit rate cache reads ÷ all input 92%/);
   }
 });
 
@@ -2260,27 +2351,17 @@ test('usage page, some calls priced: the estimate as before, the rest said to be
   assert.ok(button(page, /^估算费用$/), 'the cost chart is there');
 });
 
-test('under a turn whose calls have no price: "not priced", never $0', async () => {
-  for (const [lang, line] of [['zh', /ModelGo 估算 · 本轮 未定价 · 会话累计 未定价 · 1 次调用无价格/], ['en', /ModelGo estimate · This turn Not priced · Conversation Not priced · 1 call without a price/]]) {
-    const client = loadClient({ lang, answer: host({ pricing: TABLE }) });
-    await ticks();
-    const definition = client.definitions.find((d) => d.kind === 'modelgo-cost');
+test('the turn amount never reports an unpriced turn as zero', async () => {
+  for (const lang of LANGS) {
+    const client = costClient(lang);
     const one = { turn: 1, calls: [{ model: UNLISTED, time: NOW, usage: flashUsage }] };
-    const location = definition.buildLocationData({ state: one }, 'turn', null);
-    const tail = client.mount(TAIL, { turn: { data: new Map([[location.key, location.value]]) } });
+    const tail = client.mount(TAIL, { turn: { data: new Map([['modelgo-cost', one]]) } });
     await tail.settle();
-    assert.match(tail.text(), line, lang);
-    assert.doesNotMatch(tail.text(), /\$0(?!\.)/, lang);
+    assert.equal(tail.text(), lang === 'zh' ? '未定价' : 'Not priced');
+    await openTurnCost(tail);
+    assert.match(tail.text(), lang === 'zh' ? /1 次调用缺少定价/ : /1 call has no price/);
+    assert.doesNotMatch(tail.text(), /\$0/);
   }
-  // A priced turn after one without: the conversation sums what has a price.
-  const client = loadClient({ lang: 'en', answer: host({ pricing: TABLE }) });
-  await ticks();
-  const definition = client.definitions.find((d) => d.kind === 'modelgo-cost');
-  const two = { turn: 2, calls: [{ model: 'gpt-5', time: NOW, usage: { inputTokens: 2000, outputTokens: 100 } }], before: { turn: 1, calls: [{ model: UNLISTED, time: NOW, usage: flashUsage }] } };
-  const location = definition.buildLocationData({ state: two }, 'turn', null);
-  const tail = client.mount(TAIL, { turn: { data: new Map([[location.key, location.value]]) } });
-  await tail.settle();
-  assert.match(tail.text(), /This turn \$0\.0035 · Conversation \$0\.0035/);
 });
 
 // ------------------------------------------- the session tab: events and the usage file, call by call (review of PR #16)
@@ -2298,20 +2379,30 @@ const openTab = async ({ lang = 'zh', events = [], rows = [], pricing = TABLE, s
   return { view, asked, text: () => view.text() };
 };
 
+test('session tab: token counts appear below the total without an info tooltip', async () => {
+  const rows = [g5Row(NOW - 60_000, { i: 179700, o: 6961, cr: 5060000, cw: 101500 })];
+  const { view } = await openTab({ rows });
+  const tile = within(tilesOf(view), (n) => n.props.className === 'mgo-tile' && textIn(n).startsWith('Token '))[0];
+  assert.equal(textIn(tile), 'Token 5.35M 输入 179.7K 输出 6,961');
+  assert.match(tileTexts(view).find((s) => s.startsWith('缓存命中率')), /% 缓存读 5.06M 缓存写 101.5K$/);
+  assert.equal(view.find((n) => n.props.className === 'mgo-session-facts').length, 0);
+  assert.equal(within(tile, (n) => n.props.role === 'tooltip' || n.props['aria-describedby']).length, 0);
+});
+
 test('session tab: a call only the usage file has (a stream cut off after it reported usage) is counted, and calls, failures and cost agree', async () => {
   const at = NOW - 60_000;
   const rows = [g5Row(at), g5Row(at + 10_000, { x: 'aborted' }), g5Row(at + 20_000, { x: 'aborted' })];
   const { view, text } = await openTab({ events: [turnStart(1), g5Event(1, at)], rows });
   const tiles = tileTexts(view);
-  assert.match(tiles.find((s) => /^调用/.test(s)), /^调用 3 0 次失败 · 2 次中断|^调用 3 .*2 次中断/);
-  assert.match(tiles.find((s) => /本会话估算花费/.test(s)), /\$0\.0105/);
+  assert.match(tiles.find((s) => /^调用/.test(s)), /^调用次数 3 0 次失败 · 2 次中断|^调用次数 3 .*2 次中断/);
+  assert.match(tiles.find((s) => /估算费用/.test(s)), /\$0\.0105/);
   assert.doesNotMatch(text(), /另有/, 'the interrupted calls are the file\'s own: nothing is left out');
 });
 
 test('session tab: the estimate saved with a call is used, as on the usage page', async () => {
   const at = NOW - 60_000;
   const { view } = await openTab({ events: [turnStart(1), g5Event(1, at)], rows: [g5Row(at, { c: 0.007 })] });
-  assert.match(tileTexts(view).find((s) => /本会话估算花费/.test(s)), /\$0\.0070/);
+  assert.match(tileTexts(view).find((s) => /估算费用/.test(s)), /\$0\.0070/);
   assert.match(boxText(view, 'turns'), /\$0\.0070/, 'the turn too');
 });
 
@@ -2320,10 +2411,10 @@ test('session tab: with the catalog out of reach it says so, never that the mode
   for (const lang of ['zh', 'en']) {
     // One call matched to its saved estimate, one only in the conversation.
     const { view, text } = await openTab({ lang, pricing: { enabled: true, problem: { code: 'TIMEOUT' } }, events: [turnStart(1), g5Event(1, at), turnStart(2), g5Event(2, at + 30_000, { ...G5, outputTokens: 7 })], rows: [g5Row(at)], more: { catalog: 'unavailable' } });
-    const cost = tileTexts(view).find((s) => /本会话估算花费|Estimated cost/.test(s));
+    const cost = tileTexts(view).find((s) => /估算费用|Estimated cost/.test(s));
     assert.match(cost, /\$0\.0035/, `${lang}: the saved estimate`);
     assert.match(boxText(view, 'turns'), lang === 'zh' ? /价格目录暂不可用，1 次调用未计入/ : /price catalog cannot be read right now; 1 call is not counted/, `${lang}: the turn priced now says why it has no amount`);
-    assert.match(text(), lang === 'zh' ? /对话里另有 1 次调用不在用量文件里/ : /1 more call in the conversation is not in the usage file/, lang);
+    assert.match(text(), lang === 'zh' ? /另有 1 次调用缺少本地记录/ : /1 more call in the conversation is not in the usage file/, lang);
     assert.doesNotMatch(text(), /暂无公开定价|no list price/, lang);
   }
 });
@@ -2341,18 +2432,18 @@ test('session tab: only purposes DSH never writes as an answer count apart; any 
   const at = NOW - 60_000;
   // Same model and tokens as the answer: a line marked as a title is still a call of its own, one marked otherwise is that answer.
   const title = await openTab({ events: [turnStart(1), g5Event(1, at)], rows: [g5Row(at), g5Row(at + 500, { p: 'session-title' })] });
-  assert.match(tileTexts(title.view).find((s) => /^调用/.test(s)), /^调用 2 /);
+  assert.match(tileTexts(title.view).find((s) => /^调用/.test(s)), /^调用次数 2 平均首字 /);
   const chat = await openTab({ events: [turnStart(1), g5Event(1, at)], rows: [g5Row(at, { p: 'chat' })] });
-  assert.match(tileTexts(chat.view).find((s) => /^调用/.test(s)), /^调用 1 /);
-  assert.match(tileTexts(chat.view).find((s) => /本会话估算花费/.test(s)), /\$0\.0035/);
+  assert.match(tileTexts(chat.view).find((s) => /^调用/.test(s)), /^调用次数 1 平均首字 /);
+  assert.match(tileTexts(chat.view).find((s) => /估算费用/.test(s)), /\$0\.0035/);
 });
 
 test('session tab: only later turns loaded — earlier calls come from the usage file, and the line says where each count comes from', async () => {
   const at = NOW - 60_000;
   const rows = [g5Row(at - 600_000, { c: 1 }), g5Row(at - 500_000, { p: 'session-title', c: 0.02 }), g5Row(at)];
   const { view, text } = await openTab({ events: [turnStart(4), g5Event(4, at)], rows });
-  assert.match(tileTexts(view).find((s) => /本会话估算花费/.test(s)), /\$1\.02/, 'the whole session, as the usage file has it');
-  assert.match(boxText(view, 'turns'), /只列出对话里已加载的轮次/);
+  assert.match(tileTexts(view).find((s) => /估算费用/.test(s)), /\$1\.02/, 'the whole session, as the usage file has it');
+  assert.match(boxText(view, 'turns'), /仅统计已加载的轮次/);
   assert.doesNotMatch(text(), /另有/);
 });
 
@@ -2373,7 +2464,7 @@ test('usage page: with the catalog out of reach it says so, never that a model h
 test('session tab: a model this key is no longer served is still priced from the catalog', async () => {
   const pricing = { ...TABLE, prices: { 'gpt-5': TABLE.prices['gpt-5'] }, others: { 'claude-sonnet-5': TABLE.prices['claude-sonnet-5'] } };
   const { view } = await openTab({ pricing, events: [turnStart(1), g5Event(1, NOW - 60_000, G5, 'claude-sonnet-5')] });
-  assert.match(tileTexts(view).find((s) => /本会话估算花费/.test(s)), /\$0\.0075/);
+  assert.match(tileTexts(view).find((s) => /估算费用/.test(s)), /\$0\.0075/);
 });
 
 test('trend hover shows exact hourly token counts, with cached tokens included once, and clears on leave', async () => {
@@ -2431,17 +2522,26 @@ test('long-context and peak rules: no "all at the base price" when calls lack a 
   assert.match(boxText(two.page, 'rules'), /高峰时段 2 次调用 — 2 次缺少定价/);
 });
 
-test('under a turn: the conversation so far says when earlier turns had calls without a price', async () => {
-  const client = loadClient({ lang: 'en', answer: host({ pricing: TABLE }) });
-  await ticks();
-  const definition = client.definitions.find((d) => d.kind === 'modelgo-cost');
-  const two = { turn: 2, calls: [{ model: 'gpt-5', time: NOW, usage: { inputTokens: 2000, outputTokens: 100 } }], before: { turn: 1, calls: [{ model: UNLISTED, time: NOW, usage: flashUsage }] } };
-  const location = definition.buildLocationData({ state: two }, 'turn', null);
-  const tail = client.mount(TAIL, { turn: { data: new Map([[location.key, location.value]]) } });
+test('earlier unpriced calls do not affect the current amount or its component fees', async () => {
+  const client = costClient('zh');
+  const two = { turn: 2, calls: [{ model: 'gpt-5', time: NOW, usage: G5 }], before: { turn: 1, calls: [{ model: UNLISTED, time: NOW, usage: flashUsage }] } };
+  const tail = client.mount(TAIL, { turn: { data: new Map([['modelgo-cost', two]]) } });
   await tail.settle();
-  assert.match(tail.text(), /This turn \$0\.0035 · Conversation \$0\.0035 \(1 earlier call without a price not counted\)/);
+  assert.equal(tail.text(), '$0.0035');
+  await openTurnCost(tail);
+  assert.match(tail.text(), /本轮估算费用 \$0.0035 模型 gpt-5 未缓存输入 2,000 tok \$0.0025 输出 100 tok \$0.0010/);
+  assert.doesNotMatch(tail.text(), /未定价|缺少定价|会话累计/);
 });
 
+test('disabled pricing or a missing DSH toolbar leaves no standalone fee row', async () => {
+  const one = { turn: 1, calls: [{ model: 'gpt-5', time: NOW, usage: G5 }] };
+  for (const client of [costClient('en', { ...TABLE, enabled: false }), loadClient({ answer: host({ pricing: TABLE }) })]) {
+    const tail = client.mount(TAIL, { turn: { data: new Map([['modelgo-cost', one]]) } });
+    await tail.settle();
+    assert.equal(tail.text(), '');
+    assert.equal(tail.find((n) => n.type === 'button').length, 0);
+  }
+});
 
 test('usage page: a clear that failed says so; calls not yet written to the usage file are counted', async () => {
   const usage = { ...USAGE(), unwritten: 2 };
@@ -2468,49 +2568,49 @@ test('session tab: the totals are the usage file\'s whole summary, even past the
   const answer = answerOf(rows, 'sess-r');
   const { view } = await openTab({ events: [turnStart(10), g5Event(10, at)], rows, more: { calls: answer.calls.slice(-5000) } });
   const tiles = tileTexts(view);
-  assert.match(tiles.find((s) => /^调用/.test(s)), /^调用 5,001 1 次失败/);
-  assert.match(tiles.find((s) => /本会话估算花费/.test(s)), /\$18\.50/);
+  assert.match(tiles.find((s) => /^调用/.test(s)), /^调用次数 5,001 1 次失败/);
+  assert.match(tiles.find((s) => /估算费用/.test(s)), /\$18\.50/);
 });
 
 test('session tab: answers with the same model and tokens are never given another turn\'s saved price, and what the file lacks is listed apart', async () => {
   // Two answers 10 s apart; the file has only the second, saved at $0.0070 (the price now is $0.0035).
   const one = await openTab({ events: [turnStart(1), g5Event(1, NOW - 10_000), turnStart(2), g5Event(2, NOW)], rows: [g5Row(NOW, { c: 0.007 })] });
-  assert.match(tileTexts(one.view).find((s) => /本会话估算花费/.test(s)), /\$0\.0070/, 'the total is the file\'s');
+  assert.match(tileTexts(one.view).find((s) => /估算费用/.test(s)), /\$0\.0070/, 'the total is the file\'s');
   const turns = boxText(one.view, 'turns');
   assert.doesNotMatch(turns, /\$0\.0070/, 'no turn takes the saved price it cannot be sure is its own');
-  assert.match(turns, /第 2 轮 gpt-5 · 按现价（没能和用量记录逐笔对应） \$0\.0035/);
-  assert.match(one.text(), /对话里另有 1 次调用不在用量文件里（多半是没写进去），未计入以上合计；按现价约 \$0\.0035/);
+  assert.match(turns, /第 2 轮 gpt-5 · 未匹配记录，按当前价格估算 50% \$0\.0035/);
+  assert.match(one.text(), /另有 1 次调用缺少本地记录，未计入汇总，按当前价格估算约为 \$0\.0035/);
   // An interrupted call only in the file, then a normal answer with the same tokens only in the conversation: two calls, not one.
   const two = await openTab({ events: [turnStart(2), g5Event(2, NOW)], rows: [g5Row(NOW - 20_000, { x: 'aborted' })] });
-  assert.match(tileTexts(two.view).find((s) => /^调用/.test(s)), /^调用 1 0 次失败 · 1 次中断/);
-  assert.match(two.text(), /对话里另有 1 次调用不在用量文件里/);
+  assert.match(tileTexts(two.view).find((s) => /^调用/.test(s)), /^调用次数 1 0 次失败 · 1 次中断/);
+  assert.match(two.text(), /另有 1 次调用缺少本地记录/);
   // As many answers as lines, each pair ending together: paired in time order as a group, whatever order they arrive in.
   const three = await openTab({ events: [turnStart(2), g5Event(2, NOW), turnStart(1), g5Event(1, NOW - 29 * 60_000)], rows: [g5Row(NOW, { c: 2 }), g5Row(NOW - 29 * 60_000, { c: 1 })] });
-  assert.match(tileTexts(three.view).find((s) => /^调用/.test(s)), /^调用 2 /);
-  assert.match(tileTexts(three.view).find((s) => /本会话估算花费/.test(s)), /\$3\.00/);
-  assert.match(boxText(three.view, 'turns'), /第 2 轮 gpt-5 \$2\.00 .* 第 1 轮 gpt-5 \$1\.00/);
-  assert.doesNotMatch(three.text(), /另有|没能和用量记录逐笔对上/);
+  assert.match(tileTexts(three.view).find((s) => /^调用/.test(s)), /^调用次数 2 平均首字 /);
+  assert.match(tileTexts(three.view).find((s) => /估算费用/.test(s)), /\$3\.00/);
+  assert.match(boxText(three.view, 'turns'), /第 2 轮 gpt-5 67% \$2\.00 第 1 轮 gpt-5 33% \$1\.00/);
+  assert.doesNotMatch(three.text(), /另有|无法匹配本地记录/);
   // As many, but ending far apart (the review's greedy case): not paired; the totals stay the file's and say so.
   const four = await openTab({ events: [turnStart(1), g5Event(1, NOW - 29 * 60_000), turnStart(2), g5Event(2, NOW)], rows: [g5Row(NOW - 59 * 60_000, { c: 1 }), g5Row(NOW - 28 * 60_000, { c: 2 })] });
-  assert.match(tileTexts(four.view).find((s) => /本会话估算花费/.test(s)), /\$3\.00/);
+  assert.match(tileTexts(four.view).find((s) => /估算费用/.test(s)), /\$3\.00/);
   assert.doesNotMatch(boxText(four.view, 'turns'), /\$[12]\.00/);
-  assert.match(four.text(), /对话里有 2 次调用没能和用量记录逐笔对上/);
+  assert.match(four.text(), /2 次调用无法匹配本地记录/);
   // One earlier call only in the file, a later answer with the same tokens only in the conversation: not paired.
   const five = await openTab({ events: [turnStart(5), g5Event(5, NOW)], rows: [g5Row(NOW - 100_000, { c: 1 })] });
   assert.doesNotMatch(boxText(five.view, 'turns'), /\$1\.00/);
-  assert.match(five.text(), /对话里有 1 次调用没能和用量记录逐笔对上/);
+  assert.match(five.text(), /1 次调用无法匹配本地记录/);
   // A session the file has nothing of is counted from the conversation, and nothing is listed as left out.
   const six = await openTab({ events: [turnStart(1), g5Event(1, NOW)], rows: [] });
-  assert.match(six.text(), /用量文件里没有这个会话的记录/);
-  assert.doesNotMatch(six.text(), /另有|没能和用量记录逐笔对上/);
+  assert.match(six.text(), /本地暂无用量记录/);
+  assert.doesNotMatch(six.text(), /另有|无法匹配本地记录/);
 });
 
 test('a hidden model\'s price is not used past its expiry, on the session tab and under each turn', async () => {
   const hidden = (expiresAt) => ({ ...TABLE, prices: { ...TABLE.prices, [UNLISTED]: { currency: 'USD', input: 0.0672, output: 0.2687, cacheRead: 0.0013, cacheWrite: 0 } }, hidden: { ids: [UNLISTED], at: NOW - 23 * 3600_000, expiresAt } });
   const fresh = await openTab({ pricing: hidden(Date.now() + 60_000), events: [turnStart(1), flashCall(1)] });
-  assert.match(tileTexts(fresh.view).find((s) => /本会话估算花费/.test(s)), /\$0\.000/);
+  assert.match(tileTexts(fresh.view).find((s) => /估算费用/.test(s)), /\$0\.000/);
   const stale = await openTab({ pricing: hidden(Date.now() - 1), events: [turnStart(1), flashCall(1)] });
-  assert.match(tileTexts(stale.view).find((s) => /本会话估算花费/.test(s)), /未定价/);
+  assert.match(tileTexts(stale.view).find((s) => /估算费用/.test(s)), /未定价/);
 });
 
 test('the price line says when the hidden models\' prices were read, apart from the public list', async () => {
@@ -2561,23 +2661,27 @@ const saveEvents = () => {
   ] };
 };
 
-test('session tab: the saving against official prices leads, worked out on the Host; each turn says what it saved', async () => {
+const sessionComparison = (view) => within(tilesOf(view), (n) => n.props['data-saving'])[0];
+
+test('session tab: four primary metrics, official price comparison under estimated cost, and savings per turn', async () => {
   const answer = saveAnswer();
   const saved = answer.vsOfficial.saved;
   assert.ok(Math.abs(saved - 0.033) < 1e-12);
   for (const [lang, lead, turn1, turn3, none] of [
-    ['zh', /^比官方价省 \$0\.0330 同样的用量按官方价是 \$0\.0550，ModelGo 是 \$0\.0220 按 2 次可对照的调用计；1 次暂无可用对照，未计入（对照从升级到本版之后的调用开始）/, /第 1 轮 gpt-5 · 比官方价省 \$0\.0150/, /第 3 轮 gpt-5 · 比官方价省 \$0\.0180/, /第 2 轮 odd-one · .*暂无对照/],
-    ['en', /^Saved vs\. official \$0\.0330 The same usage at official prices: \$0\.0550; on ModelGo: \$0\.0220 Over 2 comparable calls; 1 with no usable comparison not counted \(comparisons start with calls made after updating to this version\)/, /Turn 1 gpt-5 · Saved \$0\.0150 vs\. official/, /Turn 3 gpt-5 · Saved \$0\.0180 vs\. official/, /Turn 2 odd-one · .*No comparison yet/],
+    ['zh', /^比官方价省 \$0\.0330 同样的用量按官方价是 \$0\.0550，ModelGo 是 \$0\.0220 按本会话全部留存记录统计，2 次调用可对比，1 次缺少可比价格，未纳入对比/, /第 1 轮 gpt-5 · 比官方价省 \$0\.0150/, /第 3 轮 gpt-5 · 比官方价省 \$0\.0180/, /第 2 轮 odd-one · .*暂无对照/],
+    ['en', /^Saved vs\. official \$0\.0330 The same usage at official prices: \$0\.0550; on ModelGo: \$0\.0220 Across all of this session's kept records, 2 comparable and 1 excluded for lack of comparable pricing/, /Turn 1 gpt-5 · Saved \$0\.0150 vs\. official/, /Turn 3 gpt-5 · Saved \$0\.0180 vs\. official/, /Turn 2 odd-one · .*No comparison yet/],
   ]) {
     const client = loadClient({ lang, events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: answer }) });
     await ticks();
     const view = client.mount(VIEW, { sessionId: 'sess-v' });
     await view.settle();
-    const tiles = within(tilesOf(view), (n) => /mgo-tile/.test(n.props.className ?? ''));
-    assert.match(tiles[0].props.className, /\bwide\b/);
-    assert.match(tiles[0].props.className, /\bmgo-save\b/);
-    assert.match(textIn(tiles[0]), lead, lang);
-    assert.doesNotMatch(tiles[1].props.className, /\bwide\b/, `${lang}: the estimate is a standard metric`);
+    const tiles = tileTexts(view);
+    assert.equal(tiles.length, 4);
+    const tables = view.find((n) => n.props.className === 'mgo-stats-table');
+    assert.deepEqual(tables.map((table) => table.props['aria-label']), lang === 'zh' ? ['模型用量', '轮次费用'] : ['Models used', 'Cost per turn']);
+    assert.match(tiles[0], lang === 'zh' ? /^估算费用 .*比官方价省/ : /^Estimated cost .*Saved vs/);
+    assert.match(textIn(sessionComparison(view)), lead, lang);
+    assert.equal(within(sessionComparison(view), (n) => n.props.role === 'tooltip').length, 1);
     const turns = boxText(view, 'turns');
     for (const line of [turn1, turn3, none]) assert.match(turns, line, lang);
   }
@@ -2585,12 +2689,12 @@ test('session tab: the saving against official prices leads, worked out on the H
 
 test('session tab: nothing to compare is said so ("no comparison yet"), never $0, and the turns stay quiet about it', async () => {
   const answer = saveAnswer(saveRows, () => undefined);
-  for (const [lang, line] of [['zh', /^比官方价省 — 暂无对照/], ['en', /^Saved vs\. official — Nothing to compare/]]) {
+  for (const [lang, line] of [['zh', /^官方价对比 暂无对照/], ['en', /^Official pricing No comparison yet/]]) {
     const client = loadClient({ lang, events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: answer }) });
     await ticks();
     const view = client.mount(VIEW, { sessionId: 'sess-v' });
     await view.settle();
-    const first = textIn(within(tilesOf(view), (n) => /mgo-tile/.test(n.props.className ?? ''))[0]);
+    const first = textIn(sessionComparison(view));
     assert.match(first, line, lang);
     assert.doesNotMatch(first, /\$0(?!\.)|\$0\.0000/, lang);
     assert.doesNotMatch(boxText(view, 'turns'), /暂无对照|No comparison yet|比官方价省|vs\. official/, `${lang}: the tile says it once`);
@@ -2616,35 +2720,49 @@ test('the usage page\'s session list gives the same saving as that session\'s ta
   assert.match(view.text(), /比官方价省 \$0\.0330/);
 });
 
-test('session tab: one line of the website\'s offers, the banner\'s first, never turning by itself', async () => {
-  for (const [lang, text] of [['zh', '注册即赠 $0.50｜首充最高加赠 $25'], ['en', '$0.50 free on signup']]) {
-    const client = loadClient({ lang, events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: saveAnswer(), announcements: { items: NEWS } }) });
+test('session footer shares the dashboard carousel and opens model offers in the sidebar', async () => {
+  for (const lang of ['zh', 'en']) {
+    const client = loadClient({ lang, services: ['connection', 'uiConversation', 'layout'], events: saveEvents(),
+      answer: host({ pricing: TABLE, sessionUsage: saveAnswer(), announcements: { items: NEWS } }) });
     await ticks();
+    // DSH may retain the sidebar page or mount it on demand.
+    const existing = lang === 'zh' ? client.mount(USAGE_SLOT) : undefined;
+    await existing?.settle();
     const view = client.mount(VIEW, { sessionId: 'sess-v' });
     await view.settle();
-    const lines = view.find((n) => /(^| )mgo-session-news( |$)/.test(n.props.className ?? ''));
-    assert.equal(lines.length, 1, lang);
-    assert.match(textIn(lines[0]), new RegExp(`^${lang === 'zh' ? '注册福利' : 'Signup bonus'} ${text.replace(/[$|]/g, '\\$&')}`));
-    const links = within(lines[0], (n) => n.type === 'a');
-    assert.equal(links.length, 1);
-    assert.equal(links[0].props.href, NEWS[0].url);
-    assert.equal(links[0].props.rel, 'noopener noreferrer');
-    assert.equal(within(lines[0], (n) => n.type === 'button').length, 0, `${lang}: no arrows, nothing turns`);
-    assert.doesNotMatch(textIn(lines[0]), /Only in English|DeepSeek/, `${lang}: one item only`);
+    assert.match(textOf(newsOf(view)), lang === 'zh' ? /^注册福利/ : /^Signup bonus/);
+    assert.match(textOf(newsOf(view)), /1 \/ 3/);
+    assert.ok(textOf(shownNews(view)).startsWith(NEWS[0].text[lang]));
+    assert.equal(shownNews(view).props.href, NEWS[0].url);
+    assert.equal(shownNews(view).props.rel, 'noopener noreferrer');
+    const arrows = within(newsOf(view), (n) => n.props.className === 'mgo-news-step');
+    assert.equal(arrows.length, 2);
+    arrows[1].props.onClick();
+    await view.settle();
+    assert.match(textOf(newsOf(view)), /2 \/ 3/);
+    assert.ok(textOf(shownNews(view)).startsWith(NEWS[1].text[lang]));
+    shownNews(view).props.onClick();
+    assert.deepEqual(client.nav, [['selectPanel', 'modelgo-usage']]);
+    const page = existing ?? client.mount(USAGE_SLOT);
+    await page.settle();
+    assert.equal(page.find((n) => n.props['aria-selected'] === true)[0].props.id, 'mgo-tab-models');
+    assert.match(rowOf(page, 'b').props.className, /\bmgo-focus\b/);
   }
-  // An address that is not https is text, as in the banner.
+});
+
+test('session footer omits navigation for a single offer and hides an empty feed', async () => {
   const items = [{ ...NEWS[0], url: 'http://console.modelgo.ai/x' }];
   const client = loadClient({ lang: 'zh', events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: saveAnswer(), announcements: { items } }) });
   await ticks();
   const view = client.mount(VIEW, { sessionId: 'sess-v' });
   await view.settle();
-  assert.equal(within(view.find((n) => /(^| )mgo-session-news( |$)/.test(n.props.className ?? ''))[0], (n) => n.type === 'a').length, 0);
-  // Nothing read: no line.
+  assert.equal(shownNews(view).type, 'span');
+  assert.equal(within(newsOf(view), (n) => n.type === 'button').length, 0);
   const none = loadClient({ lang: 'zh', events: saveEvents(), answer: host({ pricing: TABLE, sessionUsage: saveAnswer() }) });
   await ticks();
   const bare = none.mount(VIEW, { sessionId: 'sess-v' });
   await bare.settle();
-  assert.equal(bare.find((n) => /(^| )mgo-session-news( |$)/.test(n.props.className ?? '')).length, 0);
+  assert.equal(newsOf(bare), undefined);
 });
 
 test('a negative difference is never "saved": all four places say it cost more, with one signed rule, and losses offset savings', async () => {
@@ -2660,9 +2778,9 @@ test('a negative difference is never "saved": all four places say it cost more, 
     await ticks();
     const view = client.mount(VIEW, { sessionId: 'sess-v' });
     await view.settle();
-    const first = within(tilesOf(view), (n) => /mgo-tile/.test(n.props.className ?? ''))[0];
+    const first = sessionComparison(view);
     assert.match(textIn(first), lead, lang);
-    assert.doesNotMatch(first.props.className, /\bmgo-save\b/, `${lang}: not drawn as a saving`);
+    assert.match(first.props.className, /\bmgo-more\b/, `${lang}: not drawn as a saving`);
     assert.match(boxText(view, 'turns'), more, lang);
     assert.match(boxText(view, 'turns'), saved, lang);
   }
@@ -2719,7 +2837,7 @@ test('each place says which records its saving covers: the usage page\'s session
     await ticks();
     const view = client.mount(VIEW, { sessionId: 'sess-v' });
     await view.settle();
-    assert.match(textIn(within(tilesOf(view), (n) => /mgo-tile/.test(n.props.className ?? ''))[0]), kept, lang);
+    assert.match(textIn(sessionComparison(view)), kept, lang);
   }
 });
 
@@ -2808,14 +2926,18 @@ test('the timing card splits a response into waiting, thinking, text and tool ar
 });
 
 test('the session tab shows the same input card for this session', async () => {
-  const rows = BREAKDOWN_ROWS.filter((r) => r.s === 'sess-b');
+  const rows = BREAKDOWN_ROWS.map((r) => ({ ...r, s: 'sess-b' }));
   const s = summarize(rows, { now: NOW, range: 'all', price: breakdownPrice });
   const answer = { enabled: true, currency: 'USD', sessionId: 'sess-b', total: s.total, byModel: s.byModel, shareBy: s.shareBy, timing: s.timing, inputs: s.inputs, recent: s.recent, since: s.since, calls: rows.map((row) => callOf(row, breakdownPrice(row))), catalog: 'ok' };
   for (const lang of ['zh', 'en']) {
     const { view } = await openSession({ lang, answer: usageHost({ sessionUsage: answer }) });
     const box = inputsBox(view);
     assert.ok(box, lang);
-    assert.match(textOf(box), lang === 'zh' ? /输入 Token 构成.*本会话.*工具结果/ : /Input token breakdown.*This session.*Tool results/);
+    assert.match(textOf(box), lang === 'zh' ? /输入 Token 构成.*工具结果/ : /Input token breakdown.*Tool results/);
+    const tip = within(box, (n) => n.props.id === 'mgo-session-input-method')[0];
+    assert.ok(tip);
+    assert.match(textOf(tip), lang === 'zh' ? /纳入构成统计的 2 次调用的缓存命中率为 90%/ : /2 calls included in this session’s breakdown is 90%/);
+    assert.match(textOf(box), lang === 'zh' ? /已统计 2 \/ 3 次调用/ : /2 of 3 calls included/);
   }
   // A session without breakdown data: the card says so.
   const { view } = await openSession({ lang: 'zh', answer: usageHost({ sessionUsage: sessionAnswer('sess-b') }) });

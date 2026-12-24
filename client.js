@@ -28,6 +28,7 @@ window.__ModuleLoader__.load({
   id: '@model-go/dsh-modelgo-provider',
   factory(require) {
     const React = require('react');
+    const { createPortal } = require('react-dom');
     const h = React.createElement;
     const { useEffect, useRef, useState } = React;
 
@@ -252,8 +253,6 @@ window.__ModuleLoader__.load({
       vision: '图片输入',
       modelIO: (text, image) => `输入：${image ? (text ? '文本、图片' : '图片') : '文本'} · 输出：文本`,
       context: (n) => `上下文 ${n}`,
-      rename: '改名',
-      renameFor: (id) => `${id} 的显示名称`,
       newModels: '新模型默认显示设置',
       newShow: '自动显示',
       newShowHint: '新模型上线后，自动添加至模型选择器。',
@@ -369,7 +368,7 @@ window.__ModuleLoader__.load({
       phasesNote: (n) => `基于 ${n.toLocaleString()} 次正常完成且有分阶段记录的调用，按累计耗时计算占比，不含工具执行时间。`,
       phasesReasoning: (n, tokens) => `${n.toLocaleString()} 次调用共返回 ${tokens} 个推理 Token。`,
       inputsTitle: '输入 Token 构成',
-      inputsScopeSession: '本会话',
+      inputsSessionCache: (n, rate) => `本会话中，纳入构成统计的 ${n} 次调用的缓存命中率为 ${rate}。`,
       inputsSource: '输入来源',
       inputsShare: '用量占比',
       inputsTokens: '估算 Token 数',
@@ -427,10 +426,10 @@ window.__ModuleLoader__.load({
       usageNoEstimate: '暂时无法估算',
       usageCatalogDown: '价格目录暂不可用，仅统计 Token 用量。实际金额以 ModelGo 账单为准。',
       usageUnpricedDown: (n) => `价格目录暂不可用，${n} 次调用未计入`,
-      sessionFromAnswers: '用量文件里没有这个会话的记录：以上按对话里记下的调用、现价统计，没有耗时。',
-      sessionExtra: (n, amount) => `对话里另有 ${n} 次调用不在用量文件里（多半是没写进去），未计入以上合计${amount ? `；按现价约 ${amount}` : ''}。`,
-      sessionTurnNow: '按现价（没能和用量记录逐笔对应）',
-      sessionUnsure: (n) => `对话里有 ${n} 次调用没能和用量记录逐笔对上（模型和 token 数相同、时间对不上），以上合计按用量文件，这几轮按现价列出。`,
+      sessionFromAnswers: '本地暂无用量记录。费用按已加载的会话记录和当前价格估算，暂无耗时数据。',
+      sessionExtra: (n, amount) => `另有 ${n} 次调用缺少本地记录，未计入汇总${amount ? `，按当前价格估算约为 ${amount}` : ''}。`,
+      sessionTurnNow: '未匹配记录，按当前价格估算',
+      sessionUnsure: (n) => `${n} 次调用无法匹配本地记录。汇总以本地记录为准，相关轮次按当前价格估算。`,
       usageNoPriceSub: (models) => `${models} 暂无公开定价，仅统计 Token 用量。实际金额以 ModelGo 账单为准。`,
       usageBill: '查看账单',
       usageSavedNone: '缺少定价数据，无法估算缓存节省金额。',
@@ -475,27 +474,27 @@ window.__ModuleLoader__.load({
       usageNewSession: '新建会话',
       sessionTab: 'ModelGo',
       sessionTitle: '本会话用量',
-      sessionIntro: '这个会话经 ModelGo 发出的调用，按 ModelGo 官网价格估算。',
       sessionSettings: '设置',
       sessionSettingsTitle: '打开侧边栏的 ModelGo 页面',
-      sessionCost: '本会话估算花费',
-      sessionCalls: '调用',
-      sessionFirst: '平均首字',
-      sessionTotal: (v) => `平均总耗时 ${v}`,
-      sessionTurns: '每轮花费',
+      sessionTurns: '轮次费用',
+      sessionTurnCol: '轮次',
       sessionTurn: (n) => `第 ${n} 轮`,
       sessionTurnSaved: (v) => `比官方价省 ${v}`,
       sessionTurnMore: (v) => `比官方价多花 ${v}`,
-      sessionSaveScope: '按本会话全部留存记录',
+      sessionHit: '缓存命中率',
+      sessionFirst: '平均首字',
+      sessionTotal: '平均耗时',
+      sessionCompare: '官方价对比',
+      sessionSaveScope: (n, left) => `按本会话全部留存记录统计，${n} 次调用可对比${left ? `，${left} 次缺少可比价格，未纳入对比` : ''}。`,
       usageSessionsScope: '按所选时段统计',
       sessionTurnNoCompare: '暂无对照',
-      sessionTurnsLoaded: '只列出对话里已加载的轮次。',
-      sessionTurnsWait: '在“对话”页签里看过这个会话后，这里按轮列出花费。',
-      sessionTurnsReading: '正在读取这个会话的轮次…',
-      sessionTurnsOlder: '已加载的轮次里没有经 ModelGo 的调用；更早的轮次在“对话”页签往上翻可以加载。',
-      sessionModels: '用到的模型',
-      sessionEmpty: '这个会话还没有经 ModelGo 的调用。用 ModelGo 的模型发一条消息，这里会显示花费、每轮费用和用到的模型。',
-      sessionAux: '含生成标题、压缩上下文等辅助调用。',
+      sessionTurnsLoaded: '仅统计已加载的轮次。',
+      sessionTurnsWait: '打开“对话”页签后即可查看各轮费用。',
+      sessionTurnsReading: '正在加载会话轮次…',
+      sessionTurnsOlder: '已加载的轮次中暂无 ModelGo 调用。可在“对话”页签向上滚动，加载更早的轮次。',
+      sessionModels: '模型用量',
+      sessionEmpty: '本会话暂无 ModelGo 调用记录。使用 ModelGo 模型发送消息后，即可查看用量明细。',
+      sessionAux: '包含标题生成、上下文压缩等辅助调用。',
       usageNone: '这段时间没有调用。',
       usageOff: '费用估算已关闭（配置项 pricing.enabled），不记录用量。',
       usageRefresh: '刷新',
@@ -595,19 +594,23 @@ window.__ModuleLoader__.load({
       updChecking: '正在检查…',
       updNoAuto: '这个版本的 DSH 不支持插件自动更新，有新版本时只在这里提示。',
       costPeak: '高峰时段',
-      peakNow: (model, rate, end) => `${model} 现在是高峰时段，价格是平时的 ${rate} 倍，${end} 结束。`,
-      peakZone: (zone, end) => `（按 ${zone} 时间 ${end}）`,
-      peakCheaper: '此刻更便宜的可选模型：',
-      peakOff: (input, output) => `输入低 ${input} · 输出低 ${output}`,
-      peakPrices: (input, output) => `此刻每百万 token：输入 ${input}，输出 ${output}`,
-      peakSwitch: '切换',
-      peakSwitchTo: (name) => `切换到 ${name}`,
-      peakSwitched: (name) => `已切换到 ${name}，下一条消息起生效。之后的新会话也会用这个模型，可以在模型选择器里换回。`,
-      peakSwitchNote: '点“切换”后，之后的新会话也会用这个模型。',
-      peakCapability: '能力可能不同。',
-      peakSwitchFailed: '没能切换，请在模型选择器里手动切换。',
-      peakBasis: '价格对比基于 ModelGo 官网定价，实际金额以账单为准。',
-      peakMute: '本时段不再提示',
+      peakNow: (end) => `至 ${end}`,
+      peakZone: (zone, end) => `${zone} 时间 ${end} 结束`,
+      peakInfo: '高峰计费说明',
+      peakOff: (input, output) => `输入 ${input} · 输出 ${output}`,
+      peakPrices: (input, output) => `每百万 Token 输入 ${input} · 输出 ${output}`,
+      peakSwitch: '切换并设为默认',
+      peakSwitchTo: (name) => `切换到 ${name} 并设为新会话默认模型`,
+      peakSwitched: (name) => `已切换至 ${name}，下条消息生效。新会话默认使用该模型。`,
+      peakCapability: '模型能力可能有所差异。',
+      peakSwitchFailed: '切换失败，请在模型选择器中重试。',
+      peakBasis: '按 ModelGo 当前输入、输出单价对比，实际费用以账单为准。',
+      peakMute: '本时段内所有会话不再提示',
+      peakSetting: '高峰计费提醒',
+      peakSettingHint: '在输入框上方显示高峰计费倍率、结束时间及价格更低的备选模型。',
+      peakNeedsPricing: '启用费用估算后可使用高峰计费提醒。',
+      peakMuted: (end) => `已静音至 ${end}`,
+      peakResume: '取消静音',
       peakClose: '关闭提示',
       costPeakZone: (z, days) => `（${dayNames(ZH_DAYS, days, '每天', '、', '至')}，${z}）`,
       zoneBeijing: '北京时间',
@@ -619,13 +622,9 @@ window.__ModuleLoader__.load({
       costReason: { per_call: '按次计费', non_text: '图片 / 视频 / 语音等，不按 token 计费', no_price: '官网没有给出价格', bad: '价格数据不完整', unlisted: '官网目录里没有这个模型' },
       costKeyless: '还没保存密钥，这里列的是官网目录里的全部模型。',
       costListFailed: '暂时读不到你的模型列表，这里列的是官网目录里的全部模型。',
-      costEstimate: 'ModelGo 估算',
-      costTurn: (v) => `本轮 ${v}`,
-      costSession: (v) => `会话累计 ${v}`,
-      costLoaded: (v) => `已加载部分累计 ${v}`,
-      costMissing: (n) => `${n} 次调用无价格`,
-      costEarlierMissing: (n) => `（之前 ${n} 次无价格，未计入）`,
-      costDetail: (n) => `明细（${n} 次调用）`,
+      costEstimate: '本轮估算费用',
+      costInput: '未缓存输入',
+      costDetail: (n) => `调用明细（${n} 次）`,
       costRow: (i, c, o, w) => `输入 ${i} · 缓存读 ${c}${w ? ` · 缓存写 ${w}` : ''} · 输出 ${o}`,
       costNoPrice: '无价格',
       priceCell: (i, o) => `${i} / ${o}`,
@@ -778,8 +777,6 @@ window.__ModuleLoader__.load({
       vision: 'Image input',
       modelIO: (text, image) => `Input: ${image ? (text ? 'text and images' : 'images') : 'text'} · Output: text`,
       context: (n) => `${n} context`,
-      rename: 'Rename',
-      renameFor: (id) => `Display name for ${id}`,
       newModels: 'Default visibility for new models',
       newShow: 'Show automatically',
       newShowHint: 'New models appear in the model picker automatically.',
@@ -895,7 +892,7 @@ window.__ModuleLoader__.load({
       phasesNote: (n) => `Shares use the total duration of ${n.toLocaleString()} completed ${n === 1 ? 'call' : 'calls'} with phase data, excluding tool execution.`,
       phasesReasoning: (n, tokens) => `${n.toLocaleString()} ${n === 1 ? 'call' : 'calls'} reported ${tokens} reasoning tokens.`,
       inputsTitle: 'Input token breakdown',
-      inputsScopeSession: 'This session',
+      inputsSessionCache: (n, rate) => `Cache hit rate for the ${n} calls included in this session’s breakdown is ${rate}.`,
       inputsSource: 'Source',
       inputsShare: 'Token share',
       inputsTokens: 'Est. tokens',
@@ -1000,19 +997,19 @@ window.__ModuleLoader__.load({
       usageColCost: 'Estimate',
       usageNewSession: 'New session',
       sessionTab: 'ModelGo',
-      sessionTitle: 'This session',
-      sessionIntro: 'Calls this session made through ModelGo, estimated at ModelGo\'s published prices.',
+      sessionTitle: 'Session usage',
       sessionSettings: 'Settings',
       sessionSettingsTitle: 'Open the ModelGo page in the sidebar',
-      sessionCost: 'Estimated cost',
-      sessionCalls: 'Calls',
-      sessionFirst: 'Avg. first output',
-      sessionTotal: (v) => `avg. duration ${v}`,
       sessionTurns: 'Cost per turn',
+      sessionTurnCol: 'Turn',
       sessionTurn: (n) => `Turn ${n}`,
       sessionTurnSaved: (v) => `Saved ${v} vs. official`,
       sessionTurnMore: (v) => `${v} more than official`,
-      sessionSaveScope: 'All of this session\'s kept records',
+      sessionHit: 'Cache hit rate',
+      sessionFirst: 'Avg. first output',
+      sessionTotal: 'Avg. total',
+      sessionCompare: 'Official pricing',
+      sessionSaveScope: (n, left) => `Across all of this session's kept records, ${n} comparable${left ? ` and ${left} excluded for lack of comparable pricing` : ''}.`,
       usageSessionsScope: 'Amounts for the chosen period',
       sessionTurnNoCompare: 'No comparison yet',
       sessionTurnsLoaded: 'Only the turns loaded in the conversation are listed.',
@@ -1121,19 +1118,23 @@ window.__ModuleLoader__.load({
       updChecking: 'Checking…',
       updNoAuto: 'This DSH cannot update plugins by itself; a new version is only announced here.',
       costPeak: 'Peak hours',
-      peakNow: (model, rate, end) => `${model} is in peak hours now: ${rate}× its usual price until ${end}.`,
-      peakZone: (zone, end) => ` (${end} ${zone} time)`,
-      peakCheaper: 'Cheaper right now among your models:',
-      peakOff: (input, output) => `input ${input} less · output ${output} less`,
-      peakPrices: (input, output) => `per million tokens now: input ${input}, output ${output}`,
-      peakSwitch: 'Switch',
-      peakSwitchTo: (name) => `Switch to ${name}`,
-      peakSwitched: (name) => `Switched to ${name}; it applies from your next message. New sessions will use this model too; you can switch back in the model picker.`,
-      peakSwitchNote: 'New sessions will use this model too.',
-      peakCapability: 'Capabilities may differ.',
-      peakSwitchFailed: 'Could not switch. Pick the model in the model picker instead.',
-      peakBasis: 'Comparison based on ModelGo’s published rates. See your bill for final charges.',
-      peakMute: 'Not again this peak period',
+      peakNow: (end) => `until ${end}`,
+      peakZone: (zone, end) => `Ends at ${end} (${zone})`,
+      peakInfo: 'Peak pricing',
+      peakOff: (input, output) => `In ${input} · Out ${output}`,
+      peakPrices: (input, output) => `Per million tokens · In ${input} · Out ${output}`,
+      peakSwitch: 'Switch & set default',
+      peakSwitchTo: (name) => `Switch to ${name} and set as default for new sessions`,
+      peakSwitched: (name) => `${name} selected for the next message and new sessions.`,
+      peakCapability: 'Model capabilities may differ.',
+      peakSwitchFailed: 'Switch failed. Retry in the model picker.',
+      peakBasis: 'Based on current ModelGo rates. See your bill for final charges.',
+      peakMute: 'Mute all sessions for this peak period',
+      peakSetting: 'Peak pricing alerts',
+      peakSettingHint: 'During peak hours, show the rate multiplier, end time and lower-priced alternatives above the message box.',
+      peakNeedsPricing: 'Enable cost estimates to use peak pricing alerts.',
+      peakMuted: (end) => `Muted until ${end}`,
+      peakResume: 'Unmute',
       peakClose: 'Close hint',
       costPeakZone: (z, days) => ` (${dayNames(EN_DAYS, days, 'every day', ', ', '–')}, ${z})`,
       zoneBeijing: 'Beijing time, UTC+8',
@@ -1145,12 +1146,8 @@ window.__ModuleLoader__.load({
       costReason: { per_call: 'Billed per call', non_text: 'Images, video, speech and the like; not billed by tokens', no_price: 'No price published', bad: 'Incomplete price data', unlisted: 'Not in the website catalog' },
       costKeyless: 'No key saved yet, so this lists every model in the website catalog.',
       costListFailed: 'Your model list cannot be read right now, so this lists every model in the website catalog.',
-      costEstimate: 'ModelGo estimate',
-      costTurn: (v) => `This turn ${v}`,
-      costSession: (v) => `Conversation ${v}`,
-      costLoaded: (v) => `Loaded part ${v}`,
-      costMissing: (n) => `${n} ${n === 1 ? 'call' : 'calls'} without a price`,
-      costEarlierMissing: (n) => ` (${n} earlier ${n === 1 ? 'call' : 'calls'} without a price not counted)`,
+      costEstimate: 'Estimated turn cost',
+      costInput: 'Uncached input',
       costDetail: (n) => `Details (${n} ${n === 1 ? 'call' : 'calls'})`,
       costRow: (i, c, o, w) => `input ${i} · cache read ${c}${w ? ` · cache write ${w}` : ''} · output ${o}`,
       costNoPrice: 'no price',
@@ -1178,7 +1175,7 @@ window.__ModuleLoader__.load({
       ],
       priceRulesTitle: '计费与折扣细则',
       priceRules: [
-        ['费用明细', '输入、输出、缓存读取和写入分别计费。可在每轮回复下方的「明细」中查看各次调用的用量和估算费用。'],
+        ['费用明细', '输入、输出、缓存读取和写入分别计费。点击回复下方的金额，查看本轮费用构成及各次调用明细。'],
         ['分档计费', '按单次请求的输入 Token 总量确定档位，整次请求适用同一档单价。'],
         ['高峰计费', '按请求开始时间确定适用单价或倍率，含缓存读写。未指定日期时，默认适用于周一至周五，法定节假日不另作调整。'],
         ['折扣计算', '按常规时段的输入、输出单价分别计算优惠幅度，取较小值。缺少有效参考价或无优惠时，不显示折扣。'],
@@ -1196,8 +1193,8 @@ window.__ModuleLoader__.load({
       listSep: '、',
       startWith: '开始会话',
       startWithLabel: (id) => `开始会话，使用 ${id}`,
-      startFailed: (id) => `没能把新会话切换到 ${id}，请在模型选择器里手动选择。`,
-      startDone: (id) => `新会话已切换到 ${id}。之后的新会话也会用这个模型，可以在模型选择器里换回。`,
+      startFailed: (id) => `切换至 ${id} 失败，请在模型选择器中重试。`,
+      startDone: (id) => `已切换至 ${id}，并设为新会话默认模型。`,
       usageVsOfficial: '比官方价省',
       usageVsOfficialMore: '比官方价多花',
       // A call is left out for want of a checked price, but also for a higher band, an unchecked cache price or no saved estimate: said as such.
@@ -1216,7 +1213,7 @@ window.__ModuleLoader__.load({
       ],
       priceRulesTitle: 'Billing and discount details',
       priceRules: [
-        ['Charges', 'Input, output, cache reads and cache writes are priced separately. Select “Details” below a reply for usage and estimated charges per call.'],
+        ['Charges', 'Input, output, cache reads and cache writes are priced separately. Select the amount below a reply for a breakdown by token type and call.'],
         ['Context tiers', 'The total input token count determines the pricing tier for the entire request.'],
         ['Peak rates', 'The request start time determines the rate or multiplier, including cache reads and writes. Unless otherwise specified, peak rates apply Monday through Friday, including public holidays.'],
         ['Discounts', 'The label shows the smaller of the input and output discounts at standard rates. It appears only when both rates are below a valid reference price.'],
@@ -1234,8 +1231,8 @@ window.__ModuleLoader__.load({
       listSep: ', ',
       startWith: 'New chat',
       startWithLabel: (id) => `Start a new conversation with ${id}`,
-      startFailed: (id) => `Could not switch the new conversation to ${id}. Choose it in the model picker.`,
-      startDone: (id) => `This conversation now uses ${id}. New sessions will use this model too; you can switch back in the model picker.`,
+      startFailed: (id) => `Could not switch to ${id}. Retry in the model picker.`,
+      startDone: (id) => `Switched to ${id} for this session and new sessions.`,
       usageVsOfficial: 'Saved vs. official',
       usageVsOfficialMore: 'More than official',
       usageVsOfficialSub: (calls, left) => (!calls && left ? 'Nothing to compare: a comparison is recorded with each call, from calls made after updating to this version; earlier calls, and calls that could not be compared then, are not counted' : (calls ? `Over ${calls} comparable calls` : 'No calls to compare yet') + (left ? `; ${left} with no usable comparison not counted (comparisons start with calls made after updating to this version)` : '')),
@@ -1384,17 +1381,41 @@ window.__ModuleLoader__.load({
       .mgo-usage-head h2{margin:0}
       .mgo-usage-head>.mgo-grow{min-width:240px}
       .mgo-usage-hero{padding:16px}
-      .mgo-peak{display:flex;align-items:flex-start;gap:10px;margin:0 0 8px;padding:8px 10px 8px 12px;border:1px solid color-mix(in srgb,var(--mgo-blue) 28%,var(--mgo-line));border-radius:12px;background:color-mix(in srgb,var(--mgo-blue-soft) 55%,var(--mgo-card));color:var(--mgo-ink);font-size:12.5px;line-height:1.5}
-      .mgo-peak p{margin:0}
-      .mgo-peak-mark{display:grid;flex:none;place-items:center;width:22px;height:22px;margin-top:1px;border-radius:99px;background:var(--mgo-blue-soft);color:var(--mgo-blue-text)}
-      .mgo-peak-body{display:flex;flex-direction:column;gap:4px;min-width:0}
-      .mgo-peak-alts{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
-      .mgo-peak-alt{display:inline-flex;align-items:center;gap:6px;padding:2px 4px 2px 8px;border-radius:99px;background:var(--mgo-card);border:1px solid var(--mgo-line)}
-      .mgo-peak-alt strong{font-weight:600}
-      .mgo-peak .mgo-btn.mgo-peak-switch{height:24px;padding:0 10px;border-radius:99px;font-size:12px}
-      .mgo-peak-actions{display:flex;flex:none;align-items:center;gap:2px}
-      .mgo-peak-actions .mgo-btn{height:26px;padding:0 8px;font-size:12px}
-      .mgo-peak-x{font-size:16px !important;line-height:1}
+      .mgo-peak{container:peak / inline-size;width:calc(100% - 24px);max-width:712px;margin:0 auto 6px;color:var(--mgo-ink);font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums}
+      .mgo-peak *{box-sizing:border-box}
+      .mgo-peak-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:5px 6px 5px 11px;border:1px solid var(--mgo-line);border-radius:10px;background:var(--mgo-card)}
+      .mgo-peak-row p{margin:0}
+      .mgo-peak-line,.mgo-peak-actions,.mgo-peak-alt{display:flex;align-items:center;gap:6px;min-width:0}
+      .mgo-peak-line .mgo-peak-chip{margin:0;white-space:nowrap;font-size:11px;line-height:20px}
+      .mgo-peak-line .mgo-saving-info{flex:none;margin-left:-4px}
+      .mgo-peak-line time,.mgo-peak-off{white-space:nowrap;color:var(--mgo-ink2)}
+      .mgo-peak strong{font-weight:500}
+      .mgo-peak-actions{grid-area:1/-2;gap:2px}
+      .mgo-peak-actions button{display:grid;place-items:center;padding:0}
+      .mgo-peak-alts{grid-column:1/-1;display:grid;gap:4px 10px;min-width:0}
+      .mgo-peak-alt{gap:4px}
+      .mgo-peak-alt .mgo-logo{box-shadow:none}
+      .mgo-peak-off{font-size:11.5px}
+      .mgo-peak button.mgo-peak-action{cursor:pointer;background:none;color:var(--mgo-ink2);font:inherit;white-space:nowrap;border:0;border-radius:6px;padding:0 5px;height:24px}
+      .mgo-peak button.mgo-peak-switch{margin-left:auto;color:var(--mgo-blue-text);font-weight:500}
+      .mgo-peak button.mgo-peak-action:hover:not(:disabled){background:var(--mgo-hover)}
+      .mgo-peak button.mgo-peak-action:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:1px}
+      .mgo-peak button.mgo-peak-action:disabled{opacity:.6;cursor:wait}
+      .mgo-peak-row [role=alert]{grid-column:1/-1}
+      @container peak (min-width:680px){
+        .mgo-peak-row:has(.mgo-peak-alt:only-child){grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto}
+        .mgo-peak-alts:has(>:only-child){grid-area:1/2;border-left:1px solid var(--mgo-line);padding-left:10px}
+        .mgo-peak-alts{grid-auto-flow:column;grid-auto-columns:minmax(0,auto)}
+      }
+      @container peak (max-width:420px){
+        .mgo-peak-row{column-gap:4px;padding-left:8px}
+        .mgo-peak-line .mgo-ellipsis{display:none}
+      }
+      @container peak (max-width:370px){
+        .mgo-peak-alt{display:grid;grid-template-columns:15px minmax(0,1fr) auto;row-gap:0}
+        .mgo-peak-off{grid-area:2/2/3/-1}
+        .mgo-peak-switch{grid-area:1/3}
+      }
       .mgo-custom{display:flex;flex-direction:column;gap:6px}
       .mgo-date-field{display:flex;align-items:center;gap:6px}
       .mgo-date{flex:0 0 auto;min-width:0;width:150px;height:32px;padding:0 10px;font:inherit;font-size:13px;font-variant-numeric:tabular-nums;color-scheme:light}
@@ -1516,7 +1537,7 @@ window.__ModuleLoader__.load({
       .mgo-stats-table tbody tr:hover{background:var(--mgo-soft)}
       .mgo-stats-table strong{font-weight:500}
       .mgo-stats-table tbody tr:last-child>*{padding-bottom:2px}
-      @container mgo (width > 720px){.mgo-box-distribution td:nth-child(2){width:30%}}
+      @container mgo (width > 720px){:is(.mgo-box-distribution,.mgo-box-models) td:nth-child(2){width:30%}}
       .mgo-box-sessions td:nth-child(2){color:var(--mgo-ink2)}
       .mgo-performance th:first-child{width:24%}
       .mgo-performance td{white-space:nowrap}
@@ -1533,8 +1554,8 @@ window.__ModuleLoader__.load({
         .mgo-stats-table tbody tr>:is(td,th){width:auto;max-width:none;padding:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
         .mgo-stats-table tbody th:first-child{grid-column:1/-1;min-width:0;width:100%;max-width:100%}
         .mgo-stats-table td::before{content:attr(data-label);display:block;font-size:11px;color:var(--mgo-ink2);margin-bottom:2px}
-        .mgo-box-distribution .mgo-input-share{justify-content:start}
-        .mgo-box-distribution .mgo-share{display:none}
+        :is(.mgo-box-distribution,.mgo-box-models,.mgo-box-turns) .mgo-input-share{justify-content:start}
+        :is(.mgo-box-distribution,.mgo-box-models,.mgo-box-turns) .mgo-share{display:none}
         .mgo-box-sessions td:nth-child(2){color:var(--mgo-ink)}
       }
       @container mgo (max-width:510px){
@@ -1679,9 +1700,9 @@ window.__ModuleLoader__.load({
       .mgo-start .mgo-btn.primary{background:#244BFF}
       .mgo-start .mgo-btn.primary:hover:not(:disabled){background:#0532FF}
       body[data-ds-dark-theme] .mgo-start{border-color:rgba(46,124,225,.35);background:linear-gradient(100deg,rgba(36,75,255,.2),rgba(37,147,204,.12) 45%,rgba(26,180,159,.14))}
-      .mgo-session-view{height:100%;overflow:auto;box-sizing:border-box;padding:24px clamp(16px,4vw,48px) 40px;isolation:isolate}
+      .mgo-session-view{height:100%;overflow:auto;box-sizing:border-box;padding:20px clamp(16px,3vw,36px) 160px;isolation:isolate;font-variant-numeric:tabular-nums}
       .mgo-session-view>*{max-width:960px;margin:0 auto}
-      .mgo-turn-no{display:grid;flex:none;place-items:center;min-width:28px;height:28px;border-radius:8px;background:var(--mgo-soft);color:var(--mgo-ink2);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+
       .mgo-cost-facts .mgo-glass{border-color:var(--mgo-line);background:var(--mgo-card)}
       .mgo-fact{min-height:24px;font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
       .mgo-fact .mgo-id{display:block;font-size:12px;font-weight:400}
@@ -1691,18 +1712,25 @@ window.__ModuleLoader__.load({
       .mgo-rule{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--mgo-hair)}
       .mgo-rule:first-child{border-top:0}
       .mgo-rule strong{font-weight:600}
-      .mgo-cost{display:flex;flex-direction:column;gap:4px;font-size:12px}
-      .mgo-cost-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums}
-      .mgo-cost-mark{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--mgo-blue-soft);color:var(--mgo-blue-text)}
-      .mgo-cost-line .mgo-btn.quiet{height:22px;font-size:12px;color:var(--mgo-blue-text)}
-      .mgo-cost-rows{display:flex;flex-direction:column;gap:2px;margin:0;padding:6px 10px;list-style:none;border-radius:10px;background:var(--mgo-soft)}
-      .mgo-cost-rows li{display:flex;align-items:center;gap:8px;min-height:24px;overflow-wrap:anywhere}
-      .mgo-cost-rows .mgo-tag{margin-left:6px}
-      /* Hidden until the row is pointed at or focused, and then taking no room, so names are not cut for it. */
-      .mgo-item .mgo-rename{flex:none;height:26px;max-width:0;padding:0;overflow:hidden;opacity:0}
-      .mgo-item:hover .mgo-rename,.mgo-rename:focus-visible,.mgo-item:focus-within .mgo-rename{max-width:120px;padding:0 6px;opacity:1}
-      @media (hover:none){.mgo-item .mgo-rename{max-width:120px;padding:0 6px;opacity:1}}
-      .mgo-item .mgo-input{height:30px;min-width:120px;flex:0 1 260px}
+      /* DSH renders usage and the timestamp together. Keep the timestamp last. */
+      [data-turn-tail] span:has(>.mgo-cost)>[class$="_timeEnd"]{order:1}
+      .mgo-cost{display:inline-flex;anchor-scope:--mgo-cost;anchor-name:--mgo-cost;flex:none;margin-left:-6px}
+      .mgo-cost-trigger{display:inline-flex;align-items:center;gap:4px;height:calc(28px + var(--dsh-content-font-delta,0px));padding:0 8px;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--mgo-ink3);font:inherit;font-size:calc(var(--dsh-content-font-size-secondary,13px) - 1px);font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}
+      .mgo-cost-trigger svg{width:calc(15px + var(--dsh-content-font-delta,0px));height:calc(15px + var(--dsh-content-font-delta,0px));stroke-width:1.15}
+      .mgo-cost-trigger:hover,.mgo-cost-trigger[aria-expanded=true]{background:var(--mgo-hover);color:var(--mgo-ink2)}
+      .mgo-cost-dialog{--width:min(336px,100vw - 24px);position:fixed;position-anchor:--mgo-cost;inset:auto;bottom:calc(anchor(top) + 8px);left:clamp(12px,anchor(left),100vw - var(--width) - 12px);position-try-fallbacks:flip-block;margin:0;width:var(--width);max-height:min(420px,50dvh - 42px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:14px 16px;border:1px solid var(--mgo-hair);border-radius:var(--dsw-radius-lg,14px);background:var(--dsw-specific-menu,var(--mgo-card));backdrop-filter:var(--dsw-menu-backdrop-filter,none);box-shadow:var(--dsw-elevation-prominent,0 5px 24px #0002);color:var(--mgo-ink2);font-size:12px;line-height:1.5;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere}
+      .mgo-cost-pair{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-top:6px}
+      .mgo-cost-pair>:last-child{text-align:right;color:var(--mgo-ink)}
+      .mgo-cost-head{margin:0 0 9px;padding-bottom:9px;color:var(--mgo-ink);font-weight:600;border-bottom:1px solid var(--mgo-line)}
+      .mgo-cost-part{display:grid;grid-template-columns:1fr auto minmax(72px,auto);gap:10px;margin-top:6px;text-align:right}
+      .mgo-cost-part>:first-child{text-align:left}
+      .mgo-cost-part>:last-child{color:var(--mgo-ink)}
+      .mgo-cost-dialog details{margin-top:10px;padding-top:9px;border-top:1px solid var(--mgo-line)}
+      .mgo-cost-dialog summary{cursor:pointer;color:var(--mgo-ink)}
+      .mgo-cost-dialog ol{list-style:none;padding:0;margin:0}
+      .mgo-cost-dialog li{margin-top:9px}
+      .mgo-cost-dialog small{display:block;font-size:11px;margin-top:3px}
+      .mgo-cost-dialog .mgo-tag{margin:3px 4px 0 0}
 
       .mgo-logo{display:grid;flex:none;place-items:center;overflow:hidden;border-radius:28%;background:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1);color:#fff;font-weight:600;line-height:1}
       .mgo-logo img{display:block;width:68%;height:68%}
@@ -1769,13 +1797,11 @@ window.__ModuleLoader__.load({
         .mgo-find{flex-basis:100%}
         .mgo-group-all{display:none}
         .mgo-hero-head>.mgo-grow{flex-basis:100%}
+      }
+      @container mgo (max-width:700px){
         .mgo-item{position:relative;gap:4px 8px;padding:8px 60px 8px 19px}
-        .mgo-item>.mgo-item-main{flex-basis:100%;flex-wrap:wrap}
-        .mgo-item-main .mgo-name{flex-basis:100%}
-        .mgo-item .mgo-rename{order:1}
-        /* Over the end of the name's line, not on a line of its own that stays empty until the row is pointed at. */
-        @media (hover:hover){.mgo-item .mgo-rename{position:absolute;right:60px;top:9px}}
-        .mgo-facts,.mgo-facts.go{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-left:36px}
+        .mgo-item>.mgo-item-main{flex-basis:100%;flex-wrap:wrap;gap:4px 8px}
+        .mgo-item .mgo-facts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-left:36px}
         .mgo-facts>.mgo-vis:empty{display:none}
         .mgo-facts .mgo-pcell{flex-direction:row;align-items:baseline;gap:6px}
         .mgo-facts>.mgo-switch{position:absolute;right:16px;top:12px}
@@ -1802,11 +1828,6 @@ window.__ModuleLoader__.load({
       .mgo-news-count{min-width:34px;text-align:center}
       body[data-ds-dark-theme] .mgo-news{border-bottom-color:rgba(120,150,255,.3)}
       @container mgo (max-width:520px){.mgo-news{flex-wrap:wrap;row-gap:4px}.mgo-news-stage{flex:1 1 100%;order:3}.mgo-news-nav{margin-left:auto}}
-      .mgo-session-news{display:flex;align-items:center;gap:10px;min-width:0;margin:0 0 12px;font-size:12.5px}
-      .mgo-session-news-text{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--mgo-ink);font-weight:600}
-      .mgo-page a.mgo-session-news-text{color:var(--mgo-blue-text);text-decoration:none}
-      .mgo-page a.mgo-session-news-text:hover{text-decoration:underline;text-underline-offset:3px}
-      .mgo-session-news-text:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:2px;border-radius:4px}
       .mgo-usage-tiles.six{grid-template-columns:minmax(0,1.7fr) repeat(5,minmax(0,1fr))}
       @container mgo (max-width:820px){.mgo-usage-tiles.six{grid-template-columns:repeat(3,minmax(0,1fr))}.mgo-usage-tiles.six>:is(.mgo-save,.mgo-more){grid-column:1 / -1}}
       @container mgo (max-width:420px){.mgo-usage-tiles.six{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -1837,8 +1858,6 @@ window.__ModuleLoader__.load({
     // #0532FF #244BFF #2E7CE1 #2593CC #1AB49F #19D07A #0FCC6B.
     // The light follows the pointer (--mx/--my, set by trackGlass), buttons swell
     // on hover and squash when pressed; all of it stops under reduced motion.
-    // Edge refraction (an SVG displacement map behind the lens and the badges) is
-    // added by refract() on Chromium only; elsewhere the same glass stays without it.
     const GLASS_CSS = `
       @property --mgo-spot{syntax:'<number>';inherits:false;initial-value:0}
       body{--mgo-blue:#244bff;--mgo-blue-hover:#0532ff;--mgo-blue-text:#2348e8;--mgo-blue-soft:#eaf0ff;
@@ -1918,7 +1937,6 @@ window.__ModuleLoader__.load({
       /* prices in the model rows: columns line up from row to row */
       .mgo-item-main{display:flex;flex:1 1 0;align-items:center;gap:10px;min-width:0}
       .mgo-facts{display:grid;grid-auto-flow:column;grid-template-columns:76px 150px 64px 40px 36px;align-items:center;justify-items:end;gap:10px;margin-left:auto}
-      .mgo-facts.go{grid-template-columns:76px 150px 64px 40px max-content 36px}
       .mgo-facts>.mgo-vis{justify-self:start;white-space:nowrap}
       .mgo-vis[role=img]{display:inline-flex;align-items:center;justify-content:center;gap:3px;position:relative;color:var(--mgo-ink3);cursor:help;border-radius:4px;min-width:68px;min-height:22px}
       .mgo-vis:is(:hover,:focus-visible){color:var(--mgo-ink2)}
@@ -1939,7 +1957,10 @@ window.__ModuleLoader__.load({
       body[data-ds-dark-theme] .mgo-disc.lite.clear{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.08))}
       .mgo-disc.lite.band::before{animation:none;display:none}
       .mgo-facts .mgo-disc small{font-size:10px}
-      .mgo-item .mgo-go{height:26px;padding:0 9px;font-size:12px}
+      .mgo-item-main .mgo-go{flex:none;height:26px;padding:0 9px;font-size:12px}
+      @media (hover:hover){
+        .mgo-item:not(:hover) .mgo-go:not(:focus-visible){opacity:0;pointer-events:none}
+      }
       /* A long list holds one row per model: a backdrop blur per row (button, tile) makes Chrome drop
          paint tiles while scrolling, so rows keep the glass gradients without sampling the backdrop. */
       .mgo-item :is(.mgo-btn,.mgo-glass-tile,.mgo-disc,.mgo-tag-btn){-webkit-backdrop-filter:none;backdrop-filter:none}
@@ -1968,12 +1989,10 @@ window.__ModuleLoader__.load({
       /* Narrower: reduce the price column, then hide the context; badge and switch stay. */
       @container mgo (max-width:760px){
         .mgo-facts{grid-template-columns:76px 104px 64px 40px 36px}
-        .mgo-facts.go{grid-template-columns:76px 104px 64px 40px max-content 36px}
       }
       @container mgo (max-width:660px){
         .mgo-facts>.mgo-context{display:none}
         .mgo-facts{grid-template-columns:76px 104px 64px 36px}
-        .mgo-facts.go{grid-template-columns:76px 104px 64px max-content 36px}
       }
 
       /* discount badges: four tiers from the logo band */
@@ -2028,7 +2047,7 @@ window.__ModuleLoader__.load({
       .mgo-logo.tile{border:1px solid var(--mgo-gl-line);background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(240,245,255,.86));box-shadow:inset 0 1px 0 #fff,0 3px 8px -4px rgba(5,50,255,.35)}
       body[data-ds-dark-theme] .mgo-logo.tile{border-color:rgba(255,255,255,.3);background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(226,234,250,.84));box-shadow:inset 0 1px 0 #fff,0 4px 10px -4px rgba(0,0,0,.55)}
       /* In the main column and the session tab the glow lies on the whole column, so it has no edge. */
-      .mgo-main,.mgo-session-view{background:var(--mgo-ambient)}
+      .mgo-main{background:var(--mgo-ambient)}
       :is(.mgo-main,.mgo-session-view) .mgo-page::before{display:none}
     `;
 
@@ -2038,12 +2057,12 @@ window.__ModuleLoader__.load({
       .mgo-main>[data-mgo-panel]{max-width:1084px}
       [data-mgo-panel]{gap:17px;font-variant-numeric:tabular-nums;--mgo-gl-shade:none;--mgo-gl-fill:var(--mgo-card);--mgo-gl-line:var(--mgo-line);--mgo-hero:none;--mgo-ambient:none}
       [data-mgo-panel]::before,[data-mgo-panel] .mgo-disc::before{display:none}
-      body :is([data-mgo-panel],.mgo-card) :is(.mgo-glass,.mgo-box,.mgo-group,.mgo-check,.mgo-pick,.mgo-prow,.mgo-btn,.mgo-pill,.mgo-input,.mgo-tabs,.mgo-switch,.mgo-disc,.mgo-news-step,.mgo-hero,.mgo-logo.tile){
+      body :is([data-mgo-panel],.mgo-card,.mgo-session-view) :is(.mgo-glass,.mgo-box,.mgo-group,.mgo-check,.mgo-pick,.mgo-prow,.mgo-btn,.mgo-pill,.mgo-input,.mgo-tabs,.mgo-switch,.mgo-disc,.mgo-news-step,.mgo-hero,.mgo-logo.tile){
         background:transparent;border-color:var(--mgo-line);box-shadow:none;backdrop-filter:none;transform:none;transition:background-color .15s,color .15s;animation:none}
-      body :is([data-mgo-panel],.mgo-card) :is(.mgo-btn,.mgo-input){border-radius:8px}
-      body :is([data-mgo-panel],.mgo-card) :is(.mgo-btn,.mgo-pill,.mgo-pick,.mgo-news-step):hover:not(:disabled){background:var(--mgo-hover);transform:none;box-shadow:none}
-      body :is([data-mgo-panel],.mgo-card) .mgo-btn.primary,body :is([data-mgo-panel],.mgo-card) .mgo-switch:checked{background:var(--mgo-blue);border-color:transparent;color:#fff;box-shadow:none}
-      body :is([data-mgo-panel],.mgo-card) .mgo-btn.primary:hover:not(:disabled){background:var(--mgo-blue-hover)}
+      body :is([data-mgo-panel],.mgo-card,.mgo-session-view) :is(.mgo-btn,.mgo-input){border-radius:8px}
+      body :is([data-mgo-panel],.mgo-card,.mgo-session-view) :is(.mgo-btn,.mgo-pill,.mgo-pick,.mgo-news-step):hover:not(:disabled){background:var(--mgo-hover);transform:none;box-shadow:none}
+      body :is([data-mgo-panel],.mgo-card,.mgo-session-view) .mgo-btn.primary,body :is([data-mgo-panel],.mgo-card,.mgo-session-view) .mgo-switch:checked{background:var(--mgo-blue);border-color:transparent;color:#fff;box-shadow:none}
+      body :is([data-mgo-panel],.mgo-card,.mgo-session-view) .mgo-btn.primary:hover:not(:disabled){background:var(--mgo-blue-hover)}
       .mgo-card:has(.mgo-stored){margin-top:0}
       .mgo-card .mgo-stored{justify-content:space-between;padding-top:12px;border-top:1px solid var(--mgo-hair)}
       .mgo-stored-info{gap:12px}
@@ -2077,18 +2096,20 @@ window.__ModuleLoader__.load({
       .mgo-key-display,.mgo-key-display .mgo-big{font-size:13px;font-weight:400;color:var(--mgo-ink2);min-width:0}
       [data-mgo-panel] .mgo-key-display+.mgo-btn{color:var(--mgo-ink2);border-color:transparent;padding:0 6px}
       [data-mgo-panel] .mgo-extra{order:2;font-size:12px;color:var(--mgo-ink2)}
+      [data-mgo-panel] .mgo-extra:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;padding:12px 16px;background:var(--mgo-soft);border-radius:12px;box-shadow:0 4px 8px -6px rgba(25,39,70,.18)}
+      [data-mgo-panel] .mgo-extra .mgo-marks{margin:0}
       [data-mgo-panel] .mgo-details>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:7px;width:fit-content}
       [data-mgo-panel] summary::-webkit-details-marker{display:none}
       [data-mgo-panel] .mgo-details>summary::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);margin:-2px 3px 0 1px}
       [data-mgo-panel] details[open]>summary::after{transform:rotate(225deg);margin-top:2px}
       [data-mgo-panel] summary:hover{color:var(--mgo-blue-text)}
-      [data-mgo-panel] .mgo-extra .mgo-stats{display:flex;flex-wrap:wrap;gap:24px;margin-top:12px}
+      [data-mgo-panel] .mgo-extra .mgo-stats{display:flex;flex-wrap:wrap;gap:6px 20px}
       [data-mgo-panel] .mgo-extra .mgo-glass{display:flex;align-items:center;gap:10px;border:0;padding:0}
-      [data-mgo-panel] .mgo-extra .mgo-big{font-size:14px;display:flex;align-items:center;gap:6px}
+      [data-mgo-panel] .mgo-extra .mgo-big{font-size:13px;color:var(--mgo-ink);display:flex;align-items:center;gap:6px;min-height:28px}
       [data-mgo-panel] .mgo-marks .mgo-logo.tile{background:#fff}
-      [data-mgo-panel] .mgo-news{padding:8px 10px;gap:6px 10px;border:0;background:color-mix(in srgb,var(--mgo-blue-text) 6%,transparent);border-radius:9px}
-      [data-mgo-panel] .mgo-news .mgo-news-item{color:color-mix(in srgb,var(--mgo-blue-text) 80%,var(--mgo-ink));font-weight:550;font-size:13px}
-      [data-mgo-panel] .mgo-news-step{border:0;color:var(--mgo-ink2)}
+      :is([data-mgo-panel],.mgo-session-view) .mgo-news{padding:8px 10px;gap:6px 10px;border:0;background:color-mix(in srgb,var(--mgo-blue-text) 6%,transparent);border-radius:9px}
+      :is([data-mgo-panel],.mgo-session-view) .mgo-news .mgo-news-item{color:color-mix(in srgb,var(--mgo-blue-text) 80%,var(--mgo-ink));font-weight:550;font-size:13px}
+      :is([data-mgo-panel],.mgo-session-view) .mgo-news-step{border:0;color:var(--mgo-ink2)}
       body [data-mgo-panel] .mgo-tabs{display:flex;gap:28px;align-items:center;overflow-x:auto;padding:0;border:0;border-radius:0;border-bottom:1px solid var(--mgo-line);background:none}
       [data-mgo-panel] .mgo-tabs .mgo-tab{display:flex;align-items:center;justify-content:center;flex:none;gap:7px;height:43px;padding:0 1px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;transform:none;color:var(--mgo-ink2);font-weight:500;outline-offset:-3px;box-shadow:none}
       [data-mgo-panel] .mgo-tabs .mgo-tab:hover{color:var(--mgo-blue-text)}
@@ -2210,11 +2231,35 @@ window.__ModuleLoader__.load({
       }
       [data-mgo-panel] .mgo-usage-head{align-items:center}
       [data-mgo-panel] .mgo-usage-head .mgo-overview{font-size:18px;flex:1 1 auto;font-weight:600}
-      [data-mgo-panel] .mgo-usage-hero .mgo-usage-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--mgo-line);border-radius:14px;padding:18px 0;gap:14px 0}
-      [data-mgo-panel] .mgo-usage-hero .mgo-tile{display:flex;flex-direction:column;gap:5px;grid-row:auto;margin:0;border:0;border-radius:0;padding:0 18px;border-right:1px solid var(--mgo-line)}
-      [data-mgo-panel] .mgo-usage-hero .mgo-tile .mgo-big{font-size:clamp(20px,2.9cqw,28px);font-weight:600;letter-spacing:-.5px;color:var(--mgo-ink);overflow-wrap:anywhere}
-      [data-mgo-panel] .mgo-usage-hero .mgo-tile .mgo-label{font-size:13px;color:var(--mgo-ink2);font-weight:400}
-      [data-mgo-panel] .mgo-usage-hero .mgo-tile:nth-child(4 of :not([data-saving])){border:0}
+      :is([data-mgo-panel],.mgo-session-view) .mgo-usage-hero .mgo-usage-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--mgo-line);border-radius:14px;padding:18px 0;gap:14px 0}
+      :is([data-mgo-panel],.mgo-session-view) .mgo-usage-hero .mgo-tile{display:flex;flex-direction:column;gap:5px;grid-row:auto;margin:0;border:0;border-radius:0;padding:0 18px;border-right:1px solid var(--mgo-line)}
+      :is([data-mgo-panel],.mgo-session-view) .mgo-usage-hero .mgo-tile .mgo-big{font-size:clamp(20px,2.9cqw,28px);font-weight:600;letter-spacing:-.5px;color:var(--mgo-ink);overflow-wrap:anywhere}
+      :is([data-mgo-panel],.mgo-session-view) .mgo-usage-hero .mgo-tile .mgo-label{font-size:13px;color:var(--mgo-ink2);font-weight:400}
+      :is([data-mgo-panel],.mgo-session-view) .mgo-usage-hero .mgo-tile:nth-child(4 of :not([data-saving])){border:0}
+      .mgo-session-view .mgo-page{gap:16px}
+      .mgo-session-view .mgo-usage-head{align-items:center;justify-content:space-between}
+      .mgo-session-view .mgo-usage-hero{display:grid;gap:10px;min-width:0;padding:0}
+      .mgo-session-view .mgo-label{display:flex;align-items:center;gap:3px}
+      .mgo-session-view .mgo-tile .mgo-big{line-height:1.25}
+      .mgo-session-view .mgo-tile .mgo-note{display:flex;align-items:center;flex-wrap:wrap;gap:2px 12px}
+      .mgo-session-view .mgo-tile [data-saving]{display:inline-flex;align-items:center;gap:5px}
+      .mgo-session-view .mgo-tile [data-saving] strong{white-space:nowrap}
+      .mgo-session-view .mgo-tile .mgo-more .mgo-amt{color:var(--mgo-warn)}
+      .mgo-session-facts{grid-column:1/-1;display:grid;gap:6px;border-top:1px solid var(--mgo-hair);padding:12px 18px 0;font-size:12px;color:var(--mgo-ink2)}
+      .mgo-box-turns .mgo-stats-table td:nth-child(2){overflow-wrap:anywhere}
+      @container mgo (width > 720px){
+        .mgo-box-turns .mgo-stats-table th:first-child{width:12%}
+        .mgo-box-turns .mgo-stats-table tr>:nth-child(2){text-align:left}
+        .mgo-box-turns .mgo-stats-table tr>:nth-child(3){width:30%}
+        .mgo-box-turns .mgo-stats-table tr>:last-child{width:15%}
+      }
+      @container mgo (max-width:720px){
+        .mgo-box-turns .mgo-stats-table td:nth-child(2){grid-column:span 2}
+      }
+      @container mgo (max-width:740px){
+        .mgo-session-view .mgo-usage-hero .mgo-tile:nth-child(even){border:0}
+        .mgo-session-facts{padding-inline:10px}
+      }
       [data-mgo-panel] .mgo-usage-hero .mgo-tile[data-saving]{order:1;grid-column:span 2;display:flex;flex-flow:row wrap;align-items:center;border:0;border-top:1px solid var(--mgo-line);padding-top:12px}
       [data-mgo-panel] .mgo-usage-hero .mgo-tile[data-saving] .mgo-big{font-size:15px;color:var(--mgo-ink)}
       [data-mgo-panel] .mgo-usage-hero .mgo-tile[data-saving] .mgo-big{line-height:1.4}
@@ -2228,8 +2273,8 @@ window.__ModuleLoader__.load({
       [data-mgo-panel] .mgo-usage-tiles:not(.six) .mgo-tile[data-saving]{grid-column:1/-1}
       @container mgo (max-width:760px){[data-mgo-panel] .mgo-spark{display:none}}
       [data-mgo-panel] .mgo-panel>.mgo-usage-grid:not(.even){grid-template-columns:minmax(0,1.55fr) minmax(282px,1fr);gap:16px}
-      [data-mgo-panel] .mgo-box{border-radius:14px;padding:17px 19px}
-      [data-mgo-panel] .mgo-box-title{font-size:15px}
+      :is([data-mgo-panel],.mgo-session-view) .mgo-box{border-radius:14px;padding:17px 19px}
+      :is([data-mgo-panel],.mgo-session-view) .mgo-box-title{font-size:15px}
       .mgo-mix select{border:0;color:var(--mgo-ink2);background:transparent;font:inherit;font-size:12px;cursor:pointer}
       .mgo-mix-bar{display:flex;gap:2px;border-radius:4px;overflow:hidden;height:10px;margin:8px 0}
       .mgo-mix-row{display:flex;align-items:center;gap:8px;min-height:30px;font-size:13px}
@@ -2262,7 +2307,7 @@ window.__ModuleLoader__.load({
       [data-mgo-panel] .mgo-details summary{padding:8px 0;font-size:15px;font-weight:600}
       @container mgo (max-width:740px){
         [data-mgo-panel] .mgo-panel>.mgo-usage-grid:not(.even){grid-template-columns:1fr}
-        [data-mgo-panel] .mgo-usage-hero .mgo-usage-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+        :is([data-mgo-panel],.mgo-session-view) .mgo-usage-hero .mgo-usage-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
         [data-mgo-panel] .mgo-tabs{gap:17px}
       }
       @container mgo (max-width:510px){
@@ -2273,7 +2318,7 @@ window.__ModuleLoader__.load({
         [data-mgo-panel] .mgo-scene{width:min(245px,100%)}
         [data-mgo-panel] .mgo-key-display{order:3}
         .mgo-x:nth-child(even){display:none}
-        [data-mgo-panel] .mgo-usage-hero .mgo-tile{padding-inline:10px}
+        :is([data-mgo-panel],.mgo-session-view) .mgo-usage-hero .mgo-tile{padding-inline:10px}
       }
       .mgo-art-head .mgo-title{font-size:18px}
       .mgo-art-head .mgo-btn{margin-left:auto}
@@ -2373,7 +2418,7 @@ window.__ModuleLoader__.load({
         if (frame || globalThis.matchMedia?.(REDUCED).matches) return;
         frame = requestAnimationFrame(() => {
           frame = 0;
-          const el = event.target?.closest?.('[data-mgo-panel],.mgo-card') ? null : event.target?.closest?.(GLASSY);
+          const el = event.target?.closest?.('[data-mgo-panel],.mgo-card,.mgo-session-view') ? null : event.target?.closest?.(GLASSY);
           if (last && last !== el) { last.style.removeProperty('--mx'); last.style.removeProperty('--my'); }
           last = el ?? undefined;
           if (!el) return;
@@ -2384,79 +2429,10 @@ window.__ModuleLoader__.load({
       }, { passive: true });
     };
 
-    /**
-     * Edge refraction with chromatic split, as in the approved sample: an SVG
-     * displacement map, sized to the element, used as its backdrop filter. Chromium
-     * draws SVG filters in backdrop-filter; other engines keep the plain glass.
-     * Filters are shared by size, so a list of equal badges makes one.
-     */
-    const SVG_NS = 'http://www.w3.org/2000/svg';
-    const canRefract = () => /Chrom(e|ium)\//.test(navigator.userAgent ?? '') && !/Firefox\//.test(navigator.userAgent ?? '')
-      && globalThis.CSS?.supports?.('backdrop-filter', 'url(#a)') === true && !globalThis.matchMedia?.(REDUCED).matches;
-    const lensMaps = new Map();
-    const lensFilter = (w, h) => {
-      const key = `${w}x${h}`;
-      if (lensMaps.has(key)) return lensMaps.get(key);
-      let defs = document.getElementById('mgo-lens-defs');
-      if (!defs) {
-        const svg = document.createElementNS(SVG_NS, 'svg');
-        svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); svg.setAttribute('aria-hidden', 'true');
-        svg.style.position = 'absolute';
-        defs = document.createElementNS(SVG_NS, 'defs');
-        defs.id = 'mgo-lens-defs';
-        svg.appendChild(defs);
-        document.body.appendChild(svg);
-      }
-      const b = Math.min(h / 2, w / 2, 16);
-      const ramp = (id, horizontal, length, channel) => {
-        const steps = [[0, 255], [0.25, 185], [0.5, 150], [0.75, 133], [1, 128]];
-        const color = (x) => (channel === 'r' ? `rgb(${x},0,0)` : `rgb(0,${x},0)`);
-        const stops = [...steps.map(([at, x]) => `<stop offset="${(at * b) / length}" stop-color="${color(x)}"/>`),
-          ...steps.slice().reverse().map(([at, x]) => `<stop offset="${1 - (at * b) / length}" stop-color="${color(255 - x)}"/>`)].join('');
-        return `<linearGradient id="${id}" x1="0" y1="0" x2="${horizontal ? 1 : 0}" y2="${horizontal ? 0 : 1}">${stops}</linearGradient>`;
-      };
-      const map = `<svg xmlns="${SVG_NS}" width="${w}" height="${h}"><defs>${ramp('x', true, w, 'r')}${ramp('y', false, h, 'g')}</defs><rect width="${w}" height="${h}" fill="url(#x)"/><rect width="${w}" height="${h}" fill="url(#y)" style="mix-blend-mode:screen"/></svg>`;
-      const id = `mgo-lens-${key}`;
-      const s = b * 2.6;
-      const channel = (scale, matrix, name) => `<feDisplacementMap in="s" in2="m" scale="${scale}" xChannelSelector="R" yChannelSelector="G" result="d${name}"/><feColorMatrix in="d${name}" values="${matrix}" result="${name}"/>`;
-      const filter = document.createElementNS(SVG_NS, 'filter');
-      for (const [name, value] of [['id', id], ['x', 0], ['y', 0], ['width', w], ['height', h], ['filterUnits', 'userSpaceOnUse'], ['primitiveUnits', 'userSpaceOnUse'], ['color-interpolation-filters', 'sRGB']]) filter.setAttribute(name, String(value));
-      filter.innerHTML = `<feImage href="data:image/svg+xml;charset=utf-8,${encodeURIComponent(map)}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="m"/>`
-        + '<feGaussianBlur in="SourceGraphic" stdDeviation="0.6" result="s"/>'
-        + channel(s, '1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0', 'r')
-        + channel(s * 0.88, '0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0', 'g')
-        + channel(s * 0.76, '0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0', 'b')
-        + '<feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen" result="lens"/>'
-        // Whatever the map pulls from beyond the backdrop is empty; the backdrop itself shows there instead of grey.
-        + '<feMerge><feMergeNode in="s"/><feMergeNode in="lens"/></feMerge>';
-      defs.appendChild(filter);
-      lensMaps.set(key, id);
-      return id;
-    };
-    /** Give every `.mgo-lq` under `root` the refraction for its current size. */
-    const refract = (root) => {
-      if (!root?.querySelectorAll || !canRefract()) return;
-      for (const el of root.querySelectorAll('.mgo-lq')) {
-        const w = Math.round(el.offsetWidth);
-        const h = Math.round(el.offsetHeight);
-        if (!w || !h || el.dataset.lq === `${w}x${h}`) continue;
-        el.dataset.lq = `${w}x${h}`;
-        const value = `url(#${lensFilter(w, h)}) saturate(170%) brightness(1.08)`;
-        el.style.webkitBackdropFilter = value;
-        el.style.backdropFilter = value;
-      }
-    };
-    /** Refract the glass inside the element this ref lands on, after each render. */
-    function useRefraction() {
-      const root = useRef(null);
-      useEffect(() => { refract(root.current); });
-      return root;
-    }
     /** A discount against the official price, in the tier's colours; nothing when there is none. */
     function DiscountBadge({ t, discount, title, lite }) {
       if (!discount) return null;
-      // `lite` in long lists: the same tiers and glass, without the refracting lens, which costs a filter per badge.
-      return h('span', { className: `mgo-disc${lite ? ' lite' : ' mgo-lq'} ${discount.tier}`, title, 'aria-label': t.discLabel(discount) },
+      return h('span', { className: `mgo-disc${lite ? ' lite' : ''} ${discount.tier}`, title, 'aria-label': t.discLabel(discount) },
         t.discText(discount), t.discSub(discount) ? h('small', null, t.discSub(discount)) : null);
     }
 
@@ -2782,7 +2758,7 @@ window.__ModuleLoader__.load({
       const peak = Number.isFinite(time) ? (price.peaks ?? []).find((window) => inPeak(time, window)) : undefined;
       if (peak) rates = peak.rate === undefined ? peak : { input: rates.input * peak.rate, output: rates.output * peak.rate, cacheRead: rates.cacheRead * peak.rate, cacheWrite: rates.cacheWrite * peak.rate };
       const cost = (input * rates.input + cacheRead * rates.cacheRead + cacheWrite * rates.cacheWrite + output * rates.output) / 1_000_000;
-      return { cost, currency: price.currency, ...(tier && tier !== price.tiers[0] ? { tier } : {}), ...(peak ? { peak } : {}) };
+      return { cost, rates, currency: price.currency, ...(tier && tier !== price.tiers[0] ? { tier } : {}), ...(peak ? { peak } : {}) };
     }
     const SYMBOLS = { USD: '$' };
     /** An amount, with enough digits that a small call is not shown as nothing. */
@@ -2851,20 +2827,18 @@ window.__ModuleLoader__.load({
     // -------------------------------------------------------- models in the picker
     const draftOf = (from) => ({
       shown: new Set(from.models.filter((m) => m.shown).map((m) => m.id)),
-      names: Object.fromEntries(from.models.filter((m) => m.name).map((m) => [m.id, m.name])),
       showNew: from.showNew,
       reset: false,
     });
     /** What a save says: only what was changed here since the last one, never the list as drawn (lib/panel.js saveModels). */
-    const noChanges = () => ({ reset: false, changes: {}, names: {}, showNew: undefined });
+    const noChanges = () => ({ reset: false, changes: {}, showNew: undefined });
     /** Notes in `changed` how `next` differs from `was`. */
     const noteChanges = (changed, was, next) => {
       for (const id of new Set([...was.shown, ...next.shown])) if (was.shown.has(id) !== next.shown.has(id)) changed.changes[id] = next.shown.has(id);
-      for (const id of new Set([...Object.keys(was.names), ...Object.keys(next.names)])) if ((was.names[id] ?? '') !== (next.names[id] ?? '')) changed.names[id] = next.names[id] ?? '';
       if (was.showNew !== next.showNew) changed.showNew = next.showNew;
     };
-    const saveOf = ({ reset, changes, names, showNew }) => ({
-      ...(reset ? { reset } : {}), ...(Object.keys(changes).length ? { changes } : {}), ...(Object.keys(names).length ? { names } : {}), ...(showNew === undefined ? {} : { showNew }),
+    const saveOf = ({ reset, changes, showNew }) => ({
+      ...(reset ? { reset } : {}), ...(Object.keys(changes).length ? { changes } : {}), ...(showNew === undefined ? {} : { showNew }),
     });
     /** Whether a model is left out of the ordinary list: only the marketplace keeps it off, and it was not turned on here. */
     const isAside = (m, shown) => m.heldBack === true && !shown.has(m.id);
@@ -2914,8 +2888,8 @@ window.__ModuleLoader__.load({
         // The site may list other models by now; a change on its way is never replaced.
         refresh: () => state.refresh(held),
         locked: !data?.writable,
-        /** `change` is the fields to change, or makes them from the choice as it stands. `local` waits for `commit`. */
-        edit: (change, local = false) => {
+        /** `change` is the fields to change, or makes them from the choice as it stands. */
+        edit: (change) => {
           const was = ref.intent;
           ref.intent = { ...was, reset: false, ...(typeof change === 'function' ? change(was) : change) };
           // "Restore defaults" drops what was changed before it; what is changed after it goes on top.
@@ -2923,9 +2897,8 @@ window.__ModuleLoader__.load({
           setDraft(ref.intent);
           setMessage(undefined);
           ref.wanted += 1;
-          if (!local) void store();
+          void store();
         },
-        commit: () => (held() ? store() : ref.queue),
       };
     }
 
@@ -2966,7 +2939,7 @@ window.__ModuleLoader__.load({
     function placeTip({ currentTarget: anchor }) {
       anchor.removeAttribute('data-dismissed');
       const tip = anchor.querySelector('.mgo-hover-tip');
-      const panel = anchor.closest('.mgo-page').getBoundingClientRect();
+      const panel = anchor.closest('.mgo-page,.mgo-peak').getBoundingClientRect();
       const rect = anchor.getBoundingClientRect();
       const half = tip.offsetWidth / 2;
       const center = rect.left + rect.width / 2;
@@ -3031,17 +3004,10 @@ window.__ModuleLoader__.load({
 
     function ModelRow({ t, m, family, models, prices, start, onStart, isNew, focused = false }) {
       const { draft, edit, locked } = models;
-      const [renaming, setRenaming] = useState(undefined);
       const [open, setOpen] = useState(false);
-      const back = useRef(null);
-      const was = useRef(false);
-      // Leaving the name field by keyboard puts the focus back where it came from.
-      useEffect(() => { if (was.current === 'key' && renaming === undefined) back.current?.focus(); was.current = false; }, [renaming]);
       const shown = draft.shown.has(m.id);
-      const label = draft.names[m.id] || m.defaultName;
+      const label = m.defaultName;
       const toggle = (event) => { const on = event.target.checked; edit((d) => { const next = new Set(d.shown); if (on) next.add(m.id); else next.delete(m.id); return { shown: next }; }); };
-      // Typing stays on screen; leaving the field stores the name.
-      const rename = (value) => edit((d) => ({ names: { ...d.names, [m.id]: value } }), true);
       const switchId = `mgo-show-${m.id}`;
       const facts = priceFacts(prices, m.id, m.price);
       const { price, peakNow } = facts;
@@ -3051,43 +3017,18 @@ window.__ModuleLoader__.load({
       const detailsId = `mgo-rules-${m.id}`;
       return h('li', { id: `mgo-model-${m.id}`, tabIndex: focused ? -1 : undefined, className: `mgo-item${shown ? '' : ' off'}${focused ? ' mgo-focus' : ''}` },
         h('div', { className: 'mgo-item-main' },
-          renaming === undefined
-            ? [
-              h('label', { key: 'name', className: 'mgo-name', htmlFor: switchId, title: label }, h(Logo, { family, id: m.id, size: 24 }), h('span', null, label)),
-              label === m.id ? null : h('span', { key: 'id', className: 'mgo-id', title: m.id }, m.id),
-              isNew ? h('span', { key: 'new', className: 'mgo-tag mgo-tag-new', title: t.freshTagHint }, t.freshTag) : null,
-              m.recommended ? h('span', { key: 'tag', className: 'mgo-tag', title: t.recommendedHint }, t.recommended) : null,
-              rules.length ? h('button', { key: 'rules', type: 'button', className: 'mgo-tag plain mgo-tag-btn', 'aria-expanded': open, 'aria-controls': open ? detailsId : undefined, title: t.priceTieredHint, onClick: () => setOpen(!open) },
-                t.priceTiered, glyph(10, open ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4')) : null,
-              h('button', { key: 'rename', ref: back, type: 'button', className: 'mgo-btn quiet mgo-rename', disabled: locked, 'aria-label': `${t.rename}: ${m.id}`, onClick: () => setRenaming(draft.names[m.id] ?? '') },
-                glyph(12, 'M10.8 2.7l2.5 2.5L5.5 13H3v-2.5z'), t.rename),
-            ]
-            : [
-              h(Logo, { key: 'logo', family, id: m.id, size: 24 }),
-              h('input', {
-                key: 'input', className: 'mgo-input mgo-text', autoFocus: true, maxLength: 80, readOnly: locked, 'aria-label': t.renameFor(m.id),
-                placeholder: m.defaultName, value: draft.names[m.id] ?? '',
-                onChange: (event) => rename(event.target.value),
-                onBlur: () => { void models.commit(); setRenaming(undefined); },
-                onKeyDown: (event) => {
-                  // Enter that confirms an input-method candidate is not the end of the edit.
-                  if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
-                  // Otherwise the same key press would land on the button that gets the focus.
-                  event.preventDefault();
-                  if (event.key === 'Escape') { event.stopPropagation(); rename(renaming); }
-                  void models.commit();
-                  was.current = 'key';
-                  setRenaming(undefined);
-                },
-              }),
-              label === m.id ? null : h('span', { key: 'id', className: 'mgo-id' }, m.id),
-            ]),
-        h('span', { className: `mgo-facts${start ? ' go' : ''}` },
+          h('label', { className: 'mgo-name', htmlFor: switchId, title: label }, h(Logo, { family, id: m.id, size: 24 }), h('span', null, label)),
+          label === m.id ? null : h('span', { className: 'mgo-id', title: m.id }, m.id),
+          isNew ? h('span', { className: 'mgo-tag mgo-tag-new', title: t.freshTagHint }, t.freshTag) : null,
+          m.recommended ? h('span', { className: 'mgo-tag', title: t.recommendedHint }, t.recommended) : null,
+          rules.length ? h('button', { type: 'button', className: 'mgo-tag plain mgo-tag-btn', 'aria-expanded': open, 'aria-controls': open ? detailsId : undefined, title: t.priceTieredHint, onClick: () => setOpen(!open) },
+            t.priceTiered, glyph(10, open ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4')) : null,
+          start ? h('button', { type: 'button', className: 'mgo-btn mgo-go', 'aria-label': t.startWithLabel(m.id), onClick: () => onStart(m.id) }, t.startWith) : null),
+        h('span', { className: 'mgo-facts' },
           h(ModelIO, { t, model: m }),
           h(PriceCell, { t, facts }),
           h('span', { className: 'mgo-disc-cell' }, h(ModelDiscount, { t, facts })),
           h('span', { className: 'mgo-context', title: t.context(tokens(m.contextWindow)) }, tokens(m.contextWindow)),
-          start ? h('button', { type: 'button', className: 'mgo-btn mgo-go', 'aria-label': t.startWithLabel(m.id), onClick: () => onStart(m.id) }, t.startWith) : null,
           h('input', { id: switchId, type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.modelSwitch(m.id), checked: shown, disabled: locked, onChange: toggle })),
         m.unlisted ? h('p', { className: 'mgo-item-sub mgo-unlisted' }, h('span', null, t.unlistedTag)) : null,
         rule ? h('p', { className: 'mgo-item-sub' },
@@ -3362,7 +3303,7 @@ window.__ModuleLoader__.load({
       // Models off only because the marketplace does not show them have their own filter; every other view goes without them.
       const usual = data.models.filter((m) => !isAside(m, draft.shown));
       const anyUnlisted = data.models.some((m) => m.unlisted);
-      const matches = (m) => words.every((w) => `${m.id} ${draft.names[m.id] || m.defaultName} ${familyOf(m.id).names.join(' ')}`.toLowerCase().includes(w));
+      const matches = (m) => words.every((w) => `${m.id} ${m.defaultName} ${familyOf(m.id).names.join(' ')}`.toLowerCase().includes(w));
       const found = (filter === 'unlisted' ? data.models : usual).filter((m) => passes(m) && matches(m));
       const elsewhere = filter === 'all' && (words.length || !usual.length) ? data.models.filter((m) => isAside(m, draft.shown) && matches(m)).length : 0;
       const groups = [...FAMILIES, OTHER].map((family) => {
@@ -3431,7 +3372,7 @@ window.__ModuleLoader__.load({
           bulk(t.tickAll, () => tick(() => true)),
           bulk(t.tickNone, () => tick(() => false)),
           data.models.some((m) => m.recommended) ? bulk(t.tickRecommended, () => tick((m) => m.recommended), { disabled: locked || !found.some((m) => m.recommended), title: t.recommendedHint }) : null,
-          data.untouched ? null : bulk(t.reset, () => edit({ shown: new Set(data.models.filter((m) => m.byDefault !== false).map((m) => m.id)), names: {}, showNew: true, reset: !data.untouched }), { disabled: locked })),
+          data.untouched ? null : bulk(t.reset, () => edit({ shown: new Set(data.models.filter((m) => m.byDefault !== false).map((m) => m.id)), showNew: true, reset: !data.untouched }), { disabled: locked })),
         message ? h('p', { key: 'failed', className: 'mgo-notice bad mgo-save-failed', role: 'alert' }, message.text) : null,
         draft.shown.size || !usual.length ? null : h('p', { key: 'none-shown', className: 'mgo-notice warn', role: 'status' }, t.allHidden),
         imagesLine,
@@ -3457,6 +3398,7 @@ window.__ModuleLoader__.load({
             },
           })) : null,
         noticeMessage ? h('p', { key: 'fresh-failed', className: 'mgo-notice bad', role: 'alert' }, noticeMessage) : null,
+        h(PeakSetting, { key: 'peak-setting', t, call, enabled: data.peakHint, locked, pricing: prices?.value?.enabled !== false }),
       ];
     }
 
@@ -3855,7 +3797,7 @@ window.__ModuleLoader__.load({
       }, [i, count, held, away, calm]);
       const item = items[i];
       const text = t === ZH ? item.text.zh || item.text.en : item.text.en || item.text.zh;
-      const model = typeof item.model === 'string' && listed?.has(item.model) && onModel ? item.model : undefined;
+      const model = typeof item.model === 'string' && onModel && (!listed || listed.has(item.model)) ? item.model : undefined;
       const body = model
         ? h('button', { key: item.id, type: 'button', className: 'mgo-news-item go', title: t.newsGoModel(model), onClick: () => onModel(model) }, text, h('span', { className: 'mgo-news-arrow', 'aria-hidden': true }, '→'))
         : typeof item.url === 'string' && /^https:\/\//.test(item.url)
@@ -3888,31 +3830,16 @@ window.__ModuleLoader__.load({
       // Dearer than official overall (peak hours, say): said as such, and not drawn as a saving.
       const more = vs.calls > 0 && vs.saved < 0;
       const label = more ? t.usageVsOfficialMore : t.usageVsOfficial;
+      const title = scope && !vs.calls ? t.sessionCompare : label;
+      const info = h(InfoTip, { label: title, id: scope ? 'mgo-session-official-note' : 'mgo-official-note' },
+        vs.calls ? h('span', { className: 'mgo-save-line' }, t.usageVsOfficialLine(money(vs.official, currency), money(vs.cost, currency))) : null,
+        h('span', null, scope ?? t.usageVsOfficialSub(vs.calls, vs.uncounted)));
+      const amount = h(Amount, { t, value: vs.calls ? Math.abs(vs.saved) : undefined, currency });
+      if (scope) return h('span', { 'data-saving': true, className: more ? 'mgo-more' : undefined },
+        title, vs.calls ? h('strong', null, amount) : h('span', null, t.sessionTurnNoCompare), info);
       return h('div', { key: 'save', 'data-saving': true, className: `mgo-glass mgo-tile wide ${more ? 'mgo-more' : 'mgo-save'}` },
         h('div', { className: 'mgo-label', title: label }, label),
-        h('div', { className: 'mgo-big' }, h(Amount, { t, value: vs.calls ? Math.abs(vs.saved) : undefined, currency })),
-        h(scope ? 'div' : InfoTip, scope ? { className: 'mgo-note' } : { label, id: 'mgo-official-note' },
-          vs.calls ? h('span', { className: 'mgo-save-line' }, t.usageVsOfficialLine(money(vs.official, currency), money(vs.cost, currency))) : null,
-          vs.calls ? ' ' : null,
-          h('span', null, t.usageVsOfficialSub(vs.calls, vs.uncounted)),
-          // Which records the figure covers, where that may differ from another page's figure for the same session.
-          scope ? h('span', { className: 'mgo-save-scope' }, ` · ${scope}`) : null));
-    }
-
-    /**
-     * The session tab's one line of the website's offers: the banner's first item (same answer,
-     * same checks), standing still: no arrows, no turning, no animation. A link only to an https address.
-     */
-    function SessionNews({ t, call }) {
-      const news = useLoad(call, 'announcements', 0);
-      const item = (Array.isArray(news.value?.items) ? news.value.items : []).find((one) => one && typeof one.id === 'string' && (one.text?.zh || one.text?.en));
-      if (!item) return null;
-      const text = t === ZH ? item.text.zh || item.text.en : item.text.en || item.text.zh;
-      return h('aside', { className: 'mgo-session-news', 'aria-label': t.newsLabel },
-        h(NewsChip, { t, item }),
-        typeof item.url === 'string' && /^https:\/\//.test(item.url)
-          ? h('a', { className: 'mgo-session-news-text', href: item.url, target: '_blank', rel: 'noopener noreferrer', title: text }, text, h('span', { className: 'mgo-news-arrow', 'aria-hidden': true }, '↗'), h('span', { className: 'mgo-vh' }, t.newTab))
-          : h('span', { className: 'mgo-session-news-text', title: text }, text));
+        h('div', { className: 'mgo-big' }, amount), info);
     }
 
     /** Keep connection state and key controls in reach on every tab. */
@@ -3959,7 +3886,7 @@ window.__ModuleLoader__.load({
     }
 
     /** The plugin's own page under Plugins: the key first, so setup finishes where install ended. */
-    function ModelGoPage({ modelgo, access }) {
+    function ModelGoPage({ modelgo, access, sidebar }) {
       const t = strings();
       // The host's own answer to whether this person may update plugins (an owner may; a Liveshare guest may not).
       const updateAllowed = typeof access === 'function' ? access('pluginManager/updateBundle') !== false : true;
@@ -4029,14 +3956,26 @@ window.__ModuleLoader__.load({
       const batch = freshBatch(freshValue);
       const batchKey = batch.map((m) => m.id).join(',');
       useEffect(() => { if (call && picked === 'models' && batch.length) void closeFresh(batch); }, [picked, batchKey]);
+      /** Opens the Models tab at one model's row. */
+      const showModel = (id) => { setTab('models'); setFocus((was) => ({ id, n: (was?.n ?? 0) + 1 })); };
+      // A session offer may open the sidebar before its model list has loaded.
+      useEffect(() => {
+        if (!sidebar || !models.data) return undefined;
+        const follow = () => {
+          const id = hostNav.pendingModel;
+          hostNav.pendingModel = undefined;
+          if (id && models.data.models.some((m) => m.id === id)) showModel(id);
+        };
+        hostNav.followOffer = follow;
+        follow();
+        return () => { hostNav.followOffer = undefined; };
+      }, [sidebar, models.data]);
       const hero = h(Hero, {
         key: 'hero', t, k, account, models: { ...models, retry: () => setVersion((n) => n + 1) }, image, onImageOn: () => setTab('image'),
         onSetup: call ? () => { setTab('setup'); document.getElementById('mgo-key')?.focus(); } : undefined,
       });
       if (!call) return h('div', { className: 'mgo-page', 'data-mgo-panel': true }, hero);
 
-      /** Opens the Models tab at one model's row. */
-      const showModel = (id) => { setTab('models'); setFocus((was) => ({ id, n: (was?.n ?? 0) + 1 })); };
       // A DSH without a tool registry has nothing to switch on.
       const tabs = [
         setup ? ['setup', t.tabSetup, () => h(SetupPanel, { t, k })] : null,
@@ -4060,7 +3999,7 @@ window.__ModuleLoader__.load({
         hero,
         h(Announcements, {
           key: 'announcements', t, call,
-          listed: models.data ? new Set(models.data.models.map((m) => m.id)) : undefined,
+          listed: new Set(models.data?.models.map((m) => m.id)),
           onModel: showModel,
         }),
         h(UpdateNotice, { key: 'update', t, allowed: updateAllowed }),
@@ -4329,14 +4268,6 @@ window.__ModuleLoader__.load({
               monthName.format(date))))));
     }
 
-    /** One ranked row: mark, name, counts, a share bar, and the amount. */
-    const ShareRow = ({ t, mark, name, note, share, value, currency }) => h('li', { className: 'mgo-rule' },
-      mark,
-      h('div', { className: 'mgo-grow' },
-        h('div', { className: 'mgo-row' }, h('strong', { className: 'mgo-ellipsis', title: name }, name), h('span', { className: 'mgo-note' }, note)),
-        h('div', { className: 'mgo-share', role: 'presentation' }, h('span', { style: { width: `${Math.max(1, share * 100)}%` } }))),
-      h('div', { className: 'mgo-right' }, h(Amount, { t, value, currency }), h('div', { className: 'mgo-note' }, percent(share))));
-
     // The input classes (lib/breakdown.js INPUT_PARTS).
     const INPUT_KEYS = ['sp', 'td', 'um', 'sk', 'ij', 'tr', 'th', 'ar', 'un'];
     // A tip for the largest class, only for classes the user can act on and only when it takes this much of the input.
@@ -4405,9 +4336,8 @@ window.__ModuleLoader__.load({
       const shell = (info, ...body) => h('section', { key: 'inputs', className: 'mgo-box mgo-box-inputs' },
         h('div', { className: 'mgo-input-head' },
           h('div', null, h('h3', { className: 'mgo-box-title' }, t.inputsTitle), info),
-          session ? h('span', { className: 'mgo-note' }, t.inputsScopeSession) : null,
           info ? h('span', { className: 'mgo-note' }, t.usageCovered(inputs.calls, inputs.calls + (inputs.uncovered ?? 0))) : null,
-          info ? h('span', { className: 'mgo-note' }, t.inputsCache(fraction((inputs.cacheRead ?? 0) / inputs.input))) : null),
+          info && !session ? h('span', { className: 'mgo-note' }, t.inputsCache(fraction((inputs.cacheRead ?? 0) / inputs.input))) : null),
         ...body);
       if (!inputs?.calls || !(inputs.input > 0)) return shell(null, h('p', { className: 'mgo-note' }, session ? t.inputsNoneSession : t.inputsNone));
       const costCalls = inputs.costCalls ?? 0;
@@ -4425,6 +4355,7 @@ window.__ModuleLoader__.load({
       const tip = top && top.share >= TIP_SHARE && !tie ? t.inputTips[top.key] : undefined;
       const costNote = !costCalls ? (inputs.otherCurrency ? t.inputsNoCostCurrency(page) : t.inputsNoCost) : partly ? t.inputsCostPartly(inputs.calls, costCalls, page) : null;
       const info = h(InfoTip, { label: t.inputsTitle, id: session ? 'mgo-session-input-method' : 'mgo-input-method' },
+        session && inputs.uncovered ? h('span', null, t.inputsSessionCache(inputs.calls, fraction((inputs.cacheRead ?? 0) / inputs.input))) : null,
         h('span', null, t.inputsSince(localDay(inputs.since))),
         h('span', null, t.inputsMethod),
         h('span', null, t.inputsPricing),
@@ -4449,6 +4380,10 @@ window.__ModuleLoader__.load({
             h('td', { title: inputs.input.toLocaleString() }, tokens.total),
             money ? h('td', null, money.total) : null))));
     }
+
+    const shareBar = (share) => h('div', { className: 'mgo-input-share' },
+      h('span', { className: 'mgo-share', 'aria-hidden': true }, h('span', { style: { width: `${(share ?? 0) * 100}%` } })),
+      h('span', null, fraction(share)));
 
     // One header per column on desktop. Narrow panels repeat the labels beside the values.
     function StatsTable({ label, columns, rows }) {
@@ -4631,9 +4566,7 @@ window.__ModuleLoader__.load({
                 groupBy === 'project' ? glyph(17, 'M1 4a1 1 0 0 1 1-1h4l2 2h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1Z') : h(Logo, { family, id: name, size: 21 }),
                 h('strong', { className: 'mgo-ellipsis', title: name }, name)),
               values: [
-                h('div', { className: 'mgo-input-share' },
-                  h('span', { className: 'mgo-share', 'aria-hidden': true }, h('span', { style: { width: `${(share ?? 0) * 100}%` } })),
-                  h('span', null, fraction(share))),
+                shareBar(share),
                 row.calls.toLocaleString(), shortTokens(row.tokens), h(Amount, { t, value: costOf(row), currency }),
               ],
             };
@@ -4746,7 +4679,7 @@ window.__ModuleLoader__.load({
     }
 
     /** The sidebar's "ModelGo" page in the main column: the same page as under Plugins. */
-    const UsagePage = ({ modelgo, useRemoteAccess }) => h('div', { className: 'mgo-main' }, h(ModelGoPage, { modelgo, access: useRemoteAccess }));
+    const UsagePage = ({ modelgo, useRemoteAccess }) => h('div', { className: 'mgo-main' }, h(ModelGoPage, { modelgo, access: useRemoteAccess, sidebar: true }));
 
     // ------------------------------------------------- the session's ModelGo tab
     /**
@@ -4759,7 +4692,15 @@ window.__ModuleLoader__.load({
       workspace: undefined,
       layout: undefined,
       newSession: () => (typeof hostNav.workspace?.startSession === 'function' ? () => { try { hostNav.workspace.startSession(); } catch { /* the host shows its own notice */ } } : undefined),
-      openPage: () => (typeof hostNav.layout?.selectPanel === 'function' ? () => { try { hostNav.layout.selectPanel(USAGE_PANEL); } catch { /* the page is not registered right now */ } } : undefined),
+      pendingModel: undefined,
+      followOffer: undefined,
+      openPage: () => (typeof hostNav.layout?.selectPanel === 'function' ? (id) => {
+        hostNav.pendingModel = id;
+        try {
+          hostNav.layout.selectPanel(USAGE_PANEL);
+          hostNav.followOffer?.();
+        } catch { hostNav.pendingModel = undefined; }
+      } : undefined),
     };
 
     /**
@@ -4915,7 +4856,6 @@ window.__ModuleLoader__.load({
      */
     function SessionUsageView({ sessionId, modelgo }) {
       const t = strings();
-      const glass = useRefraction();
       const call = modelgo?.call;
       const table = usePrices();
       const [version, setVersion] = useState(0);
@@ -4964,21 +4904,23 @@ window.__ModuleLoader__.load({
       const openPage = modelgo?.openPage?.();
       const data = state.value;
       const head = h('header', { key: 'head', className: 'mgo-usage-head' },
-        h('div', { className: 'mgo-grow' }, h('h2', { className: 'mgo-hero-title' }, t.sessionTitle), h('p', { className: 'mgo-note' }, t.sessionIntro)),
+        h('h2', { className: 'mgo-hero-title' }, t.sessionTitle),
         h('div', { className: 'mgo-row' },
           // Prices too: a catalog that was out of reach may be back.
           h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy, onClick: () => { loadPrices(true); setVersion((n) => n + 1); } }, state.busy ? t.loading : t.usageRefresh),
-          openPage ? h('button', { type: 'button', className: 'mgo-btn', title: t.sessionSettingsTitle, onClick: openPage },
+          openPage ? h('button', { type: 'button', className: 'mgo-btn', title: t.sessionSettingsTitle, onClick: () => openPage() },
             glyph(14, 'M8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1'),
             h('span', null, t.sessionSettings)) : null));
-      const shell = (...body) => h('div', { ref: glass, className: 'mgo-session-view' }, h('div', { className: 'mgo-page mgo-usage' }, head, ...body));
+      const shell = (...body) => h('div', { className: 'mgo-session-view' }, h('div', { className: 'mgo-page mgo-usage' }, head, ...body));
       if (!data) return shell(h(Pending, { key: 'wait', t, state }));
       if (!data.enabled) return shell(h('p', { key: 'off', className: 'mgo-notice' }, t.usageOff));
 
       const currency = data.currency ?? 'USD';
-      const tile = (label, value, sub, wide) => h('div', { className: `mgo-glass mgo-tile${wide ? ' wide' : ''}` }, h('div', { className: 'mgo-label', title: label }, label), h('div', { className: 'mgo-big' }, value), h('div', { className: 'mgo-note' }, sub));
+      const tile = (key, label, value, hint, ...notes) => h('div', { key, className: 'mgo-tile' },
+        h('div', { className: 'mgo-label' }, label, hint ? h(InfoTip, { label, id: `mgo-session-${key}` }, hint) : null),
+        h('div', { className: 'mgo-big' }, value),
+        notes.some(Boolean) ? h('div', { className: 'mgo-note' }, ...notes) : null);
       const box = (key, title, extra, ...body) => h('section', { key, className: `mgo-box mgo-box-${key}` }, h('div', { className: 'mgo-section-head' }, h('h3', { className: 'mgo-box-title mgo-grow' }, title), extra), ...body);
-      const est = h('span', { className: 'mgo-est' }, t.usageEst);
       // The host's fold when it has one; the Chat view's chain otherwise, or when it has seen more.
       const loaded = folded ? (rows ?? []) : [];
       const drawn = chainOf(latest);
@@ -5011,53 +4953,71 @@ window.__ModuleLoader__.load({
       const whole$ = sum.cost > 0 ? sum.cost : 0;
       // The saving against official prices is the Host's, for the whole session (the usage page's figure for it).
       const vs = fromFile && data.vsOfficial ? data.vsOfficial : undefined;
-      const turnBox = box('turns', t.sessionTurns, null,
-        turns.length ? h('ul', { className: 'mgo-rules' }, turns.slice().reverse().map((row) => h(ShareRow, {
-          key: row.turn, t,
-          mark: h('span', { className: 'mgo-turn-no', 'aria-hidden': true }, String(row.turn)),
-          name: t.sessionTurn(row.turn),
-          note: [row.models.join(' · '),
-            vs?.calls ? (row.compared ? savingLine(t, row.saved, currency) : t.sessionTurnNoCompare) : null,
-            row.unpriced ? (down ? t.usageUnpricedDown(row.unpriced) : t.usageUnpriced(row.unpriced)) : null, fromFile && row.inexact ? t.sessionTurnNow : null].filter(Boolean).join(' · '),
-          share: whole$ ? Math.min(1, row.cost / whole$) : 0,
-          value: row.priced ? row.cost : undefined,
-          currency,
-        }))) : h('p', { className: 'mgo-note' }, empty ? t.usageNone : !folded ? t.sessionTurnsWait : loaded.length ? t.sessionTurnsOlder : t.sessionTurnsReading),
-        turns.length && !whole ? h('p', { className: 'mgo-note' }, t.sessionTurnsLoaded) : null, est);
-      const whole2 = shareBy === 'cost' ? sum.cost : sum.tokens;
-      const modelBox = box('models', t.sessionModels, h('span', { className: 'mgo-note' }, t.usageShare(shareBy)),
-        byModel.length ? h('ul', { className: 'mgo-rules' }, byModel.map((row) => h(ShareRow, { key: row.model, t, mark: h(Logo, { family: familyOf(row.model), id: row.model, size: 28 }), name: row.model, note: `${t.usageCallsN(row.calls)} · ${shortTokens(row.tokens)}`, share: whole2 ? (shareBy === 'cost' ? row.cost : row.tokens) / whole2 : 0, value: costOf(row), currency }))) : h('p', { className: 'mgo-note' }, t.usageNone), est);
-      const tokensTile = (wide) => tile(t.usageTokens, shortTokens(sum.tokens), t.usageTokensSub(shortTokens(sum.input), shortTokens(sum.output), shortTokens(sum.cacheRead), sum.cacheWrite ? shortTokens(sum.cacheWrite) : ''), wide);
-      const callsTile = tile(t.sessionCalls, sum.calls.toLocaleString(), t.usageFailSub(timing.failed ?? 0, timing.aborted ?? 0));
-      const hitTile = tile(t.usageHit, percent(empty ? 0 : sum.hitRate), t.usageHitSub);
-      const timeTile = tile(t.sessionFirst, duration(timing.firstAvg), t.sessionTotal(duration(timing.totalAvg)));
-      const allDown = unpriced && sum.down === sum.calls;
+      const turnBox = box('turns', t.sessionTurns, !whole && turns.length ? h('span', { className: 'mgo-note' }, t.sessionTurnsLoaded) : null,
+        turns.length ? h(StatsTable, {
+          label: t.sessionTurns,
+          columns: [t.sessionTurnCol, t.usageColModel, t.usageShare('cost'), t.usageCost],
+          rows: turns.slice().reverse().map((row) => ({
+            key: row.turn,
+            name: h('strong', null, t.sessionTurn(row.turn)),
+            values: [
+              [row.models.join(' · '),
+                vs?.calls ? (row.compared ? savingLine(t, row.saved, currency) : t.sessionTurnNoCompare) : null,
+                row.unpriced ? (down ? t.usageUnpricedDown(row.unpriced) : t.usageUnpriced(row.unpriced)) : null,
+                fromFile && row.inexact ? t.sessionTurnNow : null].filter(Boolean).join(' · '),
+              shareBar(whole$ && row.priced ? Math.min(1, row.cost / whole$) : undefined),
+              h(Amount, { t, value: row.priced ? row.cost : undefined, currency }),
+            ],
+          })),
+        }) : h('p', { className: 'mgo-note' }, !folded ? t.sessionTurnsWait : loaded.length ? t.sessionTurnsOlder : t.sessionTurnsReading));
+      const total = shareBy === 'cost' ? sum.cost : sum.tokens;
+      const modelBox = box('models', t.sessionModels, null,
+        h(StatsTable, {
+          label: t.sessionModels,
+          columns: [t.usageColModel, t.usageShare(shareBy), t.usageColCalls, t.usageTokens, t.usageCost],
+          rows: byModel.map((row) => {
+            const amount = costOf(row);
+            const metric = shareBy === 'cost' ? amount : row.tokens;
+            return {
+              key: row.model,
+              name: h('span', { className: 'mgo-stat-name' }, h(Logo, { family: familyOf(row.model), id: row.model, size: 21 }),
+                h('strong', { className: 'mgo-ellipsis', title: row.model }, row.model)),
+              values: [shareBar(total && metric !== undefined ? metric / total : undefined),
+                row.calls.toLocaleString(), shortTokens(row.tokens), h(Amount, { t, value: amount, currency })],
+            };
+          }),
+        }));
+      const detail = (label, value) => h('span', null, label, ' ', value);
+      const tokens = tile('tokens', t.usageTokens, shortTokens(sum.tokens), null,
+        detail(t.usageInput, shortTokens(sum.input)), detail(t.usageOutput, shortTokens(sum.output)));
+      const calls = tile('calls', t.usageColCalls, sum.calls.toLocaleString(), null,
+        timing.failed || timing.aborted ? h('span', null, t.usageFailSub(timing.failed ?? 0, timing.aborted ?? 0)) : null,
+        fromFile ? detail(t.sessionFirst, duration(timing.firstAvg)) : null,
+        fromFile ? detail(t.sessionTotal, duration(timing.totalAvg)) : null);
+      const hit = tile('hit', t.sessionHit, percent(empty ? 0 : sum.hitRate), t.usageHitSub,
+        detail(t.usageCacheRead, shortTokens(sum.cacheRead)),
+        sum.cacheWrite ? detail(t.usageCacheWrite, shortTokens(sum.cacheWrite)) : null);
+      const cost = unpriced
+        ? tile('cost', t.usageCost, sum.down === sum.calls ? t.usageNoEstimate : t.usageNoPrice)
+        : tile('cost', t.usageCost, h(Amount, { t, value: costOf(sum), currency }), fromFile ? t.sessionAux : null,
+          !empty && vs ? saveTile(t, vs, currency, t.sessionSaveScope(vs.calls, vs.uncounted)) : null,
+          sum.down ? t.usageUnpricedDown(sum.unpriced) : sum.unpriced ? t.usageUnpriced(sum.unpriced) : null);
       return shell(
-        h(SessionNews, { key: 'news', t, call }),
-        empty ? h('div', { key: 'start', className: 'mgo-start', role: 'status' },
-          h('span', { className: 'mgo-start-mark', 'aria-hidden': true }, glyph(16, 'M2.5 8.2 13.5 3l-3.6 10.5-2.3-4.4-5.1-.9z')),
-          h('div', { className: 'mgo-grow' }, h('strong', null, t.sessionEmpty))) : null,
-        h('div', { key: 'hero', className: 'mgo-hero mgo-usage-hero' },
-          h('div', { className: vs && !unpriced ? 'mgo-usage-tiles six' : 'mgo-usage-tiles' },
-            // Not one call with a price: what was used leads, and the cost says why there is none.
-            ...(unpriced ? [
-              tokensTile(true), callsTile, hitTile,
-              tile(t.sessionCost, allDown ? t.usageNoEstimate : t.usageNoPrice, h(NoPriceNote, { t, rows: down ? [] : byModel, down })),
-              timeTile,
-            ] : [
-              vs ? saveTile(t, vs, currency, t.sessionSaveScope) : null,
-              tile(t.sessionCost, h(Amount, { t, value: costOf(sum), currency }), sum.down ? t.usageUnpricedDown(sum.unpriced) : sum.unpriced ? t.usageUnpriced(sum.unpriced) : t.sessionAux, !vs),
-              tokensTile(false), callsTile, hitTile, timeTile,
-            ])),
-          // Where the totals come from, and what they leave out.
-          !fromFile && sum.calls ? h('p', { key: 'sources', className: 'mgo-note' }, t.sessionFromAnswers) : null,
+        h('div', { key: 'hero', className: 'mgo-usage-hero' },
+          h('div', { className: 'mgo-usage-tiles' },
+            ...(unpriced ? [tokens, calls, hit, cost] : [cost, tokens, calls, hit]),
+            empty || unpriced || !fromFile ? h('div', { className: 'mgo-session-facts' },
+              empty ? h('span', { role: 'status' }, t.sessionEmpty) : null,
+              unpriced ? h(NoPriceNote, { t, rows: down ? [] : byModel, down }) : null,
+              !fromFile && sum.calls ? h('span', null, t.sessionFromAnswers) : null) : null),
           extra.length ? h('p', { key: 'extra', className: 'mgo-note' }, t.sessionExtra(extra.length, extraPriced ? money(extraCost, currency) : undefined)) : null,
-          unsure ? h('p', { key: 'unsure', className: 'mgo-note' }, t.sessionUnsure(unsure)) : null,
-          unpriced ? hitFact(t, sum) : null),
-        h(InputsBox, { key: 'inputs', t, inputs: fromFile ? data.inputs : undefined, currency, session: true }),
-        h('div', { key: 'grid', className: 'mgo-usage-grid even' }, turnBox, modelBox),
+          unsure ? h('p', { key: 'unsure', className: 'mgo-note' }, t.sessionUnsure(unsure)) : null),
+        !empty ? h(InputsBox, { key: 'inputs', t, inputs: fromFile ? data.inputs : undefined, currency, session: true }) : null,
+        !empty ? modelBox : null,
+        !empty ? turnBox : null,
+        h(Announcements, { key: 'news', t, call, onModel: openPage }),
         data.unwritten ? h('p', { key: 'unwritten', className: 'mgo-notice', role: 'status' }, t.usageUnwritten(data.unwritten)) : null,
-        h('p', { key: 'note', className: 'mgo-note' }, t.usageNote));
+        !unpriced ? h('p', { key: 'note', className: 'mgo-note' }, t.usageNote) : null);
     }
 
     // ------------------------------------------------------ the peak-hour hint
@@ -5068,6 +5028,8 @@ window.__ModuleLoader__.load({
      */
     const PEAK_STORE = 'modelgo.peakHint';
     const peakMemory = (() => {
+      const listeners = new Set();
+      const notify = (reload) => { for (const listener of listeners) listener(reload); };
       let state = { seen: {}, closed: {} };
       try { state = { ...state, ...JSON.parse(globalThis.localStorage?.getItem(PEAK_STORE) ?? '{}') }; } catch { /* private mode */ }
       const save = () => {
@@ -5084,10 +5046,67 @@ window.__ModuleLoader__.load({
           if (!state.seen[key]) { state.seen[key] = model; save(); }
           return true;
         },
-        close(session, endsAt, everywhere) { state.closed[`${everywhere ? '*' : session}|${endsAt}`] = true; save(); },
+        subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+        close(session, endsAt, everywhere) {
+          state.closed[`${everywhere ? '*' : session}|${endsAt}`] = true;
+          save();
+          notify(false);
+        },
+        mutedUntil() {
+          const ends = Object.keys(state.closed).filter((key) => key.startsWith('*|')).map((key) => Number(key.slice(2)));
+          return Math.max(0, ...ends.filter((end) => end > Date.now()));
+        },
+        resume() {
+          // Keep dismissals made with × in individual sessions.
+          for (const key of Object.keys(state.closed)) if (key.startsWith('*|')) delete state.closed[key];
+          save();
+          notify(true);
+        },
+        refresh() { notify(true); },
       };
     })();
     const clock = (t, time) => new Date(time).toLocaleTimeString(t === ZH ? 'zh-CN' : 'en', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+    function PeakSetting({ t, call, enabled, locked, pricing }) {
+      const [checked, setChecked] = useState(enabled);
+      const [saving, setSaving] = useState(false);
+      const [error, setError] = useState(undefined);
+      const [, redraw] = useState(0);
+      const refresh = () => redraw((n) => n + 1);
+      useEffect(() => peakMemory.subscribe(refresh), []);
+      useEffect(() => setChecked(enabled), [enabled]);
+      const until = peakMemory.mutedUntil();
+      useEffect(() => {
+        if (!until) return undefined;
+        const timer = setTimeout(refresh, Math.max(0, until - Date.now() + 1));
+        return () => clearTimeout(timer);
+      }, [until]);
+      const muted = pricing && checked !== false && until > 0;
+      if (enabled === undefined && !muted) return null;
+      const change = async (event) => {
+        const next = event.target.checked;
+        setSaving(true);
+        setError(undefined);
+        try {
+          await call('savePeakHint', { enabled: next });
+          setChecked(next);
+          if (next) peakMemory.resume();
+          else peakMemory.refresh();
+        } catch (err) {
+          setError(t.saveFailed(describe(t, err)));
+        } finally { setSaving(false); }
+      };
+      return h('div', { className: 'mgo-row mgo-fresh-setting' },
+        h('div', { className: 'mgo-grow' },
+          h('h3', { className: 'mgo-title' }, t.peakSetting),
+          h('p', { id: 'mgo-peak-hint', className: 'mgo-note' }, !pricing ? t.peakNeedsPricing : muted ? t.peakMuted(clock(t, until)) : t.peakSettingHint),
+          error ? h('p', { className: 'mgo-msg bad', role: 'alert' }, error) : null),
+        muted ? h('button', { type: 'button', className: 'mgo-btn quiet', disabled: saving, onClick: peakMemory.resume }, t.peakResume) : null,
+        enabled === undefined ? null : h('input', {
+          type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.peakSetting, 'aria-describedby': 'mgo-peak-hint',
+          checked: pricing && checked, disabled: !pricing || locked || saving, onChange: change,
+        }));
+    }
 
     /**
      * Above the message box: the conversation's ModelGo model is in its peak
@@ -5101,7 +5120,11 @@ window.__ModuleLoader__.load({
       const model = chosen?.provider === ROUTE ? chosen.model : undefined;
       const [hint, setHint] = useState(undefined);
       const [tick, setTick] = useState(0);
-      const [closed, setClosed] = useState(false);
+      const [, redraw] = useState(0);
+      useEffect(() => peakMemory.subscribe((reload) => {
+        if (reload) setTick((n) => n + 1);
+        else redraw((n) => n + 1);
+      }), []);
       const [switching, setSwitching] = useState(undefined);
       const [message, setMessage] = useState(undefined);
       const call = modelgo?.call;
@@ -5118,7 +5141,7 @@ window.__ModuleLoader__.load({
         const timer = setTimeout(() => setTick((n) => n + 1), wait);
         return () => clearTimeout(timer);
       }, [model, hint?.endsAt]);
-      if (!hint?.enabled || !hint.peak || hint.model !== model || closed || !sessionId) return null;
+      if (!hint?.enabled || !hint.peak || hint.model !== model || !sessionId) return null;
       if (!peakMemory.claim(sessionId, model, hint.endsAt)) return null;
       const select = modelgo?.selectModel;
       let allowed = true;
@@ -5126,8 +5149,8 @@ window.__ModuleLoader__.load({
       const canSwitch = typeof select === 'function' && allowed;
       const end = clock(t, hint.endsAt);
       const ruleEnd = hint.end && hint.end !== end ? t.peakZone(hint.timeZone, hint.end) : '';
-      const pct = (x) => `${Math.round(x * 100)}%`;
-      const close = (everywhere) => { peakMemory.close(sessionId, hint.endsAt, everywhere); setClosed(true); };
+      const pct = (x) => x > 0 ? `−${percent(x)}` : '0%';
+      const close = (everywhere) => peakMemory.close(sessionId, hint.endsAt, everywhere);
       const swap = (alt) => {
         setSwitching(alt.id);
         setMessage(undefined);
@@ -5136,32 +5159,44 @@ window.__ModuleLoader__.load({
           () => { setSwitching(undefined); setMessage({ kind: 'bad', text: t.peakSwitchFailed }); },
         );
       };
-      // Switched: the peak line no longer applies; only the confirmation stays until closed.
-      if (message?.kind === 'ok') {
-        return h('div', { className: 'mgo-peak', role: 'status', 'aria-live': 'polite' },
-          h('p', { className: 'mgo-grow mgo-msg ok' }, message.text),
-          h('div', { className: 'mgo-peak-actions' }, h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => close(false) }, '×')));
-      }
-      return h('div', { className: 'mgo-peak', role: 'status', 'aria-live': 'polite' },
-        h('span', { className: 'mgo-peak-mark', 'aria-hidden': true }, h('svg', { width: 14, height: 14, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' }, h('circle', { cx: 12, cy: 12, r: 9 }), h('path', { d: 'M12 7v5l3 2' }))),
-        h('div', { className: 'mgo-grow mgo-peak-body' },
-          h('p', { className: 'mgo-peak-line' }, t.peakNow(model, +Number(hint.rate).toFixed(2), end), ruleEnd ? h('span', { className: 'mgo-dim' }, ruleEnd) : null),
-          hint.cheaper?.length
-            ? h('div', { className: 'mgo-peak-alts' },
-              h('span', { className: 'mgo-note' }, t.peakCheaper),
-              hint.cheaper.map((alt) => h('span', { key: alt.id, className: 'mgo-peak-alt', title: t.peakPrices(money(alt.input, hint.currency), money(alt.output, hint.currency)) },
-                h(Logo, { family: familyOf(alt.id), id: alt.id, size: 16 }),
-                h('strong', null, alt.name),
-                h('span', { className: 'mgo-note' }, t.peakOff(pct(alt.inputOff), pct(alt.outputOff))),
-                canSwitch ? h('button', { type: 'button', className: 'mgo-btn mgo-peak-switch', disabled: Boolean(switching), 'aria-label': t.peakSwitchTo(alt.name), onClick: () => swap(alt) }, switching === alt.id ? t.loading : t.peakSwitch) : null)),
-              h('span', { className: 'mgo-est' }, t.peakBasis))
-            : null,
-          // Said before any click: what switching also changes, and that the models are not otherwise alike.
-          hint.cheaper?.length ? h('p', { className: 'mgo-note' }, [t.peakCapability, canSwitch ? t.peakSwitchNote : null].filter(Boolean).join(' ')) : null,
-          message ? h('p', { className: `mgo-msg ${message.kind}`, role: message.kind === 'bad' ? 'alert' : 'status' }, message.text) : null),
-        h('div', { className: 'mgo-peak-actions' },
-          h('button', { type: 'button', className: 'mgo-btn quiet', onClick: () => close(true) }, t.peakMute),
-          h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => close(false) }, '×')));
+      if (message?.kind === 'ok') return h(DockNotice, { t, ok: true, onClose: () => close(false) }, message.text);
+      const alternatives = hint.cheaper ?? [];
+      const rate = t.peakChipRate(+Number(hint.rate).toFixed(2));
+      const info = h(InfoTip, { label: t.peakInfo, id: 'mgo-peak-info' },
+        h('strong', null, model),
+        ruleEnd ? h('span', null, ruleEnd) : null,
+        hint.current ? h('span', null, t.peakPrices(money(hint.current.input, hint.currency), money(hint.current.output, hint.currency))) : null,
+        alternatives.length ? h('span', null, t.peakBasis, ' ', t.peakCapability) : null);
+      return h('div', { className: 'mgo-peak', role: 'status' },
+        h('div', { className: 'mgo-peak-row' },
+          h('div', { className: 'mgo-peak-line' },
+            h('span', { className: 'mgo-peak-chip' }, rate),
+            h('strong', { className: 'mgo-ellipsis', title: model }, model),
+            h('time', { dateTime: new Date(hint.endsAt).toISOString() }, t.peakNow(end)), info),
+          alternatives.length ? h('div', { className: 'mgo-peak-alts' },
+            alternatives.map((alt) => h('div', { key: alt.id, className: 'mgo-peak-alt' },
+              h(Logo, { family: familyOf(alt.id), id: alt.id, size: 15 }),
+              h('strong', { className: 'mgo-ellipsis', title: alt.name }, alt.name),
+              h('span', { className: 'mgo-peak-off', title: t.peakPrices(money(alt.input, hint.currency), money(alt.output, hint.currency)) },
+                t.peakOff(pct(alt.inputOff), pct(alt.outputOff))),
+              canSwitch ? h('button', { type: 'button', className: 'mgo-peak-action mgo-peak-switch', disabled: Boolean(switching),
+                'aria-label': t.peakSwitchTo(alt.name), onClick: () => swap(alt) }, switching === alt.id ? t.loading : t.peakSwitch) : null))) : null,
+          h('div', { className: 'mgo-peak-actions' },
+            h('button', { type: 'button', className: 'mgo-update-close', 'aria-label': t.peakMute, title: t.peakMute, onClick: () => close(true) },
+              glyph(14, 'M2 2l12 12M6 2.6A4 4 0 0 1 12 6v1l1 2M4.3 4.3A4 4 0 0 0 4 6v1l-2 4h9M6.5 13.5a2 2 0 0 0 3 0')),
+            h(DockClose, { t, onClose: () => close(false) })),
+          message ? h('p', { className: 'mgo-msg bad', role: 'alert' }, message.text) : null));
+    }
+
+    function DockClose({ t, onClose }) {
+      return h('button', { type: 'button', className: 'mgo-update-close', 'aria-label': t.peakClose, title: t.peakClose, onClick: onClose }, '×');
+    }
+
+    function DockNotice({ t, ok, onClose, children }) {
+      return h('div', { className: 'mgo-peak', role: ok ? 'status' : 'alert' },
+        h('div', { className: 'mgo-peak-row' },
+          h('p', { className: ok ? 'mgo-msg ok' : 'mgo-msg bad' }, children),
+          h(DockClose, { t, onClose })));
     }
 
     // ------------------------------------------- a new conversation with a model
@@ -5194,9 +5229,8 @@ window.__ModuleLoader__.load({
         );
       }, [sessionId]);
       if (!outcome) return null;
-      return h('div', { className: 'mgo-peak mgo-lq', role: outcome.ok ? 'status' : 'alert' },
-        h('p', { className: `mgo-grow mgo-msg ${outcome.ok ? 'ok' : 'bad'}` }, outcome.ok ? t.startDone(outcome.model) : t.startFailed(outcome.model)),
-        h('div', { className: 'mgo-peak-actions' }, h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => setOutcome(undefined) }, '×')));
+      return h(DockNotice, { t, ok: outcome.ok, onClose: () => setOutcome(undefined) },
+        outcome.ok ? t.startDone(outcome.model) : t.startFailed(outcome.model));
     }
 
     const UsageIcon = ({ size = 18 }) => h('img', {
@@ -5255,7 +5289,7 @@ window.__ModuleLoader__.load({
     /**
      * The ModelGo calls of each turn, as the conversation records them: model,
      * when, and the usage the API returned. Each turn also holds the one before
-     * it, so a turn can say what the conversation has cost up to there.
+     * it, for the session view when the host has no separate turn source.
      */
     const turnCost = {
       kind: TURN_COST,
@@ -5453,58 +5487,80 @@ window.__ModuleLoader__.load({
         wide ? h('span', { 'aria-hidden': true }, t.freshMark(n)) : null);
     }
 
-    /** One turn's estimate, and the conversation's up to it. */
+    // turnTail supplies the usage records. The assistant-actions slot only supplies
+    // a message id and sits before the share button, outside DSH's usage group.
     function TurnCost({ t, value }) {
+      const marker = useRef(null);
+      const [target, setTarget] = useState(null);
       const table = usePrices();
-      const [open, setOpen] = useState(false);
-      if (!table?.enabled || !table.prices) return null;
-      const price = (call) => {
-        const known = priceFor(table, call.model);
-        return known ? estimateCall(known, call.usage, call.time) : undefined;
-      };
-      const rows = value.calls.map((call) => ({ call, estimate: price(call) }));
-      const sum = (list) => list.reduce((total, row) => total + (row.estimate?.cost ?? 0), 0);
-      let all = [];
-      let first = value;
-      for (let at = value; at; at = at.before) { all = all.concat(at.calls); first = at; }
-      const allRows = all.map((call) => ({ call, estimate: price(call) }));
-      const currency = table.currency;
-      const missing = rows.filter((row) => !row.estimate).length;
-      const earlier = allRows.filter((row) => !row.estimate).length - missing;
-      // Turns are numbered from 1; an earlier one missing means older history is not loaded here.
-      const whole = first.turn <= 1;
-      // Not one call with a price: no amount, not $0.
-      const amount = (list) => (list.some((row) => row.estimate) ? money(sum(list), currency) : t.usageNoPrice);
-      const parts = [
-        t.costTurn(amount(rows)),
-        // Earlier turns' calls without a price are left out of the sum so far: said, not hidden.
-        `${(whole ? t.costSession : t.costLoaded)(amount(allRows))}${earlier && allRows.some((row) => row.estimate) ? t.costEarlierMissing(earlier) : ''}`,
-        ...(missing ? [t.costMissing(missing)] : []),
-      ];
-      return h('div', { className: 'mgo-cost' },
-        h('div', { className: 'mgo-cost-line', title: t.costNote },
-          h('span', { className: 'mgo-cost-mark', 'aria-hidden': true }, glyph(12, 'M8 1.5v13M11 4.5H6.5a2 2 0 000 4h3a2 2 0 010 4H5')),
-          h('span', null, `${t.costEstimate} · ${parts.join(' · ')}`),
-          h('button', { type: 'button', className: 'mgo-btn quiet', 'aria-expanded': open, onClick: () => setOpen(!open) }, t.costDetail(rows.length))),
-        open ? h('ul', { className: 'mgo-cost-rows' }, rows.map(({ call, estimate }, i) => h('li', { key: i },
-          h(Logo, { family: familyOf(call.model), id: call.model, size: 16 }),
-          h('span', { className: 'mgo-grow' }, h('b', null, call.model), ` · ${t.costRow((call.usage.inputTokens ?? 0).toLocaleString(), (call.usage.cacheReadTokens ?? 0).toLocaleString(), (call.usage.outputTokens ?? 0).toLocaleString(), call.usage.cacheWriteTokens ? call.usage.cacheWriteTokens.toLocaleString() : '')}`,
-            estimate?.tier ? h('span', { className: 'mgo-tag plain' }, ruleLabel(t, estimate.tier)) : null,
-            estimate?.peak ? h('span', { className: 'mgo-tag plain' }, `${t.costPeak} ${ruleLabel(t, estimate.peak)}`) : null),
-          h('span', { className: 'mgo-price' }, estimate ? money(estimate.cost, currency) : t.costNoPrice))),
-        h('li', { key: 'note', className: 'mgo-note' }, t.costNote)) : null);
+      useEffect(() => {
+        const tail = marker.current?.closest('[data-turn-tail]');
+        if (!tail) return undefined;
+        const group = () => tail.querySelector(':scope > div > span[class$="_endInfo"]');
+        setTarget(group());
+        // The closing action bar can arrive after the last usage event.
+        if (typeof MutationObserver === 'undefined') return undefined;
+        const observer = new MutationObserver(() => setTarget(group()));
+        observer.observe(tail, { childList: true });
+        return () => observer.disconnect();
+      }, [value.turn]);
+      return h('span', { ref: marker, hidden: true, className: 'mgo-cost-anchor' },
+        target && table?.enabled && table.prices ? createPortal(h(CostAction, { t, value, table }), target) : null);
     }
 
-    /** What the plugin adds under a finished turn: its pictures, then its estimated cost. */
+    function CostAction({ t, value, table }) {
+      const [open, setOpen] = useState(false);
+      const rows = value.calls.map((call) => {
+        const price = priceFor(table, call.model);
+        return { call, estimate: price && estimateCall(price, call.usage, call.time) };
+      });
+      const priced = rows.filter((r) => r.estimate);
+      const amount = priced.length ? money(priced.reduce((sum, r) => sum + r.estimate.cost, 0), table.currency) : t.usageNoPrice;
+      const missing = rows.length - priced.length;
+      const label = `ModelGo · ${t.costEstimate} ${amount}${missing ? ' · ' + t.usageUnpriced(missing) : ''}`;
+      return h('span', { className: 'mgo-cost' },
+        h('button', { type: 'button', className: 'mgo-cost-trigger', 'aria-label': label, 'aria-haspopup': 'dialog', 'aria-expanded': open,
+          onClick: () => setOpen(!open) },
+          glyph(15, 'M8 1.25a6.75 6.75 0 1 1 0 13.5 6.75 6.75 0 1 1 0-13.5ZM8 4v1m0 6v1M10 5.6C8.8 4.5 6 4.9 6 6.5c0 2 4 1 4 3 0 1.6-2.8 2-4 0.9'),
+          missing && priced.length ? amount + '*' : amount),
+        open ? h(CostDialog, { t, rows, priced, missing, amount, currency: table.currency, onClose: () => setOpen(false) }) : null);
+    }
+
+    function CostDialog({ t, rows, priced, missing, amount, currency, onClose }) {
+      const panel = useRef(null);
+      useEffect(() => { panel.current?.showPopover(); }, []);
+      const part = (key, label) => {
+        const tokens = (r) => r.call.usage[key + 'Tokens'] ?? 0;
+        const count = priced.reduce((n, r) => n + tokens(r), 0);
+        if (!count) return null;
+        const cost = priced.reduce((n, r) => n + tokens(r) * r.estimate.rates[key], 0) / 1_000_000;
+        return h('div', { className: 'mgo-cost-part' }, h('span', null, label), h('span', null, count.toLocaleString() + ' tok'), h('span', null, money(cost, currency)));
+      };
+      return h('div', { ref: panel, className: 'mgo-cost-dialog', popover: 'auto', role: 'dialog', 'aria-label': t.costEstimate,
+        onToggle: (event) => { if (event.newState === 'closed') onClose(); } },
+        h('div', { className: 'mgo-cost-pair mgo-cost-head' }, t.costEstimate, h('span', null, amount)),
+        h('div', { className: 'mgo-cost-pair' }, t.usageColModel, h('span', null, [...new Set(rows.map((r) => r.call.model))].join(', '))),
+        part('input', t.costInput), part('cacheRead', t.usageCacheRead), part('cacheWrite', t.usageCacheWrite), part('output', t.usageOutput),
+        missing ? h('small', null, t.usageUnpriced(missing)) : null,
+        h('details', null, h('summary', null, t.costDetail(rows.length)),
+          h('ol', null, rows.map(({ call, estimate }, i) => h('li', { key: i },
+            h('div', { className: 'mgo-cost-pair' }, h('span', null, `${i + 1}. ${call.model}`), h('span', null, estimate ? money(estimate.cost, currency) : t.costNoPrice)),
+            h('small', null, t.costRow((call.usage.inputTokens ?? 0).toLocaleString(), (call.usage.cacheReadTokens ?? 0).toLocaleString(), (call.usage.outputTokens ?? 0).toLocaleString(), call.usage.cacheWriteTokens ? call.usage.cacheWriteTokens.toLocaleString() : '')),
+            estimate?.tier ? h('span', { className: 'mgo-tag plain' }, ruleLabel(t, estimate.tier)) : null,
+            estimate?.peak ? h('span', { className: 'mgo-tag plain' }, `${t.costPeak} ${ruleLabel(t, estimate.peak)}`) : null))),
+          h('small', null, t.costNote)));
+    }
+
+    /** Pictures stay below the answer. The amount goes into the existing toolbar. */
     function TurnImages({ turn, openFile, sessionId }) {
       const t = strings();
       const images = turn?.data?.get(TURN_IMAGES);
       const cost = turn?.data?.get(TURN_COST);
       useEffect(() => { if (cost?.calls.length) turnLedger.note(sessionId, cost); }, [sessionId, cost]);
       if (!images?.length && !cost?.calls.length) return null;
-      return h('div', { className: 'mgo-tool' },
-        images?.length ? h(Gallery, { t, images, openFile }) : null,
-        cost?.calls.length ? h(TurnCost, { t, value: cost }) : null);
+      const action = cost?.calls.length ? h(TurnCost, { t, value: cost }) : null;
+      if (!images?.length) return action;
+      return h('div', { className: 'mgo-tool' }, h(Gallery, { t, images, openFile }), action);
     }
 
     /** One call of the image tool. The files are read from the result's text, which every kind of call records. */
@@ -5946,7 +6002,7 @@ window.__ModuleLoader__.load({
         ctx.inject(['layout'], (scope) => {
           if (typeof scope.layout?.selectPanel !== 'function') return;
           hostNav.layout = scope.layout;
-          scope.effect(() => () => { hostNav.layout = undefined; });
+          scope.effect(() => () => { hostNav.layout = undefined; hostNav.pendingModel = undefined; });
         });
         ctx.slots.inject('conversation.input.dock', () => ctx.slots.register({
           name: 'conversation.input.dock',

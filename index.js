@@ -84,7 +84,7 @@ const Picker = z.object({
   showNew: z.boolean().default(true).description('Show a model the site adds later. When off, only the models in `shown` appear.'),
   hidden: z.array(z.string()).default([]).description('Model ids left out of the picker while `showNew` is on.'),
   shown: z.array(z.string()).default([]).description('Model ids in the picker while `showNew` is off.'),
-  names: z.dict(z.string()).description('Display names by model id.'),
+  names: z.dict(z.string()).hidden(), // Legacy picker data, ignored by current clients.
   turnedOn: z.array(z.string()).default(undefined).description('Model ids turned on by hand. They stay on when the site\'s model marketplace does not show them; any other such model is off unless in use here.'),
 });
 
@@ -155,6 +155,8 @@ export function apply(ctx, config) {
   const storedEarlier = (siteId) => {
     const picker = pickerFor(siteId);
     if (picker.turnedOn) return false;
+    // An alias alone also identifies a saved pre-0.11 choice, even when raw config is unavailable.
+    if (picker.names) return true;
     const written = ctx.fiber.entry?.options?.config?.sites?.[siteId]?.picker;
     return !isDefaultPicker(picker) || (Boolean(written) && typeof written === 'object' && Object.keys(written).length > 0);
   };

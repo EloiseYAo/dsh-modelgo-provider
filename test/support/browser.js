@@ -44,7 +44,7 @@ const conversationHost = (definitions, viewDefs, events, fold) => {
   return service;
 };
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom, elementFor } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -62,9 +62,10 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     addEventListener: (name, listener) => { (docListeners[name] ??= new Set()).add(listener); },
     removeEventListener: (name, listener) => { docListeners[name]?.delete(listener); },
   };
+  const ReactDOM = { createPortal: (child, target) => ({ type: 'portal', props: { target, children: [child] } }) };
   let client;
   vm.runInNewContext(fs.readFileSync(new URL('../../client.js', import.meta.url), 'utf8'), {
-    window: { __ModuleLoader__: { load: ({ factory }) => { client = factory(() => React); } } },
+    window: { __ModuleLoader__: { load: ({ factory }) => { client = factory((name) => name === 'react-dom' ? ReactDOM : React); } } },
     document, navigator: { language: lang, clipboard: { writeText: async () => {} } }, URL, console,
     // Timers run only when a test brings its own (to watch them); otherwise nothing is scheduled.
     setTimeout: timers?.setTimeout ?? (() => 0), clearTimeout: timers?.clearTimeout ?? (() => {}),
@@ -121,7 +122,10 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     const expand = (node, at) => {
       if (Array.isArray(node)) return node.map((child, i) => expand(child, `${at}/${child?.props?.key ?? i}`));
       if (node == null || typeof node !== 'object') return node;
-      if (typeof node.type !== 'function') return { ...node, children: expand(node.props.children, at) };
+      if (typeof node.type !== 'function') {
+        if (elementFor && node.props.ref && typeof node.props.ref === 'object') node.props.ref.current = elementFor(node);
+        return { ...node, children: expand(node.props.children, at) };
+      }
       const name = `${at}:${node.type.name}`;
       const mine = instances.get(name) ?? instances.set(name, { hooks: [] }).get(name);
       [current, mine.at, mine.effects] = [mine, 0, []];
