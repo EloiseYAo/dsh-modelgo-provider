@@ -55,7 +55,7 @@ test('the default of "Update automatically" is one constant, and it is off (0.9.
 });
 
 test('the READMEs give the same default, in the setting table and under Automatic updates', () => {
-  for (const file of ['README.md', 'README.zh.md']) {
+  for (const file of ['README.md', 'docs/README.en.md', 'docs/README.ja.md', 'docs/README.ko.md']) {
     const text = fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
     assert.match(text, /\| `autoUpdate\.enabled` \| `false`/, file);
     assert.doesNotMatch(text, /自动更新是\*\*开\*\*|Automatic updates are \*\*on\*\*/, file);
