@@ -7,7 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startPlugin } from './support/host.js';
 
-const RUNNER = fileURLToPath(new URL('../scripts/test.mjs', import.meta.url));
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const RUNNER = path.join(ROOT, 'scripts', 'test.mjs');
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-guard-'));
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
@@ -17,7 +18,7 @@ function runTests(name, body) {
   fs.mkdirSync(home);
   const file = path.join(scratch, `${name}.test.mjs`);
   fs.writeFileSync(file, `import test from 'node:test';\nimport fs from 'node:fs';\nimport os from 'node:os';\nimport path from 'node:path';\ntest('sample', () => {${body}});\n`);
-  const env = { ...process.env, HOME: home, USERPROFILE: home, DSH_HOME: path.join(home, '.dsh'), npm_config_cache: path.join(home, '.npm') };
+  const env = { ...process.env, HOME: home, USERPROFILE: home, DSH_HOME: path.join(home, '.dsh'), npm_config_cache: path.join(home, '.npm'), LOCALAPPDATA: path.join(home, 'Local') };
   const run = spawnSync(process.execPath, [RUNNER, file], { encoding: 'utf8', env });
   return { status: run.status, output: run.stdout + run.stderr, touched: fs.readdirSync(home) };
 }
@@ -35,6 +36,11 @@ test('npm test fails when a test writes to the home directory, and the real one 
   assert.equal(cache.status, 1, cache.output);
   assert.ok(cache.output.includes(path.join('~', '.npm')), cache.output);
   assert.deepEqual(cache.touched, []);
+
+  const local = runTests('local', "fs.mkdirSync(path.join(process.env.LOCALAPPDATA, 'npm-cache'), { recursive: true });");
+  assert.equal(local.status, 1, local.output);
+  assert.ok(local.output.includes(path.join('~', 'AppData', 'Local', 'npm-cache')), local.output);
+  assert.deepEqual(local.touched, []);
 });
 
 test('npm test passes on tests that leave the home alone, and fails on a failing one', () => {
@@ -43,6 +49,39 @@ test('npm test passes on tests that leave the home alone, and fails on a failing
   const failing = runTests('failing', "throw new Error('broken');");
   assert.equal(failing.status, 1, failing.output);
   assert.doesNotMatch(failing.output, /wrote to the home directory/);
+});
+
+test('an option value written without "=" is refused, not run as a file in place of the suite', () => {
+  // In a folder of its own: were the value let through, node would look for tests from here.
+  const cwd = path.join(scratch, 'options');
+  fs.mkdirSync(path.join(cwd, 'folder'), { recursive: true });
+  const file = path.join(cwd, 'two.test.mjs');
+  fs.writeFileSync(file, "import test from 'node:test';\ntest('first one', () => {});\ntest('second one', () => { throw new Error('not asked for'); });\n");
+  const helper = path.join(ROOT, 'test', 'support', 'fake-clock.mjs');
+  const run = (...args) => spawnSync(process.execPath, [RUNNER, ...args], { cwd, encoding: 'utf8', timeout: 30_000 });
+  for (const args of [['--test-name-pattern', 'first one'], ['--test-name-pattern', 'first one', file], ['--import', helper], ['folder']]) {
+    const refused = run(...args);
+    assert.equal(refused.status, 2, args.join(' '));
+    assert.equal(refused.stdout, '', 'nothing ran');
+    assert.match(refused.stderr, /Not a test file: .*\n.*--test-name-pattern="/);
+  }
+  const chosen = run('--test-name-pattern=first one', file);
+  assert.equal(chosen.status, 0, chosen.stdout + chosen.stderr);
+});
+
+test('npm run test:clock works from a folder with a space in its name', () => {
+  const root = path.join(scratch, 'with space');
+  for (const name of ['scripts/test.mjs', 'scripts/test-clock.mjs', 'test/support/fake-clock.mjs']) {
+    fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, name), path.join(root, name));
+  }
+  fs.writeFileSync(path.join(root, 'test', 'clock.test.js'), `const test = require('node:test');
+const assert = require('node:assert/strict');
+test('the clock is set', () => assert.ok(Math.abs(Date.now() - Date.parse(process.env.FAKE_NOW)) < 60_000));
+`);
+  const run = spawnSync(process.execPath, [path.join('scripts', 'test-clock.mjs')], { cwd: root, encoding: 'utf8', timeout: 60_000 });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(run.stdout, /^(ok .*\n)+$/);
 });
 
 test('startPlugin never runs the plugin on a DSH folder outside the temporary directory', (t) => {

@@ -15,14 +15,21 @@ import { fileURLToPath } from 'node:url';
 const args = process.argv.slice(2);
 const flags = args.filter((arg) => arg.startsWith('-'));
 const named = args.filter((arg) => !arg.startsWith('-'));
+// `--test-name-pattern xxx` would leave "xxx" here as a file, in place of the whole suite.
+const stray = named.filter((arg) => !/\.test\.[cm]?js$/.test(arg) || !fs.statSync(arg, { throwIfNoEntry: false })?.isFile());
+if (stray.length) {
+  console.error(`Not a test file: ${stray.join(', ')}\nWrite an option's value with "=": --test-name-pattern="some words". Files are named like test/<name>.test.js.`);
+  process.exit(2);
+}
 const testDir = fileURLToPath(new URL('../test/', import.meta.url));
 const files = named.length ? named : fs.readdirSync(testDir).filter((name) => name.endsWith('.test.js')).map((name) => path.join(testDir, name));
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'modelgo-test-home-'));
 // Variables that name a place in the real home whatever HOME says: `npm test` itself passes on npm_config_cache.
 // NODE_TEST_CONTEXT is set when a test runs this script; node would then not run the files.
-const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(npm_.*|XDG_.*|DSH_HOME|NODE_TEST_CONTEXT)$/i.test(name)));
-Object.assign(env, { HOME: home, USERPROFILE: home });
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(npm_.*|XDG_.*|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|DSH_HOME|NODE_TEST_CONTEXT)$/i.test(name)));
+// On Windows npm keeps its settings and cache under the two AppData folders.
+Object.assign(env, { HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData', 'Roaming'), LOCALAPPDATA: path.join(home, 'AppData', 'Local') });
 // This node and its npm, not a version manager's launcher, which keeps files of its own in the home.
 const pathName = Object.keys(env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH';
 env[pathName] = [path.dirname(process.execPath), env[pathName]].filter(Boolean).join(path.delimiter);
