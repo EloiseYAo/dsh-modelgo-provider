@@ -4,7 +4,10 @@
  * context whose optional services the test chooses. The real host is covered by
  * scripts/smoke-e2e.mjs.
  */
+import fs from 'node:fs';
 import { registerHooks } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
 
 const STUBS = {
   '@deepseek-ai/schemastery': `
@@ -33,12 +36,31 @@ registerHooks({
 
 const { apply } = await import('../../index.js');
 
+const within = (dir, file) => { const rest = path.relative(dir, file); return rest !== '..' && !rest.startsWith(`..${path.sep}`) && !path.isAbsolute(rest); };
+let ownHome;
+/**
+ * The plugin writes to DSH_HOME, or to ~/.dsh without one. Unless the test chose a
+ * folder under the temporary directory, it gets one of its own here: a variable left
+ * unset, or one that came from the developer's shell, must not lead to real files.
+ */
+function isolateDshHome() {
+  const set = process.env.DSH_HOME;
+  const temporary = [os.tmpdir(), fs.realpathSync(os.tmpdir())];
+  if (set && path.isAbsolute(set) && temporary.some((dir) => within(dir, set)) && !within(path.join(os.homedir(), '.dsh'), set)) return;
+  if (!ownHome) {
+    ownHome = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-host-'));
+    process.on('exit', () => fs.rmSync(ownHome, { recursive: true, force: true }));
+  }
+  process.env.DSH_HOME = ownHome;
+}
+
 /**
  * @param options.config - the plugin's configuration, as stored.
  * @param options.key - the key the credential service holds.
  * @param options.services - which optional services exist: `tools`, `connection`, `settings`.
  */
 export function startPlugin({ config = {}, key, services = ['tools', 'connection', 'settings'], extra = {} } = {}) {
+  isolateDshHome();
   let stored = config;
   const listeners = new Map();
   const emitted = [];

@@ -9,6 +9,11 @@ import { imageBytesBudget, imageProfileFields, REQUEST_IMAGE_BUDGET_COUNT } from
 import { normalizeApiKey } from '../lib/util.js';
 import { acceptsSchemastery, globalRoot, npmSemver, outsideDsh, SCHEMASTERY, schemasteryOf } from '../scripts/check-dsh-range.mjs';
 
+// These tests run the real npm, which writes a log to its cache (~/.npm) each time.
+const npmCache = mkdtempSync(path.join(os.tmpdir(), 'modelgo-npm-cache-'));
+process.env.npm_config_cache = npmCache;
+test.after(() => rmSync(npmCache, { recursive: true, force: true }));
+
 const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const pkg = JSON.parse(read('package.json'));
 const shipped = ['index.js', ...readdirSync(new URL('../lib/', import.meta.url)).map((f) => `lib/${f}`)];
