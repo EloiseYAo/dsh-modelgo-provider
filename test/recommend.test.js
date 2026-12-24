@@ -165,7 +165,7 @@ test('a snapshot: the shipped list is what the rules pick from the data saved th
   assert.equal(shipped.checked, taken, 'renew the snapshot with the list: scripts/recommend-models.mjs --snapshot');
   assert.deepEqual(staleness(shipped, catalog, Date.parse(`${taken}T00:00:00Z`), rankings), { problems: [], notices: [] });
   // This day's outcome, not a rule: another day's data may well give others.
-  if (taken === '2026-12-23') {
+  if (taken === '2026-12-24') {
     assert.deepEqual(Object.fromEntries(shipped.scenes.map((s) => [s.id, s.models.map((m) => m.id)])), {
       code: ['claude-fable-5.2', 'gpt-6.3-astra', 'gpt-6.2-sol'], chat: ['claude-fable-5.2', 'gpt-6.2-sol', 'gemini-4-hydrogen'], long: ['claude-fable-5.2', 'gemini-4-neon', 'minimax-m4'],
       bulk: ['mimo-v2-6-pro', 'minimax-m3.1-flash', 'glm-5.3-flash'], vision: ['claude-fable-5.2', 'gemini-4-hydrogen', 'gpt-6.1-terra'],
