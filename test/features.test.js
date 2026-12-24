@@ -369,8 +369,8 @@ test('models carry the site\'s list price once the catalog is read, and the cata
 test('with the catalog out of reach, the usage page and the session tab say so, not that a model has no price', withMock({ catalog: null }, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   await chatOnce(plugin, { usage: { inputTokens: 10, outputTokens: 5 } });
-  await written(1);
-  assert.equal((await plugin.call('usage', { range: 'today' })).value.catalog, 'unavailable');
+  const usage = (await plugin.call('usage', { range: 'today' })).value;
+  assert.deepEqual([usage.catalog, usage.total.calls], ['unavailable', 1]);
   assert.equal((await plugin.call('sessionUsage', { sessionId: 'sess-1' })).value.catalog, 'unavailable');
 }));
 
@@ -536,6 +536,44 @@ test('each finished call is recorded with its estimate; nothing of the conversat
   assert.equal((await again.call('usage')).value.kept, 0);
 }));
 
+const recorded = () => { try { return fs.readFileSync(usageFile(), 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l)); } catch { return []; } };
+const USED = { inputTokens: 1000, outputTokens: 200, cacheReadTokens: 0, cacheWriteTokens: 0 };
+
+test('the first calls of a new install, ended before the first price read, are recorded with their estimate', withMock({ catalogDelayMs: 300 }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const begun = performance.now();
+  await chatOnce(plugin, { usage: USED });
+  await chatOnce(plugin, { usage: { ...USED, outputTokens: 5 }, purpose: 'title' });
+  assert.ok(performance.now() - begun < 300, 'the calls themselves do not wait for the prices');
+  await written(2);
+  assert.deepEqual(recorded().map((row) => [row.p, row.c]), [[undefined, (1000 * 1.25 + 200 * 10) / 1e6], ['title', (1000 * 1.25 + 5 * 10) / 1e6]]);
+}));
+
+test('a call waiting for the prices is neither lost when the plugin is unloaded nor brought back after a clear', withMock({ catalogDelayMs: 1500 }, async (mock) => {
+  const one = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(one, { usage: USED });
+  assert.deepEqual(recorded(), [], 'waiting');
+  one.dispose();
+  await written(1);
+  assert.deepEqual(recorded().map((row) => [row.i, row.c]), [[1000, undefined]], 'unloaded before the prices came: kept without an estimate');
+
+  const two = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(two, { usage: USED });
+  assert.deepEqual((await two.call('usageClear')).value, { cleared: true });
+  await two.call('pricing');
+  await settle();
+  assert.deepEqual(recorded(), [], 'cleared with the rest, and not written once the prices are in');
+}));
+
+test('the usage page read while a call waits for the prices counts it', withMock({ catalogDelayMs: 200 }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(plugin, { usage: USED });
+  const { total } = (await plugin.call('usage', { range: 'today' })).value;
+  assert.deepEqual([total.calls, total.unpriced], [1, 0]);
+  await settle();
+  assert.equal(recorded().length, 1, 'once');
+}));
+
 test('each call keeps its timing; a failed or stopped one is recorded with its kind, never its message', withMock({}, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   await plugin.call('pricing');
@@ -646,10 +684,13 @@ test('a custom range reaches the summary', withMock({}, async (mock) => {
   assert.equal(before.from, value.bounds.min, 'a day past retention is moved to the first kept day');
 }));
 
-test('a call made before prices were read is priced when the page asks', withMock({}, async (mock) => {
-  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
-  await chatOnce(plugin, { usage: { inputTokens: 1_000_000, outputTokens: 0 } });
+test('a call recorded without an estimate is priced when the page asks', withMock({ catalogDelayMs: 200 }, async (mock) => {
+  const first = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  await chatOnce(first, { usage: { inputTokens: 1_000_000, outputTokens: 0 } });
+  // Unloaded before the prices came.
+  first.dispose();
   await written(1);
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   assert.equal(JSON.parse(fs.readFileSync(usageFile(), 'utf8')).c, undefined);
   assert.equal((await plugin.call('usage')).value.total.cost, 1.25);
 }));

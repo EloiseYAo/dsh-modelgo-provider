@@ -51,6 +51,8 @@ const userHome = () => { try { return os.userInfo().homedir; } catch { return un
 const REGISTRIES = ['https://registry.npmjs.org', 'https://registry.npmmirror.com'];
 /** A model the marketplace does not show stays in the picker while it was called within this time. */
 const RECENT_USE_MS = 30 * 24 * 60 * 60 * 1000;
+/** A finished call's record waits this long at most for the first price read, retries included. */
+const PRICE_WAIT_MS = 15 * 1000;
 const OFFICIAL_PRICES = new URL('./data/official-prices.json', import.meta.url);
 const RECOMMENDATIONS = new URL('./data/recommendations.json', import.meta.url);
 
@@ -301,6 +303,13 @@ export function apply(ctx, config) {
       return {};
     }
   };
+  /** Finished calls whose record waits for a price read. */
+  const unpriced = new Set();
+  /** Record them now, with the prices there are: the records are about to be read or cleared, or the plugin is unloaded. */
+  const recordWaiting = () => {
+    for (const waiting of [...unpriced]) { unpriced.delete(waiting); waiting.record(); }
+  };
+  ctx.effect(() => recordWaiting);
   const onUsage = ({ provider, model, sessionId, purpose, usage, time, timing, input }) => {
     if (!pricingConfig().enabled) return;
     let site;
@@ -308,8 +317,24 @@ export function apply(ctx, config) {
     // How the input split by class: estimated token counts only (lib/breakdown.js). A count that fails leaves the row without it.
     let parts;
     try { parts = input?.(); } catch { parts = undefined; }
-    usageLog.record(usageRow({ time, sessionId, model, purpose, usage, timing, input: parts, ...estimateFor(site, model, usage, time) }));
-    recheck(site.id, model);
+    const record = () => usageLog.record(usageRow({ time, sessionId, model, purpose, usage, timing, input: parts, ...estimateFor(site, model, usage, time) }));
+    // The first calls of a new install end before the first price read does. The estimate is only ever made with the
+    // record, so the record (never the call) waits for that read, for a while.
+    const url = pricesUrl(site);
+    if (!url || priceIn(pricesFor(site), model) || !pricing.reading(site.id, url)) {
+      record();
+      recheck(site.id, model);
+      return;
+    }
+    const waiting = { record };
+    unpriced.add(waiting);
+    const done = () => { if (unpriced.delete(waiting)) { record(); recheck(site.id, model); } };
+    const timer = setTimeout(done, PRICE_WAIT_MS);
+    timer.unref?.();
+    // The public list first; only a model it does not have waits for the hidden models' list too.
+    pricing.get(site.id, url).catch(() => undefined)
+      .then(() => (priceIn(pricesFor(site), model) ? undefined : pricing.rest(site.id, url)))
+      .then(done, done).finally(() => clearTimeout(timer));
   };
 
   const listFor = async (site, apiKey, opts) => {
@@ -696,6 +721,7 @@ export function apply(ctx, config) {
         // Rows recorded before the first price read are priced now.
         const url = pricesUrl(site);
         if (url) await pricing.get(site.id, url).catch(() => undefined);
+        recordWaiting();
         const kept = await usageLog.rows();
         // One session's rows, for that session's tab.
         const rows = options?.sessionId ? kept.filter((row) => row.s === options.sessionId) : kept;
@@ -720,6 +746,7 @@ export function apply(ctx, config) {
       },
       // A model kept only because it was called lately goes with the records: the picker is told (after a failed clear too, which may have deleted some).
       clear: async () => {
+        recordWaiting();
         try { await usageLog.clear(); } finally { for (const { id } of sites()) await onPrices(id).catch((error) => ctx.logger.warn(error)); }
       },
       file: usageLog.file,
