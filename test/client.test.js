@@ -156,7 +156,7 @@ test('Console and Get a key open the console pages the plugin is told, in the pa
   const top = setup.page.find((n) => n.props.className === 'mgo-hero')[0];
   assert.equal(within(top, (n) => n.type === 'a')[0].props.href, LINKS.en.heroKey, 'the top block: the API keys page');
   assert.deepEqual(within(panel(setup.page, 'setup'), (n) => n.type === 'a').map((a) => a.props.href),
-    [LINKS.en.setupKey, LINKS.en.setupKey], 'the first instruction and Get a key both use the setup tag');
+    [LINKS.en.setupKey], 'only the first instruction links to API keys in the setup panel');
   for (const a of setup.page.find((n) => n.type === 'a' && n.props.href)) assert.match(a.props.rel, /noopener/);
 });
 
@@ -209,7 +209,7 @@ test('without a key the page opens on setting one; the top block says it is not 
   assert.equal(panel(page, 'setup').props.hidden, false, '"Enter key" leads back to the field');
 });
 
-test('the advantages banner says the long-standing points, always: it cannot be closed, and one closed by an older version is back', async () => {
+test('the four points stay visible under the logo even when dismissed in an older version', async () => {
   // What an older version stored when the banner was closed: a moment ago.
   const store = new Map([['modelgo.promo', String(Date.now() - 60_000)]]);
   const localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
@@ -217,11 +217,12 @@ test('the advantages banner says the long-standing points, always: it cannot be 
   const banner = () => page.find((n) => n.props.className === 'mgo-promo')[0];
   assert.ok(banner(), 'shown despite the old "closed" record');
   const said = within(banner(), (n) => n.type === 'li').map((n) => n.children.join(''));
-  assert.deepEqual(said, ['最高省 70%（相对厂商官方价）', '一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%'], 'the saving first');
+  assert.deepEqual(said, ['账单最高省 70%', '一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%'], 'the saving first');
   assert.doesNotMatch(page.text(), /专属折扣/);
+  assert.doesNotMatch(textOf(banner()), /ModelGo 的优势|相对厂商官方价/);
   assert.equal(within(banner(), (n) => n.type === 'button').length, 0, 'no close button');
   const en = await open({ lang: 'en', answer: host() });
-  assert.match(en.page.text(), /Save up to 70% \(vs\. vendors' official prices\) 100\+ models with one key OpenAI, Anthropic, Gemini & more APIs 99\.5% SLA/);
+  assert.match(en.page.text(), /Save up to 70% on your bill 100\+ models with one key OpenAI, Anthropic, Gemini & more APIs 99\.5% SLA/);
 });
 
 test('vendor marks at the top sit on the same tile, each in its own colour', async () => {
@@ -435,19 +436,18 @@ test('pick by use: absent when nothing passes, and a model this page does not li
   assert.equal(useBlock(newer.page), undefined);
 });
 
-test('pick by use: "New chat" only where the host can start one; "Show in list" finds the row', async () => {
+test('pick by use: each card only offers to start a chat when the host supports it', async () => {
   const answer = () => keeper([model('gpt-x'), model('b'), model('c')], { more: { pricing: usePrices(BY_USE) } }).answer;
   const old = await open({ lang: 'zh', answer: answer() });
-  assert.equal(within(useBlock(old.page), (n) => /primary/.test(n.props.className ?? '')).length, 0);
+  const actions = (page) => within(useBlock(page), (n) => n.props.className === 'mgo-use-item')
+    .map((card) => within(card, (n) => n.type === 'button'));
+  assert.deepEqual(actions(old.page).map((buttons) => buttons.length), [0, 0]);
   const started = [];
   const { page } = await open({ lang: 'zh', answer: answer(), session: { selectModel: async () => ({ ok: true }) }, workspace: { startSession: () => started.push(1) } });
-  within(useBlock(page), (n) => /primary/.test(n.props.className ?? ''))[0].props.onClick();
+  const cards = actions(page);
+  assert.deepEqual(cards.map((buttons) => buttons.map(textOf)), [['开始会话'], ['开始会话']]);
+  cards[0][0].props.onClick();
   assert.equal(started.length, 1);
-  within(useBlock(page), (n) => n.props['aria-label'] === '在列表里看 gpt-x')[0].props.onClick();
-  await page.settle();
-  assert.equal(page.find((n) => n.props.type === 'search')[0].props.value, 'gpt-x');
-  assert.match(page.find((n) => n.props.id === 'mgo-model-gpt-x')[0].props.className, /mgo-focus/);
-  assert.ok(useBlock(page), 'still there to pick another');
 });
 
 test('"Recommended only" keeps the models of the uses shown, and nothing is switched before it is pressed', async () => {
@@ -900,6 +900,22 @@ const openUsage = async (options) => {
   return { ...client, page };
 };
 
+test('the sidebar uses the panel brand mark at the size requested by DSH', async () => {
+  const { mount, page } = await openUsage({ lang: 'zh', answer: usageHost() });
+  const brand = page.find((n) => n.props.className === 'mgo-brand mgo-grow')[0];
+  const logo = within(brand, (n) => n.type === 'img')[0];
+  for (const [props, size] of [[{}, 18], [{ size: 16 }, 16]]) {
+    const entry = mount(ENTRY, props);
+    await entry.settle();
+    const icon = entry.find((n) => n.type === 'img')[0];
+    assert.equal(icon.props.src, logo.props.src);
+    assert.equal(icon.props.width, size);
+    assert.equal(icon.props.height, size);
+    assert.equal(icon.props.style.objectFit, 'contain');
+    assert.equal(icon.props.alt, '');
+  }
+});
+
 test('the sidebar entry is "ModelGo" and opens the whole page on usage', async () => {
   for (const lang of ['zh', 'en']) {
     const { slots, page } = await openUsage({ lang, answer: usageHost() });
@@ -945,7 +961,7 @@ test('the usage page: totals, a chart and activity, vendors and models with logo
   const mix = page.find((n) => n.props.className === 'mgo-box mgo-mix')[0];
   assert.equal(within(mix, (n) => n.props.className === 'mgo-mix-row').length, 4);
   assert.match(textOf(mix), /按 Token.*按调用次数.*按费用/);
-  assert.equal(page.find((n) => /^mgo-heat-day l/.test(n.props.className ?? '') && n.props.title).length >= 13 * 7 - 6, true, 'a square a day');
+  assert.equal(page.find((n) => /^mgo-heat-day l/.test(n.props.className ?? '') && n.props['aria-label']).length >= 13 * 7 - 6, true, 'a square a day');
   // Every amount says it is an estimate, and the page says what it is not.
   const amounts = page.find((n) => n.props.className === 'mgo-amt');
   assert.ok(amounts.length > 10);
@@ -953,6 +969,29 @@ test('the usage page: totals, a chart and activity, vendors and models with logo
   assert.match(text, /不是实际账单/);
   assert.match(text, /不记对话内容和密钥/);
   assert.match(text, /usage-modelgo\.jsonl/);
+});
+
+test('Token activity precedes the trend and groups the same retained days by day, Monday week or running total', async () => {
+  const now = new Date(2027, 0, 5, 12).getTime();
+  const row = (day, i) => ({ t: new Date(2027, 0, day, 10).getTime(), m: 'gpt-5', i, cr: 3, cw: 2, o: 5 });
+  const usage = { enabled: true, ...summarize([row(0, 10), row(3, 30), row(4, 70), row(5, 150)], { now, range: 'today' }) };
+  const { page, calls } = await openUsage({ lang: 'zh', answer: usageHost({ usage }) });
+  const order = page.find((n) => /^(mgo-hero mgo-usage-hero|mgo-box mgo-box-(activity|chart))$/.test(n.props.className)).map((n) => n.props.className);
+  assert.deepEqual(order, ['mgo-hero mgo-usage-hero', 'mgo-box mgo-box-activity', 'mgo-box mgo-box-chart']);
+  const cells = () => page.find((n) => /^mgo-heat-day l/.test(n.props.className)).map((n) => n.props['aria-label']);
+  assert.equal(page.find((n) => n.props.className === 'mgo-months')[0].children.flat().length, 12);
+  assert.match(cells().at(-1), /2027-01-05 · 160 Token · 1 次调用/);
+  assert.ok(cells().some((s) => s.startsWith('2026-12-31 · 20 Token')));
+  assert.ok(page.find((n) => n.props.className === 'mgo-heat-day missing').every((n) => n.props.title.endsWith('无可用记录')));
+  button(page, /^每周$/).props.onClick();
+  await page.settle();
+  assert.match(cells().at(-2), /2026-12-28 – 2027-01-03 · 60 Token · 2 次调用/);
+  assert.match(cells().at(-1), /2027-01-04 – 2027-01-05 · 240 Token · 2 次调用/);
+  button(page, /^累计总量$/).props.onClick();
+  await page.settle();
+  assert.match(cells().at(-1), /2027-01-05 · 300 Token · 4 次调用/);
+  assert.match(cells().at(-2), /2027-01-04 · 140 Token · 3 次调用/);
+  assert.equal(calls.filter((c) => c.method === 'modelgo.usage').length, 1);
 });
 
 test('the usage page in English, empty, and with estimates off', async () => {
@@ -1423,15 +1462,16 @@ test('a model row: official price struck out, ModelGo price, a badge in its tier
 
 test('"New chat" shows only with the host\'s New Session and model choice; it opens a conversation and sets the model there', async () => {
   const plain = await openModels({ lang: 'zh', answer: pricedHost(WITH_OFFICIAL) });
-  assert.equal(button(plain.page, /^用它开会话$/), undefined, 'no host calls: no button');
+  assert.equal(button(plain.page, /^开始会话$/), undefined, 'no host calls: no button');
   const halfway = await openModels({ lang: 'zh', answer: pricedHost(WITH_OFFICIAL), session: { selectModel: async () => ({ ok: true }) } });
-  assert.equal(button(halfway.page, /^用它开会话$/), undefined, 'no New Session: no button');
+  assert.equal(button(halfway.page, /^开始会话$/), undefined, 'no New Session: no button');
 
   const started = [];
   const picked = [];
   const client = await openModels({ lang: 'zh', answer: pricedHost(WITH_OFFICIAL), session: { selectModel: async (request) => { picked.push(request); return { ok: true }; } }, workspace: { startSession: (...args) => started.push(args) } });
   const go = within(rowOf(client.page, 'gpt-5'), (n) => n.type === 'button' && /mgo-go/.test(n.props.className))[0];
-  assert.equal(go.props['aria-label'], '用 gpt-5 开一个新会话');
+  assert.equal(textOf(go), '开始会话');
+  assert.equal(go.props['aria-label'], '开始会话，使用 gpt-5');
   go.props.onClick();
   assert.equal(started.length, 1);
   const dock = client.mount('conversation.input.dock#@model-go/dsh-modelgo-provider/start-model', { sessionId: 'new-1' });
@@ -1780,7 +1820,7 @@ test('without a key, or with no models to list, the Models tab still shows the c
     const rows = within(models, (n) => n.type === 'li' && /^mgo-item\b/.test(n.props.className ?? ''));
     assert.ok(rows.length >= Object.keys(TABLE.prices).length - 1, `${name}: a row per catalog price (${rows.length})`);
     assert.equal(within(models, (n) => n.type === 'input' && n.props.role === 'switch').length, 0, `${name}: nothing to switch`);
-    assert.equal(within(models, (n) => n.type === 'button' && /用它开会话/.test(textOf(n))).length, 0, `${name}: no New chat`);
+    assert.equal(within(models, (n) => n.type === 'button' && /开始会话/.test(textOf(n))).length, 0, `${name}: no New chat`);
     assert.ok(within(models, (n) => /mgo-pcell/.test(n.props.className ?? '') && /\$/.test(textOf(n))).length >= 1, `${name}: prices shown`);
     assert.ok(within(models, (n) => /mgo-disc/.test(n.props.className ?? '') && /5 折|省 50%/.test(textOf(n))).length >= 1, `${name}: the discount shown`);
   }
@@ -1870,11 +1910,14 @@ const NEWS = [
 const newsOf = (page) => page.find((n) => /\bmgo-news\b/.test(n.props.className ?? ''))[0];
 const shownNews = (page) => within(newsOf(page), (n) => /\bmgo-news-item\b/.test(n.props.className ?? ''))[0];
 
-test('the banner: the website\'s offers in a row of their own, one at a time, inside the banner that cannot be closed', async () => {
+test('the header lists all four points above the rotating offers', async () => {
   for (const lang of ['zh', 'en']) {
     const { page } = await open({ lang, answer: host({ announcements: { items: NEWS } }) });
     const banner = promo(page);
-    assert.ok(within(banner, (n) => /\bmgo-news\b/.test(n.props.className ?? '')).length, `${lang}: inside the banner`);
+    const order = page.find((n) => ['mgo-hero-head', 'mgo-promo', 'mgo-news'].includes(n.props.className)).map((n) => n.props.className);
+    assert.deepEqual(order, ['mgo-hero-head', 'mgo-promo', 'mgo-news'], lang);
+    assert.equal(within(banner, (n) => n.type === 'details' || n.type === 'summary').length, 0);
+    assert.doesNotMatch(page.text(), /ModelGo 的优势|Why ModelGo/);
     assert.equal(within(banner, (n) => n.type === 'li').length, 4, `${lang}: the four lines stay`);
     assert.match(textOf(newsOf(page)), lang === 'zh' ? /^活动 \/ 新上线/ : /^Offers & new/, lang);
     assert.equal(textOf(shownNews(page)).startsWith(lang === 'zh' ? '注册即赠 $0.50｜首充最高加赠 $25' : '$0.50 free on signup'), true, lang);
@@ -1890,7 +1933,7 @@ test('the banner: the website\'s offers in a row of their own, one at a time, in
     within(newsOf(page), (n) => n.type === 'button' && n.props['aria-label'] === (lang === 'zh' ? '上一条' : 'Previous'))[0].props.onClick();
     await page.settle();
     assert.match(textOf(newsOf(page)), /2 \/ 3/);
-    assert.equal(within(banner, (n) => n.type === 'button' && /关闭|close/i.test(`${n.props['aria-label'] ?? ''}${textOf(n)}`)).length, 0, 'still no close button');
+    assert.equal(within(newsOf(page), (n) => n.type === 'button' && /关闭|close/i.test(`${n.props['aria-label'] ?? ''}${textOf(n)}`)).length, 0, 'still no close button');
   }
 });
 
@@ -2194,6 +2237,25 @@ test('session tab: a model this key is no longer served is still priced from the
   assert.match(tileTexts(view).find((s) => /本会话估算花费/.test(s)), /\$0\.0075/);
 });
 
+test('trend hover shows exact hourly token counts, with cached tokens included once, and clears on leave', async () => {
+  const now = new Date(2026, 11, 24, 14, 15).getTime();
+  const row = { t: now, m: 'gpt-5', i: 125, cr: 45000, cw: 400, o: 336, c: 0.12 };
+  const usage = { enabled: true, ...summarize([row], { now, range: 'today' }) };
+  const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage }) });
+  const hits = page.find((n) => n.props.className === 'hit');
+  const tip = () => page.find((n) => n.props.role === 'tooltip')[0];
+  assert.equal(tip(), undefined);
+  hits[14].props.onPointerEnter();
+  await page.settle();
+  assert.match(textIn(tip()), /2026-12-24 14:00 1 次调用 总 Token 45,861 输入 45,525 非缓存输入 125 缓存读 45,000 缓存写 400 输出 336/);
+  hits[0].props.onPointerEnter();
+  await page.settle();
+  assert.match(textIn(tip()), /00:00 0 次调用 总 Token 0 输入 0 输出 0/);
+  page.find((n) => n.props.className === 'mgo-chart')[0].props.onPointerLeave();
+  await page.settle();
+  assert.equal(tip(), undefined);
+});
+
 test('usage chart by cost: a day whose calls all lack a price says so, not $0; a mixed day says how many were left out', async () => {
   const rows = [
     { t: NOW - DAY, m: UNLISTED, s: 's1', i: 100, o: 10, cr: 0, cw: 0 },
@@ -2205,11 +2267,15 @@ test('usage chart by cost: a day whose calls all lack a price says so, not $0; a
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage }) });
   await button(page, /^估算费用$/).props.onClick();
   await page.settle();
-  const tips = page.find((n) => n.type === 'title').map((n) => textIn(n));
-  const day = (time) => { const d = new Date(time); return `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`; };
-  assert.match(tips.find((s) => s.startsWith(day(NOW - DAY))), /未定价/);
-  assert.doesNotMatch(tips.find((s) => s.startsWith(day(NOW - DAY))), /\$0(?!\.)/);
-  assert.match(tips.find((s) => s.startsWith(day(NOW))), /\$0\.0035 · 1 次未定价/);
+  const hits = page.find((n) => n.props.className === 'hit');
+  const tip = () => textIn(page.find((n) => n.props.role === 'tooltip')[0]);
+  hits.at(-2).props.onPointerEnter();
+  await page.settle();
+  assert.match(tip(), /估算费用 未定价/);
+  assert.doesNotMatch(tip(), /\$0(?!\.)/);
+  hits.at(-1).props.onPointerEnter();
+  await page.settle();
+  assert.match(tip(), /估算费用 \$0\.0035 1 次未定价/);
   const chart = page.find((n) => n.props.className === 'mgo-chart')[0];
   assert.doesNotMatch(chart.props['aria-label'], /\$0(?!\.)/, 'nor to a screen reader');
 });

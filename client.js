@@ -166,8 +166,7 @@ window.__ModuleLoader__.load({
       enterKey: '填写密钥',
       setupConsole: 'ModelGo 控制台',
       setupSteps: (link) => [['在 ', link, ' 创建一个 API 密钥（以 mgk_ 开头）。'], '粘贴到下面，点“验证并保存”。', '回到对话，在模型选择器里选 ModelGo 的模型。'],
-      promo: ['最高省 70%（相对厂商官方价）', '一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%'],
-      promoLabel: 'ModelGo 的优势',
+      promo: ['账单最高省 70%', '一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%'],
       loading: '正在读取…',
       retry: '重试',
       needKey: '保存 API 密钥后可用。',
@@ -236,8 +235,6 @@ window.__ModuleLoader__.load({
       byUseFrom: (n) => `输入 ${n} 起加价`,
       byUseOver: (n) => `输入超过 ${n} 后加价`,
       byUsePeak: (rate) => (rate ? `高峰时段价格 ×${rate}` : '高峰时段加价'),
-      byUseFind: '在列表里看',
-      byUseFindLabel: (id) => `在列表里看 ${id}`,
       vision: '可看图',
       context: (n) => `上下文 ${n}`,
       rename: '改名',
@@ -404,11 +401,12 @@ window.__ModuleLoader__.load({
       usageChart: '范围用量',
       usageChartTokens: 'Token',
       usageChartCost: '估算费用',
-      usageBar: (when, value, calls) => `${when}：${value} · ${calls}`,
-      usageActivity: '活跃度',
-      usageActivitySub: (weeks) => `近 ${weeks} 周，每格一天`,
-      usageLess: '少',
-      usageMore: '多',
+      chartTotal: '总 Token',
+      chartDirect: '非缓存输入',
+      usageActivity: 'Token 活动',
+      activityModes: { daily: '每天', weekly: '每周', cumulative: '累计总量' },
+      activityMissing: '无可用记录',
+      activityPeriod: (from, to) => `本机活动数据覆盖 ${from} 至 ${to}，不随上方筛选变化。蓝色越明显，Token 越多。累计总量从首日算起。`,
       usageVendors: '按厂商',
       usageModels: '按模型',
       usageShare: (by) => (by === 'cost' ? '占估算费用' : '占 token'),
@@ -649,8 +647,7 @@ window.__ModuleLoader__.load({
       enterKey: 'Enter key',
       setupConsole: 'ModelGo console',
       setupSteps: (link) => [['Create an API key in the ', link, ' (it starts with mgk_).'], 'Paste it below and choose “Verify and save”.', 'Back in a conversation, pick a ModelGo model in the model picker.'],
-      promo: ['Save up to 70% (vs. vendors\' official prices)', '100+ models with one key', 'OpenAI, Anthropic, Gemini & more APIs', '99.5% SLA'],
-      promoLabel: 'Why ModelGo',
+      promo: ['Save up to 70% on your bill', '100+ models with one key', 'OpenAI, Anthropic, Gemini & more APIs', '99.5% SLA'],
       loading: 'Loading…',
       retry: 'Try again',
       needKey: 'Available once an API key is saved.',
@@ -718,8 +715,6 @@ window.__ModuleLoader__.load({
       byUseFrom: (n) => `costs more from ${n} input tokens`,
       byUseOver: (n) => `costs more above ${n} input tokens`,
       byUsePeak: (rate) => (rate ? `prices ×${rate} at peak hours` : 'costs more at peak hours'),
-      byUseFind: 'Show in list',
-      byUseFindLabel: (id) => `Show ${id} in the list`,
       vision: 'Image input',
       context: (n) => `${n} context`,
       rename: 'Rename',
@@ -886,11 +881,12 @@ window.__ModuleLoader__.load({
       usageChart: 'Usage in range',
       usageChartTokens: 'Tokens',
       usageChartCost: 'Estimated cost',
-      usageBar: (when, value, calls) => `${when}: ${value} · ${calls}`,
-      usageActivity: 'Activity',
-      usageActivitySub: (weeks) => `last ${weeks} weeks, one square a day`,
-      usageLess: 'Less',
-      usageMore: 'More',
+      chartTotal: 'Total tokens',
+      chartDirect: 'Uncached input',
+      usageActivity: 'Token Activity',
+      activityModes: { daily: 'Daily', weekly: 'Weekly', cumulative: 'Cumulative' },
+      activityMissing: 'No records available',
+      activityPeriod: (from, to) => `Local data from ${from} to ${to}, independent of the filter above. Stronger blues mean more tokens. Cumulative totals start on the first day shown with data.`,
       usageVendors: 'By vendor',
       usageModels: 'By model',
       usageShare: (by) => (by === 'cost' ? 'share of estimated cost' : 'share of tokens'),
@@ -1085,8 +1081,8 @@ window.__ModuleLoader__.load({
       pricePeakRule: (days, ranges, how, zone) => `${days} ${ranges} 高峰 ${how}（${zone}）`,
       pricePeakDays: (days) => (days.length === 5 && WEEKDAYS.slice(0, 5).every((d) => days.includes(d)) ? '工作日' : dayNames(ZH_DAYS, days, '每天', '、', '至')),
       listSep: '、',
-      startWith: '用它开会话',
-      startWithLabel: (id) => `用 ${id} 开一个新会话`,
+      startWith: '开始会话',
+      startWithLabel: (id) => `开始会话，使用 ${id}`,
       startFailed: (id) => `没能把新会话切换到 ${id}，请在模型选择器里手动选择。`,
       startDone: (id) => `新会话已切换到 ${id}。之后的新会话也会用这个模型，可以在模型选择器里换回。`,
       usageVsOfficial: '比官方价省',
@@ -1310,17 +1306,33 @@ window.__ModuleLoader__.load({
       .mgo-chart .bar{fill:var(--mgo-blue)}
       .mgo-chart .day:hover .bar{fill:var(--mgo-blue-hover)}
       .mgo-chart .day:hover .hit{fill:var(--mgo-hover)}
-      .mgo-activity{display:flex;flex-direction:column;gap:8px}
-      .mgo-heat{display:flex;gap:4px;overflow-x:auto}
-      .mgo-heat-week{display:flex;flex-direction:column;gap:4px}
-      .mgo-heat-day{display:block;width:16px;height:16px;border-radius:4px;background:var(--mgo-soft)}
-      .mgo-heat-day.l1{background:color-mix(in srgb,var(--mgo-blue) 22%,var(--mgo-soft))}
-      .mgo-heat-day.l2{background:color-mix(in srgb,var(--mgo-blue) 45%,var(--mgo-soft))}
-      .mgo-heat-day.l3{background:color-mix(in srgb,var(--mgo-blue) 72%,var(--mgo-soft))}
-      .mgo-heat-day.l4{background:var(--mgo-blue)}
-      .mgo-heat-day.lfuture{background:none;box-shadow:inset 0 0 0 1px var(--mgo-hair)}
-      .mgo-heat-key{display:flex;align-items:center;justify-content:flex-end;gap:4px;font-size:11px;color:var(--mgo-ink3)}
-      .mgo-heat-key .mgo-heat-day{width:11px;height:11px;border-radius:3px}
+      .mgo-activity-info{display:inline-flex;vertical-align:middle;margin-left:6px;color:var(--mgo-ink3);cursor:help}
+      .mgo-activity-modes{display:flex;gap:12px}
+      .mgo-page .mgo-activity-modes button{padding:3px 0;font:inherit;font-size:13px;font-weight:500;color:var(--mgo-ink2);border:0;background:none;cursor:pointer}
+      .mgo-page .mgo-activity-modes button[aria-pressed=true]{font-weight:650;color:var(--mgo-ink)}
+      .mgo-page .mgo-activity-modes button:hover{color:var(--mgo-blue-text)}
+      .mgo-activity-modes button:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:2px;border-radius:3px}
+      .mgo-activity{--gap:clamp(1px,.36cqw,4px);display:grid;gap:8px;margin-top:4px}
+      .mgo-heat,.mgo-months{display:grid;grid-template-columns:repeat(var(--weeks),minmax(0,1fr));gap:var(--gap)}
+      .mgo-heat{aspect-ratio:var(--weeks) / 7;width:100%}
+      .mgo-heat-week{display:grid;grid-template-rows:repeat(7,minmax(0,1fr));gap:var(--gap);min-width:0}
+      .mgo-heat-day{display:block;background:var(--mgo-soft);border-radius:clamp(1px,.42cqw,4px);position:relative}
+      .mgo-heat-day:only-child{grid-row:1 / -1}
+      .mgo-heat-day.missing{background:color-mix(in srgb,var(--mgo-soft) 80%,var(--mgo-card))}
+      .mgo-heat-day.l0{background:color-mix(in srgb,var(--mgo-ink3) 9%,var(--mgo-soft))}
+      .mgo-heat-day.l1{background:#cbe5ff}
+      .mgo-heat-day.l2{background:#68b4ff}
+      .mgo-heat-day.l3{background:#0987ff}
+      .mgo-heat-day.l4{background:#00519b}
+      body[data-ds-dark-theme] .mgo-heat-day.l1{background:#184473}
+      body[data-ds-dark-theme] .mgo-heat-day.l2{background:#2269aa}
+      body[data-ds-dark-theme] .mgo-heat-day.l3{background:#2997ff}
+      body[data-ds-dark-theme] .mgo-heat-day.l4{background:#87caff}
+      .mgo-heat-day[tabindex]:is(:hover,:focus-visible){outline:1px solid var(--mgo-ink2);outline-offset:1px;z-index:1}
+      .mgo-heat-day[tabindex]:is(:hover,:focus-visible)::after{content:attr(aria-label);pointer-events:none;position:absolute;bottom:calc(100% + 6px);right:0;background:var(--mgo-ink);color:var(--mgo-card);font-size:12px;line-height:1.5;width:max-content;max-width:min(65cqw,420px);padding:6px 10px;border-radius:7px}
+      .mgo-months{color:var(--mgo-ink3);font-size:12px;white-space:nowrap}
+      .mgo-months span:last-child{justify-self:end}
+      @container mgo (max-width:490px){.mgo-months span:nth-child(even){display:none}.mgo-activity-modes{gap:9px}}
       .mgo-share{height:6px;margin-top:6px;border-radius:99px;background:var(--mgo-soft);overflow:hidden}
       .mgo-share>span{display:block;height:100%;border-radius:99px;background:var(--mgo-blue)}
       .mgo-part-mark{display:grid;flex:none;place-items:center;width:28px;height:28px;border-radius:28%;background:var(--mgo-blue-soft);color:var(--mgo-blue-text);font-size:12px;font-weight:600}
@@ -1400,11 +1412,9 @@ window.__ModuleLoader__.load({
       .mgo-keyval small{font-family:inherit}
       .mgo-setup{display:flex;flex-direction:column;gap:10px;padding:18px 20px;border-color:var(--mgo-line);background:var(--mgo-card)}
       .mgo-page .mgo-steps{display:flex;flex-direction:column;gap:4px;padding-left:20px;list-style:decimal;color:var(--mgo-ink2)}
-      .mgo-promo{display:flex;align-items:center;gap:8px;min-height:34px;padding:6px 14px;border:1px solid rgba(36,75,255,.18);border-radius:10px;background:linear-gradient(90deg,rgba(5,50,255,.08),rgba(46,124,225,.07) 40%,rgba(26,180,159,.07) 75%,rgba(15,204,107,.08));color:var(--mgo-ink2);font-size:12px}
-      body[data-ds-dark-theme] .mgo-promo{border-color:rgba(36,75,255,.35);background:linear-gradient(90deg,rgba(5,50,255,.18),rgba(46,124,225,.12) 40%,rgba(26,180,159,.12) 75%,rgba(15,204,107,.14))}
-      .mgo-page .mgo-promo ul{display:flex;flex-wrap:wrap;gap:4px 18px}
+      .mgo-page .mgo-promo ul{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12px;line-height:1.5;color:var(--mgo-ink2)}
+      .mgo-promo li::before{content:"";flex:none;width:4px;height:4px;border-radius:50%;background:var(--mgo-ink3)}
       .mgo-promo li{display:flex;align-items:center;gap:6px}
-      .mgo-promo li::before{content:"";width:6px;height:6px;border-radius:50%;background:linear-gradient(135deg,#0532FF,#2593CC,#19D07A)}
       .mgo-page .mgo-fresh-go{height:24px;padding:0 7px;color:var(--mgo-blue-text)}
       .mgo-pick .mgo-tag-new{display:inline-block;margin-left:8px;vertical-align:1px}
       .mgo-fresh-mark{flex:none;display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:99px;font-size:11px;font-weight:500;line-height:1;color:#fff;background:var(--mgo-blue,#2f5bff);white-space:nowrap}
@@ -1601,8 +1611,7 @@ window.__ModuleLoader__.load({
     `;
     // The banner's offers row, the saving tile, a marked model row and a price that may be low.
     const NEWS_CSS = `
-      .mgo-promo{flex-wrap:wrap;row-gap:6px}
-      .mgo-news{flex:1 1 100%;display:flex;align-items:center;gap:10px;min-width:0;padding:2px 0 7px;border-bottom:1px dashed rgba(36,75,255,.22)}
+      .mgo-news{display:flex;align-items:center;gap:10px;min-width:0;padding:2px 0 7px;border-bottom:1px dashed rgba(36,75,255,.22)}
       .mgo-news-chip{flex:none;padding:2px 8px;border-radius:999px;background:linear-gradient(100deg,#0532ff,#2e7ce1 55%,#1ab49f);color:#fff;font-size:11.5px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
       .mgo-news-stage{flex:1;min-width:0;display:flex}
       .mgo-news-item{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-width:0;color:var(--mgo-ink);font-size:13.5px;font-weight:600;line-height:1.35;text-align:left;overflow-wrap:anywhere;animation:mgo-news-in .35s ease-out}
@@ -1821,11 +1830,11 @@ window.__ModuleLoader__.load({
       body:not([data-ds-dark-theme]) .mgo-hero .mgo-glass{background:radial-gradient(240px 120px at var(--mx,50%) var(--my,-40%),color-mix(in srgb,#fff calc(var(--mgo-spot) * 100%),transparent),transparent 70%),linear-gradient(170deg,rgba(255,255,255,.78),rgba(255,255,255,.5))}
       body:not([data-ds-dark-theme]) .mgo-tabs{background:linear-gradient(100deg,rgba(5,50,255,.07),rgba(46,124,225,.06) 50%,rgba(26,180,159,.07));box-shadow:inset 0 1px 3px rgba(10,30,90,.12),inset 0 -1px 0 #fff}
 
-      /* The parts the integration added: banner, setup guide, empty-usage strip, session tab. */
-      .mgo-promo,.mgo-start{position:relative;overflow:hidden;border:1px solid var(--mgo-gl-line);box-shadow:var(--mgo-gl-shade);
+      /* The parts the integration added: setup guide, empty-usage strip, session tab. */
+      .mgo-start{position:relative;overflow:hidden;border:1px solid var(--mgo-gl-line);box-shadow:var(--mgo-gl-shade);
         background:linear-gradient(100deg,rgba(5,50,255,.1),rgba(46,124,225,.07) 38%,rgba(26,180,159,.08) 70%,rgba(15,204,107,.1)),var(--mgo-gl-fill)}
-      .mgo-promo::after,.mgo-start::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--mgo-band);opacity:.55;pointer-events:none}
-      body[data-ds-dark-theme] .mgo-promo,body[data-ds-dark-theme] .mgo-start{background:linear-gradient(100deg,rgba(5,50,255,.22),rgba(46,124,225,.12) 38%,rgba(26,180,159,.13) 70%,rgba(15,204,107,.16)),var(--mgo-gl-fill)}
+      .mgo-start::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--mgo-band);opacity:.55;pointer-events:none}
+      body[data-ds-dark-theme] .mgo-start{background:linear-gradient(100deg,rgba(5,50,255,.22),rgba(46,124,225,.12) 38%,rgba(26,180,159,.13) 70%,rgba(15,204,107,.16)),var(--mgo-gl-fill)}
       .mgo-start .mgo-btn.primary,.mgo-start .mgo-btn.primary:hover:not(:disabled){background:radial-gradient(60px 26px at var(--mx,50%) var(--my,-80%),color-mix(in srgb,#fff calc(var(--mgo-spot) * 55%),transparent),transparent 72%),linear-gradient(100deg,#0532ff,#2e7ce1)}
       .mgo-page .mgo-setup{padding:20px 22px;background:linear-gradient(160deg,rgba(5,50,255,.07),transparent 45%),var(--mgo-gl-fill)}
       .mgo-setup .mgo-steps li::marker{color:var(--mgo-blue-text);font-weight:600}
@@ -1842,8 +1851,8 @@ window.__ModuleLoader__.load({
       .mgo-main{background:none;padding:32px clamp(20px,4.5vw,66px) 44px}
       .mgo-main>[data-mgo-panel]{max-width:1084px}
       [data-mgo-panel]{gap:17px;font-variant-numeric:tabular-nums;--mgo-gl-shade:none;--mgo-gl-fill:var(--mgo-card);--mgo-gl-line:var(--mgo-line);--mgo-hero:none;--mgo-ambient:none}
-      [data-mgo-panel]::before,[data-mgo-panel] .mgo-promo::after,[data-mgo-panel] .mgo-disc::before{display:none}
-      body [data-mgo-panel] :is(.mgo-glass,.mgo-box,.mgo-group,.mgo-check,.mgo-pick,.mgo-prow,.mgo-btn,.mgo-pill,.mgo-input,.mgo-tabs,.mgo-switch,.mgo-disc,.mgo-news-step,.mgo-hero,.mgo-promo,.mgo-logo.tile){
+      [data-mgo-panel]::before,[data-mgo-panel] .mgo-disc::before{display:none}
+      body [data-mgo-panel] :is(.mgo-glass,.mgo-box,.mgo-group,.mgo-check,.mgo-pick,.mgo-prow,.mgo-btn,.mgo-pill,.mgo-input,.mgo-tabs,.mgo-switch,.mgo-disc,.mgo-news-step,.mgo-hero,.mgo-logo.tile){
         background:transparent;border-color:var(--mgo-line);box-shadow:none;backdrop-filter:none;transform:none;transition:background-color .15s,color .15s;animation:none}
       body [data-mgo-panel] :is(.mgo-btn,.mgo-input){border-radius:8px}
       body [data-mgo-panel] :is(.mgo-btn,.mgo-pill,.mgo-pick,.mgo-news-step):hover:not(:disabled){background:var(--mgo-hover);transform:none;box-shadow:none}
@@ -1865,22 +1874,15 @@ window.__ModuleLoader__.load({
       .mgo-key-display,.mgo-key-display .mgo-big{font-size:13px;font-weight:400;color:var(--mgo-ink2);min-width:0}
       [data-mgo-panel] .mgo-key-display+.mgo-btn{color:var(--mgo-ink2);border-color:transparent;padding:0 6px}
       [data-mgo-panel] .mgo-extra{order:2;font-size:12px;color:var(--mgo-ink2)}
-      [data-mgo-panel] :is(.mgo-benefits,.mgo-details)>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:7px;width:fit-content}
+      [data-mgo-panel] .mgo-details>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:7px;width:fit-content}
       [data-mgo-panel] summary::-webkit-details-marker{display:none}
-      [data-mgo-panel] :is(.mgo-benefits,.mgo-details)>summary::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);margin:-2px 3px 0 1px}
+      [data-mgo-panel] .mgo-details>summary::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);margin:-2px 3px 0 1px}
       [data-mgo-panel] details[open]>summary::after{transform:rotate(225deg);margin-top:2px}
       [data-mgo-panel] summary:hover{color:var(--mgo-blue-text)}
       [data-mgo-panel] .mgo-extra .mgo-stats{display:flex;flex-wrap:wrap;gap:24px;margin-top:12px}
       [data-mgo-panel] .mgo-extra .mgo-glass{display:flex;align-items:center;gap:10px;border:0;padding:0}
       [data-mgo-panel] .mgo-extra .mgo-big{font-size:14px;display:flex;align-items:center;gap:6px}
       [data-mgo-panel] .mgo-marks .mgo-logo.tile{background:#fff}
-      body [data-mgo-panel] .mgo-promo{gap:8px;overflow:visible;padding:0;min-height:0;border:0;flex-wrap:nowrap;color:var(--mgo-ink2)}
-      [data-mgo-panel] .mgo-benefits{font-size:12px;flex:none}
-      [data-mgo-panel] .mgo-benefits[open]{flex-basis:100%}
-      [data-mgo-panel] .mgo-promo:has(details[open]){flex-wrap:wrap}
-      [data-mgo-panel] .mgo-benefits:not([open]) ul{display:none}
-      [data-mgo-panel] .mgo-benefits[open] ul{padding:10px 0 0}
-      [data-mgo-panel] .mgo-benefits li:before{background:var(--mgo-ink3);width:4px;height:4px}
       [data-mgo-panel] .mgo-news{padding:8px 11px;gap:10px;border:0;background:color-mix(in srgb,var(--mgo-blue-text) 6%,transparent);border-radius:9px}
       [data-mgo-panel] .mgo-news-chip{font-size:12px;padding:0 10px 0 2px;background:none;border-radius:0;border-right:1px solid color-mix(in srgb,var(--mgo-blue-text) 25%,transparent);color:var(--mgo-blue-text);font-weight:600}
       [data-mgo-panel] .mgo-news-item{color:var(--mgo-blue-text);font-weight:500;font-size:13px}
@@ -1916,7 +1918,7 @@ window.__ModuleLoader__.load({
       [data-mgo-panel] .mgo-use-text p{grid-area:2/1/3/3}
       [data-mgo-panel] .mgo-use-text .mgo-use-pos{grid-area:3/1/4/3;width:max-content;margin:0}
       [data-mgo-panel] .mgo-use-item .mgo-use-price{grid-area:4/1/5/3;display:flex;flex-wrap:wrap;gap:7px}
-      [data-mgo-panel] .mgo-use-item .mgo-use-go{grid-column:1/-1;justify-content:space-between;flex-wrap:wrap}
+      [data-mgo-panel] .mgo-use-item .mgo-use-go{grid-column:1/-1;justify-content:flex-end}
       [data-mgo-panel] :is(.mgo-use,.mgo-usage-head,.mgo-box-chart) [role=group]{padding:3px;border-radius:8px;background:var(--mgo-soft);gap:1px}
       [data-mgo-panel] .mgo-pill{padding:0 11px;height:28px;font-size:13px;border-radius:6px}
       [data-mgo-panel] [role=group]>.mgo-pill{border-color:transparent}
@@ -1941,7 +1943,6 @@ window.__ModuleLoader__.load({
       [data-mgo-panel] .mgo-spark{width:30%;height:26px;flex:none;margin-inline-start:auto}
       [data-mgo-panel] .mgo-usage-hero .mgo-big{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
       [data-mgo-panel] .mgo-orb .mgo-logo{border:0;box-shadow:none}
-      [data-mgo-panel] .mgo-promo .mgo-benefits{padding-inline-start:6px}
       [data-mgo-panel] .mgo-usage-tiles:not(.six) .mgo-tile[data-saving]{grid-column:1/-1}
       @container mgo (max-width:760px){[data-mgo-panel] .mgo-spark{display:none}}
       [data-mgo-panel] .mgo-panel>.mgo-usage-grid:not(.even){grid-template-columns:minmax(0,1.55fr) minmax(282px,1fr);gap:16px}
@@ -1957,6 +1958,20 @@ window.__ModuleLoader__.load({
       .mgo-plot{position:relative;height:166px;margin:17px 16px 24px 48px;font-size:11px}
       .mgo-plot .mgo-chart{height:100%;width:100%;overflow:hidden}
       .mgo-plot .grid{stroke:var(--mgo-line)}
+      .mgo-plot .hit{cursor:crosshair}
+      .mgo-plot .mgo-chart:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:3px}
+      .mgo-trend-guide,.mgo-trend-tip{position:absolute;pointer-events:none}
+      .mgo-trend-guide{top:0;bottom:0;border-left:1px dashed var(--mgo-ink3)}
+      .mgo-trend-guide i{position:absolute;left:-1px;transform:translate(-50%,-50%);box-shadow:0 0 0 2px var(--mgo-card)}
+      .mgo-trend-tip{--w:min(210px,100% + 36px);width:var(--w);top:50%;transform:translateY(-50%);z-index:2;
+        left:clamp(-36px,calc(var(--x) + 14px),100% - var(--w));padding:9px 12px;background:var(--mgo-card);border:1px solid var(--mgo-line);
+        border-radius:10px;box-shadow:0 3px 14px #0002;font-size:12px;line-height:19px;color:var(--mgo-ink2)}
+      .mgo-trend-tip.before{left:clamp(-36px,calc(var(--x) - var(--w) - 14px),100% - var(--w))}
+      .mgo-trend-tip>div{display:flex;justify-content:space-between;align-items:center;gap:6px}
+      .mgo-trend-tip>div:first-child{border-bottom:1px solid var(--mgo-line);padding-bottom:4px;margin-bottom:4px}
+      .mgo-trend-tip strong{color:var(--mgo-ink);font-weight:600}
+      .mgo-trend-tip .part{padding-left:13px;font-size:11px;line-height:16px}
+      .mgo-trend-tip .part strong{color:inherit;font-weight:400}
       .mgo-y,.mgo-x{position:absolute;white-space:nowrap}
       .mgo-y{right:calc(100% + 7px);transform:translateY(-50%)}
       .mgo-x{top:calc(100% + 8px);transform:translateX(-50%)}
@@ -1966,7 +1981,6 @@ window.__ModuleLoader__.load({
       @container mgo (max-width:740px){
         [data-mgo-panel] .mgo-panel>.mgo-usage-grid:not(.even){grid-template-columns:1fr}
         [data-mgo-panel] .mgo-usage-hero .mgo-usage-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
-        [data-mgo-panel] .mgo-promo{flex-wrap:wrap}
         [data-mgo-panel] .mgo-tabs{gap:17px}
       }
       @container mgo (max-width:510px){
@@ -1977,7 +1991,6 @@ window.__ModuleLoader__.load({
         [data-mgo-panel] .mgo-scene{width:min(245px,100%)}
         [data-mgo-panel] .mgo-key-display{order:3}
         .mgo-x:nth-child(even){display:none}
-        [data-mgo-panel] .mgo-promo .mgo-news{flex-wrap:wrap}
         [data-mgo-panel] .mgo-usage-hero .mgo-tile{padding-inline:10px}
       }
     `;
@@ -2757,7 +2770,7 @@ window.__ModuleLoader__.load({
      * Two or three models for each use, with why. The Host sends only those that
      * pass every check now (lib/recommend.js); with none there is no block.
      */
-    function ByUse({ t, scenes, checked, models, prices, start, onModel }) {
+    function ByUse({ t, scenes, checked, models, prices, start }) {
       const [picked, setPicked] = useState(undefined);
       const [failed, setFailed] = useState(undefined);
       const listed = new Map(models.map((m) => [m.id, m]));
@@ -2777,16 +2790,15 @@ window.__ModuleLoader__.load({
             h(Logo, { family: familyOf(id), id, size: 32 }),
             h('div', { className: 'mgo-use-text' }, h('b', null, id), t.byUsePosition[position] ? h('span', { className: `mgo-tag mgo-use-pos${position === 'best' ? '' : ' plain'}` }, t.byUsePosition[position]) : null, h('p', null, whyLine(t, scene.id, position, figures, known))),
             h('div', { className: 'mgo-use-price' }, h(PriceCell, { t, facts }), h(DiscountBadge, { t, discount, title: source, lite: true })),
-            h('div', { className: 'mgo-use-go' },
-              h('button', { type: 'button', className: 'mgo-btn quiet', 'aria-label': t.byUseFindLabel(id), onClick: () => onModel(id) }, t.byUseFind),
-              start ? h('button', { type: 'button', className: 'mgo-btn primary', 'aria-label': t.startWithLabel(id), onClick: () => setFailed(start(id) ? undefined : id) }, t.startWith) : null));
+            start ? h('div', { className: 'mgo-use-go' },
+              h('button', { type: 'button', className: 'mgo-btn primary', 'aria-label': t.startWithLabel(id), onClick: () => setFailed(start(id) ? undefined : id) }, t.startWith)) : null);
         })),
         failed ? h('p', { className: 'mgo-msg bad', role: 'alert' }, t.startFailed(failed)) : null,
         h('p', { className: 'mgo-note' }, t.byUseBasis[scene.id], ' ', t.byUseLevels, ' ', t.byUseChecked(checked), ' ',
           h('a', { className: 'mgo-link', href: rankingsPage(t, scene.id), target: '_blank', rel: 'noreferrer' }, t.byUseRanking)));
     }
 
-    function ModelsPanel({ t, models: given, prices, fresh: freshValue, call, onImages, focus, onModel }) {
+    function ModelsPanel({ t, models: given, prices, fresh: freshValue, call, onImages, focus }) {
       // One set for the block, the "recommended" mark, its filter and "Recommended only": the scenes of the
       // last price reading, `prices.byUse`. A reading that failed, refused or answered with a problem, or one
       // made from another model list than this, leaves it empty until one works: nothing is recommended on prices or a key that could not be checked.
@@ -2899,7 +2911,7 @@ window.__ModuleLoader__.load({
         data.writable ? null : h('p', { key: 'locked', className: 'mgo-notice warn' }, t.readOnly),
         data.pinned ? h('p', { key: 'pinned', className: 'mgo-notice' }, t.pinned(data.pinned)) : null,
         prices ? h(PriceBar, { key: 'prices', t, prices }) : null,
-        h(ByUse, { key: 'use', t, scenes, checked: byUse?.checked, models: data.models, prices: prices?.value, start, onModel }),
+        h(ByUse, { key: 'use', t, scenes, checked: byUse?.checked, models: data.models, prices: prices?.value, start }),
         h('div', { key: 'find', className: 'mgo-row' },
           h('div', { className: 'mgo-find' }, glyph(16, 'M7 2.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zM10.3 10.3l3.2 3.2'),
             h('input', { className: 'mgo-input mgo-text', type: 'search', value: query, placeholder: t.search, 'aria-label': t.search, onChange: (event) => look(setQuery)(event.target.value) })),
@@ -3163,19 +3175,14 @@ window.__ModuleLoader__.load({
         h('h3', { className: 'mgo-hero-title' }, t.connect),
         h('ol', { className: 'mgo-steps' }, t.setupSteps(consoleLink).map((step, i) => h('li', { key: i }, step))),
         h('label', { className: 'mgo-label', htmlFor: 'mgo-key' }, t.label),
-        h(KeyForm, { t, k, id: 'mgo-key' }),
-        h(ConsoleLink, { t, place: 'setupKey', className: 'mgo-link' }, t.getKey));
+        h(KeyForm, { t, k, id: 'mgo-key' }));
     }
 
-    /** Keep ongoing benefits in a disclosure beside the current offer. */
-    function Promo({ t, call, listed, onModel }) {
+    function Announcements({ t, call, listed, onModel }) {
       // Only the Host decides which offers, links and dates are valid.
       const news = useLoad(call, 'announcements', 0);
       const items = Array.isArray(news.value?.items) ? news.value.items.filter((item) => item && typeof item.id === 'string' && (item.text?.zh || item.text?.en)) : [];
-      return h('aside', { className: 'mgo-promo', 'aria-label': t.promoLabel },
-        items.length ? h(News, { key: 'news', t, items, listed, onModel }) : null,
-        h('details', { className: 'mgo-benefits' }, h('summary', null, t.promoLabel),
-          h('ul', null, t.promo.map((point, i) => h('li', { key: i }, point)))));
+      return items.length ? h(News, { t, items, listed, onModel }) : null;
     }
 
     /** How long one offer stays before the next, when motion is welcome and nobody is pointing at it. */
@@ -3302,6 +3309,8 @@ window.__ModuleLoader__.load({
           k.configured ? h('button', { ref: opener, type: 'button', className: 'mgo-btn', 'aria-expanded': open, onClick: () => { k.forget(); setEditing(!open); } }, t.replaceKey)
             : setup && onSetup ? h('button', { type: 'button', className: 'mgo-btn', onClick: onSetup }, t.enterKey) : null,
           h(ConsoleLink, { t, place: setup ? 'heroKey' : 'console', className: 'mgo-btn' }, setup ? t.getKey : t.console)),
+        h('aside', { className: 'mgo-promo' },
+          h('ul', null, t.promo.map((point, i) => h('li', { key: i }, point)))),
         open ? h('div', { key: 'key', className: 'mgo-glass mgo-key' },
           h('label', { className: 'mgo-label', htmlFor: 'mgo-key' }, t.label),
           h(KeyForm, { t, k, id: 'mgo-key', autoFocus: editing === true, onDone: () => setEditing(false), onCancel: k.configured ? () => { k.forget(); setEditing(false); } : undefined })) : null,
@@ -3401,7 +3410,7 @@ window.__ModuleLoader__.load({
       const tabs = [
         setup ? ['setup', t.tabSetup, () => h(SetupPanel, { t, k })] : null,
         ['usage', t.tabUsage, () => h(UsageBoard, { t, call, connected: !k.problem && k.configured && k.count !== undefined, onModels: () => setTab('models'), newSession: hostNav.newSession(), onCleared: () => void models.refresh() })],
-        ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices, fresh: freshValue, call, focus, onModel: showModel, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })],
+        ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices, fresh: freshValue, call, focus, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })],
         image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, prices: prices.value, fresh: freshValue })],
         ['check', t.tabCheck, () => [h(CheckPanel, { key: 'check', t, call, version, onDone: () => { void k.check(); void models.refresh(); } }), h(UpdateSettings, { key: 'updates', t, call, allowed: updateAllowed })]],
       ].filter(Boolean);
@@ -3418,8 +3427,8 @@ window.__ModuleLoader__.load({
       };
       return h('div', { className: 'mgo-page', 'data-mgo-panel': true },
         hero,
-        h(Promo, {
-          key: 'promo', t, call,
+        h(Announcements, {
+          key: 'announcements', t, call,
           listed: models.data ? new Set(models.data.models.map((m) => m.id)) : undefined,
           onModel: showModel,
         }),
@@ -3536,6 +3545,9 @@ window.__ModuleLoader__.load({
     // Each gap in the price history breaks the line. A missing price is not a zero.
     function UsageChart({ t, series, metric, currency }) {
       const points = series.points;
+      const [hovered, setHovered] = useState(null);
+      const active = points.findIndex((p) => p.start === hovered);
+      const colors = ['var(--mgo-blue-text)', '#24bba4'];
       const cost = metric === 'cost';
       const name = (p) => series.unit === 'hour' ? `${String(new Date(p.start).getHours()).padStart(2, '0')}:00` : p.day.slice(5).replace('-', '/');
       const input = (p) => p.input + p.cacheRead + p.cacheWrite;
@@ -3549,13 +3561,48 @@ window.__ModuleLoader__.load({
       const y = (v) => 166 - v * 166 / max;
       const ticks = Math.min(7, points.length);
       const tick = (i) => ticks < 2 ? 0 : Math.round(i * (points.length - 1) / (ticks - 1));
+      const navigate = (event) => {
+        if (event.key === 'Escape') { setHovered(null); return; }
+        if (!points.length || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        event.preventDefault();
+        const next = active + (event.key === 'ArrowLeft' ? -1 : 1);
+        setHovered(points[Math.max(0, Math.min(points.length - 1, next))].start);
+      };
+      const tooltip = (p) => {
+        const left = x(active) / 5 + '%';
+        const date = series.unit === 'hour' ? `${localDay(p.start)} ${name(p)}` : p.day;
+        const row = (label, value, color, part = false) => h('div', { className: part ? 'part' : undefined },
+          h('span', null, color ? h('i', { style: { backgroundColor: color } }) : null, label),
+          h('strong', null, value.toLocaleString()));
+        const cached = p.cacheRead || p.cacheWrite;
+        return [
+          h('div', { key: 'guide', className: 'mgo-trend-guide', style: { left }, 'aria-hidden': true },
+            lines.map(([, read], i) => {
+              const v = read(p);
+              return v === undefined ? null : h('i', { key: i, style: { top: y(v) + 'px', backgroundColor: colors[i] } });
+            })),
+          h('div', { key: 'tip', className: 'mgo-trend-tip' + (x(active) > 250 ? ' before' : ''), style: { '--x': left }, role: 'tooltip', 'aria-live': 'polite' },
+            h('div', null, h('strong', null, date), h('span', null, t.usageCallsN(p.calls))),
+            cost ? row(t.usageCost, noPrice(p) ? t.usageNoPrice : money(p.cost, currency), colors[0]) : null,
+            cost && p.unpriced && !noPrice(p) ? h('span', null, t.usageUnpricedShort(p.unpriced)) : null,
+            row(t.chartTotal, p.tokens),
+            cost ? null : row(t.usageInput, input(p), colors[0]),
+            !cost && cached ? row(t.chartDirect, p.input, null, true) : null,
+            !cost && cached ? row(t.usageCacheRead, p.cacheRead, null, true) : null,
+            !cost && cached ? row(t.usageCacheWrite, p.cacheWrite, null, true) : null,
+            cost ? null : row(t.usageOutput, p.output, colors[1])),
+        ];
+      };
       return h('div', { className: 'mgo-trend' },
-        h('div', { className: 'mgo-row' }, lines.map(([label], i) => h('span', { key: i }, h('i', { style: { backgroundColor: i ? '#24bba4' : 'var(--mgo-blue-text)' } }), label))),
+        h('div', { className: 'mgo-row' }, lines.map(([label], i) => h('span', { key: i }, h('i', { style: { backgroundColor: colors[i] } }), label))),
         h('div', { className: 'mgo-plot' },
-          h('svg', { className: 'mgo-chart', viewBox: '0 0 500 166', preserveAspectRatio: 'none', role: 'img', 'aria-label': `${t.usageChart}: ${points.filter((p) => p.calls).map((p) => name(p) + ' ' + text(p)).join(', ') || t.usageNone}` },
+          h('svg', { className: 'mgo-chart', viewBox: '0 0 500 166', preserveAspectRatio: 'none', role: 'img',
+            tabIndex: 0, onKeyDown: navigate, onFocus: () => setHovered((was) => was ?? points.at(-1)?.start),
+            onBlur: () => setHovered(null), onPointerLeave: () => setHovered(null),
+            'aria-label': `${t.usageChart}: ${points.filter((p) => p.calls).map((p) => name(p) + ' ' + text(p)).join(', ') || t.usageNone}` },
             [0, 1, 2, 3, 4].map((i) => h('path', { key: i, className: 'grid', d: `M0 ${i * 41.5}H500`, strokeDasharray: i === 4 ? undefined : '4 4' })),
             lines.map(([, read], j) => {
-              const color = j ? '#24bba4' : 'var(--mgo-blue-text)';
+              const color = colors[j];
               return points.map((p, i) => {
                 const v = read(p);
                 if (v === undefined) return null;
@@ -3568,25 +3615,88 @@ window.__ModuleLoader__.load({
               });
             }),
             points.map((p, i) => h('rect', { key: p.start, className: 'hit', x: x(i) - 250 / Math.max(1, points.length - 1),
-              width: 500 / Math.max(1, points.length - 1), height: 166 },
-              h('title', null, t.usageBar(name(p), text(p), t.usageCallsN(p.calls)))))),
+              width: 500 / Math.max(1, points.length - 1), height: 166, onPointerEnter: () => setHovered(p.start) }))),
+          active >= 0 ? tooltip(points[active]) : null,
           [0, 1, 2, 3, 4].map((i) => h('span', { key: i, className: 'mgo-y', style: { top: i * 25 + '%' } },
             !high ? '—' : cost ? money(max * (4 - i) / 4, currency) : shortTokens(Math.round(max * (4 - i) / 4)))),
           Array.from({ length: ticks }, (_, j) => h('span', { key: j, className: 'mgo-x', style: { left: x(tick(j)) / 5 + '%' } }, name(points[tick(j)])))));
     }
 
 
-    /** Thirteen weeks, a square a day, darker blue for more calls. */
-    function Activity({ t, days }) {
-      const max = Math.max(0, ...days.map((d) => d.calls));
-      const level = (d) => (d.future ? 'future' : !d.calls ? 0 : Math.min(4, Math.ceil((d.calls / max) * 4)));
+    /** Monday-first columns. Use UTC only for calendar arithmetic on the Host's local YYYY-MM-DD keys. */
+    function activityGrid(days, bounds, mode) {
+      const ms = 86400000;
+      const end = Date.parse(bounds.max);
+      const start = new Date(end);
+      start.setUTCMonth(start.getUTCMonth() - 11, 1);
+      const monday = start.getTime() - (start.getUTCDay() + 6) % 7 * ms;
+      const months = Array.from({ length: 12 }, (_, i) => {
+        const date = new Date(start);
+        date.setUTCMonth(date.getUTCMonth() + i);
+        return { date, column: 1 + Math.floor((date - monday) / (7 * ms)) };
+      });
+      const byDay = new Map(days.filter((d) => !d.future && d.day >= bounds.min).map((d) => [d.day, d]));
       const weeks = [];
-      for (let i = 0; i < days.length; i += 7) weeks.push(days.slice(i, i + 7));
-      return h('div', { className: 'mgo-activity' },
-        h('div', { className: 'mgo-heat', role: 'img', 'aria-label': `${t.usageActivity}: ${days.filter((d) => d.calls).map((d) => `${d.day} ${t.usageCallsN(d.calls)}`).join(', ')}` },
-          weeks.map((week) => h('div', { key: week[0].day, className: 'mgo-heat-week' },
-            week.map((d) => h('span', { key: d.day, className: `mgo-heat-day l${level(d)}`, title: d.future ? undefined : `${d.day} · ${t.usageCallsN(d.calls)} · ${shortTokens(d.tokens)} ${t.usageTokens}` }))))),
-        h('div', { className: 'mgo-heat-key', 'aria-hidden': true }, h('span', null, t.usageLess), [0, 1, 2, 3, 4].map((l) => h('span', { key: l, className: `mgo-heat-day l${l}` })), h('span', null, t.usageMore)));
+      let tokens = 0;
+      let calls = 0;
+      for (let at = monday; at <= end; at += 7 * ms) {
+        const week = [];
+        if (mode !== 'cumulative') { tokens = 0; calls = 0; }
+        for (let i = 0; i < 7; i += 1) {
+          const time = at + i * ms;
+          const day = new Date(time).toISOString().slice(0, 10);
+          const row = byDay.get(day);
+          if (row) { tokens += row.tokens; calls += row.calls; }
+          week.push({
+            day, blank: time < start.getTime() || time > end, known: Boolean(row),
+            tokens: mode === 'daily' ? row?.tokens ?? 0 : tokens,
+            calls: mode === 'daily' ? row?.calls ?? 0 : calls,
+          });
+        }
+        if (mode === 'weekly') {
+          const recorded = week.filter((d) => d.known);
+          const span = recorded.length ? recorded : week.filter((d) => !d.blank);
+          weeks.push([{ day: `${span[0].day} – ${span.at(-1).day}`, tokens, calls, known: recorded.length > 0 }]);
+        } else weeks.push(week);
+      }
+      return { weeks, months, first: byDay.keys().next().value };
+    }
+
+    /** The calendar always covers the same months, independent of the range above it. */
+    function Activity({ t, days, bounds }) {
+      const [mode, setMode] = useState('daily');
+      const { weeks, months, first } = activityGrid(days, bounds, mode);
+      const monthName = new Intl.DateTimeFormat(t === ZH ? 'zh-CN' : 'en', { month: 'short', timeZone: 'UTC' });
+      const cells = weeks.flat().filter((d) => d.known);
+      const max = Math.max(0, ...cells.map((d) => d.tokens));
+      const level = (n) => n ? Math.min(4, Math.ceil(4 * Math.sqrt(n / max))) : 0;
+      const step = (event) => {
+        const stride = mode === 'weekly' ? 1 : 7;
+        const by = { ArrowRight: stride, ArrowLeft: -stride, ArrowUp: -1, ArrowDown: 1 }[event.key];
+        if (!by) return;
+        const available = Array.from(event.currentTarget.querySelectorAll('[tabindex]'));
+        const next = available[available.indexOf(event.target) + by];
+        if (next) { event.preventDefault(); next.focus(); }
+      };
+      const cell = (d) => {
+        if (d.blank) return h('span', { key: d.day, 'aria-hidden': true });
+        if (!d.known) return h('span', { key: d.day, className: 'mgo-heat-day missing', title: `${d.day} · ${t.activityMissing}`, 'aria-hidden': true });
+        const label = `${d.day} · ${d.tokens.toLocaleString()} ${t.usageTokens} · ${t.usageCallsN(d.calls)}`;
+        return h('span', { key: d.day, className: `mgo-heat-day l${level(d.tokens)}`, role: 'img', 'aria-label': label, tabIndex: d === cells.at(-1) ? 0 : -1 });
+      };
+      const period = first ? t.activityPeriod(first, bounds.max) : t.activityMissing;
+      return h('section', { className: 'mgo-box mgo-box-activity' },
+        h('div', { className: 'mgo-section-head' },
+          h('h3', { className: 'mgo-box-title mgo-grow' }, t.usageActivity,
+            h('span', { className: 'mgo-activity-info', title: period, 'aria-label': period, role: 'img' }, glyph(14, 'M8 1a7 7 0 1 0 0 14A7 7 0 1 0 8 1M8 7v4M8 4.5v.2'))),
+          h('div', { className: 'mgo-activity-modes', role: 'group', 'aria-label': t.usageActivity },
+            Object.entries(t.activityModes).map(([id, name]) => h('button', { type: 'button', key: id, 'aria-pressed': mode === id, onClick: () => setMode(id) }, name)))),
+        h('div', { className: 'mgo-activity', style: { '--weeks': weeks.length } },
+          h('div', { className: 'mgo-heat', role: 'group', 'aria-label': t.activityModes[mode], onKeyDown: step },
+            weeks.map((week) => h('div', { className: 'mgo-heat-week', key: week[0].day }, week.map(cell)))),
+          h('div', { className: 'mgo-months', 'aria-hidden': true },
+            months.map(({ date, column }) => h('span', { key: column, style: { gridColumn: column === months.at(-1).column ? -2 : column } },
+              monthName.format(date))))));
     }
 
     /** One ranked row: mark, name, counts, a share bar, and the amount. */
@@ -3898,6 +4008,7 @@ window.__ModuleLoader__.load({
                 : tile(t.usageSaved, h(Amount, { t, value: sum.saved, currency }), sum.savedUnknown ? `${t.usageSavedSub} · ${t.usageSavedSome(sum.savedUnknown)}` : t.usageSavedSub),
             ])),
           unpriced ? hitFact(t, sum) : null),
+        h(Activity, { key: 'activity', t, days: data.activity ?? [], bounds }),
         h('div', { key: 'row1', className: 'mgo-usage-grid' },
           box('chart', t.trend,
             // Nothing to chart by cost when no call has a price.
@@ -3922,7 +4033,6 @@ window.__ModuleLoader__.load({
         h('details', { key: 'detail', className: 'mgo-details' }, h('summary', null, t.moreStats),
           h('div', { className: 'mgo-stack' },
             h(InputsBox, { t, inputs: data.inputs, currency }),
-            box('activity', t.usageActivity, h('span', { className: 'mgo-note' }, t.usageActivitySub(Math.round(data.activity.length / 7))), h(Activity, { t, days: data.activity })),
         timingBox,
         h('div', { key: 'row2', className: 'mgo-usage-grid even' },
           box('vendors', t.usageVendors, h('span', { className: 'mgo-note' }, t.usageShare(data.shareBy)),
@@ -4410,10 +4520,10 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-peak-actions' }, h('button', { type: 'button', className: 'mgo-btn quiet mgo-peak-x', 'aria-label': t.peakClose, title: t.peakClose, onClick: () => setOutcome(undefined) }, '×')));
     }
 
-    /** Line icon in the sidebar's style: a receipt with a coin. */
-    const UsageIcon = ({ size = 18 }) => h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-      h('path', { d: 'M6 3h12v18l-3-2-3 2-3-2-3 2z' }),
-      h('path', { d: 'M9.5 8.5h5M9.5 12h5M9.5 15.5h3' }));
+    const UsageIcon = ({ size = 18 }) => h('img', {
+      src: brandMark, alt: '', 'aria-hidden': true, draggable: false,
+      width: size, height: size, style: { display: 'block', objectFit: 'contain' },
+    });
 
     // ------------------------------------------------- images in the conversation
     const SAVED_FILE = /^- (.*?(modelgo-\d{8}-\d{6}-[0-9a-f]{6}-\d\.(?:png|jpg|webp|gif))) \((.*)\)$/gm;
