@@ -293,7 +293,7 @@ test('a series is switched as a whole, and only what the filter shows', async ()
 });
 
 test('the image card says only on or off; the price is one grey line under the switch; both start off', async () => {
-  for (const [lang, fee, short] of [['zh', '开启后，在支持工具调用的对话中描述画面，即可用默认模型生成图片。按张或 Token 计费。', '生图'], ['en', 'Describe a picture in a chat that supports tools. The default model generates it and charges per image or token.', 'Images']]) {
+  for (const [lang, fee, short] of [['zh', '点击卡片查看示例提示词，任意生图模型均可使用。', '生图'], ['en', 'Select a card to preview a prompt. Try it with any image model.', 'Images']]) {
     const { page, calls } = await open({ lang, answer: host() });
     const switches = () => page.find((n) => n.props.role === 'switch' && /^mgo-image/.test(n.props['aria-describedby'] ?? ''));
     assert.equal(switches().length, 2);
@@ -341,7 +341,10 @@ test('the switch can be turned off while the site is unreachable, and is absent 
 test('every change is stored the moment it is made, with nothing to save or discard', async () => {
   const host = keeper([model('a'), model('b'), model('c')], { more: { pricing: usePrices({ checked: '2026-12-23', scenes: [{ id: 'code', models: [{ id: 'a', reason: { zh: '甲', en: 'A' } }] }] }) } });
   const { page, calls } = await open({ lang: 'zh', answer: host.answer });
-  assert.match(page.text(), /站点新上的模型 自动显示 站点上新后，直接出现在选择器里。 先不显示 留在这个列表里，等你打开后才出现。/);
+  assert.match(page.text(), /新模型默认显示设置 自动显示 新模型上线后，自动添加至模型选择器。 默认隐藏 新模型上线后，需在模型管理中手动开启显示。/);
+  const visibility = page.find((n) => n.props.id === 'mgo-visibility-hint')[0];
+  assert.equal(visibility.props.role, 'tooltip');
+  assert.match(textOf(visibility), /模型显示设置仅影响模型选择器.*仍可继续调用该模型/);
   const noBar = () => {
     assert.equal(page.find((n) => n.type === 'button' && /^(保存|放弃)$/.test(n.children.join(''))).length, 0);
     assert.doesNotMatch(page.text(), /未保存|已保存/);
@@ -768,7 +771,7 @@ test('the Models tab says where prices come from in one line, with the explanati
     const text = textOf(about);
     assert.match(text, note, lang);
     assert.match(text, /70%/, lang);
-    assert.match(text, /feedback@modelgo\.com/, lang);
+    assert.equal(within(about, (n) => n.type === 'a' && textOf(n) === 'feedback@modelgo.com')[0]?.props.href, 'mailto:feedback@modelgo.com', lang);
     assert.match(text, lang === 'zh' ? /法定节假日不单独处理/ : /public holidays are not treated apart/, lang);
     // A model without a price says so in its row; why is in the hover hint.
     const none = within(models, (n) => /mgo-nop/.test(n.props.className ?? ''));
@@ -1635,7 +1638,7 @@ test('the Images tab shows a picture model\'s official price and badge when the 
   const pricing = { ...WITH_OFFICIAL, official: { ...WITH_OFFICIAL.official, models: { ...WITH_OFFICIAL.official.models, 'gpt-image-2': { input: 5, output: 30, from: 'catalog', official: false, discount: { ratio: 0.84, tenths: 8.4, off: 16, tier: 'clear', input: 4.2, output: 25.2, official: false } } } },
     shown: { 'gpt-image-2': { currency: 'USD', input: 4.2, output: 25.2, original: { input: 5, output: 30 } }, 'doubao-seedream-5.0-flash': { currency: 'USD', perCall: 0.0111 } } };
   const models = ['gpt-image-2', 'doubao-seedream-5.0-flash', 'doubao-seedream-5.0-pro'];
-  for (const [lang, perM, perImage] of [['zh', /\$4\.2 \/ \$25\.2\s+\/ 1M/, /每张 \$0\.0111/], ['en', /\$4\.2 \/ \$25\.2\s+\/ 1M/, /\$0\.0111 per image/]]) {
+  for (const [lang, perM, perImage] of [['zh', /\$4\.2 \/ \$25\.2\s+\/ 1M/, /\$0\.0111\s+\/ 张/], ['en', /\$4\.2 \/ \$25\.2\s+\/ 1M/, /\$0\.0111 per image/]]) {
     const { page } = await open({ lang, answer: host({ pricing, image: { available: true, enabled: false, model: '', dir: '/images', models, unread: 0 } }) });
     const cards = within(panel(page, 'image'), (n) => n.props.className === 'mgo-pick');
     const card = (id) => cards.find((n) => within(n, (m) => m.type === 'input' && m.props.value === id).length);
@@ -1737,7 +1740,7 @@ test('new models: "New" tags on the Models and Images tabs, in the lightweight t
   }
 });
 
-const SWITCH_ZH = '侧栏新模型数量';
+const SWITCH_ZH = '新模型上线提醒';
 const top = (page) => {
   // Everything between the top block and the tabs.
   const all = page.find(() => true);
@@ -1827,7 +1830,7 @@ test('new models: the switch now governs the sidebar count only; the tags and fi
   const { page } = client;
   const toggle = page.find((n) => n.type === 'input' && n.props['aria-label'] === SWITCH_ZH)[0];
   assert.equal(toggle.props.checked, true, 'on by default');
-  assert.match(textOf(page.find((n) => n.props.id === 'mgo-fresh-hint')[0]), /侧栏 ModelGo 旁标出数量.*打开模型页签后数量消失.*“新”标识和“新上线”筛选仍然保留/);
+  assert.match(textOf(page.find((n) => n.props.id === 'mgo-fresh-hint')[0]), /侧边栏 ModelGo 入口显示新增数量.*访问模型管理页面后，提醒自动清除.*不影响「新」标识及「新上线」筛选/);
   toggle.props.onChange({ target: { checked: false } });
   await page.settle();
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), [['saveNewNotice', { enabled: false }]], 'the switch is not a visit: nothing recorded');
@@ -1911,7 +1914,7 @@ test('the Images tab strikes out a per-image model\'s catalog price before the p
   const discount = discountFor({ currency: 'USD', input: 0.0111, output: 0.0111 }, { input: 0.0179, output: 0.0179 });
   const pricing = { ...WITH_OFFICIAL, official: { ...WITH_OFFICIAL.official, models: { ...WITH_OFFICIAL.official.models, 'doubao-seedream-5.0-flash': { perCall: 0.0179, from: 'catalog', official: false, discount: { ...discount, official: false } } } },
     shown: { 'doubao-seedream-5.0-flash': { currency: 'USD', perCall: 0.0111, original: { perCall: 0.0179 } } } };
-  for (const [lang, line, badge] of [['zh', /每张 \$0\.0111/, '限时62折 · 标价'], ['en', /\$0\.0111 per image/, undefined]]) {
+  for (const [lang, line, badge] of [['zh', /\$0\.0111\s+\/ 张/, '限时62折 · 标价'], ['en', /\$0\.0111 per image/, undefined]]) {
     const { page } = await open({ lang, answer: host({ pricing, image: { available: true, enabled: false, model: '', dir: '/images', models: ['doubao-seedream-5.0-flash'], unread: 0 } }) });
     const card = within(panel(page, 'image'), (n) => n.props.className === 'mgo-pick')[0];
     assert.match(textOf(card), line, `${lang}: current price per image with the original in the tooltip`);
@@ -1987,21 +1990,31 @@ test('the header lists all four points above the rotating offers', async () => {
     assert.equal(within(banner, (n) => n.type === 'details' || n.type === 'summary').length, 0);
     assert.doesNotMatch(page.text(), /ModelGo 的优势|Why ModelGo/);
     assert.equal(within(banner, (n) => n.type === 'li').length, 4, `${lang}: the four lines stay`);
-    assert.match(textOf(newsOf(page)), lang === 'zh' ? /^活动 \/ 新上线/ : /^Offers & new/, lang);
+    assert.match(textOf(newsOf(page)), lang === 'zh' ? /^注册福利/ : /^Signup bonus/, lang);
     assert.equal(textOf(shownNews(page)).startsWith(lang === 'zh' ? '注册即赠 $0.50｜首充最高加赠 $25' : '$0.50 free on signup'), true, lang);
     assert.match(textOf(newsOf(page)), /1 \/ 3/);
     const next = within(newsOf(page), (n) => n.type === 'button' && n.props['aria-label'] === (lang === 'zh' ? '下一条' : 'Next'))[0];
     next.props.onClick();
     await page.settle();
+    assert.match(textOf(newsOf(page)), lang === 'zh' ? /^限时优惠/ : /^Limited offer/);
     assert.match(textOf(shownNews(page)), lang === 'zh' ? /DeepSeek V4\.1 Flash 限时 49 折/ : /51% Off/, 'shown as the website wrote it');
     assert.match(textOf(newsOf(page)), /2 \/ 3/);
     next.props.onClick();
     await page.settle();
+    assert.match(textOf(newsOf(page)), lang === 'zh' ? /^最新动态/ : /^Updates/);
     assert.match(textOf(shownNews(page)), /Only in English/, `${lang}: a text missing in one language falls back to the other`);
     within(newsOf(page), (n) => n.type === 'button' && n.props['aria-label'] === (lang === 'zh' ? '上一条' : 'Previous'))[0].props.onClick();
     await page.settle();
     assert.match(textOf(newsOf(page)), /2 \/ 3/);
     assert.equal(within(newsOf(page), (n) => n.type === 'button' && /关闭|close/i.test(`${n.props['aria-label'] ?? ''}${textOf(n)}`)).length, 0, 'still no close button');
+  }
+});
+
+test('a model launch uses its own label even when the feed calls it a discount', async () => {
+  const items = [{ id: 'launch', kind: 'model_discount', text: { zh: 'Claude Fable 5.2 已上线，立即体验', en: 'Claude Fable 5.2 · Try Now' } }];
+  for (const lang of ['zh', 'en']) {
+    const { page } = await open({ lang, answer: host({ announcements: { items } }) });
+    assert.match(textOf(newsOf(page)), lang === 'zh' ? /^模型上新 Claude/ : /^New model Claude/);
   }
 });
 
@@ -2553,7 +2566,7 @@ test('session tab: one line of the website\'s offers, the banner\'s first, never
     await view.settle();
     const lines = view.find((n) => /(^| )mgo-session-news( |$)/.test(n.props.className ?? ''));
     assert.equal(lines.length, 1, lang);
-    assert.match(textIn(lines[0]), new RegExp(`^${lang === 'zh' ? '活动 / 新上线' : 'Offers & new'} ${text.replace(/[$|]/g, '\\$&')}`));
+    assert.match(textIn(lines[0]), new RegExp(`^${lang === 'zh' ? '注册福利' : 'Signup bonus'} ${text.replace(/[$|]/g, '\\$&')}`));
     const links = within(lines[0], (n) => n.type === 'a');
     assert.equal(links.length, 1);
     assert.equal(links[0].props.href, NEWS[0].url);
@@ -2946,7 +2959,7 @@ test('"Show all" and "Restore defaults" do not turn on what the marketplace does
 });
 
 /** The count above the list, for all of it; each series has one of its own. */
-const countOf = (page) => page.find((n) => n.props.className === 'mgo-count mgo-grow').map(textOf)[0]?.trim();
+const countOf = (page) => page.find((n) => n.props.className === 'mgo-count' && n.props.role === 'status').map(textOf)[0]?.trim();
 /** A Host whose list of models off by default changes: `now()` is what it says at the moment, `rest` holds the catalog read on its way. */
 const movingHost = (first, more = {}) => {
   const state = { models: first, marks: 'v1', pending: false, reads: 0, writes: [], asked: [], ...more };
@@ -3131,7 +3144,7 @@ test('a key that can use only models the marketplace does not show is not told t
   assert.match(page.text(), /另有 1 个匹配的模型未在模型广场展示/);
 });
 
-test('image recommendations respect the key, save a model and open an editable draft without sending', async () => {
+test('image examples work without the suggested model and open an editable draft without sending', async () => {
   const image = { available: true, enabled: true, model: 'gpt-image-2', models: ['gpt-image-2', 'gemini-nano-banana-3'], dir: '/images' };
   const drafts = [];
   const { page, calls } = await open({ lang: 'zh', workspace: { startSession: (...args) => drafts.push(args) }, answer: async (name, payload) => {
@@ -3140,17 +3153,75 @@ test('image recommendations respect the key, save a model and open an editable d
   } });
   button(page, /^图像生成$/).props.onClick();
   await page.settle();
-  assert.ok(!button(page, /写实摄影/));
-  button(page, /创意设计/).props.onClick();
+  button(page, /写实摄影/).props.onClick();
   await page.settle();
-  assert.deepEqual(calls.find((c) => c.method === 'modelgo.saveImage').payload, { enabled: true, model: 'gemini-nano-banana-3' });
+  assert.equal(within(panel(page, 'image'), (n) => n.props.className === 'mgo-tag mgo-art-rec').length, 0);
+  assert.ok(!calls.some((c) => c.method === 'modelgo.saveImage'));
   assert.equal(drafts.length, 0);
   within(panel(page, 'image'), (n) => n.type === 'button' && textOf(n) === '开始会话')[0].props.onClick();
   assert.equal(drafts[0][1].whenDraftExists, 'append');
-  assert.match(drafts[0][1].prompt, /太空旅行/);
+  assert.match(drafts[0][1].prompt, /高山湖泊/);
   assert.ok(!calls.some((c) => c.method === 'modelgo.imageHistory'));
   button(page, /^生成历史$/).props.onClick();
   await page.settle();
   const thumb = within(panel(page, 'image'), (n) => n.type === 'img' && n.props.alt === FILE)[0];
   assert.equal(thumb.props.src, 'http://dsh.local/api/modelgo.file?name=' + FILE);
+});
+
+test('image examples only change the prompt and recommendation, independent of model selection', async () => {
+  const design = 'gemini-nano-banana-3', photo = 'flux-3-1-image';
+  const image = { available: true, enabled: true, model: 'other-image', models: [photo, 'other-image', design] };
+  const { page, calls } = await open({ lang: 'zh', answer: async (name, payload) => {
+    if (name === 'saveImage') Object.assign(image, payload);
+    return host({ image })(name);
+  } });
+  const list = () => within(panel(page, 'image'), (n) => n.props.name === 'mgo-image-model');
+  const rows = () => within(panel(page, 'image'), (n) => n.props.className === 'mgo-pick');
+  const saves = () => calls.filter((c) => c.method === 'modelgo.saveImage');
+  assert.match(textOf(rows()[2]), /推荐/);
+  for (const [label, prompt] of [[/文字海报/, /日落现场/], [/极速生成/, /蓝色闪电/], [/创意设计/, /玻璃花园/], [/写实摄影/, /薄雾/]]) {
+    button(page, label).props.onClick();
+    await page.settle();
+    assert.match(textOf(panel(page, 'image')), prompt);
+    assert.deepEqual(list().map((n) => n.props.value), image.models);
+    assert.equal(list()[1].props.checked, true);
+    assert.equal(saves().length, 0);
+  }
+  assert.match(textOf(rows()[0]), /推荐/);
+  assert.doesNotMatch(textOf(rows()[2]), /推荐/);
+  list()[2].props.onChange();
+  await page.settle();
+  assert.deepEqual(saves().map((c) => c.payload), [{ enabled: true, model: design }]);
+  assert.match(textOf(panel(page, 'image')), /薄雾/);
+  assert.equal(list()[2].props.checked, true);
+});
+
+test('image search matches names and vendors without reordering or changing the selected model', async () => {
+  const image = { available: true, enabled: true, model: 'gpt-image-2', models: ['gemini-nano-banana-3', 'gpt-image-2', 'gemini-3-pro-image', 'doubao-seedream-5.5', 'flux-3-1-image'] };
+  const { page, calls } = await open({ lang: 'zh', answer: host({ image }) });
+  const find = (predicate) => within(panel(page, 'image'), predicate);
+  const radios = () => find((n) => n.props.name === 'mgo-image-model');
+  const search = async (value) => {
+    find((n) => n.props.type === 'search')[0].props.onChange({ target: { value } });
+    await page.settle();
+    return radios().map((n) => n.props.value);
+  };
+  assert.deepEqual(await search(' GOOGLE '), [image.models[0], image.models[2]]);
+  assert.deepEqual(await search('google  Pro'), [image.models[2]]);
+  assert.deepEqual(await search('豆包'), [image.models[3]]);
+  assert.deepEqual(await search('Black Forest'), [image.models[4]]);
+  assert.deepEqual(await search('no-such-image'), []);
+  assert.match(textOf(panel(page, 'image')), /没有匹配的模型/);
+  assert.deepEqual(await search(''), image.models);
+  assert.equal(radios().find((n) => n.props.checked).props.value, image.model);
+  assert.ok(!calls.some((c) => c.method === 'modelgo.saveImage'));
+});
+
+test('the usage footer links the billing contact and keeps the punctuation outside the email', async () => {
+  const { page } = await openUsage({ lang: 'zh', answer: usageHost() });
+  const footer = within(panel(page, 'usage'), (n) => n.type === 'p' && textOf(n).includes('计费疑问'))[0];
+  assert.equal(textOf(footer).replace(' 。', '。'), '相较于模型厂商官方定价，ModelGo 最高可节省 70% 的调用成本。如有计费疑问，请联系 feedback@modelgo.com。');
+  const link = within(footer, (n) => n.type === 'a')[0];
+  assert.equal(link.props.href, 'mailto:feedback@modelgo.com');
+  assert.equal(textOf(link), 'feedback@modelgo.com');
 });

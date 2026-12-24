@@ -103,6 +103,8 @@ window.__ModuleLoader__.load({
     const OTHER = { key: 'other', names: ['其他', 'Other'] };
     const familyOf = (id) => FAMILIES.find((family) => family.match.test(id.replace(/^.*\//, ''))) ?? OTHER;
 
+    const billingEmail = 'feedback@modelgo.com';
+    const billingLink = h('a', { key: 'billing-email', className: 'mgo-link', href: `mailto:${billingEmail}` }, billingEmail);
     const ZH = {
       connect: '连接 ModelGo',
       connected: '已连接',
@@ -175,7 +177,8 @@ window.__ModuleLoader__.load({
       readOnly: '当前 DSH 不允许在这里修改配置。',
 
       modelsCount: (a, b) => `显示 ${a} / ${b}`,
-      modelsHint: '只影响模型选择器。正在使用某个模型的对话，隐藏它之后仍能继续，只是模型按钮不再显示它的名字。',
+      modelsHint: '模型显示设置仅影响模型选择器，不影响现有会话的正常使用。隐藏模型后，当前会话仍可继续调用该模型。',
+      modelsHintLabel: '模型可见性说明',
       pinned: (n) => `配置文件的 sites.modelgo.models 指定了 ${n} 个模型，这里只能在它们当中选择；站点新上的模型要先加进配置文件。`,
       search: '搜索模型',
       filters: '筛选',
@@ -247,11 +250,11 @@ window.__ModuleLoader__.load({
       context: (n) => `上下文 ${n}`,
       rename: '改名',
       renameFor: (id) => `${id} 的显示名称`,
-      newModels: '站点新上的模型',
+      newModels: '新模型默认显示设置',
       newShow: '自动显示',
-      newShowHint: '站点上新后，直接出现在选择器里。',
-      newHide: '先不显示',
-      newHideHint: '留在这个列表里，等你打开后才出现。',
+      newShowHint: '新模型上线后，自动添加至模型选择器。',
+      newHide: '默认隐藏',
+      newHideHint: '新模型上线后，需在模型管理中手动开启显示。',
       freshTag: '新',
       freshTagHint: 'ModelGo 最近上线的模型',
       filterFresh: '新上线',
@@ -259,14 +262,14 @@ window.__ModuleLoader__.load({
       freshImagesLine: (n, ids) => `另有 ${n} 个新上线的生图模型：${ids.join('、')}`,
       freshMark: (n) => `新 ${n}`,
       freshMarkLabel: (n) => `${n} 个新上线的模型`,
-      freshSetting: '侧栏新模型数量',
-      freshSettingHint: 'ModelGo 上线新模型时，在侧栏 ModelGo 旁标出数量，打开模型页签后数量消失。关掉后，“新”标识和“新上线”筛选仍然保留。',
+      freshSetting: '新模型上线提醒',
+      freshSettingHint: '新模型上线时，在侧边栏 ModelGo 入口显示新增数量。访问模型管理页面后，提醒自动清除。关闭此功能不影响「新」标识及「新上线」筛选。',
       allHidden: '所有模型都关掉了，选择器里不会出现 ModelGo。',
       reset: '恢复默认',
 
       imageTitle: '对话生图',
-      imageFee: '开启后，在支持工具调用的对话中描述画面，即可用默认模型生成图片。按张或 Token 计费。',
-      artDefault: '默认模型  ',
+      imageFee: '点击卡片查看示例提示词，任意生图模型均可使用。',
+      artDefault: '当前生图模型  ',
       artHistory: '生成历史',
       backImages: '返回模型',
       folder: '打开文件夹',
@@ -276,16 +279,14 @@ window.__ModuleLoader__.load({
       earlierPage: '上一页',
       laterPage: '下一页',
       closeImage: '关闭',
-      setArtModel: (id) => `将 ${id} 设为默认生图模型`,
       artScenes: ['创意设计', '写实摄影', '文字海报', '极速生成'],
-      artGeneral: '通用创作',
       artExample: '示例提示词',
       artDraft: '将示例填入新会话，发送前可编辑',
       artEnable: '请先开启对话生图',
       artFail: '请手动复制提示词到新会话。',
       artCopy: '复制提示词',
-      artFrom: '起',
-      artUnit: '按张计费，或按每百万 Token 计费（文本输入 / 图片输出）',
+      artFrom: ' 起',
+      artUnit: '按张计费的模型显示单张价格。按 Token 计费的模型依次显示每百万文本输入和图片输出 Token 的价格。',
       artPrompts: [
         '画一张太空旅行插画，紫色星环围绕漂浮的玻璃花园，远处有一艘白色飞船。',
         '生成一张清晨的高山湖泊照片，薄雾贴着水面，暖阳照亮远处的雪峰，胶片质感。',
@@ -293,12 +294,17 @@ window.__ModuleLoader__.load({
         '画一张极简风格的蓝色闪电图标，圆润的立体造型，浅蓝背景，柔和投影。',
       ],
       imagePerM: '每百万 token，输入 / 输出',
-      imagePerImage: (price) => ['每张 ', price],
+      imagePerImage: ' / 张',
       imageSwitch: '生图工具',
       imageStateOn: '已开启',
       imageStateOff: '未开启',
       imageShort: '生图',
       imageModel: '生图模型',
+      artVendor: '厂商',
+      artPrice: '价格',
+      artDiscount: '折扣',
+      artPricing: '计费说明',
+      artSearch: '搜索模型或厂商',
       imageNone: '这个密钥目前没有可用的生图模型。请在 ModelGo 控制台检查它的模型权限。',
       imageGone: (id) => `${id}（站点已不提供）`,
       imageGoneHint: '选中的生图模型已不可用，请换一个。',
@@ -306,7 +312,7 @@ window.__ModuleLoader__.load({
       imageDir: (d) => `图片保存在 ${d}`,
 
       checkTitle: '一键自检',
-      checkIntro: '逐项检查密钥、网络、模型和版本。只读取信息，不调用模型，不花钱。',
+      checkIntro: '检测 API 密钥、网络连接、模型配置及插件版本。自检过程不调用模型，不产生费用。',
       checkRun: '开始自检',
       checkAgain: '重新自检',
       checkRunning: '检查中…',
@@ -500,7 +506,7 @@ window.__ModuleLoader__.load({
       usageFile: '保存在',
       costIntro: 'ModelGo 回答的每一轮下方会显示本轮和会话累计的估算费用，点“明细”能看到每次调用的用量和费用。DSH 自带的用量统计只显示 token 数，不显示金额。',
       costHow: '算法：接口返回的用量 × ModelGo 官网价格（每百万 token），输入、缓存读、缓存写、输出分别计价。按上下文长度分档的模型，整次调用按提示词长度所在的档计价；有高峰时段的模型，按调用开始时刻所在时段计价，高峰价按目录的倍率乘基础价（缓存读、缓存写也一样）；目录没写星期的高峰时段只在周一到周五生效，法定节假日不单独处理。',
-      costSaving: '用 ModelGo 最高省 70%（相对厂商官方价）。价格有疑问，请写信到 feedback@modelgo.com。',
+      costSaving: ['相较于模型厂商官方定价，ModelGo 最高可节省 70% 的调用成本。如有计费疑问，请联系 ', billingLink, '。'],
       costOff: '费用估算已关闭（配置项 pricing.enabled）。',
       costSourceOfficial: 'ModelGo 官网价格目录',
       costSourceCustom: '自定义目录',
@@ -568,7 +574,13 @@ window.__ModuleLoader__.load({
       updDone: (v) => `已更新到 v${v}。`,
       updClose: '关闭',
       updSetting: '自动更新',
-      updSettingHint: '有新版本时由 DSH 自动安装，只在空闲时进行：没有会话在跑，并且 10 分钟内没有 ModelGo 请求。发布满一天的版本才自动装。DSH 更新时会停下 ModelGo，通常一两分钟，网络慢时更久；刚好在这时开始的对话可能需要重发。没开实时重载的 DSH 装好后重启生效。关掉后只在这里提示，由你点“更新”。',
+      updSettingHint: '开启后，DSH 将在空闲时自动安装发布已满 24 小时的插件版本。关闭后，仅显示更新提示，需手动安装。',
+      updRulesLabel: '自动更新说明',
+      updRules: [
+        '仅在无活跃会话且最近 10 分钟内无 ModelGo 请求时执行更新。',
+        '更新期间插件将暂时不可用，通常持续 1–2 分钟，部分请求可能需要重试。',
+        '未启用热重载时，需重启 DSH 使更新生效。',
+      ],
       updTitle: '插件更新',
       updVersion: (v) => `当前版本 v${v}`,
       updLatest: (v) => `可以更新到 v${v}`,
@@ -689,7 +701,8 @@ window.__ModuleLoader__.load({
       readOnly: 'This DSH does not allow changing the configuration here.',
 
       modelsCount: (a, b) => `${a} of ${b} shown`,
-      modelsHint: 'Changes the model picker only. A conversation already using a model keeps working after you hide it; its model button just stops showing the name.',
+      modelsHint: 'Hiding a model removes it from the picker. Existing conversations can still use it.',
+      modelsHintLabel: 'Model visibility',
       pinned: (n) => `Your config file lists ${n} models under sites.modelgo.models, so you can choose among those. Add a new model there first.`,
       search: 'Search models',
       filters: 'Filter',
@@ -760,11 +773,11 @@ window.__ModuleLoader__.load({
       context: (n) => `${n} context`,
       rename: 'Rename',
       renameFor: (id) => `Display name for ${id}`,
-      newModels: 'Models the site adds later',
+      newModels: 'Default visibility for new models',
       newShow: 'Show automatically',
-      newShowHint: 'They appear in the picker right away.',
-      newHide: 'Keep hidden',
-      newHideHint: 'They wait in this list until you turn them on.',
+      newShowHint: 'New models appear in the model picker automatically.',
+      newHide: 'Hide by default',
+      newHideHint: 'Show new models manually from the Models tab.',
       freshTag: 'New',
       freshTagHint: 'Recently launched on ModelGo',
       filterFresh: 'New',
@@ -772,14 +785,14 @@ window.__ModuleLoader__.load({
       freshImagesLine: (n, ids) => `Also ${n} new image model${n === 1 ? '' : 's'}: ${ids.join(', ')}`,
       freshMark: (n) => `${n} new`,
       freshMarkLabel: (n) => `${n} newly launched model${n === 1 ? '' : 's'}`,
-      freshSetting: 'New-model count in the sidebar',
-      freshSettingHint: 'When ModelGo launches models, show how many beside ModelGo in the sidebar; opening the Models tab clears the count. With it off, the "New" tags and filter stay.',
+      freshSetting: 'New model notifications',
+      freshSettingHint: 'Show the number of new models next to ModelGo in the sidebar. Opening the Models tab clears the count. Turning this off keeps the “New” tags and filter.',
       allHidden: 'Every model is off, so ModelGo does not appear in the picker.',
       reset: 'Restore defaults',
 
       imageTitle: 'Images in chat',
-      imageFee: 'Describe a picture in a chat that supports tools. The default model generates it and charges per image or token.',
-      artDefault: 'Default model  ',
+      imageFee: 'Select a card to preview a prompt. Try it with any image model.',
+      artDefault: 'Current image model  ',
       artHistory: 'History',
       backImages: 'Back to models',
       folder: 'Open folder',
@@ -789,16 +802,14 @@ window.__ModuleLoader__.load({
       earlierPage: 'Previous',
       laterPage: 'Next',
       closeImage: 'Close',
-      setArtModel: (id) => `Set ${id} as the default image model`,
       artScenes: ['Illustration', 'Photography', 'Posters', 'Fast drafts'],
-      artGeneral: 'General',
       artExample: 'Sample prompt',
       artDraft: 'Open an editable draft in a new chat',
       artEnable: 'Turn on images in chat first',
       artFail: 'Copy the prompt manually into a new chat.',
       artCopy: 'Copy prompt',
       artFrom: '+',
-      artUnit: 'Per image or per million tokens (text input / image output)',
+      artUnit: 'Prices are per image or per million tokens. Token rates show text input first and image output second.',
       artPrompts: [
         'Illustrate a floating glass garden with purple planetary rings and a distant white spaceship.',
         'Create a film photograph of an alpine lake at dawn with low mist and sunlit snowy peaks.',
@@ -806,12 +817,17 @@ window.__ModuleLoader__.load({
         'Draw a minimalist blue lightning bolt icon with rounded edges, a pale blue background and soft shadows.',
       ],
       imagePerM: 'per million tokens, input / output',
-      imagePerImage: (price) => [price, ' per image'],
+      imagePerImage: ' per image',
       imageSwitch: 'Image tool',
       imageStateOn: 'On',
       imageStateOff: 'Off',
       imageShort: 'Images',
-      imageModel: 'Image model',
+      imageModel: 'Image models',
+      artVendor: 'Vendor',
+      artPrice: 'Price',
+      artDiscount: 'Discount',
+      artPricing: 'Pricing',
+      artSearch: 'Search models or vendors',
       imageNone: 'This key has no image model available. Check its model permissions in the ModelGo console.',
       imageGone: (id) => `${id} (no longer offered)`,
       imageGoneHint: 'The selected image model is no longer available. Pick another one.',
@@ -819,7 +835,7 @@ window.__ModuleLoader__.load({
       imageDir: (d) => `Images are saved in ${d}`,
 
       checkTitle: 'Self-check',
-      checkIntro: 'Checks your key, network, models and versions. Read-only: no model is called and nothing is charged.',
+      checkIntro: 'Check your API key, network connection, model settings and plugin version. This check makes no model calls and incurs no charges.',
       checkRun: 'Run self-check',
       checkAgain: 'Run again',
       checkRunning: 'Checking…',
@@ -1013,7 +1029,7 @@ window.__ModuleLoader__.load({
       usageFile: 'Kept in',
       costIntro: 'Under each turn answered by ModelGo you see what that turn and the conversation so far cost, estimated. “Details” lists the usage and cost of each call. The usage DSH shows by itself counts tokens only, with no amount.',
       costHow: 'How: the usage the API returns × ModelGo\'s published price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt falls in; a model with peak hours bills at the window the call started in, at the base prices × the catalog’s multiplier (cache reads and writes too). Peak hours the catalog gives no weekdays for apply Monday to Friday; public holidays are not treated apart.',
-      costSaving: 'Save up to 70% with ModelGo (compared with the vendors’ official prices). Questions about a price: feedback@modelgo.com.',
+      costSaving: ['Save up to 70% with ModelGo compared with model providers’ official prices. For billing questions, contact ', billingLink, '.'],
       costOff: 'Cost estimates are switched off (setting pricing.enabled).',
       costSourceOfficial: 'ModelGo price catalog',
       costSourceCustom: 'Custom catalog',
@@ -1081,7 +1097,13 @@ window.__ModuleLoader__.load({
       updDone: (v) => `Updated to v${v}.`,
       updClose: 'Close',
       updSetting: 'Update automatically',
-      updSettingHint: 'DSH installs a new version by itself, only while idle: no session running and no ModelGo request for 10 minutes. Only a version at least a day old is installed by itself. DSH stops ModelGo while it updates, usually for a minute or two, longer on a slow network; a conversation started just then may need to be sent again. On a DSH without live reload it takes effect at the next restart. Off, a new version is only announced here for you to update.',
+      updSettingHint: 'When idle, DSH automatically installs plugin versions released at least 24 hours ago. Turn this off to receive notifications and install updates manually.',
+      updRulesLabel: 'Automatic update details',
+      updRules: [
+        'Updates require no active sessions and no ModelGo requests in the last 10 minutes.',
+        'The plugin is temporarily unavailable during updates, usually for 1–2 minutes. You may need to retry some requests.',
+        'If live reload is disabled, restart DSH to apply the update.',
+      ],
       updTitle: 'Plugin updates',
       updVersion: (v) => `Version v${v}`,
       updLatest: (v) => `v${v} is available`,
@@ -1189,7 +1211,10 @@ window.__ModuleLoader__.load({
 
     // Strings for the website's offers in the banner, the saving in usage, and a price that may be low.
     Object.assign(ZH, {
-      newsLabel: '活动 / 新上线',
+      newsLabel: '最新动态',
+      newsOffer: '限时优惠',
+      newsLaunch: '模型上新',
+      newsSignup: '注册福利',
       newsPrev: '上一条',
       newsNext: '下一条',
       newsCount: (i, n) => `${i} / ${n}`,
@@ -1199,7 +1224,10 @@ window.__ModuleLoader__.load({
       priceLowestTierHint: '这个模型按服务档位（default / flex / priority）分价，价格目录里写的是最便宜的一档；一次调用用的是哪一档目前读不到，所以按这个价格估算的费用可能偏低。',
     });
     Object.assign(EN, {
-      newsLabel: 'Offers & new',
+      newsLabel: 'Updates',
+      newsOffer: 'Limited offer',
+      newsLaunch: 'New model',
+      newsSignup: 'Signup bonus',
       newsPrev: 'Previous',
       newsNext: 'Next',
       newsCount: (i, n) => `${i} / ${n}`,
@@ -1493,6 +1521,12 @@ window.__ModuleLoader__.load({
       .mgo-fresh-mark{flex:none;display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:99px;font-size:11px;font-weight:500;line-height:1;color:#fff;background:var(--mgo-blue,#2f5bff);white-space:nowrap}
       .mgo-fresh-mark.dot{width:7px;height:7px;padding:0;border-radius:50%;box-shadow:0 0 0 2px var(--mgo-card)}
       .mgo-fresh-setting{margin-top:6px}
+      .mgo-setting-label{display:flex;align-items:center;gap:4px}
+      .mgo-setting-label.mgo-grow{min-width:max-content}
+      .mgo-choices .mgo-cards{grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr))}
+      .mgo-setting-label #mgo-update-rules{width:min(318px,90cqw);gap:7px}
+      #mgo-update-rules>span{display:flex;gap:8px}
+      #mgo-update-rules>span::before{content:"";flex:none;width:4px;height:4px;margin-top:.62em;border-radius:50%;background:var(--mgo-ink3)}
       .mgo-update{padding:6px 6px 6px 14px;font-size:13px}
       .mgo-update .mgo-btn{height:28px}
       .mgo-update-close{flex:none;width:24px;height:24px;border:0;border-radius:6px;background:none;color:var(--mgo-ink3);font:inherit;font-size:16px;line-height:1;cursor:pointer}
@@ -1663,9 +1697,9 @@ window.__ModuleLoader__.load({
     // The banner's offers row, the saving tile, a marked model row and a price that may be low.
     const NEWS_CSS = `
       .mgo-news{display:flex;align-items:center;gap:10px;min-width:0;padding:2px 0 7px;border-bottom:1px dashed rgba(36,75,255,.22)}
-      .mgo-news-chip{flex:none;padding:2px 8px;border-radius:999px;background:linear-gradient(100deg,#0532ff,#2e7ce1 55%,#1ab49f);color:#fff;font-size:11.5px;font-weight:600;letter-spacing:.02em;white-space:nowrap}
+      .mgo-news-chip{flex:none;display:inline-flex;align-items:center;gap:4px;padding:0 7px;line-height:21px;border-radius:6px;background:var(--mgo-blue);color:#fff;font-size:11.5px;font-weight:600;white-space:nowrap}
       .mgo-news-stage{flex:1;min-width:0;display:flex}
-      .mgo-news-item{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-width:0;color:var(--mgo-ink);font-size:13.5px;font-weight:600;line-height:1.35;text-align:left;overflow-wrap:anywhere;animation:mgo-news-in .35s ease-out}
+      .mgo-news-item{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-width:0;color:var(--mgo-ink);font-size:13.5px;font-weight:600;line-height:1.35;text-align:left;overflow-wrap:anywhere}
       .mgo-page .mgo-news-item.go{padding:0;border:0;background:none;color:var(--mgo-blue-text);text-decoration:none;cursor:pointer;font:inherit;font-size:13.5px;font-weight:600}
       .mgo-news-item.go:hover{text-decoration:underline;text-underline-offset:3px}
       .mgo-news-item.go:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:2px;border-radius:4px}
@@ -1677,9 +1711,7 @@ window.__ModuleLoader__.load({
       .mgo-news-step:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:1px}
       .mgo-news-count{min-width:34px;text-align:center}
       body[data-ds-dark-theme] .mgo-news{border-bottom-color:rgba(120,150,255,.3)}
-      @keyframes mgo-news-in{from{opacity:0}to{opacity:1}}
       @container mgo (max-width:520px){.mgo-news{flex-wrap:wrap;row-gap:4px}.mgo-news-stage{flex:1 1 100%;order:3}.mgo-news-nav{margin-left:auto}}
-      @media (prefers-reduced-motion:reduce){.mgo-news-item{animation:none}}
       .mgo-session-news{display:flex;align-items:center;gap:10px;min-width:0;margin:0 0 12px;font-size:12.5px}
       .mgo-session-news-text{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--mgo-ink);font-weight:600}
       .mgo-page a.mgo-session-news-text{color:var(--mgo-blue-text);text-decoration:none}
@@ -1938,9 +1970,8 @@ window.__ModuleLoader__.load({
       [data-mgo-panel] .mgo-extra .mgo-glass{display:flex;align-items:center;gap:10px;border:0;padding:0}
       [data-mgo-panel] .mgo-extra .mgo-big{font-size:14px;display:flex;align-items:center;gap:6px}
       [data-mgo-panel] .mgo-marks .mgo-logo.tile{background:#fff}
-      [data-mgo-panel] .mgo-news{padding:8px 11px;gap:10px;border:0;background:color-mix(in srgb,var(--mgo-blue-text) 6%,transparent);border-radius:9px}
-      [data-mgo-panel] .mgo-news-chip{font-size:12px;padding:0 10px 0 2px;background:none;border-radius:0;border-right:1px solid color-mix(in srgb,var(--mgo-blue-text) 25%,transparent);color:var(--mgo-blue-text);font-weight:600}
-      [data-mgo-panel] .mgo-news-item{color:var(--mgo-blue-text);font-weight:500;font-size:13px}
+      [data-mgo-panel] .mgo-news{padding:8px 10px;gap:6px 10px;border:0;background:color-mix(in srgb,var(--mgo-blue-text) 6%,transparent);border-radius:9px}
+      [data-mgo-panel] .mgo-news .mgo-news-item{color:color-mix(in srgb,var(--mgo-blue-text) 80%,var(--mgo-ink));font-weight:550;font-size:13px}
       [data-mgo-panel] .mgo-news-step{border:0;color:var(--mgo-ink2)}
       body [data-mgo-panel] .mgo-tabs{display:flex;gap:28px;align-items:center;overflow-x:auto;padding:0;border:0;border-radius:0;border-bottom:1px solid var(--mgo-line);background:none}
       [data-mgo-panel] .mgo-tabs .mgo-tab{display:flex;align-items:center;justify-content:center;flex:none;gap:7px;height:43px;padding:0 1px;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;transform:none;color:var(--mgo-ink2);font-weight:500;outline-offset:-3px;box-shadow:none}
@@ -2132,65 +2163,81 @@ window.__ModuleLoader__.load({
       #mgo-image-fee{margin-top:-11px;font-size:13px}
       .mgo-art,.mgo-history{display:flex;flex-direction:column;gap:12px;min-width:0}
       .mgo-art-scenes{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr))}
-      .mgo-art-scenes button{position:relative;isolation:isolate;overflow:hidden;border:1px solid transparent;border-radius:12px;text-align:left;padding:17px 10px 17px 14px;cursor:pointer;min-height:86px;font:inherit;color:var(--mgo-ink);background:color-mix(in srgb,var(--tint) 10%,transparent)}
+      .mgo-art-scenes button{display:flex;align-items:center;position:relative;isolation:isolate;overflow:hidden;border:1px solid transparent;border-radius:12px;text-align:left;padding:17px 10px 17px 14px;cursor:pointer;min-height:86px;font:inherit;color:var(--mgo-ink);background:color-mix(in srgb,var(--tint) 10%,transparent)}
       .mgo-art-scenes [data-scene="0"]{--tint:#9e6bee}
       .mgo-art-scenes [data-scene="1"]{--tint:#20b694}
       .mgo-art-scenes [data-scene="2"]{--tint:#fe9441}
       .mgo-art-scenes [data-scene="3"]{--tint:#408bfb}
       .mgo-art-scenes svg{position:absolute;right:-4px;width:36%;top:50%;transform:translateY(-50%);z-index:-1}
-      .mgo-art-scenes strong,.mgo-art-scenes span{display:block;max-width:70%;overflow-wrap:anywhere}
-      .mgo-art-scenes strong{font-size:15px;font-weight:600}
-      .mgo-art-scenes span{margin-top:5px;color:var(--mgo-ink2);font-size:12px}
+      .mgo-art-scenes strong{max-width:70%;overflow-wrap:anywhere;font-size:15px;font-weight:600}
       .mgo-art-scenes button:hover{border-color:var(--tint)}
       .mgo-art-scenes button[aria-pressed=true]{border-color:var(--mgo-blue);box-shadow:inset 0 0 0 .5px var(--mgo-blue)}
       .mgo-art-scenes button[aria-pressed=true] strong{color:var(--mgo-blue-text)}
       .mgo-art-prompt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-radius:12px;border:1px solid var(--mgo-line);padding:12px 15px;font-size:13px;line-height:1.6}
       .mgo-art-prompt .mgo-grow{flex-basis:230px}
       .mgo-art-prompt .mgo-btn:not(.primary){padding:0 7px;border:none;color:var(--mgo-ink2)}
-      .mgo-art>.mgo-row{margin-top:10px;justify-content:space-between}
-      .mgo-art .mgo-title{font-size:16px}
-      .mgo-art .mgo-title span{margin-left:4px;font-weight:400}
-      .mgo-art-list{border:1px solid var(--mgo-line);border-radius:12px}
-      body [data-mgo-panel] .mgo-art-list .mgo-pick{display:grid;grid-template-columns:minmax(0,1fr) 115px 76px 174px 74px 18px;padding:12px 15px;gap:9px;min-height:52px;border:0;border-radius:0;box-shadow:none;font-size:13px}
-      .mgo-art-list .mgo-pick+.mgo-pick{border-top:1px solid var(--mgo-hair)!important}
-      .mgo-art-list .mgo-pick:first-child{border-top-left-radius:11px!important;border-top-right-radius:11px!important}
-      .mgo-art-list .mgo-pick:last-child{border-bottom-left-radius:11px!important;border-bottom-right-radius:11px!important}
-      body [data-mgo-panel] .mgo-art-list .mgo-pick:has(input:checked){background:var(--mgo-blue-soft)}
+      .mgo-art-tools{margin-top:10px;justify-content:space-between;gap:10px}
+      .mgo-art-tools .mgo-title{display:flex;align-items:center;gap:8px;font-size:16px}
+      .mgo-art-tools .mgo-note{background:var(--mgo-soft);padding:1px 7px;border-radius:6px;font-size:12px;font-weight:500;white-space:nowrap}
+      .mgo-art-tools .mgo-find{flex:0 1 232px;min-width:min(155px,100%)}
+      body [data-mgo-panel] .mgo-art-tools .mgo-input{min-width:0;height:32px;background:var(--mgo-soft);border-color:transparent;padding-left:31px}
+      body [data-mgo-panel] .mgo-art-tools .mgo-input:focus{background:var(--mgo-card);border-color:var(--mgo-blue)}
+      .mgo-art-tools .mgo-find svg{left:10px;top:8px}
+      .mgo-art-scenes button:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:2px}
+      .mgo-art-list{--art-columns:minmax(0,1fr) 140px 184px 78px 16px;border:1px solid var(--mgo-line);border-radius:11px}
+      .mgo-art-columns,body [data-mgo-panel] .mgo-art-list .mgo-pick{display:grid;grid-template-columns:var(--art-columns);align-items:center;column-gap:14px;padding:0 16px}
+      .mgo-art-columns{min-height:35px;border-radius:10px 10px 0 0;background:color-mix(in srgb,var(--mgo-soft) 75%,transparent);color:var(--mgo-ink2);font-size:12px;font-weight:500}
+      .mgo-art-help-label{display:none}
+      .mgo-art-columns .mgo-art-price{display:flex;align-items:center;justify-content:flex-end;gap:2px}
+      body [data-mgo-panel] .mgo-art-list .mgo-pick{min-height:46px;padding-block:9px;border:0;border-top:1px solid var(--mgo-hair);border-radius:0;box-shadow:none;font-size:13px}
+      body [data-mgo-panel] .mgo-art-list .mgo-pick:last-child{border-radius:0 0 10px 10px}
+      body [data-mgo-panel] .mgo-art-list .mgo-pick:has(input:checked){background:color-mix(in srgb,var(--mgo-blue-soft) 58%,transparent)}
       .mgo-art-id{display:flex;align-items:center;gap:9px;font-weight:500;min-width:0;overflow-wrap:anywhere}
-      .mgo-art-id .mgo-tag-new{margin:0;flex:none}
-      .mgo-art-id .mgo-logo{flex:none;border:0}
-      .mgo-art-vendor,.mgo-art-type,.mgo-art-price{color:var(--mgo-ink2);font-size:12px}
+      .mgo-art-id .mgo-tag{margin:0;flex:none;white-space:nowrap}
+      .mgo-art-id .mgo-logo{box-shadow:none}
+      body:not([data-ds-dark-theme]) .mgo-art-id .mgo-logo{background:none}
+      .mgo-art-vendor,.mgo-art-price{color:var(--mgo-ink2);font-size:12px}
       .mgo-art-price{text-align:right}
-      .mgo-art-price .mgo-pick-price{font-size:13px;font-weight:550;color:var(--mgo-ink);margin:0}
-      .mgo-art-price .mgo-pick-price>span{color:var(--mgo-ink2);font-size:11px;font-weight:400}
-      .mgo-art-discount{white-space:nowrap}
+      .mgo-art-price .mgo-pick-price{font-size:13px;font-weight:500;color:var(--mgo-ink);margin:0}
+      .mgo-art-price .mgo-pick-price>span{color:var(--mgo-ink2);font-size:12px;font-weight:400;white-space:nowrap}
+      .mgo-art-discount{display:flex;justify-content:center;white-space:nowrap}
       .mgo-art-discount .mgo-hover-tip{white-space:normal}
+      @media (forced-colors:none){
+        .mgo-art-list input[type=radio]{appearance:none;display:grid;place-items:center;border:1.5px solid var(--mgo-off);border-radius:50%!important;background:var(--mgo-card);cursor:inherit}
+        .mgo-art-list input[type=radio]:checked{border-color:var(--mgo-blue);background:var(--mgo-blue)}
+        .mgo-art-list input[type=radio]:checked::after{content:"";width:7px;height:4px;border:solid white;border-width:0 0 1.6px 1.6px;transform:translateY(-1px) rotate(-45deg)}
+      }
       .mgo-thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));gap:12px}
       .mgo-thumbs button{display:grid;gap:6px;cursor:zoom-in;background:transparent;border:0;padding:0;color:var(--mgo-ink2);font-size:12px}
       .mgo-thumbs img{width:100%;aspect-ratio:4/3;border-radius:10px;object-fit:cover;background:var(--mgo-soft)}
       .mgo-history dialog{border:0;border-radius:14px;background:var(--mgo-card);color:var(--mgo-ink);padding:14px;margin:auto}
       .mgo-history dialog::backdrop{background:#0009}
       .mgo-history dialog img{display:block;max-height:75vh;max-width:85vw;margin:0 auto 10px}
-      @container mgo (max-width:825px){
-        body [data-mgo-panel] .mgo-art-list .mgo-pick{grid-template-columns:minmax(0,1fr) 70px 164px 74px 18px}
+      @container mgo (max-width:775px){
+        .mgo-art-list{--art-columns:minmax(0,1fr) 172px 74px 16px}
         .mgo-art-vendor{display:none}
+        .mgo-art-columns,body [data-mgo-panel] .mgo-art-list .mgo-pick{padding-inline:12px;column-gap:9px}
       }
       @container mgo (max-width:708px){
         .mgo-art-scenes{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
         .mgo-art-scenes button{padding:12px;min-height:74px}
         .mgo-art-head .mgo-note{order:4;border:0;padding:0;margin:0;width:100%}
-        .mgo-art-type{display:none}
-        body [data-mgo-panel] .mgo-art-list .mgo-pick{grid-template-columns:minmax(0,1fr) 150px 66px 16px;padding:10px}
       }
-      @container mgo (max-width:550px){
-        body [data-mgo-panel] .mgo-art-list .mgo-pick{grid-template-columns:auto 1fr 18px;gap:5px 9px}
+      @container mgo (max-width:590px){
+        .mgo-art-tools .mgo-find{flex:1;max-width:210px}
+        .mgo-art-list{--art-columns:auto minmax(0,1fr) 16px}
+        .mgo-art-columns{display:flex;justify-content:space-between}
+        .mgo-art-columns .mgo-art-discount,.mgo-art-price-label{display:none}
+        .mgo-art-help-label{display:inline}
+        .mgo-art-list .mgo-pick{row-gap:3px}
         .mgo-art-id{grid-column:1/3}
         .mgo-art-list input{grid-column:3;grid-row:1/3}
-        .mgo-art-price{grid-row:2;text-align:left;padding-left:34px}
-        .mgo-art-discount{grid-row:2}
+        .mgo-pick .mgo-art-price{grid-row:2;text-align:left;padding-left:33px}
+        .mgo-pick .mgo-art-discount{grid-row:2;justify-content:flex-start}
+      }
+      @container mgo (max-width:550px){
         .mgo-art-prompt .mgo-grow{flex-basis:100%}
         .mgo-art-prompt{justify-content:flex-end}
-        .mgo-art-scenes span{font-size:11px}
         .mgo-art-scenes svg{width:31%}
       }
     `;
@@ -2966,6 +3013,11 @@ window.__ModuleLoader__.load({
           peakNow ? h('span', { className: 'mgo-peak-now', role: 'note' }, t.priceInPeak(t.priceCell(unit(peakNow.input, price.currency), unit(peakNow.output, price.currency)))) : null) : null);
     }
 
+    function modelSearch(label, query, onChange) {
+      return h('div', { className: 'mgo-find' }, glyph(16, 'M7 2.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zM10.3 10.3l3.2 3.2'),
+        h('input', { className: 'mgo-input mgo-text', type: 'search', value: query, placeholder: label, 'aria-label': label, onChange: (event) => onChange(event.target.value) }));
+    }
+
     /** The catalog's prices, by series, for when there are no models of the key's to list. */
     function CatalogPrices({ t, prices }) {
       const [query, setQuery] = useState('');
@@ -2976,8 +3028,7 @@ window.__ModuleLoader__.load({
       const found = ids.filter((id) => words.every((w) => `${id} ${familyOf(id).names.join(' ')}`.toLowerCase().includes(w)));
       const groups = [...FAMILIES, OTHER].map((family) => ({ family, ids: found.filter((id) => familyOf(id) === family) })).filter((g) => g.ids.length);
       return [
-        h('div', { key: 'find', className: 'mgo-row' }, h('div', { className: 'mgo-find' }, glyph(16, 'M7 2.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zM10.3 10.3l3.2 3.2'),
-          h('input', { className: 'mgo-input mgo-text', type: 'search', value: query, placeholder: t.search, 'aria-label': t.search, onChange: (event) => setQuery(event.target.value) }))),
+        h('div', { key: 'find', className: 'mgo-row' }, modelSearch(t.search, query, setQuery)),
         groups.length ? h('div', { key: 'groups', className: 'mgo-groups' }, groups.map(({ family, ids: mine }) => h('div', { key: family.key, className: 'mgo-group' },
           h('div', { className: 'mgo-group-head' }, h('span', { className: 'mgo-fold' }, h(Logo, { family, size: 32 }), h('b', null, familyName(t, family)), h('span', { className: 'mgo-count' }, String(mine.length)))),
           h('ul', null, mine.map((id) => h(CatalogRow, { key: id, t, id, prices }))))))
@@ -3205,8 +3256,7 @@ window.__ModuleLoader__.load({
         prices ? h(PriceBar, { key: 'prices', t, prices }) : null,
         h(ByUse, { key: 'use', t, scenes, checked: byUse?.checked, models: data.models, prices: prices?.value, start }),
         h('div', { key: 'find', className: 'mgo-row mgo-model-tools' },
-          h('div', { className: 'mgo-find' }, glyph(16, 'M7 2.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zM10.3 10.3l3.2 3.2'),
-            h('input', { className: 'mgo-input mgo-text', type: 'search', value: query, placeholder: t.search, 'aria-label': t.search, onChange: (event) => look(setQuery)(event.target.value) })),
+          modelSearch(t.search, query, look(setQuery)),
           h('div', { className: 'mgo-row mgo-model-filters', role: 'group', 'aria-label': t.filters },
             pill('all', t.filterAll),
             data.models.some((m) => m.recommended) || filter === 'recommended' ? pill('recommended', t.recommended) : null,
@@ -3217,7 +3267,9 @@ window.__ModuleLoader__.load({
           anyDiscount ? h('button', { type: 'button', className: 'mgo-pill mgo-sort', 'aria-label': t.sortDiscount, 'aria-pressed': byDiscount, title: t.sortDiscountHint, onClick: () => setByDiscount(!byDiscount) },
             glyph(14, 'M5 3v10M2.5 10.5 5 13l2.5-2.5M9 4h5M9 7.5h3.5M9 11h2'), h('span', null, t.sortDiscount)) : null),
         h('div', { key: 'bulk', className: 'mgo-row' },
-          h('span', { className: 'mgo-count mgo-grow', role: 'status' }, t.modelsCount(draft.shown.size, usual.length)),
+          h('div', { className: 'mgo-setting-label mgo-grow' },
+            h('span', { className: 'mgo-count', role: 'status' }, t.modelsCount(draft.shown.size, usual.length)),
+            h(InfoTip, { label: t.modelsHintLabel, id: 'mgo-visibility-hint' }, t.modelsHint)),
           bulk(t.tickAll, () => tick(() => true)),
           bulk(t.tickNone, () => tick(() => false)),
           data.models.some((m) => m.recommended) ? bulk(t.tickRecommended, () => tick((m) => m.recommended), { disabled: locked || !found.some((m) => m.recommended), title: t.recommendedHint }) : null,
@@ -3247,7 +3299,6 @@ window.__ModuleLoader__.load({
             },
           })) : null,
         noticeMessage ? h('p', { key: 'fresh-failed', className: 'mgo-notice bad', role: 'alert' }, noticeMessage) : null,
-        h('p', { key: 'hint', className: 'mgo-note' }, t.modelsHint),
       ];
     }
 
@@ -3321,22 +3372,10 @@ window.__ModuleLoader__.load({
       checked: image.enabled, disabled: image.blocked, onChange: (event) => { image.toggle(event.target.checked); onToggle?.(event.target.checked); },
     });
 
-    // Only recommend models actually available to the key. Picking a scene reuses the normal image setting.
-    const artScenes = [
-      ['gemini-nano-banana-3', 'gemini-3-pro-image', 'gpt-image-2.6-sunburst'],
-      ['flux-3-1-image', 'doubao-seedream-5.5', 'minimax-h3-image'],
-      ['gpt-image-2.6-flare', 'gpt-image-2.5-flare', 'gpt-image-2', 'doubao-seedream-5.0-pro'],
-      ['doubao-seedream-5.0-flash', 'gemini-3.1-flash-lite-image', 'minimax-h3-image-highspeed', 'gemini-3.1-flash-image'],
-    ];
-    const artNames = {
-      'gemini-nano-banana-3': 'Nano Banana 3', 'gemini-3-pro-image': 'Gemini 3 Pro',
-      'gemini-3.1-flash-lite-image': 'Gemini Flash Lite', 'gemini-3.1-flash-image': 'Gemini Flash',
-      'flux-3-1-image': 'FLUX 3.1', 'minimax-h3-image': 'MiniMax H3', 'minimax-h3-image-highspeed': 'H3 Highspeed',
-      'doubao-seedream-5.5': 'Seedream 5.5', 'doubao-seedream-5.0-pro': 'Seedream 5 Pro', 'doubao-seedream-5.0-flash': 'Seedream Flash',
-      'gpt-image-2': 'GPT Image 2', 'gpt-image-2.6-sunburst': 'GPT Image 2.6 Sunburst',
-      'gpt-image-2.6-flare': 'GPT Image 2.6 Flare', 'gpt-image-2.5-flare': 'GPT Image 2.5 Flare',
-    };
+    // Prompt suggestions never restrict the catalog or change the saved model.
+    const artRecommendations = ['gemini-nano-banana-3', 'flux-3-1-image', 'gpt-image-2.6-flare', 'doubao-seedream-5.0-flash'];
     const artVendors = { gpt: 'OpenAI', gemini: 'Google', doubao: 'ByteDance', minimax: 'MiniMax' };
+    const artVendor = (id) => artVendors[familyOf(id).key] ?? (/^flux-/i.test(id) ? 'Black Forest Labs' : '');
     // Small illustrations, kept local so the page makes no third-party asset requests.
     function SceneMark({ index }) {
       const path = (d, fill) => h('path', { d, fill });
@@ -3400,14 +3439,20 @@ window.__ModuleLoader__.load({
       const [failed, setFailed] = useState(false);
       const newIds = freshIds(freshValue);
       const models = data?.models ?? [];
-      const scenes = artScenes.map((ids) => ids.find((id) => models.includes(id)));
-      const selected = artScenes.findIndex((ids) => ids.includes(model));
-      const prompt = t.artPrompts[selected < 0 ? 0 : selected];
+      const [query, setQuery] = useState('');
+      const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const results = words.length ? models.filter((id) => {
+        const text = [id, artVendor(id), ...familyOf(id).names].join(' ').toLowerCase();
+        return words.every((word) => text.includes(word));
+      }) : models;
+      const missing = !words.length && data?.model && !models.includes(data.model);
+      const [example, setExample] = useState(0);
+      const prompt = t.artPrompts[example];
       const canStart = image.enabled && !image.saving && !problem && models.includes(model);
       useEffect(() => {
         setCopied(false);
         setFailed(false);
-      }, [model]);
+      }, [prompt]);
       useEffect(() => {
         if (!copied) return undefined;
         const timer = setTimeout(() => setCopied(false), 2200);
@@ -3421,18 +3466,17 @@ window.__ModuleLoader__.load({
         const facts = priceFacts(prices, id);
         const price = prices?.shown?.[id];
         const family = familyOf(id);
-        const vendor = artVendors[family.key] ?? (/^flux-/i.test(id) ? 'Black Forest Labs' : '');
-        const scene = artScenes.findIndex((ids) => ids.includes(id));
-        const rate = price?.perCall !== undefined ? t.imagePerImage(unit(price.perCall, price.currency))
+        const recommended = !missing && id === artRecommendations[example];
+        const rate = price?.perCall !== undefined ? unit(price.perCall, price.currency)
           : price && Number.isFinite(price.input) && price.output > 0 ? t.priceCell(unit(price.input, price.currency), unit(price.output, price.currency)) : null;
         return h('label', { key: id, className: 'mgo-pick' },
-          h('span', { className: 'mgo-art-id' }, h(Logo, { family, id, size: 25 }),
+          h('span', { className: 'mgo-art-id' }, h(Logo, { family, id, size: 24 }),
             h('span', null, missing ? t.imageGone(id) : id),
-            newIds.has(id) ? h('span', { className: 'mgo-tag mgo-tag-new', title: t.freshTagHint }, t.freshTag) : null),
-          h('span', { className: 'mgo-art-vendor' }, vendor),
-          h('span', { className: 'mgo-art-type' }, t.artScenes[scene] ?? t.artGeneral),
-          h('span', { className: 'mgo-art-price' }, rate ? h('span', { className: 'mgo-pick-price' }, rate, price.from ? t.artFrom : null,
-            price.perCall === undefined ? h('span', { title: price.imageOutput ? t.artUnit : t.imagePerM }, ' / 1M') : null) : '—'),
+            recommended ? h('span', { className: 'mgo-tag mgo-art-rec' }, t.recommended)
+              : newIds.has(id) ? h('span', { className: 'mgo-tag mgo-tag-new', title: t.freshTagHint }, t.freshTag) : null),
+          h('span', { className: 'mgo-art-vendor' }, artVendor(id)),
+          h('span', { className: 'mgo-art-price' }, rate ? h('span', { className: 'mgo-pick-price' }, rate, price.from ? h('span', null, t.artFrom) : null,
+            price.perCall === undefined ? h('span', { title: price.imageOutput ? t.artUnit : t.imagePerM }, ' / 1M') : h('span', null, t.imagePerImage)) : '—'),
           h('span', { className: 'mgo-art-discount' }, price && rate ? h(ModelDiscount, { t, facts: { ...facts, price } }) : null),
           h('input', { type: 'radio', name: 'mgo-image-model', value: id, checked: model === id, disabled: missing, onChange: () => image.pick(id) }));
       };
@@ -3451,21 +3495,31 @@ window.__ModuleLoader__.load({
           : problem ? h(Pending, { key: 'problem', t, state: { error: problem, load: state.load } })
           : !models.length && !data.model ? h('p', { key: 'none', className: 'mgo-empty' }, t.imageNone)
           : h('div', { key: 'content', className: 'mgo-art' },
-            scenes.some(Boolean) ? h('div', { className: 'mgo-art-scenes', role: 'group', 'aria-label': t.byUse },
-              scenes.map((id, i) => id ? h('button', { key: id, type: 'button', title: t.setArtModel(id), 'aria-pressed': id === model,
-                onClick: () => { if (id !== model) image.pick(id); }, 'data-scene': i },
-                h(SceneMark, { index: i }), h('strong', null, t.artScenes[i]), h('span', null, artNames[id])) : null)) : null,
+            models.length ? h('div', { className: 'mgo-art-scenes', role: 'group', 'aria-label': t.artExample },
+              t.artScenes.map((label, i) => h('button', { key: i, type: 'button', 'aria-pressed': example === i,
+                onClick: () => setExample(i), 'data-scene': i },
+                h(SceneMark, { index: i }), h('strong', null, label)))) : null,
             models.length ? h('div', { className: 'mgo-art-prompt' },
-              h('div', { className: 'mgo-grow' }, h('span', { className: 'mgo-note' }, t.artExample), h('p', null, prompt)),
+              h('div', { className: 'mgo-grow' }, h('span', { className: 'mgo-note' }, t.artExample), h('p', { 'aria-live': 'polite' }, prompt)),
               h('button', { type: 'button', className: 'mgo-btn', 'aria-label': t.artCopy, title: copied ? t.copied : t.artCopy, onClick: async () => {
                 const ok = await copyText(prompt); setCopied(ok); setFailed(!ok);
               } }, glyph(16, copied ? 'M2 8l4 4 8-8' : 'M5 5h9v9H5ZM2 10V2h8')),
               hostNav.workspace ? h('button', { type: 'button', className: 'mgo-btn primary', disabled: !canStart, title: image.enabled ? t.artDraft : t.artEnable, onClick: start }, t.startWith) : null,
               failed ? h('p', { role: 'alert' }, t.artFail) : null) : null,
-            h('div', { className: 'mgo-row' }, h('h3', { className: 'mgo-title' }, t.imageModel, h('span', { className: 'mgo-note' }, `  ${models.length}`)),
-              h('span', { className: 'mgo-note' }, t.artUnit)),
-            h('div', { className: 'mgo-art-list', role: 'radiogroup', 'aria-label': t.imageModel },
-              data.model && !models.includes(data.model) ? option(data.model, true) : null, models.map((id) => option(id)))),
+            h('div', { className: 'mgo-row mgo-art-tools' },
+              h('h3', { className: 'mgo-title' }, t.imageModel, h('span', { className: 'mgo-note', 'aria-live': 'polite' },
+                words.length ? `  ${results.length} / ${models.length}` : `  ${models.length}`)),
+              models.length ? modelSearch(t.artSearch, query, setQuery) : null),
+            results.length || missing ? h('div', { className: 'mgo-art-list', role: 'radiogroup', 'aria-label': t.imageModel },
+              h('div', { className: 'mgo-art-columns' },
+                h('span', null, t.usageColModel),
+                h('span', { className: 'mgo-art-vendor' }, t.artVendor),
+                h('span', { className: 'mgo-art-price' },
+                  h('span', { className: 'mgo-art-price-label' }, t.artPrice), h('span', { className: 'mgo-art-help-label' }, t.artPricing),
+                  h(InfoTip, { label: t.artPricing, id: 'mgo-art-unit' }, t.artUnit)),
+                h('span', { className: 'mgo-art-discount' }, t.artDiscount)),
+              missing ? option(data.model, true) : null, results.map((id) => option(id)))
+              : h('p', { className: 'mgo-empty', role: 'status' }, t.none)),
         data?.unread ? h('p', { key: 'unread', className: 'mgo-note' }, t.imageUnread(data.unread)) : null,
       ];
     }
@@ -3587,6 +3641,24 @@ window.__ModuleLoader__.load({
       return items.length ? h(News, { t, items, listed, onModel }) : null;
     }
 
+    // The feed also uses model_discount for launches. Only label explicit offers or launches.
+    function NewsChip({ t, item }) {
+      const copy = [item.text.zh, item.text.en].join(' ');
+      let label = t.newsLabel;
+      let icon = 'M2 6h3l8-3v10l-8-3H2zM5 6v4l1 4H4l-1-4';
+      if (/注册即赠|注册.{0,12}(?:赠送|免费额度)|(?:free|bonus).{0,32}sign[ -]?up/i.test(copy)) {
+        label = t.newsSignup;
+        icon = 'M2 6h12v3H2zM3 9v5h10V9M8 6v8M8 6C1 6 3 0 6 2.5Q7 3 8 6C15 6 13 0 10 2.5Q9 3 8 6';
+      } else if (/限时.{0,14}(?:折|优惠|减免)|limited[ -]time.{0,24}(?:offer|discount|% off)|% off.{0,18}limited time/i.test(copy)) {
+        label = t.newsOffer;
+        icon = 'M2 2h6l6.2 6.2-6 6L2 8zM5.5 5.5h.1';
+      } else if (item.kind === 'model_discount' && /(?:已|正式|现已)?上线|\bintroducing\b|\bnow available\b/i.test(copy)) {
+        label = t.newsLaunch;
+        icon = 'M6.5 3Q7 8 12 8.5Q7 9 6.5 14Q6 9 1 8.5Q6 8 6.5 3ZM12.5 1v4M10.5 3h4';
+      }
+      return h('span', { className: 'mgo-news-chip' }, glyph(13, icon), label);
+    }
+
     /** How long one offer stays before the next, when motion is welcome and nobody is pointing at it. */
     const NEWS_MS = 7000;
     const reducedMotion = () => globalThis.matchMedia?.(REDUCED).matches === true;
@@ -3636,7 +3708,7 @@ window.__ModuleLoader__.load({
         className: 'mgo-news', role: 'group', 'aria-label': t.newsLabel,
         onMouseEnter: () => setHover(true), onMouseLeave: () => setHover(false), onFocus: () => setFocus(true), onBlur: () => setFocus(false),
       },
-      h('span', { className: 'mgo-news-chip' }, t.newsLabel),
+      h(NewsChip, { t, item }),
       // Read out when turned by hand, not every few seconds by itself.
       h('div', { className: 'mgo-news-stage', 'aria-live': held || calm ? 'polite' : 'off' }, body),
       count > 1 ? h('div', { className: 'mgo-news-nav' },
@@ -3645,11 +3717,7 @@ window.__ModuleLoader__.load({
         step(1, t.newsNext, 'M6 3.5 10.5 8 6 12.5')) : null);
     }
 
-    /**
-     * The saving against checked official prices, as the Host summed it (lib/usage.js `vsOfficial`):
-     * the dashboard uses a tooltip, the session view shows the explanation inline.
-     */
-    function SavingsNote({ label, id, children }) {
+    function InfoTip({ label, id, children }) {
       return h('span', {
         className: 'mgo-saving-info', tabIndex: 0, role: 'img', 'aria-label': label, 'aria-describedby': id,
         ...tipEvents,
@@ -3665,7 +3733,7 @@ window.__ModuleLoader__.load({
       return h('div', { key: 'save', 'data-saving': true, className: `mgo-glass mgo-tile wide ${more ? 'mgo-more' : 'mgo-save'}` },
         h('div', { className: 'mgo-label', title: label }, label),
         h('div', { className: 'mgo-big' }, h(Amount, { t, value: vs.calls ? Math.abs(vs.saved) : undefined, currency })),
-        h(scope ? 'div' : SavingsNote, scope ? { className: 'mgo-note' } : { label, id: 'mgo-official-note' },
+        h(scope ? 'div' : InfoTip, scope ? { className: 'mgo-note' } : { label, id: 'mgo-official-note' },
           vs.calls ? h('span', { className: 'mgo-save-line' }, t.usageVsOfficialLine(money(vs.official, currency), money(vs.cost, currency))) : null,
           vs.calls ? ' ' : null,
           h('span', null, t.usageVsOfficialSub(vs.calls, vs.uncounted)),
@@ -3683,7 +3751,7 @@ window.__ModuleLoader__.load({
       if (!item) return null;
       const text = t === ZH ? item.text.zh || item.text.en : item.text.en || item.text.zh;
       return h('aside', { className: 'mgo-session-news', 'aria-label': t.newsLabel },
-        h('span', { className: 'mgo-news-chip' }, t.newsLabel),
+        h(NewsChip, { t, item }),
         typeof item.url === 'string' && /^https:\/\//.test(item.url)
           ? h('a', { className: 'mgo-session-news-text', href: item.url, target: '_blank', rel: 'noopener noreferrer', title: text }, text, h('span', { className: 'mgo-news-arrow', 'aria-hidden': true }, '↗'), h('span', { className: 'mgo-vh' }, t.newTab))
           : h('span', { className: 'mgo-session-news-text', title: text }, text));
@@ -4343,7 +4411,7 @@ window.__ModuleLoader__.load({
         return h('div', { className: `mgo-glass mgo-tile${wide ? ' wide' : ''}`, 'data-saving': saved || undefined },
           h('div', { className: 'mgo-label', title: label }, label),
           h('div', { className: 'mgo-big' }, value, field ? h(Spark, { field, points: data.series.points }) : null),
-          saved ? h(SavingsNote, { label, id: label === t.usageSaved ? 'mgo-cache-note' : 'mgo-official-note' }, sub) : h('div', { className: 'mgo-note' }, sub));
+          saved ? h(InfoTip, { label, id: label === t.usageSaved ? 'mgo-cache-note' : 'mgo-official-note' }, sub) : h('div', { className: 'mgo-note' }, sub));
       };
       const tags = (row) => [
         row.tier ? h('span', { key: 'tier', className: 'mgo-tag plain' }, (t === ZH ? row.tier : row.tierEn) || row.tier) : null,
@@ -5603,7 +5671,12 @@ window.__ModuleLoader__.load({
             value.checkError ? h('p', { className: 'mgo-note' }, t.updCheckFailed) : null),
           h('button', { type: 'button', className: 'mgo-btn', 'aria-disabled': checking, onClick: check }, checking ? t.updChecking : t.updCheckNow)),
         automatic ? h('div', { className: 'mgo-row mgo-update-setting' },
-          h('div', { className: 'mgo-grow' }, h('h3', { id: 'mgo-update-setting', className: 'mgo-title' }, t.updSetting), h('p', { id: 'mgo-update-hint', className: 'mgo-note' }, t.updSettingHint),
+          h('div', { className: 'mgo-grow' },
+            h('div', { className: 'mgo-setting-label' },
+              h('h3', { id: 'mgo-update-setting', className: 'mgo-title' }, t.updSetting),
+              h(InfoTip, { label: t.updRulesLabel, id: 'mgo-update-rules' },
+                t.updRules.map((rule) => h('span', { key: rule }, rule)))),
+            h('p', { id: 'mgo-update-hint', className: 'mgo-note' }, t.updSettingHint),
             allowed === false ? h('p', { className: 'mgo-note' }, t.updNeedRight) : null,
             value.autoBroken ? h('p', { className: 'mgo-note' }, t.updAutoBroken) : null),
           h('input', {
