@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { Catalog, endpointsUrl, isChatModel, parseEndpoints, parseModelList } from '../lib/catalog.js';
+import { resolveModel } from '../lib/profiles.js';
 
 const site = { id: 'modelgo', baseURL: 'https://api.modelgo.ai', headers: {} };
 
@@ -204,6 +205,28 @@ test('the last good list survives a restart, per key, and holds no key', async (
     // Another key never sees a list fetched with a different one.
     const third = new Catalog({ cacheDir, fetchImpl: offline });
     await assert.rejects(third.get(site, 'mgk_other_key_bbbb'));
+  } finally {
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  }
+});
+
+// An update must take effect for people who already have a saved list: the file holds what the site
+// published, and reasoning levels are looked up in the installed version each time.
+test('a list saved by an earlier version gets the reasoning levels of the installed one', async () => {
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-cache-'));
+  try {
+    const key = 'mgk_restart_key_aaaa';
+    const offline = async () => { throw new Error('offline'); };
+    const catalog = new Catalog({ cacheDir, fetchImpl: offline });
+    // As 0.12.0 wrote it, when it offered this model without levels.
+    const entry = { id: 'deepseek-flash', contextWindow: 1000000, protocols: ['openai_chat_completions'], input: ['text', 'image'], output: ['text'] };
+    fs.writeFileSync(path.join(cacheDir, 'models-modelgo.json'), JSON.stringify({ baseURL: site.baseURL, key: catalog.keyDigest(key), fetchedAt: 1, entries: [entry] }));
+    const { entries } = await catalog.get(site, key);
+    assert.deepEqual(entries, [entry]);
+    const { model } = resolveModel(site, entries[0]);
+    assert.equal(model.reasoning, true);
+    assert.deepEqual(Object.values(model.thinkingLevelMap).filter(Boolean), ['low', 'high', 'max']);
+    await catalog.settled();
   } finally {
     fs.rmSync(cacheDir, { recursive: true, force: true });
   }
