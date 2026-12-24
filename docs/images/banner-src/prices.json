@@ -1,0 +1,32 @@
+{
+  "checked": "2026-12-24",
+  "basis": "output",
+  "per": 1000000,
+  "currency": "USD",
+  "rows": [
+    {
+      "id": "kimi-k3.1-pro",
+      "official": 10.17,
+      "modelgo": 3.86,
+      "off": 62
+    },
+    {
+      "id": "gpt-5.5",
+      "official": 30,
+      "modelgo": 23.7,
+      "off": 21
+    },
+    {
+      "id": "claude-sonnet-5",
+      "official": 10,
+      "modelgo": 8.5,
+      "off": 15
+    }
+  ],
+  "images": {
+    "modelgo-zh.webp": "adf051108591e1300d7a1a27eeba06412bcfd5c6726fde68a2992c39ff059d03",
+    "modelgo-zh-motion.webp": "3116e11a3a5e3f0526d058a3247672aa8f35609d1f975937919455ee3445a522",
+    "modelgo-en.webp": "13cfbcac3484e55074d893cf5a2bf00ee82800c7046d4e5489a73eb817e78934",
+    "modelgo-en-motion.webp": "8b9734046f70372878193cb74b9ac4da6ae702ff689ebf67c762f706fa369a57"
+  }
+}

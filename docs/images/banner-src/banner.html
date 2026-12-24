@@ -4,7 +4,8 @@
   and modelgo-{zh,en}-motion.webp (animated).
   Render: node scripts/render-banner.mjs   (headless Chrome + img2webp + cwebp)
   Opened by hand it plays live; with ?t=<seconds> it holds that frame (the script calls render(t) per frame).
-  Wording: edit TEXT below. No time-limited offers, model prices or "sponsor" wording here.
+  Wording: edit TEXT below. No time-limited offers or "sponsor" wording here.
+  Prices: never typed in. The script puts PRICES_JSON in from ModelGo's public catalog; which models: PICKS in scripts/banner-prices-lib.mjs.
   Every frame shows the full message: motion is only shine, glow and highlight, never text coming or going,
   so the first and last frames (all some viewers ever see) are complete. LOOP is the loop length in seconds.
   Colours: ModelGo blue (#2f5bff, the plugin's primary button) and the logo band (#0532FF … #0FCC6B).
@@ -45,25 +46,26 @@ html[lang=en] .chips{margin-top:28px}
   background:rgba(255,255,255,.08);border:1.5px solid rgba(255,255,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
 .chip i{width:10px;height:10px;border-radius:50%;background:#19d07a;box-shadow:0 0 10px #19d07a}
 
-/* right card: official price vs ModelGo, and the vendors behind one key */
-.card{position:absolute;left:968px;top:56px;width:560px;height:330px;border-radius:30px;padding:30px 36px;display:flex;flex-direction:column;justify-content:center;
+/* right card: three models, official price vs ModelGo, and the vendors behind one key */
+.card{position:absolute;left:940px;top:56px;width:588px;height:344px;border-radius:30px;padding:22px 26px;display:flex;flex-direction:column;justify-content:center;
   background:linear-gradient(160deg,rgba(255,255,255,.12),rgba(255,255,255,.04));border:1.5px solid rgba(255,255,255,.2);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 30px 60px -30px rgba(0,0,0,.7)}
-.row{display:flex;align-items:center;gap:16px;margin-bottom:22px}
-.row .lab{width:150px;font-size:21px;font-weight:700;opacity:.8;white-space:nowrap}
-.track{position:relative;flex:1;height:40px;border-radius:12px;background:rgba(255,255,255,.06)}
-.bar{position:absolute;left:0;top:0;bottom:0;border-radius:12px;overflow:hidden}
-.bar.off{width:100%;background:linear-gradient(90deg,rgba(255,255,255,.28),rgba(255,255,255,.18))}
-.bar.mg{width:30%;background:linear-gradient(90deg,#0532ff,#2f5bff 40%,#2e7ce1 75%,#1ab49f)}
-.bar.mg .sheen{position:absolute;top:0;bottom:0;width:60px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent)}
-.tag{position:absolute;left:calc(30% + 12px);top:50%;transform:translateY(-50%);height:40px;padding:0 16px;border-radius:12px;display:flex;align-items:center;
-  font-size:23px;font-weight:900;color:#0b2a1a;background:linear-gradient(90deg,#8ff0bd,#19d07a);white-space:nowrap;transform-origin:left center}
-.logos{display:flex;justify-content:space-between;margin-top:14px}
-.logo{width:50px;height:50px;border-radius:14px;background:#fff;display:grid;place-items:center;box-shadow:0 6px 14px -6px rgba(0,0,0,.6);color:#111}
-.logo img{width:28px;height:28px;display:block}
-.more{margin-top:16px;font-size:20px;font-weight:700;opacity:.75}
+.deal{display:grid;grid-template-columns:1fr 100px 92px 106px;align-items:center;column-gap:8px;height:50px;border-bottom:1.5px solid rgba(255,255,255,.12)}
+.deal.head{height:32px;font-size:20px;font-weight:700}
+.deal.head span{opacity:.75}
+.deal span{white-space:nowrap}
+.deal .off,.deal .mg{text-align:right;font-variant-numeric:tabular-nums}
+.deal .id{font-size:25px;font-weight:700}
+.deal:not(.head) .off{font-size:23px;font-weight:600;color:rgba(255,255,255,.62);text-decoration:line-through}
+.deal:not(.head) .mg{font-size:27px;font-weight:900}
+.tag{justify-self:end;height:36px;padding:0 11px;border-radius:11px;display:flex;align-items:center;
+  font-size:21px;font-weight:900;color:#0b2a1a;background:linear-gradient(90deg,#8ff0bd,#19d07a);transform-origin:right center}
+.logos{display:flex;justify-content:space-between;margin-top:18px}
+.logo{width:44px;height:44px;border-radius:13px;background:#fff;display:grid;place-items:center;box-shadow:0 6px 14px -6px rgba(0,0,0,.6);color:#111}
+.logo img{width:25px;height:25px;display:block}
+.basis{margin-top:14px;font-size:20px;font-weight:600;opacity:.78;white-space:nowrap}
 
-.cta{position:absolute;left:968px;top:420px;width:560px;height:74px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:14px;overflow:hidden;
+.cta{position:absolute;left:940px;top:420px;width:588px;height:74px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:14px;overflow:hidden;
   font-size:30px;font-weight:800;letter-spacing:.2px;
   background:linear-gradient(100deg,#0532ff,#2f5bff 45%,#2e7ce1);border:1.5px solid rgba(255,255,255,.35);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -8px 14px -8px rgba(120,170,255,.9),0 16px 34px -14px rgba(47,91,255,.9)}
@@ -81,14 +83,14 @@ html[lang=en] .chips{margin-top:28px}
   </div>
   <div class="band"></div>
   <div class="card">
-    <div class="row"><span class="lab" id="lab-off"></span><div class="track"><div class="bar off"></div></div></div>
-    <div class="row"><span class="lab">ModelGo</span><div class="track"><div class="bar mg"><i class="sheen" id="bar-sheen"></i></div><span class="tag" id="tag"></span></div></div>
+    <div id="deals"></div>
     <div class="logos" id="logos"></div>
-    <div class="more" id="more"></div>
+    <div class="basis" id="basis"></div>
   </div>
   <div class="cta"><i class="sheen" id="cta-sheen"></i><span id="cta"></span><span class="arrow">↗</span></div>
 </div>
 <script>
+const PRICES = /*PRICES_JSON*/null ?? { checked: 'YYYY-MM-DD', rows: [] };
 const LOGOS = /*LOGOS_JSON*/{};
 const ORDER = ['claude', 'gpt', 'gemini', 'deepseek', 'qwen', 'glm', 'kimi', 'doubao', 'minimax'];
 const TEXT = {
@@ -97,7 +99,7 @@ const TEXT = {
     big: '最高省 <span class="num" id="num">70%</span>', note: '（相对厂商官方价）',
     sub: '一个 Key 用 <b>100+</b> 模型',
     chips: ['兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%'],
-    off: '厂商官方价', tag: '最高省 70%', more: 'Claude · GPT · Gemini · DeepSeek 等 100+ 模型',
+    off: '厂商官方价', save: (n) => `省 ${n}%`, basis: (day) => `按输出价，美元 / 百万 token，核对于 ${day}`,
     cta: '立即开始 modelgo.ai',
   },
   en: {
@@ -105,7 +107,7 @@ const TEXT = {
     big: 'Save up to <span class="num" id="num">70%</span>', note: "vs. vendors' official prices",
     sub: '<b>100+</b> models with one key',
     chips: ['OpenAI, Anthropic, Gemini & more APIs', '99.5% SLA'],
-    off: 'Official price', tag: 'Up to 70% less', more: 'Claude · GPT · Gemini · DeepSeek & more',
+    off: 'Official', save: (n) => `${n}% off`, basis: (day) => `Output price, USD per 1M tokens. Checked ${day}`,
     cta: 'Get started at modelgo.ai',
   },
 };
@@ -120,9 +122,10 @@ $('big').innerHTML = t0.big;
 $('note').textContent = t0.note;
 $('sub').innerHTML = t0.sub;
 $('chips').innerHTML = t0.chips.map((c) => `<span class="chip"><i></i>${c}</span>`).join('');
-$('lab-off').textContent = t0.off;
-$('tag').textContent = t0.tag;
-$('more').textContent = t0.more;
+const usd = (n) => `$${n.toFixed(2)}`;
+$('deals').innerHTML = `<div class="deal head"><span></span><span class="off">${t0.off}</span><span class="mg">ModelGo</span><span></span></div>`
+  + PRICES.rows.map((r) => `<div class="deal"><span class="id">${r.id}</span><span class="off">${usd(r.official)}</span><span class="mg">${usd(r.modelgo)}</span><span class="tag">${t0.save(r.off)}</span></div>`).join('');
+$('basis').textContent = t0.basis(PRICES.checked);
 $('cta').textContent = t0.cta;
 $('logos').innerHTML = ORDER.filter((k) => LOGOS[k]).map((k) => `<span class="logo"><img alt="" src="data:image/svg+xml;utf8,${encodeURIComponent(LOGOS[k])}"></span>`).join('');
 
@@ -134,11 +137,12 @@ function render(t) {
   t = ((t % LOOP) + LOOP) % LOOP;
   // 1. a white band sweeps across the headline figure
   $('num').style.setProperty('--sx', `${130 - ease(ramp(t, 0.4, 1.6)) * 160}%`);
-  // 2. sheen along the ModelGo bar, then the saving tag swells a little
-  $('bar-sheen').style.left = `${-70 + ease(ramp(t, 1.3, 2.1)) * 260}px`;
-  const g = bump(t, 1.9, 2.7);
-  $('tag').style.transform = `translateY(-50%) scale(${1 + 0.08 * g})`;
-  $('tag').style.boxShadow = `0 0 ${28 * g}px rgba(25,208,122,${0.9 * g})`;
+  // 2. the savings swell a little, one row after another
+  document.querySelectorAll('.tag').forEach((el, i) => {
+    const g = bump(t, 1.3 + i * 0.3, 2.1 + i * 0.3);
+    el.style.transform = `scale(${1 + 0.07 * g})`;
+    el.style.boxShadow = `0 0 ${24 * g}px rgba(25,208,122,${0.9 * g})`;
+  });
   // 3. the vendor marks lift one after another
   document.querySelectorAll('.logo').forEach((el, i) => {
     const b = bump(t, 2.5 + i * 0.16, 3.2 + i * 0.16);
