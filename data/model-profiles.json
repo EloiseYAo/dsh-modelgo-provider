@@ -249,6 +249,7 @@
     "deepseek-flash": {
       "api": "openai-completions",
       "reasoning": true,
+      "vendorDefault": true,
       "thinkingLevelMap": {
         "minimal": null,
         "low": "low",

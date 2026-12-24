@@ -12,7 +12,7 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-当前版本 **0.12.1** · 适配 **DSH 0.2.1 – 0.4.x** · 本版：`deepseek-flash` 现在可以在模型菜单里选思考强度（低、高、最高），也可以关闭思考；更新后直接生效，不用重新保存密钥
+当前版本 **0.12.1** · 适配 **DSH 0.2.1 – 0.4.x** · 本版：`deepseek-flash` 现在可以选思考强度：在模型菜单的**推理等级**里选 Low、High 或 Max，也可以选 Off 关闭思考；不选时和以前一样，按 DeepSeek 的默认方式思考；更新后直接生效，不用重新保存密钥
 
 **0.12.0 的变化**：ModelGo 页面的推广条下面新增余额区，写着密钥的名字、账户余额、这把密钥还能花多少，以及它的限额和预算（都是大约数）；余额不足或有欠费时写明，并给出**去充值**；团队的密钥看不到账户余额，也看不到预算金额，只显示这把密钥还能花多少、它自己的限额，以及团队共用的预算是否已用完（读不到时写“未知”）；对话里的调用因余额不足被 ModelGo 拒绝时，那一轮下面写明原因，给出**去充值**和**重试**（在对话里发一条“继续”）；因密钥限额或预算用完被拒绝时只有**重试**；这条提示只在最近失败的那一轮下面显示，之后又有新的一轮，或重启 DSH 后，就不再显示；生图因余额不足失败时只有**去充值**；**重试**要 DSH 0.2.2-rc.2 或更高版本；**去充值**跟着网关地址走，`api.modelgo.com` 打开国内站控制台，`api.modelgo.ai` 和 `api.modelgo.com` 以外的地址不显示；余额区需要 ModelGo 网关支持，读不到时整块不显示，只有网关说稍后再试、之前又读到过时，保留上次的数字并变灰
 

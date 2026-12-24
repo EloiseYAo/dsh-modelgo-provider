@@ -974,3 +974,21 @@ test('round 2: a call that read from a cache with no cache-read price keeps no i
   assert.equal(read.ic, undefined);
   assert.equal(write.ic, 0.196296);
 }));
+
+// ------------------------------------------------------------------ reasoning
+// DSH names "off" as the default of a model that can turn thinking off, and its picker sends that for a user who chose nothing.
+test('deepseek-flash names no default level, so thinking is not turned off for someone who chose nothing', withMock({ models: ['deepseek-flash', 'deepseek-v4-pro'] }, async (mock) => {
+  const { adapter } = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const { inner } = await adapter.bind('modelgo');
+  const efforts = ['off', 'low', 'high', 'max'].map((id) => ({ id, name: id }));
+  let named = 'off';
+  const info = (provider, id) => ({ provider, id, name: id, reasoning: { efforts, defaultEffort: named } });
+  inner.resolveModel = async (...args) => info(...args);
+  inner.prepareCall = async (...args) => ({ model: info(...args), stream: async function* stream() { /* nothing */ } });
+
+  assert.deepEqual((await adapter.resolveModel('modelgo', 'deepseek-flash')).reasoning, { efforts }, 'every level is still offered');
+  assert.deepEqual((await adapter.prepareCall('modelgo', 'deepseek-flash')).model.reasoning, { efforts });
+  assert.equal((await adapter.resolveModel('modelgo', 'deepseek-v4-pro')).reasoning.defaultEffort, 'off', 'other models are as before');
+  named = 'high';
+  assert.equal((await adapter.resolveModel('modelgo', 'deepseek-flash')).reasoning.defaultEffort, 'high', 'only the implied "off" is left out');
+}));
