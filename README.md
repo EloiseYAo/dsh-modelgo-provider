@@ -1,410 +1,142 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-en-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/images/hero-en-light.svg">
-  <img alt="ModelGo × DeepSeek Harness: ModelGo's models, right in the DSH model picker. Install → paste key → pick a model." src="docs/images/hero-en-light.svg" width="100%">
-</picture>
+[更新记录](CHANGELOG.md) · [反馈问题](https://github.com/modelgo/dsh-modelgo-provider/issues/new/choose) · **简体中文** · [English](docs/README.en.md) · [日本語](docs/README.ja.md) · [한국어](docs/README.ko.md)
 
-**[Install](#install) · [Set your key](#set-your-key) · [What it does](#what-it-does) · [Troubleshooting](#troubleshooting)**
+<a href="https://modelgo.ai/?utm_source=dsh-market&amp;utm_medium=sponsorship&amp;utm_content=market_first_plugin&amp;campaign_id=dsh-market&amp;ad_group_id=market_first_plugin"><picture>
+<source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/banner/modelgo-zh.webp" />
+<img src="docs/images/banner/modelgo-zh-motion.webp" width="100%" alt="ModelGo：最高省 70%（相对厂商官方价）· 一个 Key 用 100+ 模型 · 兼容 OpenAI · Anthropic · Gemini 等协议 · SLA 99.5% · 对比卡：三个模型的厂商官方价、ModelGo 价和省下的比例（按输出价） · 立即开始 modelgo.ai" />
+</picture></a>
+
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）的模型插件：填一个 [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) Key，就能在 DSH 里用 ModelGo 的模型。
 
 [![npm](https://img.shields.io/npm/v/@model-go/dsh-modelgo-provider?label=npm&color=1f47ff)](https://www.npmjs.com/package/@model-go/dsh-modelgo-provider)
+[![DSH 0.2.1 – 0.4.x](https://img.shields.io/badge/DSH-0.2.1%20%E2%80%93%200.4.x-1f47ff)](https://github.com/deepseek-ai/deepseek-harness)
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-Current version **0.11.0** · Works with **DSH 0.2.1 – 0.4.x** · In this release: **Pick by use** on the Models tab now recommends by position: up to three cards for each use, labelled **Top score**, **Balanced** or **Budget**; each card gives the ranking score and a cost: for Coding, Long documents and Images and photos the cost per task in the ranking, for Everyday questions and High volume, low cost a blended price (per million tokens, 3 parts input to 1 part output), and the Balanced and Budget cards add how much less that is than the top scorer's; the top score for **Coding** is claude-fable-5.2, and **Everyday questions** puts Balanced first; the **Recommended** label and filter and **Recommended only** follow the new list; GLM models carry the Z.ai mark, and `jev-*` models (where your list has them) get a TypeSafe group of their own; when you update by hand, a panel at the bottom right shows the step and the time so far after you confirm **Update**, and the result at the end; a version published less than an hour ago gets no update line or button yet, and the **Self-check** tab says it was just published; automatic updates (off by default) only install a version that has been out for 24 hours, and when the same version keeps failing, the wait before the next try doubles each time, from 24 hours up to 8 days; these update changes start with 0.11.0 and do not apply to the update to 0.11.0 itself; the plugin can be installed on DSH 0.4.x, checked on 0.4.0-alpha.1
-
-[中文](README.zh.md) | **English**
-
 </div>
 
-<div>
-<a href="https://modelgo.ai/?utm_source=dsh-market&amp;utm_medium=sponsorship&amp;utm_content=market_first_plugin&amp;campaign_id=dsh-market&amp;ad_group_id=market_first_plugin"><picture>
-<source media="(prefers-reduced-motion: reduce)" srcset="docs/images/banner/modelgo-en.webp" />
-<img src="docs/images/banner/modelgo-en-motion.webp" width="100%" alt="ModelGo: save up to 70% (vs. vendors' official prices) · 100+ models with one key · OpenAI, Anthropic, Gemini &amp; more APIs · 99.5% SLA · Get started at modelgo.ai" />
-</picture></a>
-</div>
+## 📦 安装
 
-[ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) model provider for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (dsh): adds ModelGo models to the DSH model picker. Install it, paste a key, and pick a model in any conversation. ModelGo speaks OpenAI, Anthropic, Google Gemini and more protocols; see [Protocols ModelGo supports](#protocols-modelgo-supports).
+桌面版：**插件 → 添加插件**，输入 `@model-go/dsh-modelgo-provider`。
 
-## Install
-
-Desktop app: **Plugins → Add plugin**, enter `@model-go/dsh-modelgo-provider`.
-
-Command line:
+命令行：
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.11.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.13.0
 ```
 
-Use `--profile tui` or `--profile headless` for those profiles.
+其他 profile 把 `web` 换成 `tui` 或 `headless`。
 
 > [!IMPORTANT]
-> Install by package name, not by GitHub address: DSH offers updates only for plugins installed from npm.
+> 📌 请按包名安装，不要填 GitHub 地址：DSH 只对从 npm 安装的插件提供更新。
 
-Requires DSH 0.2.1-rc.1 or later and below 0.5.0, but not 0.5.0 or its prereleases. 0.4.x was checked on 0.4.0-alpha.1. CI runs the plugin on 0.2.1-rc.2, 0.2.2-rc.1, 0.2.2-rc.5, 0.2.3-alpha.4, 0.3.0-rc.2 and 0.4.0-alpha.1. DSH 0.2.3 and later need Node.js 24.22.3+ (24.x) or 26.13.1+; the desktop app ships its own.
+需要 DSH 0.2.1-rc.1 或更高、低于 0.5.0 的版本，不含 0.5.0 及其预发布版。DSH 0.2.3 起，命令行版要求 Node.js 24.22.3 以上（24.x）或 26.13.1 以上。
 
-## Set your key
+## 🔑 设置 Key
 
-This is the only step after installing:
-
-1. Click **ModelGo** in the left sidebar (or open **Plugins → [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin)**: it is the same page). Without a key, the page opens on the **Get started** tab.
-2. Paste your API key and click **Verify and save**. A key starts with `mgk_` and is created in the [modelgo.ai](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) console.
-3. Back in a conversation, click the model name at the bottom right of the composer and pick a model from the ModelGo group. No restart is needed.
+1. 点左侧栏的 **ModelGo**（也可以从**插件 → [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin)** 进入，是同一个页面）。
+2. 粘贴 API 密钥，点**验证并保存**。密钥以 `mgk_` 开头，在 [modelgo.ai](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 的控制台创建。
+3. 回到对话框，点输入框右下角的模型名称，选择 ModelGo 这一组里的模型。不需要重启。
 
 <table>
 <tr>
 <td width="50%" align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-key-en-dark.png">
-  <img alt="The Get started tab of the ModelGo page in the left sidebar: the top block reads One key for every model family, with Key in use: Not set; a banner below it: 100+ models with one key, OpenAI, Anthropic, Gemini & more APIs, 99.5% SLA, save up to 70% (vs. vendors' official prices); the tabs Get started, Usage, Models, Images and Self-check; three steps to paste a key, the API key field and the Verify and save button" src="docs/images/screenshot-key-en-light.png" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-key-zh-dark.png">
+  <img alt="左侧栏 ModelGo 页面的「开始使用」页签：顶部写着“一个密钥，用上各家模型”，正在用的密钥未设置；下面一行横幅：一个 Key 用 100+ 模型、兼容 OpenAI · Anthropic · Gemini 等协议、SLA 99.5%、最高省 70%（相对厂商官方价）；页签依次是开始使用、用量、模型、生图、自检；「粘贴密钥，开始使用」的三步说明、API 密钥输入框和「验证并保存」按钮" src="docs/images/screenshot-key-zh-light.png" width="100%">
 </picture>
-<br><sub>② Paste the key here, then Verify and save (shown before a key is pasted)</sub>
+<br><sub>② 在这里粘贴 Key，点「验证并保存」（图为粘贴 Key 之前的界面）</sub>
 </td>
 <td width="50%" align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-picker-en-dark.png">
-  <img alt="The DSH model picker, open, with the available models listed under the ModelGo group" src="docs/images/screenshot-picker-en-light.png" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-picker-zh-dark.png">
+  <img alt="DSH 的模型选择器已打开，ModelGo 分组下列出可用的模型" src="docs/images/screenshot-picker-zh-light.png" width="100%">
 </picture>
-<br><sub>③ Pick a ModelGo model in the picker (the list depends on your key)</sub>
+<br><sub>③ 在模型选择器里选 ModelGo 的模型（列表以你的 Key 为准）</sub>
 </td>
 </tr>
 </table>
 
-You can also configure your key under **Settings → Models → ModelGo**. Saved keys appear masked. Select **Replace key** to enter a new one.
+Key 保存前会先验证，只存在 DSH 凭据库里。插件界面目前提供中文和英文。
 
-The key is checked against the site before it is saved, so a mistyped key is refused on the spot. It is kept in the DSH credential store, never written to a config file and never shown again.
-
-For headless or scripted use, set the key in the environment that starts DSH instead:
+无界面或脚本场景，可以改为在启动 DSH 的环境里设置：
 
 ```sh
 export MODELGO_API_KEY=mgk_...
 ```
 
-## What it does
+> [!NOTE]
+> 从旧版本升级到 0.13.0 后，看一眼模型菜单的**推理等级**：
+> - 显示 Default 而你不想让模型思考：选一次 Off。
+> - 仍显示 Off 而你想让模型思考：改选 Default。
 
-| You want to | What the plugin does |
+## ✨ 功能
+
+| 你想做什么 | 插件怎么做 |
 |---|---|
-| **Use ModelGo models in DSH** | Adds a ModelGo group to the model picker, with the chat models your key may use. |
-| **See which key is in use, and whether it works** | The top of the **ModelGo** page in the left sidebar always shows the key in use (only its first and last few characters, such as `mgk_ab…a3f9`), the connection, **Replace key** and **Console**, whichever tab is open. |
-| **Keep the picker short** | On the **Models** tab of **Plugins → ModelGo**, models are grouped by vendor. Switch them on or off one by one or a whole group at once, search, filter by Recommended, Discounted, New or Image input, sort by discount, or keep only the recommended ones. Every change takes effect and is stored as soon as you make it, **Restore defaults** included. Models the site adds later appear by themselves, or wait until you switch them on. |
-| **Decide which model to use** | **Pick by use** on the **Models** tab lists up to three models each for **Coding**, **Everyday questions**, **Long documents**, **High volume, low cost** and **Images and photos**, each labelled for what it is picked for: **Top score** (highest in the matching ranking on modelgo.ai among the models that qualify, whatever it costs), **Balanced** (the highest score among those with at least 80% of that score for at least a third less, and above the budget one) or **Budget** (the most score per dollar among those with at least 70% of that score for at least a third less). Each comes with its score, its cost and the price (**Balanced** and **Budget** also say how much less they cost than the top scorer), and **New chat** to start with one (where DSH supports it). Each model is compared only at its top-scoring reasoning level; a new chat does not set that level. A model is dropped first when another that qualifies costs no more (or has no higher blended price), scores no lower, and is better on at least one of the two; then different vendors come first, and a label nothing qualifies for is left out. Coding goes by the coding ranking, the rest by the chat ranking; cost is the cost per task in the ranking, or the blended price (3 parts input to 1 part output) for Everyday questions and High volume, low cost. Everyday questions compares only results that ranking timed within 30 seconds; the site ranks neither long documents nor images, so those two first keep only models that fit (context and price rules, or image input and the model description) and then go by the chat score. Each use states what it goes by. The list ships with the plugin, with the date it was checked. A model that is withdrawn, not available to your key, without a price or more than 25% dearer is left out, and a list not checked for more than 90 days is not shown at all. The Recommended label and **Recommended only** follow the same list. |
-| **Find out why a model does not work** | On the **Self-check** tab, **Run self-check** goes through the DSH version, network, key, model list, protocols and image tool, and says what to do next. It calls no model and costs nothing. |
-| **Generate images in a conversation** | On the **Images** tab, turn image generation on and pick an image model, then just ask for a picture. It appears under the reply and is saved on your machine. Off by default; **every image is charged**. |
-| **Know roughly what each call costs** | Select the estimated amount next to **Usage** below a reply to see the cost breakdown for that turn. Expand **Details** to see individual calls. The **Usage** tab of the **ModelGo** page in the left sidebar adds up usage and estimated cost by day, model, vendor, project and session; the **ModelGo** tab at the top of each session shows that session only: its cost, each turn's cost and the models used. On the **Models** tab each model's row shows its prices, its discount against the comparison price (a checked official price, or the catalog's list price), bands and peak hours, or "no price", with **New chat** on hover to start a conversation with that model. Estimated at ModelGo's published prices, not your actual bill. Your ModelGo bill is what counts. |
-| **Report a problem** | **Copy diagnostics** gives you versions, counts and error codes to paste into an issue, without your key. |
+| 🤖 **在 DSH 里用 ModelGo 的模型** | 模型选择器里多一组 ModelGo，列出你的 Key 能用的对话模型。 |
+| 🔌 **知道 Key 连没连上** | **ModelGo** 页面的顶部一直显示正在用的 Key 和连接状态。 |
+| 💰 **知道还剩多少钱** | 同一页显示账户余额，以及这把 Key 还能花多少。 |
+| 📋 **让选择器只显示常用模型** | 在**模型**页签里打开、关闭、搜索模型，改动立即生效。 |
+| 🎯 **不知道该选哪个模型** | **按场景选**给写代码、日常问答、长文档等场景各推荐最多三个模型。 |
+| 🧮 **知道大概花了多少钱** | 每轮回答下方显示估算费用，**用量**页签按天、模型和项目汇总。 |
+| ⏰ **避开高峰加价** | 对话用的模型处在高峰时段时会提示，并列出此刻更便宜的模型。 |
+| 🎨 **在对话里生成图片** | 在**生图**页签打开后，直接说要画什么；默认关闭，**每张图都会扣费**。 |
+| 🩺 **弄清模型为什么用不了** | **自检**页签逐项检查网络、Key 和模型，并告诉你下一步怎么做。 |
+| 🔄 **更新插件** | 有新版本时页面会提示，点两下就能更新；自动更新默认关闭。 |
 
 <table>
 <tr>
 <td width="50%" align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-models-en-dark.png">
-  <img alt="The ModelGo page: a row of vendor marks at the top, the masked key mgk_de…w9Rb, the connection working, 77 of 77 models shown in the picker and images off; on the Models tab, one line names the price source, currency, how many models are priced and when they were read, with Read prices again; then a search box, the All, Recommended, Image input, Discounted and Hidden filters and By discount; the Claude group is open, each row showing the model, Image input, the official price struck out over the ModelGo price, the discount badge, context length, New chat and a switch" src="docs/images/screenshot-models-en-light.png" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-models-zh-dark.png">
+  <img alt="ModelGo 页面：顶部一排厂商标志，显示打码的密钥 mgk_de…w9Rb、连接正常、选择器里显示 77 / 77 个模型、生图已开启；模型页签顶部一行写明价格来源、币种、有价格的模型数和读取时间，旁边是「重新读取价格」；下面是搜索框，全部、推荐、新上线、可看图、有折扣、已隐藏筛选和「按折扣排序」；Claude 一组展开，每行是模型名、可看图、ModelGo 价、上下文长度、「用它开会话」和开关，有折扣的另有划线的官方价和折扣标识" src="docs/images/screenshot-models-zh-light.png" width="100%">
 </picture>
-<br><sub>Models grouped by vendor: choose which appear</sub>
+<br><sub>按厂商分组，选择要显示的模型</sub>
 </td>
 <td width="50%" align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-self-check-en-dark.png">
-  <img alt="The Self-check tab: everything works; DSH version, connection to ModelGo, API key, model list and model protocols passed, image tool off" src="docs/images/screenshot-self-check-en-light.png" width="100%">
-</picture>
-<br><sub>Self-check: every step, with the result</sub>
-</td>
-</tr>
-<tr>
-<td colspan="2" align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-image-en-dark.png">
-  <img alt="A conversation asking for a drawing of an orange cat on a windowsill, with the generated picture, its file name, size and a Download link under it" src="docs/images/screenshot-image-en-light.png" width="100%">
-</picture>
-<br><sub>The image tool in a conversation (image by doubao-seedream-5.0-flash)</sub>
+<img alt="ModelGo 页面的用量页签（近 7 天）：顶部是估算费用、Token、会话、缓存命中、缓存省下和比官方价省；下面是按天的用量柱状图、近 13 周的活跃度方格，以及耗时区块" src="docs/images/screenshot-usage-zh.png" width="100%">
+<br><sub>用量页签：花了多少、用在哪</sub>
 </td>
 </tr>
 </table>
 
-### Generate images
+费用按 ModelGo 官网价格估算，不是实际账单。用 ModelGo 最高省 70%（相对厂商官方价）；价格有疑问，请写信到 feedback@modelgo.com。
 
-1. In **Plugins → ModelGo → Images**, turn on **Images in chat**. Select a card to preview a prompt with any image model. The **Recommended** badge follows the example. Only picking a model in the list changes your selection. The list depends on key permissions and available protocols.
-2. Describe a picture in a chat that supports tools. **New chat** opens a draft with a sample prompt for you to edit and send.
-3. Use **History** to preview and download saved pictures, or open their folder on supported desktops.
+## 🔒 网络与隐私
 
-> [!WARNING]
-> Every image is charged to your account at ModelGo prices. While the tool is on, the model calls it without asking you each time.
+- 对话请求发往 ModelGo（默认 `https://api.modelgo.ai`），带上你的 Key、对话内容和插件与 DSH 的版本号，再由 ModelGo 转给上游模型。
+- 读公开价格和活动列表、检查插件新版本时，不带 Key，也不带对话内容。
+- 没有统计上报；用量记录只存在本机，不含对话内容。
 
-An image can take from several seconds to several minutes, depending on the model and quality. Images are kept in `plugin-data/dsh-modelgo-provider/images` inside your DSH directory and are never deleted automatically.
+完整说明：[网络与隐私](docs/privacy.zh.md)
 
-### Cost estimates
+## ❓ 常见问题
 
-> [!NOTE]
-> Estimated at ModelGo's published prices, not your actual bill. Your ModelGo bill is what counts.
+先到 **ModelGo** 页面的**自检**页签点**开始自检**，它会告诉你下一步怎么做。
 
-The amount in the reply toolbar covers ModelGo calls in that turn. Select it to see token counts and charges for uncached input, cache reads, cache writes and output. An asterisk indicates that unpriced calls were excluded.
-
-<img alt="The Models tab with Discounted and By discount on: kimi-k3.1-pro at 62% off comes first, then glm-5.3 and others; each row has the struck-out price (official or list) over the ModelGo price; under deepseek-flash a small line gives its peak hours, weekdays 09:00–12:00 and 14:00–18:00 at ×2 (Beijing time)" src="docs/images/screenshot-model-prices-en.png" width="100%">
-
-The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has no cost field), so the plugin works out the cost itself:
-
-- **Prices** are read from the site's public model catalog, without your key, cached for 6 hours and kept on disk. If they cannot be read, the last prices are used; a model never priced shows no estimate. Chats are never held up.
-- **The formula** is the usage the API returns × ModelGo's published price per million tokens, with input, cache reads, cache writes and output each at their own price. A model priced by context length bills the whole call at the band its prompt (input + cache reads + cache writes) falls in; a model with peak hours is priced by when the call started, in the time zone the catalog gives, at its base prices (input, output, cache reads and cache writes) × the catalog's multiplier. Peak hours apply on the weekdays the catalog names; where it names none, **they apply Monday to Friday**, and public holidays are not treated apart.
-- **Not estimated:** models billed per call, and models that are not billed by tokens such as image, video and speech models, the image tool included.
-- Estimates appear under each turn in the conversation, on the session's **ModelGo** tab, on the **Usage** tab of the **ModelGo** page in the left sidebar, and on the **Models** tab (one row per model with its input / output price and discount).
-- **Discounts:** the badge on the Models tab shows the percentage saved. The price ratio is ModelGo's actual price ÷ the comparison price, on whichever of input and output saves less, at the usual (off-peak) price. Rounding: the ratio is first read to 0.1% (to the nearest, as catalog prices have four decimals), then rounded up to the next tenth ("折"): 0.26661 reads as 26.7% and shows as 2.7 折 (73% off); against the raw ratio it can differ by at most 0.05 percentage points. Hover over or focus the discount badge to see the comparison price and its source. There are two kinds:
-  - **Official price:** checked against the vendor's published price (models.dev, LiteLLM) with `scripts/official-prices.mjs` before a release, and the same. A vendor's own USD price must equal the catalog's to its four decimals; a price models.dev converted from CNY (GLM, Kimi, MiniMax, StepFun and Qwen, compared with the vendor's mainland-China official price) must be within 2%, with input, output and cache read all at one rate. The data file keeps, per model, **the vendor source's figures** (not the catalog's) and their currency: input and output apart, and the cache-read price only when the vendor lists one and it agreed too. The comparison price, the discount (Models tab and picker) and "Saved vs. official" all use these checked figures, so the comparison price may differ a little (within 2%) from the website's; the price notes say "Official prices checked on <date>". The catalog's current comparison price only tells whether it is still the price checked (same currency, each figure within 2%); once the catalog changes it or its currency, it is a list price again. A field of the wrong type in the data file (a currency that is not text, a price that is a string, an entry in `catalog_overstated` that is not a model id) makes the whole file broken: no discount and no saving at all.
-  - **List price:** a pre-promotion price not checked against the vendor's, or one that changed after it was, picture models' included. The discount is shown all the same; it is just not called official.
-  - A model whose head price is the cheapest of several service tiers (Gemini 4's flex, say) shows no discount: which tier a call uses is not known.
-
-  A model whose pre-promotion price was checked by hand to be above the vendor's official price (`catalog_overstated` in the data file, today qwen4-max only) shows no discount, and its calls are left out of the saving against official prices; nor does one with no pre-promotion price or not cheaper than it; nothing is guessed. A model with peak hours has them in a small line under its row (for example `Peak hours weekdays 09:00–12:00, 14:00–18:00: ×2`); during them the row also says what a call costs right now, and the discount and comparison price stay. **Saved vs. official** on the Usage tab is decided when each call is made, and what the call would have cost at the official price is recorded with it, with its currency: the model had an official price in the same currency, the call's estimate was saved, it was billed at the band from zero (the base price) on a known service tier, and every price it used (input, output, cache reads, cache writes) was set on the ModelGo side (a price left out is not zero, except on a free model) and checked on the official side. Peak-hour calls are compared too (the official price is the base one, so they may cost more). A model whose service tier is not known (`price_tiers` giving any billed item more than one price) shows no discount. The totals, the sessions and the session tab use only these recorded figures, so later catalog changes never change calls already recorded; calls recorded by versions before 0.10.0 keep their cost and are not compared ("no usable comparison not counted"). Dearer than official reads **More than official**; what cost more and what was saved are added at one precision (10⁻⁸) and offset each other, so an exact wash reads "Saved $0". The Usage tab and the session tab show amounts in the currency the calls were priced in, and never add two currencies. **Discounted** shows only the models with one, and **By discount** puts the largest first. On the Images tab, a picture model whose catalog entry has a comparison price shows it and its discount too, per image for a model billed per image (picture models are not estimated). Before a key is saved, or while the model list cannot be read, the Models tab still lists the catalog's prices and discounts, read only. **Read prices again** fetches the catalog afresh instead of using the cached copy; if that fails, the prices last read stay on screen and the failure is said.
-- On the **Models** tab, hover over a model row and select **New chat** to start a new conversation with it. DSH keeps it as your default model, so **new sessions use it too**; you can switch back in the model picker.
-
-#### The usage dashboard
-
-**ModelGo** in the left sidebar opens on the **Usage** tab once a key is set. It adds up every call this computer made through ModelGo. With nothing recorded yet, the board still shows, every figure 0, with a line on how to start and a **New session** button:
-
-<img alt="The Usage tab of the ModelGo page, last 7 days: estimated cost, tokens, sessions, cache hits, what the cache saved and the saving against official prices at the top; a bar chart of usage by day, 13 weeks of activity squares and the Timing section" src="docs/images/screenshot-usage-en.png" width="100%">
-
-- **Range:** today, last 7 days, last 30 days, all, or **Custom** with a start and an end date (both included; a single day shows by the hour). Usage records are stored locally for 90 days. The earliest selectable date appears below the date fields. Every section follows the range.
-- **Totals:** estimated cost, tokens (input / output / cache read / cache write), sessions and calls, cache hit rate, and what the cache saved (cache reads billed at the cache price instead of the input price).
-- **Input token breakdown** lists sources by descending usage with their shares, estimated tokens and estimated costs. The header shows how many calls with input have a breakdown and the cache hit rate among those calls. Hover over or focus the info icon for calculation details and applicable tips.
-  - Sources include the system prompt, tool definitions, user messages, skill content, added context, tool results, past reasoning, past replies and calls, and unclassified content. Hover over a source for its definition.
-  - Only calls with input and a breakdown count. Each call’s content lengths determine the shares used to allocate actual input tokens (including cache reads and writes) and the recorded input cost. Only costs in the selected currency count. Partial costs show a subtotal and call count. The cost column is hidden if no costs are available.
-  - Missing cache write rates default to the input rate. Costs are excluded for calls with unpriced cache reads.
-  - Classification uses message roles, DSH source tags (`source.kind`) and content block types. Each token corresponds to about four ASCII characters or one non-ASCII character. Images use dimensions and attachments count only their name and size. Cache hits are measured across sources.
-  - The per-request limits are 50,000 messages, 200,000 blocks, 16 million characters and tool schemas up to 64 levels deep with 200,000 values. Calls exceeding these limits or missing part of the request have no breakdown.
-- **Usage in range** as a bar chart (tokens or estimated cost) and 13 weeks of **activity** squares.
-- **Request performance** shows average time to first output, average duration, output speed and failure rate. Times include network latency. Calls missing timing data are excluded. Interrupted calls do not count as failures. The model table includes P50 and P95 and is ordered by P50 time to first output.
-- **Response time breakdown** shows the share of time spent waiting for first output, reasoning, generating text, generating tool arguments and other phases. Only completed calls with phase data count. Each stream interval is attributed to the next chunk type. Tool execution is excluded. Hover over or focus the info icon for sample size and reported reasoning tokens.
-- **Usage breakdown** groups calls, tokens and estimated costs by model family, model or project. Shares use estimated costs, falling back to tokens when the total estimate is zero. Projects are grouped by session folder name and limited to eight entries.
-- **Long-context and peak pricing** shows how many calls used each rate and the estimated increase over base rates.
-- **Session details** lists up to eight recent entries in the selected period with project, last call, calls, tokens and estimated costs. Deleted sessions and sessions without a title appear as “Untitled session”.
-- **Latest calls** shows time, model, token counts, time to first output, total duration, errors and interruptions, estimated costs and applicable pricing rules.
-- Every model's prices and rules are on the **Models** tab next to it.
-
-<img alt="A custom range on the ModelGo usage dashboard: Custom is selected, with From and To date fields; under them, only the last 90 days can be chosen because older records are deleted; the totals and the chart cover the chosen days" src="docs/images/screenshot-usage-range-en.png" width="100%">
-
-<img alt="The Timing section: time to first output (average, P50, P95), average duration, output speed and failure rate, then a table comparing each model\'s first-output P50 and average, output speed, failure rate and calls, fastest first; the note says timing is end to end, network included" src="docs/images/screenshot-usage-timing-en.png" width="100%">
-
-#### The session's ModelGo tab
-
-With cost estimates enabled, the **ModelGo** tab next to Chat shows estimated cost, tokens, calls and cache hit rate. Each metric shows its details directly below it, including the official price comparison, input and output counts, average time to first output and total duration, and cache reads and writes. Hover over or focus the info icons for details.
-
-The summary, input token breakdown and model usage cover all retained records for this session. Turn costs cover only the turns DSH has loaded. Only calls with comparable prices contribute to the price comparison. If none qualify, the tab shows **No comparison yet**. Totals on the main usage page can differ because they cover the selected period. **Settings** opens the main ModelGo page. The first current announcement appears below the details.
-
-<img alt="The ModelGo tab at the top of a session, next to Chat and Trajectory: the session's estimated cost, tokens, calls, cache hits and average time to first output; the cost of each of its two turns, and the models used" src="docs/images/screenshot-session-en.png" width="100%">
-
-Records stay on this computer in `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl` (mode `600`), one line per call with only the time, session ID, model, token counts, estimated cost (with its currency and, for a call comparable with an official price, what it would have cost at that price, from 0.10.0) and, from 0.7.0, its timing: milliseconds to the first output, milliseconds to the end, and whether it failed or was stopped, with the failure's category only (such as `RATE_LIMIT`); later also the milliseconds spent thinking, writing text and writing tool arguments, the thinking tokens when the API reports them, and the estimated token count of each class of input (a few integers) with the input part of the call's estimate. **No conversation text, no error message text and no key:** the input breakdown measures lengths in memory and keeps only the estimated token count of each class; nothing of it is uploaded. If the estimate fails, the call goes on as usual and its line has no breakdown. A call that fails is recorded even when it reported no tokens, so the failure rate counts it. The dashboard shows the last 90 days and at most 50,000 calls. The file is never rewritten: once it is a week old or holds 10,000 calls it is renamed, whole, to an archive (`usage-modelgo.<time>-<process>-<random>.jsonl`), and an archive is deleted, whole, once every call in it is past 90 days or behind the newest 50,000. Several DSH windows or the CLI running at once each append to the end of the file, with no lock, and do not overwrite each other. **Clear records** at the bottom of the dashboard deletes the file and every archive; if one cannot be deleted (a read-only folder, say) it says the records could not be cleared rather than pretending. A call that cannot be written (disk full, no permission) is counted on the dashboard as not yet written, and written once that works again. While `pricing.enabled` is off nothing is recorded: the ModelGo page in the sidebar still shows (key, models, images and self-check are there), the Usage tab says estimates are off, and the session's ModelGo tab does not appear. DSH builds without plugin sidebar entries do not show the page in the sidebar.
-
-#### Peak pricing
-
-During peak hours, a compact bar above the message box shows the current multiplier and end time. Hover over or focus the info icon to see unit prices and billing details.
-
-The bar compares input and output rates for up to two alternatives from the model picker. At least one rate must be lower and neither can be higher. Capabilities may vary. **Switch & set default** applies to the next message and sets the default for new sessions. You can change it again in the model picker.
-
-Under **ModelGo → Models → Peak pricing alerts**, turn alerts on or off across restarts. For the rest of the peak period, **×** dismisses the hint in this session and **Mute** silences it in all sessions. Select **Unmute** in the same settings row to restore alerts early.
-
-Peak rates use the base price times the catalog multiplier, Monday through Friday unless specified. Set `peakHint.enabled: false` or disable `pricing.enabled` to turn hints off. The hint requires DSH’s input dock. If model selection is unavailable, only pricing information appears.
-
-Estimated at ModelGo's published prices, not your actual bill. Your ModelGo bill is what counts. Save up to 70% with ModelGo (compared with the vendors' official prices). Questions about a price: feedback@modelgo.com.
-
-### Newly launched models
-
-When ModelGo launches models, the plugin puts no notice on the page; the top of the page holds the promo strip alone. New models show quietly instead:
-
-- ModelGo in the sidebar shows a count, "N new", or a dot on the collapsed rail (on DSH builds whose sidebar rows take extra content). **Opening the Models tab** counts as having seen them: the batch, image models included, goes into the list kept on this computer and the count goes away.
-- On the Models and Images tabs, newly launched models carry a "New" tag, and the Models tab's **New** filter lists the chat models that carry it. Image models with the tag are not in the chat list, so under the filter a line above the list names them, with **Images tab**.
-
-<img alt="Two screenshots side by side. Left: with new models, ModelGo in the sidebar shows 7 new; the top of the page holds the promo strip alone, with no close button and no notice. Right: after opening the Models tab the count is gone; on the New filter a line above the list names 3 new image models with Images tab, then the chat models tagged New" src="docs/images/screenshot-new-models-en.png" width="100%">
-
-What counts as new: only models your key can use and the website's price catalog lists. The "New" tag follows the catalog: a model it flags as new (`is_new`), or one not yet in the list kept on this computer. The sidebar counts only the latter. The first time (a new install, or the first start after upgrading to a version with this feature) there is no list yet. Rather than calling every model new, the plugin goes by the catalog's `is_new` flag, and for a model the catalog gives no flag, by a `released_at` within the last 30 days. Every other model goes straight onto the list. While the model list or the price catalog cannot be read, or the catalog lists none of the models your key can use, nothing is counted and the list is left as it is. A list file that is damaged or in a format the plugin does not know is kept as it is: nothing is counted, and nothing is written over it.
-
-The **New model notifications** switch at the bottom of the Models tab, or `newModelNotice.enabled: false`, turns the sidebar count off; the "New" tags and the **New** filter stay. The feature reads the price catalog, so it is also off while `pricing.enabled` is off. Whether a new model appears in the model picker by itself is still up to **Default visibility for new models** on the Models tab (shown automatically by default).
-
-### Automatic updates
-
-When a new version of the plugin is out, the plugin page says so, and two clicks update it. DSH's plugin manager does the installing, its checks and the rollback of a failed install (the same as **Update** on the Plugins page). The plugin downloads and replaces no files itself and runs no commands. DSH decides which npm registry to download from.
-
-- **When a new version is out.** A line under the promo strip on the plugin page says "ModelGo plugin vX is available", with **Update**. **Update** shows what will happen; **Update now** hands it to DSH. With DSH's live reload on, ModelGo leaves the page during the update; with it off, the new version is installed beside the old one, which keeps running until DSH restarts. During the update a panel at the bottom right (only when you update by hand, not for an automatic update) shows the step and the time so far, and the result at the end. When the update did not go through, it adds the reason (when DSH gives one). The panel can be put away and comes back with the result. Where DSH has put the old version back, it also gives a command to run in a terminal; not where this profile's folder cannot be told for sure (`DSH_HOME` somewhere other than the default, for one), where the registry address carries a login, or on Windows. With no answer from DSH after 10 minutes it says the result is not known yet and stops counting: DSH may still be installing, so do not quit it, and check the version on the Plugins page later; an answer that comes after all replaces this. Reloading the page during an update does not bring the panel back; while there is no result yet, the line on ModelGo's page says how things stand: still updating, the new version running but not yet confirmed by DSH, or the result not known yet. It usually takes a minute or two, longer on a slow network; do not quit DSH before it is done. Afterwards the line says "Updated to vX" (**×** closes it), or, on a DSH without live reload, "vX is installed and takes effect when DSH restarts".
-- **A version just published.** One out for less than 60 minutes is not announced yet and has no **Update** button, because a mirror DSH uses may not have it; the **Self-check** tab says it was just published. Once the hour is up, the page looks again the next time it opens. A version whose publication time is missing, not a real date, or ahead of this computer's clock is announced as usual. The one-hour delay, the 24 hours an automatic update waits and the doubling wait after repeated failures (both below) start with 0.11.0; the update from 0.10.1 to 0.11.0 is handled by 0.10.1, so they do not apply to it.
-- **How often it looks.** Once a day it asks DSH for a version newer than the running one. It asks more often in a few cases: an hour after a look that failed (offline, registry down), or that no longer listed a version seen before (also when only an older one is left); when a version just published has been out for an hour; at once after this computer's clock was set back, on **Check now** or when you confirm **Update**; and, with automatic updates on, once more just before one, to confirm the version is still there and still fits. The pick is the Plugins page's own rule: the newest newer than the running version that declares a DSH bundle, accepts the running DSH, and is neither deprecated nor a prerelease.
-- **Automatic updates: off unless you switch them on.** <!-- default: DEFAULT_AUTO in lib/updates.js; this sentence and the default in the setting table follow it --> The **Update automatically** switch on the plugin page's **Self-check** tab, or `autoUpdate.enabled: true`. Signed in without the right to manage plugins (a Liveshare guest, for one), the switch is greyed out. Where DSH's live reload is not what the plugin expects, automatic updates cannot run: the switch is greyed out with the reason, and **Update** still works.
-- **When an automatic update installs.** Only while idle: no session is running (DSH reports every session idle) and no ModelGo chat or image request for 10 minutes (counted from the first step, reading the key and the model list; after ModelGo loads or reloads, for example when a setting changes, it also waits 10 minutes, as it cannot know what ran before). If DSH cannot say whether its sessions run, nothing is done. A version published less than 24 hours ago, or at a time that is not known for sure, is not installed automatically (mirrors may not have it, and installing one that new makes the next update slower). That does not hold back **Update**. Just before, it asks DSH about the version again and judges idle again after that answer. A DSH without live reload installs the new version beside the running one, to take effect at the next restart, which stops nothing, so there it installs right away. Afterwards the line says "Updated automatically to vX"; without live reload, "vX is installed and takes effect when DSH restarts", and nothing else is installed before that restart.
-- **Two things to know before switching it on.** Both come from how DSH updates a plugin, and both apply to **Update** too:
-  - DSH stops ModelGo while it installs the new version, usually for a minute or two, longer on a slow network, and before it stops ModelGo it looks the version up once more online. Nothing can hold new requests back meanwhile, so a conversation started just then is cut off and needs sending again. Quitting DSH at that point leaves the update half-done, and ModelGo may be left uninstalled.
-  - If the disk or the package manager fails while DSH removes the old version (a file that cannot be written, a broken lock file), DSH does not put it back: ModelGo is left switched off or gone from the Plugins page. When you update by hand, the panel at the bottom right says the update did not finish; during an automatic update nothing says so at that moment. Rare, but with automatic updates it happens while you are not looking. See below for what to do.
-- **If the install fails.** The same version is not tried again automatically for 24 hours (each version on its own); each further failure doubles the wait, up to 8 days. Failures are counted until that version or a newer one is installed. What a failure leaves depends on where it stopped, and the plugin says what DSH reported:
-  - failed while checking, before anything changed: nothing changed, the running version keeps working;
-  - the new version failed to install: DSH tries to put the previous version back. When that works, the previous version runs as before; when it is installed but needs a DSH restart (or a higher-priority configuration decides), the page says so; if putting it back fails too, ModelGo is gone from the Plugins page: use **Add plugin** to install `@model-go/dsh-modelgo-provider` again, then turn it on;
-  - failed while removing the old version, after ModelGo was stopped: DSH does not put it back. ModelGo is switched off and its files may already be deleted (on a real DSH 0.3.0 it then no longer showed on the Plugins page). Install it again with **Add plugin** and turn it on; if it is still listed, turning it on is enough.
-  - In two of these cases, when the previous version could not be put back either, or when removing the old version failed after ModelGo was stopped, ModelGo is not running, so its page cannot tell you at the time; only the panel of an update made by hand does. In an automatic update, the copy DSH stopped leaves DSH's answer in a small file beside the update record. In an update made by hand, the page first reports the answer to ModelGo, and keeps it in the browser only when the connection is gone or the report fails, to send it the next time ModelGo's page opens. Once ModelGo runs again, the plugin page says what happened.
-  - When DSH was closed during the update, ModelGo says so as soon as it runs again: "Updated" if the new version is there, otherwise that DSH was closed half-way. If DSH's own answer turns up later, that is what counts. If ModelGo had already been removed it cannot tell you; install it again with **Add plugin**.
-  - When DSH stayed open and no answer came back, the plugin does not guess from version numbers: after half an hour the page says the outcome could not be confirmed, and which version runs now. While the call of an automatic update has still not returned there is no **Update** button, and the page says the last update has not been answered yet, until DSH answers or restarts.
-  - After **Update now**, confirming the version takes 90 seconds at most. When that runs out, the page is closed first, or the update record cannot be written to disk, the update does not begin, and it does not count as a failure.
-- **When it only tells you.** DSH 0.2.1 has no plugin update call: for a copy installed from npm, the page only says a version is available and to uninstall and reinstall ModelGo on the Plugins page, and only for a version that declares it fits the running DSH. Signed in without the right to manage plugins, it says to update from the Plugins page. A copy installed from a folder, a tarball or a Git address gets no offer.
-
-### How it works
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/flow-en-dark.svg">
-  <img alt="How a chat request travels: DeepSeek Harness (key in the DSH credential store) → ModelGo plugin (runs locally, only routes, passes content and protocol through as is) → api.modelgo.ai (HTTPS) → upstream model services (connected by ModelGo)" src="docs/images/flow-en-light.svg" width="100%">
-</picture>
-
-- **Models come from the site.** `GET /v1/models`, read with your key, gives every chat model the key may use. By default the picker lists those ModelGo's model marketplace shows; the others are not listed, apart from the ones [Known limits](#known-limits) names. The list is cached for 10 minutes and kept on disk, so it is available at once after a restart.
-- **Each model uses the protocol the site offers for it.** Claude models go to `/v1/messages`; other chat models go to `/v1/chat/completions`, and a model offered on Responses only goes to `/v1/responses`, as the site's `GET /v1/models/{model}/endpoints` says. The image tool uses the image protocol the site offers for the image model you picked.
-- **Context window and image input** come from what the site publishes for each model.
-- **Reasoning levels** follow [`data/model-profiles.json`](data/model-profiles.json), each level checked with a real tool call. When you pick no level, the model runs on its vendor's default: the plugin sends no reasoning switch of its own.
-- **Streaming, tool calls and reasoning replay** are handled by the pi-ai adapter that DSH itself ships, so behaviour matches the built-in providers.
-
-Embedding, video and audio models are not listed. Image models do not appear in the picker; only the image tool uses them.
-
-### Protocols ModelGo supports
-
-The ModelGo gateway speaks several protocols, all with the same key. The table lists what the international site `https://api.modelgo.ai` offers today; which of them a model is offered on is given by `GET /v1/models/{model}/endpoints` or the model's page on the website.
-
-| Protocol | Endpoint | Models |
-|---|---|---|
-| **OpenAI Chat Completions** | `POST /v1/chat/completions` | Chat models |
-| **OpenAI Responses** | `POST /v1/responses` | Chat models |
-| **Anthropic Messages** | `POST /v1/messages`; token counting: `POST /v1/messages/count_tokens` | Chat models |
-| **Google Gemini API** (generateContent / streamGenerateContent) | `POST /v1beta/models/{model}:generateContent`, `POST /v1beta/models/{model}:streamGenerateContent`; `POST /v1beta/interactions` | Gemini family |
-| OpenAI Embeddings | `POST /v1/embeddings` | Embedding models |
-| OpenAI Images (generation and edits) | `POST /v1/images/generations`, `POST /v1/images/edits` | Image models |
-| OpenAI speech | `POST /v1/audio/speech` | Speech models |
-| Rerank | `POST /v1/rerank` | Rerank models |
-| OpenAI-style video tasks | create `POST /v1/video/generations`, query `GET /v1/videos/{task_id}` | Video models |
-| Model list | `GET /v1/models` | — |
-
-Vendors' own APIs:
-
-| Protocol | Endpoint | Models |
-|---|---|---|
-| Volcengine Ark video generation tasks | `POST /v1/content_generation/tasks` (Ark's own `POST /api/v3/contents/generations/tasks` works too) | Seedance and other video models |
-| Volcengine Ark Seedream image generation | `POST /api/v3/images/generations` | Seedream image models |
-| Alibaba Cloud Model Studio (DashScope) Wan video generation | `POST /api/v1/services/aigc/video-generation/video-synthesis` | Wan video models |
-| Model Studio Qwen-Omni-Realtime (WebSocket) | `/api-ws/v1/realtime` | Realtime speech models |
-| MiniMax speech synthesis T2A v2 | `POST /minimax/v1/t2a_v2` | MiniMax speech models |
-| TypeSafe System One | `POST /v1/systemone` | Specific models |
-
-The key goes in `Authorization: Bearer`, `x-api-key` or `x-goog-api-key`. The Gemini API offers the endpoints in the table only.
-
-In DSH conversations the plugin uses the first three chat protocols, and the image tool supports OpenAI Images, ModelGo Images and Gemini generateContent. The others are there for your own SDK or code.
-
-## Design principles
-
-| Principle | What it means in practice |
+| 现象 | 怎么办 |
 |---|---|
-| **Content is not rewritten** | Prompts, tool calls and answers go through the pi-ai adapter that DSH ships. The plugin does not edit them and never swaps the model you picked. Only when you turn on the image tool does DSH also offer that tool to the model. |
-| **The key lives only in the DSH credential store** | A key saved in the UI goes to the DSH credential store only: never to a config file, never shown again. Error messages show it as `mgk_<redacted>`, and the self-check's diagnostics leave it out. With `MODELGO_API_KEY`, the key stays in your own environment. |
-| **Protocols are passed through as is** | Each model is called on the protocol the site offers for it: Anthropic Messages for Claude, OpenAI Chat Completions for other chat models, OpenAI Responses for a model offered on nothing else, an image protocol for image models. The plugin never translates one into the other. |
+| 模型选择器里没有 ModelGo | 还没有保存 Key，到 **ModelGo** 页面填写。 |
+| 提示密钥无效 | Key 填错了，或者已经被删除。 |
+| 缺少某个模型 | 在**模型**页签用「已隐藏」或「未在广场展示」筛选找到它，再打开。 |
+| 让模型画图，它没有画 | 在**生图**页签打开生图，并选好生图模型。 |
+| 更新时 ModelGo 不见了 | 通常等一两分钟就好；如果中途退出过 DSH，用**添加插件**重新安装，Key 和设置还在。 |
+| 回答在中途被截断 | 可能碰到了默认的输出上限，在[配置](docs/configuration.zh.md)里调高 `maxTokens`。 |
 
-## Known limits
+还没解决？看[更多问题](docs/troubleshooting.zh.md)，或[提一个 issue](https://github.com/modelgo/dsh-modelgo-provider/issues/new/choose)并附上**复制诊断信息**的内容。账号、计费、Key 的问题不要发在公开 issue 里，在同一页点「账号、计费、密钥问题」联系我们。
 
-- **Gemini text to image.** The tool uses `generateContent` for one image per request. You can specify an aspect ratio and a supported resolution tier such as `1K`. Custom pixel dimensions and `quality` are unavailable.
-- **Possibly fewer reasoning levels than the vendor documents.** Only the levels listed and tested in `data/model-profiles.json` are offered. A model that is new on ModelGo and not yet listed offers none; add them with `reasoningLevels`.
-- **Context length has a fallback.** Taken from what ModelGo publishes, then from the plugin's built-in data, then 128K. Override it with `contextWindow`.
-- **Output is capped at 32,768 tokens by default.** ModelGo does not yet publish per-model output limits. When DSH sets none either, the plugin uses 32,768 (half the context window for small models), which can be lower than the vendor's limit. Raise it with `maxTokens`.
-- **Images you send are shrunk first.** Only models that ModelGo marks as accepting images take them. Each image is reduced to about 1 MB and about 2048×2048 pixels, with at most 50 per request, so very large images can lose detail.
-- **The image tool works from text only.** No reference images and no editing. The conversation model gets the file's location, not the picture, so it cannot describe the result.
-- **A lost image request may still be charged.** The plugin waits up to 10 minutes. If the connection drops or times out, the image may have been made and charged anyway; the tool tells the model to ask you before trying again.
-- **Some image models add a watermark.** Seedream images carry the site's default "AI生成" (AI-generated) mark, and the plugin leaves it in place.
-- **A hidden model leaves the picker only.** Conversations already using it keep working, but their model button stops showing its name, and subagents can no longer be given that model by name.
-- **Models ModelGo's model marketplace does not show are not listed by default.** One you called on this computer in the last 30 days, switched on yourself, wrote in the config file, or use as the default or in an open conversation stays; a choice of models saved with 0.10.0 or earlier stays as it was. The **More filters → Not in marketplace** filter on the **Models** tab lists them all, to switch on. The 30 days end now; with price reads turned off (`pricing.enabled: false`) no new calls are recorded, so they end at the last recorded call, and no model leaves the list just because recording stopped.
-- **Costs are estimates.** They use ModelGo's published prices, without the bill's rounding; cache writes are priced at the 5-minute rate (DSH does not tell 1-hour writes apart); calls that do not show up as an answer in the conversation, such as context compaction or naming a session, are left out of the estimate under each turn but counted on the usage dashboard. The usage DSH shows by itself still counts tokens only. A model the price catalog does not list shows **Not priced** and is counted in tokens, with no amount estimated. Your ModelGo console shows the actual charges.
-- **The usage dashboard sees this computer only.** It counts calls this computer made through the plugin since 0.6.0, not calls from other computers or other tools using the same key. It shows no account balance (ModelGo has no public API that reads the balance with a key) and not the current session's context use.
+## 📚 文档
 
-## Network and privacy
+- [功能细节](docs/features.zh.md)：余额、选模型、按场景选、生图和新模型的规则
+- [费用估算与用量](docs/costs.zh.md)：费用怎么估算、折扣怎么算、用量看板怎么看
+- [更新插件](docs/updates.zh.md)：更新和自动更新怎么进行、失败后怎么办
+- [工作方式与支持的协议](docs/protocols.zh.md)：请求怎么走、ModelGo 支持哪些接口
+- [配置项](docs/configuration.zh.md)：全部配置项和默认值
+- [设计原则与已知边界](docs/design.zh.md)：插件不做什么、有哪些限制
+- [开发](docs/development.zh.md)：测试、验证过的 DSH 版本、重新生成横幅
 
-- **Which addresses.** Requests go to `sites.modelgo.baseURL` (default `https://api.modelgo.ai`). There is no telemetry. Three more: for cost estimates the plugin reads the site's public price catalog (default `https://modelgo-web-api.modelgo.ai/api/v1/catalog/models`, without your key; turn it off with `pricing.enabled: false`). It reads the same address once more with two more parameters, `coding_tool=claude-code&include_hidden=true`, also without your key: some models (such as `deepseek-v4.1-flash` and `deepseek-v4-flash`) can be called but are kept off the website's public list, and the prices this read gives are used only to estimate their calls, never to announce them as new or to compare them with official prices; this read runs in the background and never holds up the other models' estimates; when it fails, the prices from the last good read within 24 hours are used and the read is tried again about a minute later, and after 24 hours without one these models show **Not priced**. A price in another currency than the site's is not used. While the plugin page or a session's ModelGo tab is open, the "Updates" line reads the website's public list of offers, `https://modelgo-web-api.modelgo.ai/api/v1/catalog/site-announcements` (the same texts the website's top bar shows; without your key, at most every 12 minutes, kept on this computer; not read with a custom `pricing.catalogURL` or a site other than modelgo.ai), shows its texts as plain text and opens only https links on ModelGo's own domains. And when the image tool gets a link instead of the image itself, the plugin downloads the file from that link, without sending your key. Checking for a new plugin version is left to DSH's plugin manager, which asks the npm registry; only on DSH 0.2.1 (which has no version list) does the plugin read this plugin's public version record from `https://registry.npmjs.org` itself (or `https://registry.npmmirror.com` when that fails), once a day (an hour later after a failed read or when a version seen before is gone, and once more when a version just published has been out for an hour), with no key and nothing about you, and not at all for a copy that was not installed from npm.
-  - `GET /v1/models` reads the model list, and checks a key before it is saved;
-  - `GET /v1/models/{model}/endpoints` asks which protocol a model is offered on;
-  - `POST /v1/messages` or `POST /v1/chat/completions` carries your conversation;
-  - `POST /v1/images/generations`, `POST /v1/modelgo/images` or `POST /v1beta/models/{model}:generateContent` asks for an image, only when the image tool is on and the model calls it.
+## 📄 许可证
 
-  The self-check uses the first two only.
-- **Which links it opens.** **Console** on the plugin page opens the ModelGo console's overview, `https://console.modelgo.ai/dashboard`; **Get a key** while no key is set (at the top of the plugin page, on the Get started tab, and beside the key field in Settings → Models) opens the API keys page, `https://console.modelgo.ai/api-keys`; **View bill** beside "Not priced" opens the billing page, `https://console.modelgo.ai/billing`. These three open in your browser with the page language (`lang=zh` or `lang=en`) and campaign tags (`utm_source=dsh-market`, `utm_medium=sponsorship`, and a `utm_content` naming where the link was, such as `plugin_console` or `plugin_get_key`), and nothing about you and no key. When the page cannot ask the plugin (Settings without the site's details, say), the links go straight to those pages with the language only, no campaign tags. When you are not signed in, the console asks you to sign in first and then returns to that page. **View ModelGo model rankings** under **Pick by use** opens a rankings page on the site: for Coding the coding ranking, `https://modelgo.ai/models/rankings/text/code-generation`, for the other uses the chat ranking, `https://modelgo.ai/models/rankings/text/chat`; from the Chinese interface the address has `zh/` before `models/`. These two links carry no parameters.
-- **What a request carries.** Your key (as the auth header), DSH's own `User-Agent`, an `X-ModelGo-Client` header naming this plugin, and any headers you add in `sites.modelgo.headers`. Conversation content goes to ModelGo, which forwards it to an upstream model service. An image request carries the image description the model wrote and settings such as size, not the conversation. Reading the public price catalog and the offers list sends no key, and drops the profile name DSH appends to the `User-Agent` (`dsh-profile/…`), so a profile you named is not sent with either.
-- **The `X-ModelGo-Client` header.** It lets ModelGo tell that a call came from this plugin. It holds the plugin version, the DSH version, and which DSH app sent it (`desktop`, `web`, `headless` and the like), for example `dsh-modelgo-provider/0.11.0 (dsh/0.3.0-rc.4; desktop)`. A part the plugin cannot read is left out, and a profile you named yourself is never sent. It holds nothing about you: no key, account, conversation, file path or device detail. It goes only to a ModelGo address (`*.modelgo.ai`) on the gateway calls listed above. The price catalog, image download links and a `baseURL` pointed elsewhere do not get it.
-- **What is kept on disk.** Under `~/.dsh` (or `DSH_HOME` when it is set):
-  - `plugin-data/dsh-modelgo-provider/models-modelgo.json`, mode `600`: the model list and a one-way digest of the key, used to tell whether the cache belongs to the current key. It never holds the key itself;
-  - `plugin-data/dsh-modelgo-provider/prices-modelgo.json`, mode `600`: a copy of the website's price catalog;
-  - `plugin-data/dsh-modelgo-provider/seen-models-modelgo.json`, mode `600`: the ids of the models already seen (the Models tab was opened while they were counted, or they were there on the first run), to tell what is new next time;
-  - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl` and its archives `usage-modelgo.*.jsonl`, mode `600`: usage records (time, session ID, model, token counts, estimated cost and its currency, the cost at the official price when comparable, timing and failure category, estimated tokens per class of input; no conversation, error text or key); an archive wholly past 90 days or behind the newest 50,000 calls is deleted; cleared from the dashboard;
-  - `plugin-data/dsh-modelgo-provider/images/`: images made with the image tool, each file mode `600`, kept until you delete them;
-  - `plugin-data/dsh-modelgo-provider/updates-<profile>.json`: the update record, one per profile (`updates-_unknown.json` when the profile cannot be told), with when it last looked, the version on offer, how the last update went and DSH's reason for a failure; nothing about you. Beside it, for a moment, `updates-<profile>.<id>.receipt.json`: DSH's answer to one update, left by the copy DSH stopped and removed once read;
-  - your profile's `cordis.patch.yml`: the choices you make on the plugin page (models shown, image tool). Never the key.
-
-## Configuration
-
-Everything is optional. Override the plugin row in your profile's `cordis.patch.yml`:
-
-```yaml
-- id: modelgo
-  config:
-    sites:
-      modelgo:
-        models:                   # non-empty: serve exactly these models
-          - id: some-new-model
-            contextWindow: 256000
-            input: [text, image]
-            reasoningLevels: [off, low, high]
-```
-
-| Field | Default | Meaning |
-|---|---|---|
-| `sites.modelgo.enabled` | `true` | Show ModelGo in the model picker |
-| `sites.modelgo.apiKeyEnv` | `MODELGO_API_KEY` | Credential reference holding the key |
-| `sites.modelgo.baseURL` | `https://api.modelgo.ai` | Site address |
-| `sites.modelgo.displayName` | `ModelGo` | Group heading in the picker |
-| `sites.modelgo.headers` | none | Extra HTTP headers |
-| `sites.modelgo.models` | `[]` | Empty serves every chat model the site lists; a list serves exactly those |
-| `sites.modelgo.picker` | show all | Model visibility settings saved by the plugin page |
-| `imageTool.enabled` | `false` | Offer the image tool; every image is charged |
-| `imageTool.model` | none | Image model; without one the tool is not offered |
-| `pricing.enabled` | `true` | Read ModelGo's published prices, estimate what each call costs and record usage (off records no usage and hides the session's ModelGo tab) |
-| `peakHint.enabled` | `true` | Show the peak-hour hint above the message box (also off while `pricing.enabled` is off) |
-| `autoUpdate.enabled` | `false` | Update the plugin by itself while idle (see [Automatic updates](#automatic-updates), including the two things to know first); off, a new version is announced on the plugin page with **Update** |
-| `newModelNotice.enabled` | `true` | Count newly launched models beside ModelGo in the sidebar until the Models tab is opened; the "New" tags and filter stay either way (also off while `pricing.enabled` is off) |
-| `pricing.catalogURL` | by site | Price catalog address; empty picks the one matching the site address |
-| `catalogTtlMs` | `600000` | How long a fetched model list is reused |
-| `streamIdleTimeoutMs` | `300000` | Abort a stream that stays silent this long |
-| `retryPolicy` | DSH default | Retry policy for model requests |
-
-A model entry takes `id`, and optionally `name`, `contextWindow`, `maxTokens`, `input`, `reasoningLevels` and `api` (`openai-completions`, `anthropic-messages` or `openai-responses`).
-
-## Troubleshooting
-
-Start with **Plugins → ModelGo → Self-check → Run self-check**: it checks the key, network, models and image tool, and says what to do next.
-
-| Symptom | Cause |
-|---|---|
-| No ModelGo group in the model picker | No key is saved yet. Set it under **Plugins → ModelGo** |
-| The key is reported as not valid | The key is mistyped or has been deleted |
-| A model you expect is missing | It is switched off under **Plugins → ModelGo** (use More filters → Hidden), the model marketplace does not show it (use More filters → Not in marketplace), your key's policy does not allow it, or it is not a chat model |
-| The model button says "Select model" in an old conversation | The model it uses is hidden. The conversation still works; switch the model on to see its name again |
-| The model does not generate images when asked | The image tool is off, or no image model is picked. It also needs a conversation model that can call tools |
-| An image takes very long | Some image models need several minutes. Ask for a lower quality or a smaller size, or pick another image model |
-| The plugin page never shows "update available" | Look at **Plugin updates** on the **Self-check** tab first: a version out for less than an hour is named there as just published; look again once the hour is up. A new version that does not fit the running DSH, is deprecated or is a prerelease is skipped: another new version that qualifies is still announced, and when none of the newer versions found qualifies, the tab says "Up to date". No version is announced for a plugin installed from a GitHub address: remove it and add it again by package name |
-| ModelGo is gone during an update | With DSH's live reload on, DSH removes the old version before it installs the new one, and ModelGo is off the page meanwhile. For an update you confirmed on ModelGo's plugin page, see the panel at the bottom right; an automatic update has no panel. If DSH was quit half-way, install `@model-go/dsh-modelgo-provider` again with **Add plugin**; the key and settings are kept |
-| An answer stops partway | It may have hit the default output cap; see [Known limits](#known-limits) and raise `maxTokens` |
-
-Still stuck? [Open an issue](https://github.com/modelgo/dsh-modelgo-provider/issues/new/choose) with the model id and the text from **Copy diagnostics**. For account, billing or key problems, do not post in a public issue: pick "Account, billing or key problems" on the [new issue page](https://github.com/modelgo/dsh-modelgo-provider/issues/new/choose) for our contact address, or reach us from the [modelgo.ai](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) console.
-
-## Development
-
-```sh
-npm test                 # unit tests, no network
-npm run smoke:e2e        # real dsh + local mock gateway: both chat protocols and the image tool
-npm run smoke:live       # read-only check against the real site, using the key from the environment
-node scripts/mock-gateway.mjs   # the mock on its own, to try the key field by hand
-node scripts/official-prices.mjs   # check the catalog's pre-promotion prices against vendors' published prices by hand; writes nothing
-```
-
-`scripts/official-prices.mjs` is a manual check to run before a release; it is not in CI and nothing runs it on a schedule. It reads vendors' published prices from models.dev and LiteLLM, compares them with the ModelGo price catalog and prints the result; `--write` updates `data/official-prices.json`: `catalog_verified` names the models checked and called "official price" on the page, `catalog_overstated` those whose pre-promotion price is above every vendor price found, which show no discount. Supplements above the catalog price are not yet confirmed one by one on the vendors' pages, so `--write` keeps them in `scripts/official-prices-pending.json` (never read by the plugin, not in the package); `--with-supplements` writes them into the shipped list once confirmed. If IPv6 hangs, set `NODE_OPTIONS=--network-family-autoselection-attempt-timeout=500` first.
-
-`smoke:e2e` needs `dsh` on `PATH` (or `DSH_BIN`). It installs the packed tarball into an isolated `DSH_HOME` and uses no real key.
-
-## License
-
-MIT
-
-The banner at the top is drawn from `docs/images/banner-src/banner.html` (re-render with `node scripts/render-banner.mjs`); the vendor marks in it are from lobe-icons (MIT, see `LICENSE-lobe-icons`).
-
-The four images in `docs/images/sponsors/` are the banner of earlier versions, still shown by the README of versions already on npm. They are from `docs/sponsors/` in [d-dev0101/open-sea-skin](https://github.com/d-dev0101/open-sea-skin) (MIT), used unchanged.
+MIT。第三方素材见 [CREDITS](docs/CREDITS.md)。

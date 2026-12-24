@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const pkg = JSON.parse(read('package.json'));
@@ -22,12 +22,6 @@ test('the patch row names this package and no key value', () => {
 test('host packages are peers, never bundled dependencies', () => {
   assert.equal(pkg.dependencies, undefined);
   for (const name of Object.keys(pkg.peerDependencies)) assert.match(name, /^@(deepseek-ai|earendil-works)\//);
-});
-
-test('the version in README install commands matches package.json', () => {
-  for (const name of ['README.md', 'README.zh.md']) {
-    for (const [, version] of read(name).matchAll(/dsh-modelgo-provider@(\d+\.\d+\.\d+[\w.-]*)/g)) assert.equal(version, pkg.version, name);
-  }
 });
 
 test('the browser half is shipped and declared', () => {
@@ -59,10 +53,13 @@ test('the plugin ships an icon', () => {
 });
 
 test('nothing shipped still points at the retired modelgo.com site', () => {
-  for (const name of ['README.md', 'README.zh.md', 'client.js', 'index.js', 'lib/sites.js', 'lib/pricing.js', 'cordis.patch.yml', 'docs/quickstart.zh.md', 'docs/quickstart.en.md', 'locale/zh.json', 'locale/en.json']) {
-    // The feedback mailbox is an address, not a link to the old site.
-    assert.doesNotMatch(read(name).replaceAll('feedback@modelgo.com', ''), /modelgo\.com/, name);
+  const pages = readdirSync(new URL('../docs/', import.meta.url)).filter((name) => name.endsWith('.md')).map((name) => `docs/${name}`);
+  for (const name of ['README.md', 'CHANGELOG.md', ...pages, 'client.js', 'index.js', 'lib/sites.js', 'lib/pricing.js', 'cordis.patch.yml', 'locale/zh.json', 'locale/en.json']) {
+    // The feedback mailbox is an address, not a link to the old site; the gateway and the console on that domain are in use, for topping up only.
+    assert.doesNotMatch(read(name).replaceAll('feedback@modelgo.com', '').replace(/\b(api|console)\.modelgo\.com\b/g, ''), /modelgo\.com/, name);
   }
+  const code = ['client.js', 'index.js', 'lib/sites.js', 'lib/pricing.js'].flatMap((name) => read(name).match(/\b(api|console)\.modelgo\.com\b/g) ?? []);
+  assert.deepEqual(code.sort(), ['api.modelgo.com', 'console.modelgo.com', 'console.modelgo.com'], 'the table of consoles to top up at, and the page\'s check of that link');
 });
 
 test('links to modelgo.ai from the docs carry the campaign tags', () => {

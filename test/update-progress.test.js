@@ -583,7 +583,7 @@ const handTimers = () => {
   const due = new Map();
   return {
     due,
-    setTimeout: (run, ms = 0) => { n += 1; due.set(n, { run, at: now + ms }); return n; },
+    setTimeout: (run, ms = 0) => { n += 1; due.set(n, { run, at: now + ms, ms }); return n; },
     clearTimeout: (id) => { due.delete(id); },
     async pass(ms) {
       const end = now + ms;
@@ -677,7 +677,8 @@ test('5. DSH never answers: after ten minutes the panel stops counting and says 
   assert.doesNotMatch(float(), /so far|failed|dsh plugin/);
   assert.match(page.text(), /is not known yet/);
   assert.equal(button(/^Update$/), undefined);
-  assert.equal(timers.due.size, 0, 'nothing keeps counting');
+  // The page's own look at the balance, once a minute, goes on.
+  assert.deepEqual([...timers.due.values()].map((t) => t.ms).filter((ms) => ms !== MIN), [], 'nothing keeps counting');
   emit('plugin-manager/update-state', { requestId, step: 'installing' });
   assert.doesNotMatch(float(), /Installing/, 'and nothing listens');
   press('Close');

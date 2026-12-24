@@ -160,7 +160,7 @@ test('without a key the error says where to create one: the API keys page of the
 
 test('the top of the page sees the key in use masked, or that there is none', async () => {
   const set = await startPlugin({ key: MOCK_KEY, config: at({ origin: 'http://127.0.0.1:9' }) }).call('account');
-  assert.deepEqual(set.value, { key: { set: true, masked: 'mgk_sm…0001', source: 'dsh' } });
+  assert.deepEqual(set.value.key, { set: true, masked: 'mgk_sm…0001', source: 'dsh' });
   assert.ok(!set.raw.includes(MOCK_KEY) && !set.raw.includes('smoke_test'), 'never the key itself');
   const none = await startPlugin({ config: at({ origin: 'http://127.0.0.1:9' }) }).call('account');
   assert.deepEqual(none.value, { key: { set: false } });
@@ -288,7 +288,7 @@ test('image arguments, requests and error wording', () => {
   assert.equal(imageProtocol(['gemini_generate_content_managed']), 'gemini_generate_content_managed');
   assert.equal('n' in imageRequest('openai_images', 'm', { prompt: 'x', n: 1 }), false);
   const say = (error) => explainImageError(error, { model: 'm', protocol: 'openai_images' });
-  assert.match(say({ status: 402, code: 'HTTP' }), /no balance or budget/);
+  assert.match(say({ status: 402, code: 'HTTP' }), /refused to charge.*HTTP 402/);
   assert.match(say({ status: 403, code: 'AUTH' }), /may not use "m"/);
   assert.match(say({ code: 'TIMEOUT' }), /may still have been generated and charged/);
   assert.match(say({ code: 'SERVER', status: 504 }), /may still have been charged. Do not call again/);
@@ -1038,4 +1038,259 @@ test('history paginates local plugin images only, newest first, and does not ser
   assert.equal((await plugin.call('imageHistory', { offset: 12 })).value.files[0], files[0]);
   const response = await plugin.routes.get('/api/modelgo.file').fetch(new Request(`http://dsh/api/modelgo.file?name=${link}`));
   assert.equal(response.status, 404);
+}));
+
+// ------------------------------------------------------------------ reasoning
+// DSH 0.2.3-alpha.4 and later name "off" as the default of a model that can turn thinking off, and send it for a user who
+// chose nothing. Earlier versions (0.2.1) name no default and send no level. Either way the vendor's default must hold.
+// The adapter inside is built anew when the price list arrives, which would drop a test's stand-ins.
+const NO_PRICES = { pricing: { enabled: false } };
+const EFFORTS = ['off', 'low', 'high'].map((id) => ({ id, name: id }));
+test('no model names "off" as its default level, so nobody has thinking turned off without choosing it', withMock({ models: ['claude-sonnet-5', 'gpt-6-sol', 'deepseek-flash'] }, async (mock) => {
+  const { adapter } = startPlugin({ key: MOCK_KEY, config: at(mock, {}, NO_PRICES) });
+  const { inner } = await adapter.bind('modelgo');
+  let reasoning;
+  const info = (provider, id) => ({ provider, id, name: id, ...(reasoning ? { reasoning } : {}) });
+  inner.resolveModel = async (...args) => info(...args);
+  inner.prepareCall = async (...args) => ({ model: info(...args), stream: async function* stream() { /* nothing */ } });
+  const told = async (id) => {
+    const model = await adapter.resolveModel('modelgo', id);
+    assert.deepEqual((await adapter.prepareCall('modelgo', id)).model, model, 'both ways in say the same');
+    return model.reasoning;
+  };
+  for (const id of ['claude-sonnet-5', 'gpt-6-sol', 'deepseek-flash']) {
+    reasoning = { efforts: EFFORTS, defaultEffort: 'off' };
+    assert.deepEqual(await told(id), { efforts: EFFORTS }, `${id}: every level is still offered, Off included`);
+    reasoning = { efforts: EFFORTS };
+    assert.deepEqual(await told(id), reasoning, `${id}: a host that names no default is passed on as it is`);
+    reasoning = { efforts: EFFORTS, defaultEffort: 'high' };
+    assert.deepEqual(await told(id), reasoning, `${id}: only the implied "off" is left out`);
+    reasoning = undefined;
+    assert.equal(await told(id), undefined, `${id}: a model without levels stays without`);
+  }
+}));
+
+/**
+ * The part of pi-ai's three clients that decides the thinking fields, as in pi-ai 1.11.0: each reads the model the plugin
+ * resolved, writes "off" when no level is named, lets `onPayload` change the request, and posts it. The real ones are not
+ * installed for unit tests.
+ */
+const wireApi = (route, build) => ({
+  async *streamSimple(model, { messages, tools }, { apiKey, reasoning, onPayload }) {
+    const level = reasoning === 'off' ? undefined : reasoning;
+    const payload = { model: model.id, stream: true, tools, ...build(model, level && (model.thinkingLevelMap?.[level] ?? level), messages) };
+    const body = (await onPayload?.(payload, model)) ?? payload;
+    await (await fetch(`${model.baseUrl}${route}`, { method: 'POST', headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })).text();
+    yield { type: 'finish', reason: 'stop' };
+  },
+});
+const canTurnOff = (model) => model.thinkingLevelMap?.off !== null;
+const wireApis = {
+  completions: wireApi('/chat/completions', (model, effort, messages) => {
+    const replay = messages.map(({ role, content, thinking, toolCalls, toolCallId }) => ({
+      role, content,
+      ...(toolCalls ? { tool_calls: toolCalls } : {}),
+      ...(toolCallId ? { tool_call_id: toolCallId } : {}),
+      ...(thinking ? { reasoning_content: thinking } : role === 'assistant' && model.compat?.requiresReasoningContentOnAssistantMessages ? { reasoning_content: '' } : {}),
+    }));
+    const effortField = effort ? { reasoning_effort: effort } : {};
+    switch (model.compat?.thinkingFormat) {
+      case 'qwen': return { messages: replay, enable_thinking: Boolean(effort), ...effortField };
+      case 'zai': return { messages: replay, thinking: effort ? { type: 'enabled', clear_thinking: false } : { type: 'disabled' }, ...effortField };
+      case 'deepseek': return { messages: replay, ...(effort ? { thinking: { type: 'enabled' } } : canTurnOff(model) ? { thinking: { type: 'disabled' } } : {}), ...effortField };
+      default: return { messages: replay, ...(effort ? effortField : typeof model.thinkingLevelMap?.off === 'string' ? { reasoning_effort: model.thinkingLevelMap.off } : {}) };
+    }
+  }),
+  responses: wireApi('/responses', (model, effort, messages) => ({
+    input: messages,
+    ...(effort ? { reasoning: { effort, summary: 'auto' } } : canTurnOff(model) ? { reasoning: { effort: model.thinkingLevelMap?.off ?? 'none' } } : {}),
+  })),
+  messages: wireApi('/v1/messages', (model, effort, messages) => ({
+    messages,
+    // Without the switch pi-ai asks for a token budget instead, and the level's own name is lost.
+    ...(effort ? model.compat?.forceAdaptiveThinking ? { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort } } : { thinking: { type: 'enabled', budget_tokens: 1024, display: 'summarized' } } : canTurnOff(model) ? { thinking: { type: 'disabled' } } : {}),
+  })),
+};
+
+const THINKING_FIELDS = ['thinking', 'enable_thinking', 'reasoning_effort', 'reasoning', 'output_config'];
+const disabled = { thinking: { type: 'disabled' } };
+/** For each wire format and vendor dialect: the route, what Off sends, and what High sends. Choosing nothing sends none of it. */
+const WIRES = {
+  'claude-sonnet-5': ['/v1/messages', disabled, { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: 'high' } }],
+  'gpt-6-sol': ['/v1/chat/completions', { reasoning_effort: 'none' }, { reasoning_effort: 'high' }],
+  'gpt-5.6-sol': ['/v1/responses', { reasoning: { effort: 'none' } }, { reasoning: { effort: 'high', summary: 'auto' } }],
+  'qwen4-max': ['/v1/chat/completions', { enable_thinking: false }, { enable_thinking: true, reasoning_effort: 'high' }],
+  'glm-5.2': ['/v1/chat/completions', disabled, { thinking: { type: 'enabled', clear_thinking: false }, reasoning_effort: 'high' }],
+  'deepseek-flash': ['/v1/chat/completions', disabled, { thinking: { type: 'enabled' }, reasoning_effort: 'high' }],
+};
+const listing = { 'gpt-5.6-sol': { public_protocols: ['openai_responses'] } };
+
+const NAMES_OFF = 'names "off" as the default';
+/**
+ * Stand in for the host around the adapter, and give the two ways in. As DSH's own adapter does, the model and the wire API
+ * come from the provider the plugin built; as DSH's registry does, a call without a level gets the default the adapter named.
+ */
+async function asDsh(adapter, host) {
+  const { inner } = await adapter.bind('modelgo');
+  const { piProvider } = inner.config.profiles().get('modelgo');
+  inner.stream = async function* stream({ model: id, messages, tools, reasoningEffort }) {
+    const model = piProvider.models.find((m) => m.id === id);
+    yield* piProvider.api[model.api].streamSimple(model, { messages, tools }, { apiKey: MOCK_KEY, reasoning: reasoningEffort });
+  };
+  inner.prepareCall = async (provider, id) => ({
+    model: { provider, id, reasoning: { efforts: EFFORTS, ...(host === NAMES_OFF ? { defaultEffort: 'off' } : {}) } },
+    stream: (options) => inner.stream(options),
+  });
+  return {
+    prepareCall: async (options) => {
+      const call = await adapter.prepareCall('modelgo', options.model);
+      const reasoningEffort = options.reasoningEffort ?? call.model.reasoning.defaultEffort;
+      return call.stream({ ...options, ...(reasoningEffort === undefined ? {} : { reasoningEffort }) });
+    },
+    stream: async (options) => adapter.stream(options),
+  };
+}
+const thinkingFields = (body) => Object.fromEntries(THINKING_FIELDS.filter((field) => field in body).map((field) => [field, body[field]]));
+
+for (const host of [NAMES_OFF, 'names no default']) {
+  test(`what reaches the gateway for each choice of level, both rounds of a tool call, when DSH ${host}`, withMock({ models: Object.keys(WIRES), listing }, async (mock) => {
+    globalThis.mockWireApis = wireApis;
+    try {
+      const { adapter } = startPlugin({ key: MOCK_KEY, config: at(mock, {}, NO_PRICES) });
+      const ways = await asDsh(adapter, host);
+      const tools = [{ type: 'function', function: { name: 'read', parameters: { type: 'object', properties: {} } } }];
+      const asked = { role: 'user', content: 'read it' };
+      const call = { id: 'call_1', type: 'function', function: { name: 'read', arguments: '{}' } };
+      for (const [model, [route, off, high]] of Object.entries(WIRES)) {
+        for (const [level, expected] of [[undefined, {}], ['off', off], ['high', high]]) {
+          // With thinking off the first round had no thinking to bring back.
+          const thinking = level === 'off' ? undefined : 'I should read the file.';
+          const rounds = [[asked], [asked, { role: 'assistant', content: null, thinking, toolCalls: [call] }, { role: 'tool', content: 'text', toolCallId: 'call_1' }]];
+          for (const [way, open] of Object.entries(ways)) {
+            for (const [round, messages] of rounds.entries()) {
+              const label = `${model}, ${way}, ${level ?? 'nothing chosen'}, round ${round + 1}`;
+              mock.seen.length = 0;
+              for await (const chunk of await open({ provider: 'modelgo', model, sessionId: 's1', messages, tools, ...(level ? { reasoningEffort: level } : {}) })) assert.ok(chunk);
+              const sent = mock.seen.filter((s) => s.method === 'POST');
+              assert.deepEqual(sent.map((s) => s.route), [route], label);
+              const { body } = sent[0];
+              assert.deepEqual(thinkingFields(body), expected, label);
+              assert.deepEqual(body.tools, tools, label);
+              // DeepSeek needs the field back on every assistant turn, empty when there was no thinking.
+              if (model === 'deepseek-flash' && round === 1) assert.deepEqual(body.messages[1], { role: 'assistant', content: null, tool_calls: [call], reasoning_content: thinking ?? '' }, label);
+            }
+          }
+        }
+      }
+    } finally { delete globalThis.mockWireApis; }
+  }));
+}
+
+const FIVE = ['low', 'medium', 'high', 'xhigh', 'max'];
+/** Every level each model offers. */
+const ADDED = { 'gpt-6.3-astra': FIVE, 'claude-opus-5.6': FIVE, 'claude-sonnet-5.6': FIVE, 'step-5': FIVE, 'minimax-m4': FIVE, 'glm-5.4': ['low', 'high', 'max'], 'qwen4-35b-a3b': ['off', 'low', 'high', 'xhigh'], 'amazon.ergo-1.0': [] };
+/** What a level sends on Chat Completions, where vendors differ; the others take the plain `reasoning_effort`. */
+const ADDED_CHAT = {
+  'glm-5.4': (effort) => ({ thinking: { type: 'enabled', clear_thinking: false }, reasoning_effort: effort }),
+  'qwen4-35b-a3b': (effort) => (effort === 'off' ? { enable_thinking: false } : { enable_thinking: true, reasoning_effort: effort }),
+};
+const ADDED_WIRES = {
+  openai_chat_completions: ['/v1/chat/completions', (level, id) => (ADDED_CHAT[id] ?? ((effort) => ({ reasoning_effort: effort })))(level)],
+  openai_responses: ['/v1/responses', (level) => ({ reasoning: level === 'off' ? { effort: 'none' } : { effort: level, summary: 'auto' } })],
+  anthropic_messages: ['/v1/messages', (level) => (level === 'off' ? disabled : { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: level } })],
+};
+for (const [protocol, [route, fields]] of Object.entries(ADDED_WIRES)) {
+  const only = Object.fromEntries(Object.keys(ADDED).map((id) => [id, { public_protocols: [protocol] }]));
+  test(`models added on 2026-12-24, served on ${protocol} alone: nothing chosen and every level, both rounds of a tool call`, withMock({ models: Object.keys(ADDED), listing: only }, async (mock) => {
+    globalThis.mockWireApis = wireApis;
+    try {
+      const { adapter } = startPlugin({ key: MOCK_KEY, config: at(mock, {}, NO_PRICES) });
+      const { prepareCall } = await asDsh(adapter, 'names no default');
+      const tools = [{ type: 'function', function: { name: 'read', parameters: { type: 'object', properties: {} } } }];
+      const asked = { role: 'user', content: 'read it' };
+      const call = { id: 'call_1', type: 'function', function: { name: 'read', arguments: '{}' } };
+      const rounds = [[asked], [asked, { role: 'assistant', content: null, thinking: 'I should read the file.', toolCalls: [call] }, { role: 'tool', content: 'text', toolCallId: 'call_1' }]];
+      for (const [model, levels] of Object.entries(ADDED)) {
+        for (const level of [undefined, ...levels]) {
+          for (const [round, messages] of rounds.entries()) {
+            const label = `${model}, ${level ?? 'nothing chosen'}, round ${round + 1}`;
+            mock.seen.length = 0;
+            for await (const chunk of await prepareCall({ provider: 'modelgo', model, sessionId: 's1', messages, tools, ...(level ? { reasoningEffort: level } : {}) })) assert.ok(chunk);
+            const sent = mock.seen.filter((s) => s.method === 'POST');
+            assert.deepEqual(sent.map((s) => s.route), [route], label);
+            assert.deepEqual(thinkingFields(sent[0].body), level ? fields(level, model) : {}, label);
+          }
+        }
+      }
+    } finally { delete globalThis.mockWireApis; }
+  }));
+}
+
+test('with nothing chosen, only a field that says "off" is taken out of the request', withMock({ models: ['claude-sonnet-5'] }, async (mock) => {
+  const kept = { thinking: { type: 'adaptive' }, enable_thinking: true, reasoning_effort: 'low', reasoning: { effort: 'low' }, temperature: 0 };
+  globalThis.mockWireApis = { messages: wireApi('/v1/messages', () => kept) };
+  try {
+    const { adapter } = startPlugin({ key: MOCK_KEY, config: at(mock, {}, NO_PRICES) });
+    const { inner } = await adapter.bind('modelgo');
+    const { piProvider } = inner.config.profiles().get('modelgo');
+    inner.stream = async function* stream(options) { yield* piProvider.api['anthropic-messages'].streamSimple(piProvider.models[0], options, { apiKey: MOCK_KEY }); };
+    mock.seen.length = 0;
+    for await (const chunk of adapter.stream({ provider: 'modelgo', model: 'claude-sonnet-5', sessionId: 's1', messages: [] })) assert.ok(chunk);
+    const { body } = mock.seen.find((s) => s.method === 'POST');
+    assert.deepEqual(Object.fromEntries(Object.keys(kept).map((field) => [field, body[field]])), kept);
+  } finally { delete globalThis.mockWireApis; }
+}));
+
+// What DSH's own calls carry when they name no level (0.2.1-rc.2 to 0.4.0-alpha.1): a purpose, or, for auto-review in 0.2.1, neither.
+const OWN_CALLS = {
+  compaction: { sessionId: 's1', purpose: 'compaction' },
+  'auto-review': { sessionId: 's1', purpose: 'auto-review', temperature: 0 },
+  'auto-review in 0.2.1': { temperature: 0 },
+  'Timeline report': { sessionId: 's1', purpose: 'timeline-report', maxTokens: 4096 },
+  translation: { purpose: 'translation' },
+};
+// As sent by 0.12.1, before conversations ran on the vendor's default. A host that names no default leaves Off to the SDK,
+// and the plugin has always taken the two Chat Completions switches out of that.
+const OWN_CALLS_SEND = {
+  [NAMES_OFF]: { 'claude-sonnet-5': WIRES['claude-sonnet-5'][1], 'gpt-6-sol': WIRES['gpt-6-sol'][1], 'gpt-5.6-sol': WIRES['gpt-5.6-sol'][1], 'qwen4-max': WIRES['qwen4-max'][1], 'glm-5.2': WIRES['glm-5.2'][1], 'deepseek-flash': {} },
+  'names no default': { 'claude-sonnet-5': WIRES['claude-sonnet-5'][1], 'gpt-6-sol': WIRES['gpt-6-sol'][1], 'gpt-5.6-sol': WIRES['gpt-5.6-sol'][1], 'qwen4-max': {}, 'glm-5.2': {}, 'deepseek-flash': {} },
+};
+for (const [host, expected] of Object.entries(OWN_CALLS_SEND)) {
+  test(`calls DSH makes on its own send the thinking fields they always sent, when DSH ${host}`, withMock({ models: Object.keys(WIRES), listing }, async (mock) => {
+    globalThis.mockWireApis = wireApis;
+    try {
+      const { adapter } = startPlugin({ key: MOCK_KEY, config: at(mock, {}, NO_PRICES) });
+      const { prepareCall } = await asDsh(adapter, host);
+      for (const [model, fields] of Object.entries(expected)) {
+        for (const [name, marks] of Object.entries(OWN_CALLS)) {
+          for (const [level, sent] of [[undefined, fields], ['off', WIRES[model][1]], ['high', WIRES[model][2]]]) {
+            const label = `${model}, ${name}, ${level ?? 'no level'}`;
+            mock.seen.length = 0;
+            // DSH hands over frozen options.
+            for await (const chunk of await prepareCall(Object.freeze({ provider: 'modelgo', model, messages: [], ...marks, ...(level ? { reasoningEffort: level } : {}) }))) assert.ok(chunk);
+            assert.deepEqual(mock.seen.filter((s) => s.method === 'POST').map((s) => thinkingFields(s.body)), [sent], label);
+          }
+        }
+      }
+    } finally { delete globalThis.mockWireApis; }
+  }));
+}
+
+test('a model whose levels the user wrote is turned off in its own word: not sent when nothing is chosen, sent for Off', withMock({ models: ['mine', 'mine-responses'], listing: { 'mine-responses': { public_protocols: ['openai_responses'] } } }, async (mock) => {
+  globalThis.mockWireApis = wireApis;
+  try {
+    const models = ['mine', 'mine-responses'].map((id) => ({ id, reasoningLevels: ['off', 'low', 'high'] }));
+    const { adapter } = startPlugin({ key: MOCK_KEY, config: at(mock, { models }, NO_PRICES) });
+    const { prepareCall } = await asDsh(adapter, NAMES_OFF);
+    const sent = async (model, more) => {
+      mock.seen.length = 0;
+      for await (const chunk of await prepareCall({ provider: 'modelgo', model, sessionId: 's1', messages: [], ...more })) assert.ok(chunk);
+      return thinkingFields(mock.seen.find((s) => s.method === 'POST').body);
+    };
+    for (const [model, off] of [['mine', { reasoning_effort: 'off' }], ['mine-responses', { reasoning: { effort: 'off' } }]]) {
+      assert.deepEqual(await sent(model), {}, `${model}: nothing chosen`);
+      assert.deepEqual(await sent(model, { reasoningEffort: 'off' }), off, `${model}: Off`);
+      assert.deepEqual(await sent(model, { purpose: 'compaction' }), off, `${model}: compaction`);
+    }
+  } finally { delete globalThis.mockWireApis; }
 }));

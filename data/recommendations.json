@@ -1,5 +1,5 @@
 {
-  "checked": "2026-12-23",
+  "checked": "2026-12-24",
   "currency": "USD",
   "prices": {
     "claude-fable-5.2": {
@@ -15,8 +15,8 @@
       "output": 8.2
     },
     "gemini-4-hydrogen": {
-      "input": 1.365,
-      "output": 6.825
+      "input": 1.5,
+      "output": 7.5
     },
     "gemini-4-neon": {
       "input": 3,
@@ -110,7 +110,7 @@
             "variant": "High, Default Fallback",
             "score": 62,
             "cost": 16,
-            "latencyMs": 28320
+            "latencyMs": 28330
           },
           "source": {
             "fields": [
@@ -126,7 +126,7 @@
             "variant": "High",
             "score": 55,
             "cost": 3.28,
-            "latencyMs": 19943
+            "latencyMs": 21963
           },
           "source": {
             "fields": [
@@ -142,8 +142,8 @@
             "vendor": "Google",
             "variant": "High",
             "score": 51,
-            "cost": 2.73,
-            "latencyMs": 15154
+            "cost": 3,
+            "latencyMs": 14603
           },
           "source": {
             "fields": [

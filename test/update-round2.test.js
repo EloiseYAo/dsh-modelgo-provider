@@ -54,11 +54,28 @@ test('the default of "Update automatically" is one constant, and it is off (0.9.
   assert.equal(DEFAULT_AUTO, false);
 });
 
-test('the READMEs give the same default, in the setting table and under Automatic updates', () => {
-  for (const file of ['README.md', 'README.zh.md']) {
-    const text = fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-    assert.match(text, /\| `autoUpdate\.enabled` \| `false`/, file);
-    assert.doesNotMatch(text, /自动更新是\*\*开\*\*|Automatic updates are \*\*on\*\*/, file);
+test('the docs give the same default, in the setting table and under Automatic updates', () => {
+  const off = {
+    zh: '- **自动更新：默认关，需要时自己打开。** ',
+    en: '- **Automatic updates: off unless you switch them on.** ',
+    ja: '- **自動更新：自分でオンにしない限りオフ。** ',
+    ko: '- **자동 업데이트: 직접 켜지 않으면 꺼져 있습니다.** ',
+  };
+  const linesOf = (file) => fs.readFileSync(new URL(`../docs/${file}`, import.meta.url), 'utf8').split('\n');
+  for (const [lang, sentence] of Object.entries(off)) {
+    assert.ok(linesOf(`configuration.${lang}.md`).some((line) => line.startsWith('| `autoUpdate.enabled` | `false` |')), lang);
+    const said = linesOf(`updates.${lang}.md`).filter((line) => line.includes('DEFAULT_AUTO'));
+    assert.equal(said.length, 1, lang);
+    assert.ok(said[0].startsWith(sentence), `${lang}: ${said[0].slice(0, 60)}`);
+  }
+});
+
+test('the READMEs say the default too, in the row on updating', () => {
+  assert.equal(DEFAULT_AUTO, false, 'the default changed: so must the words below, and the READMEs');
+  const off = { 'README.md': '自动更新默认关闭', 'docs/README.en.md': 'automatic updates are off by default', 'docs/README.ja.md': '自動更新は既定でオフです', 'docs/README.ko.md': '자동 업데이트는 기본적으로 꺼져 있습니다' };
+  for (const [file, words] of Object.entries(off)) {
+    const row = fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').split('\n').find((line) => line.startsWith('| 🔄 '));
+    assert.ok(row?.includes(words), `${file}: ${row}`);
   }
 });
 

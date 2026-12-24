@@ -24,6 +24,7 @@
  * read. No key is used and nothing is sent anywhere but GETs. Not in the package.
  */
 import fs from 'node:fs';
+import { readItems } from './read-items.mjs';
 import { candidates, snapshotOf, staleness } from './recommend-models-lib.mjs';
 
 const API = 'https://modelgo-web-api.modelgo.ai/api/v1';
@@ -38,34 +39,10 @@ for (let i = 0; i < argv.length; i += 1) {
   else { console.error(`unknown option ${argv[i]}`); process.exit(2); }
 }
 
-/** Every item of a paged list: by cursor (the catalog) or by page number (the rankings). */
-async function read(where) {
-  if (!/^https?:\/\//.test(where)) {
-    const body = JSON.parse(fs.readFileSync(where, 'utf8'));
-    return Array.isArray(body) ? body : body.data.items;
-  }
-  const items = [];
-  let cursor;
-  for (let page = 1; page <= 20; page += 1) {
-    const url = new URL(where);
-    url.searchParams.set('page_size', '100');
-    if (cursor) url.searchParams.set('cursor', cursor);
-    else if (page > 1) url.searchParams.set('page', String(page));
-    const res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': 'dsh-modelgo-provider recommendations check' }, signal: AbortSignal.timeout(60_000) });
-    if (!res.ok) throw new Error(`HTTP ${res.status} from ${url}`);
-    const { data } = await res.json();
-    if (!Array.isArray(data?.items)) throw new Error(`no items from ${url}`);
-    items.push(...data.items);
-    cursor = data.has_more ? String(data.next_cursor) : undefined;
-    if (!cursor && !(data.total > items.length && data.items.length)) return items;
-  }
-  throw new Error(`more pages than expected from ${where}`);
-}
-
 let catalog;
 let rankings;
 try {
-  const [items, code, chat] = await Promise.all([read(opts.catalog), read(opts.code), read(opts.chat)]);
+  const [items, code, chat] = await Promise.all([readItems(opts.catalog), readItems(opts.code), readItems(opts.chat)]);
   for (const [what, list] of Object.entries({ catalog: items, 'code ranking': code, 'chat ranking': chat })) if (!list.length) throw new Error(`the ${what} is empty`);
   catalog = items;
   rankings = { code, chat };

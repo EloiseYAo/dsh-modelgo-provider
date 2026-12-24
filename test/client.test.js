@@ -127,7 +127,7 @@ test('the top block: the key in use masked, its connection, replace and console;
 });
 
 const LINKS = (() => {
-  const of = (lang) => Object.fromEntries(['console', 'heroKey', 'setupKey', 'settingsKey', 'billing'].map((place) => [place, `https://console.modelgo.ai/${place}?lang=${lang}&told=1`]));
+  const of = (lang) => Object.fromEntries(Object.entries({ console: 'dashboard', heroKey: 'api-keys', setupKey: 'api-keys', settingsKey: 'api-keys', billing: 'billing' }).map(([place, path]) => [place, `https://console.modelgo.ai/${path}?lang=${lang}&told=${place}`]));
   return { zh: of('zh'), en: of('en') };
 })();
 const hrefOf = (page, label) => page.find((n) => n.type === 'a' && label.test([n.children].flat(Infinity).join('')))[0]?.props.href;
@@ -645,8 +645,8 @@ test('every self-check result has its own explanation, and every problem a next 
 test('an unsupported DSH is told the range as the README words it, prereleases of the upper bound included', async () => {
   const data = { version: '0.5.0-alpha.1', from: '0.2.1-rc.1', below: '0.5.0' };
   const expected = {
-    zh: ['0.2.1-rc.1 起，不含 0.5.0 及其预发布版', '../README.zh.md', '不含 0.5.0 及其预发布版'],
-    en: ['0.2.1-rc.1 or later, but not 0.5.0 or its prereleases', '../README.md', 'but not 0.5.0 or its prereleases'],
+    zh: ['0.2.1-rc.1 起，不含 0.5.0 及其预发布版', '../README.md', '不含 0.5.0 及其预发布版'],
+    en: ['0.2.1-rc.1 or later, but not 0.5.0 or its prereleases', '../docs/README.en.md', 'but not 0.5.0 or its prereleases'],
   };
   for (const lang of LANGS) {
     const { page } = await open({ lang, answer: host({ diagnose: { checks: [{ id: 'dsh', status: 'fail', code: 'UNSUPPORTED', data }], text: 'report' } }) });

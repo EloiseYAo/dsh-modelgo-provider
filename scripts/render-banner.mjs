@@ -3,6 +3,12 @@
  * Render docs/images/banner-src/banner.html to the README banner:
  *   docs/images/banner/modelgo-{zh,en}.webp         still (the frame at t=0)
  *   docs/images/banner/modelgo-{zh,en}-motion.webp  animated, looping
+ * and docs/images/banner-src/prices.json, the price examples drawn on them
+ * and a digest of each image, so that figures changed without redrawing are noticed.
+ * With both languages the prices are read afresh from ModelGo's public catalog
+ * (scripts/banner-prices-lib.mjs; no key). With one language the recorded prices
+ * are drawn again, so that the two never show different figures. Do not run two
+ * at once: both write prices.json.
  * Needs Chrome (set CHROME when it is not in the default macOS location) and
  * img2webp / cwebp from libwebp (brew install webp). Nothing here is a
  * dependency of the package. Chrome is driven over the DevTools protocol so the
@@ -26,6 +32,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { IMAGES, PICKS, RECORD, bannerPrices, digestOf, officialList, readCatalog } from './banner-prices-lib.mjs';
 
 const FPS = 20;
 const LOOP = 6; // seconds; must match LOOP in banner.html
@@ -60,6 +67,12 @@ const order = template.match(/const ORDER = \[([^\]]*)\]/)?.[1].match(/'(\w+)'/g
 if (!order?.length) fail('could not read ORDER from banner.html');
 const missing = order.filter((k) => !logos[k]);
 if (missing.length) fail(`vendor marks missing from LOGOS in client.js (or not in the form \`key: '<svg…>',\`): ${missing.join(', ')}; nothing written`);
+
+let prices;
+try {
+  prices = langs.length === LANGS.length ? bannerPrices(await readCatalog(), officialList()) : JSON.parse(readFileSync(RECORD, 'utf8'));
+  if (prices.rows.map((row) => row.id).join() !== PICKS.join()) throw new Error('the models to show have changed; draw both languages');
+} catch (e) { fail(`render-banner: prices: ${e.message}; no image was replaced`); }
 
 // From here on there is a temporary directory and, soon, a browser and encoders: all go away however
 // the run ends.
@@ -120,8 +133,7 @@ function encode(cmd, args) {
 function replaceAll(made, outDir) {
   const backup = join(work, 'backup');
   mkdirSync(backup);
-  const plan = made.map(({ name, file }) => {
-    const to = join(outDir, name);
+  const plan = made.map(({ name, file, to = join(outDir, name) }) => {
     const had = existsSync(to);
     if (had) copyFileSync(to, join(backup, name)); // a failure here changes nothing yet
     return { name, file, to, had };
@@ -148,6 +160,7 @@ async function main() {
   const page = join(work, 'banner.html');
   writeFileSync(page, template
     .replace('/*LOGOS_JSON*/{}', JSON.stringify(logos))
+    .replace('/*PRICES_JSON*/null', JSON.stringify(prices))
     .replace('../../../icon.png', pathToFileURL(root('icon.png')).href));
 
   // One headless Chrome, one tab, driven over CDP.
@@ -225,11 +238,14 @@ async function main() {
           try { await img.decode(); } catch {}
           if (!img.complete || !img.naturalWidth) broken.push(img.src.startsWith('data:') ? (img.closest('.logo') ? 'a vendor mark' : 'a data: image') : img.src);
         }
-        return { images: document.images.length, broken };
+        const card = document.querySelector('.card');
+        const overflow = [...document.querySelectorAll('.card, .deal > *, .basis')].filter((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1 || el.getBoundingClientRect().bottom > card.getBoundingClientRect().bottom).map((el) => el.textContent.trim().slice(0, 40));
+        return { overflow, images: document.images.length, broken };
       })()`,
       awaitPromise: true, returnByValue: true,
     });
     const v = result.value ?? {};
+    if (v.overflow?.length) throw new Error(`banner page (${lang}): text does not fit: ${v.overflow.join(', ')}`);
     if (v.error) throw new Error(`banner page (${lang}): ${v.error}`);
     if (v.broken.length) throw new Error(`banner page (${lang}): ${v.broken.length} of ${v.images} images did not load: ${v.broken.join(', ')}`);
 
@@ -252,6 +268,15 @@ async function main() {
     if (process.env.KEEP_FRAMES) spawnSync('cp', ['-R', dir, process.env.KEEP_FRAMES]);
   }
 
+  const record = join(out, 'prices.json');
+  // The images not drawn this time keep the digest they had: one that was already stale stays noticed.
+  prices.images = Object.fromEntries(IMAGES.map((name) => {
+    const drawn = made.find((one) => one.name === name);
+    return [name, drawn ? digestOf(prices, readFileSync(drawn.file)) : prices.images?.[name]];
+  }));
+  writeFileSync(record, `${JSON.stringify(prices, null, 2)}\n`);
+  made.push({ name: 'prices.json', file: record, to: RECORD });
+
   // Last chance to stop: after this the committed images are replaced, all or none, synchronously.
   checkCancelled();
   const outDir = root('docs/images/banner');
@@ -267,7 +292,7 @@ async function main() {
   for (const to of r.replaced) {
     console.log(`${to} (${(statSync(to).size / 1024).toFixed(0)} KB${to.includes('motion') ? `; ${frames} frames at ${FPS} fps, ${LOOP}s loop` : ''})`);
   }
-  console.log(`replaced ${r.replaced.length} image(s)`);
+  console.log(`replaced ${r.replaced.length} file(s); prices checked ${prices.checked}`);
 }
 
 let code = 0;
