@@ -84,6 +84,15 @@ test('the models list in the config file still decides what is served; the page 
   assert.deepEqual(plugin.writes[0].ops.map((op) => op.path), [['sites', 'modelgo', 'picker']], 'nothing else in the configuration is written');
 }));
 
+test('model rows describe the inputs resolved for the chat picker, including overrides', withMock({
+  models: ['a', 'b', 'c'], listing: { a: { input_modalities: ['text'] }, b: { input_modalities: ['text', 'image'] } },
+}, async (mock) => {
+  const models = [{ id: 'a' }, { id: 'b' }, { id: 'c', input: ['image'] }];
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, { models }) });
+  const { value } = await plugin.call('models');
+  assert.deepEqual(value.models.map((m) => [m.id, m.text, m.image]), [['a', true, false], ['b', true, true], ['c', false, true]]);
+}));
+
 test('saving stores the choice, reset removes it, and the picker is told', withMock({ models: ['a', 'b'] }, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   assert.equal((await plugin.call('saveModels', { changes: { a: false }, names: { b: '  Bee ' } })).ok, true);

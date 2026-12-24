@@ -180,13 +180,16 @@ window.__ModuleLoader__.load({
       search: '搜索模型',
       filters: '筛选',
       filterAll: '全部',
-      filterHidden: '已隐藏',
-      filterUnlisted: '未在广场展示',
+      moreFilters: '更多筛选',
+      filterHidden: '隐藏模型',
+      hiddenHint: '已从会话的模型选择器中隐藏',
+      filterUnlisted: '广场未收录',
+      unlistedHint: '当前密钥可用，但模型广场未列出',
       unlistedTag: '未在模型广场展示',
       unlistedNote: '这些模型未在模型广场展示，默认不列出。需要的话在这里打开，就会出现在选择器里。',
       unlistedFound: (n) => `另有 ${n} 个匹配的模型未在模型广场展示。`,
       unlistedLook: '查看',
-      filterDiscount: '有折扣',
+      filterDiscount: '折扣',
       sortDiscount: '按折扣排序',
       sortDiscountHint: '折扣从大到小排成一列，不分系列',
       priceAbout: '价格说明',
@@ -205,18 +208,22 @@ window.__ModuleLoader__.load({
       tickNone: '全部隐藏',
       tickRecommended: '只留推荐',
       recommended: '推荐',
-      recommendedHint: '出现在“按场景选”里的模型。只是标记，不影响显示。',
-      byUse: '按场景选',
-      byUseName: { code: '写代码', chat: '日常问答', long: '长文档', bulk: '低成本跑量', vision: '看图 / 拍照' },
-      byUsePosition: { best: '效果最好', balanced: '均衡', budget: '省钱' },
+      recommendedHint: '入选「场景推荐」的模型。推荐标记不影响显示设置。',
+      byUse: '场景推荐',
+      byUseMetric: (use) => use === 'code' ? '编程评分' : '对话评分',
+      byUseEstimate: (use) => use === 'chat' || use === 'bulk' ? '折算价 / 百万' : '单任务成本',
+      byUseUnit: '输入 / 输出 · 每百万 Token',
+      byUseDetails: '推荐说明',
+      byUseName: { code: '编程开发', chat: '通用对话', long: '长文分析', vision: '视觉理解', bulk: '经济优选' },
+      byUsePosition: { best: '性能优先', balanced: '综合均衡', budget: '成本优先' },
       byUseBasis: {
         code: '依据官网编程排行的得分和单个任务的花费。',
         chat: '依据官网对话排行的得分和折算价（每百万 token，3 份输入、1 份输出），只比排行实测 30 秒内答完的成绩。',
-        long: '官网没有长文档排行：先筛出上下文 100 万以上、超长不加价的模型，再比对话排行的得分和单个任务的花费。',
+        long: '官网暂无长文分析专项排行。先筛选上下文至少 100 万 Token 且超长输入不加价的模型，再比较对话评分和单任务成本。',
         bulk: '依据官网对话排行的得分和折算价（每百万 token，3 份输入、1 份输出），只看折算价不超过 $0.5 的低价模型。',
-        vision: '官网没有看图排行：先筛出支持图片、且官方说明专门提到视觉、截图、图像理解或多模态任务的模型，再比对话排行的得分和单个任务的花费。',
+        vision: '官网暂无视觉理解专项排行。先筛选支持图片输入且官方说明提到视觉、截图、图像理解或多模态任务的模型，再比较对话评分和单任务成本。',
       },
-      byUseLevels: '均衡和省钱都比最高分那款至少便宜三分之一，花得更多、得分又不更高的先去掉，再优先选不同厂商：均衡在得分至少八成的里面取得分最高的，省钱在得分至少七成的里面取每美元得分最高的。每个模型只按得分最高的推理档位比，开会话时不会替你设档位。',
+      byUseLevels: '「性能优先」选择评分最高的模型。「综合均衡」和「成本优先」的成本均比最高分模型低至少三分之一。前者在评分达到最高分 80% 的候选中选得分最高的，后者在达到 70% 的候选中选每美元得分最高的。筛选时排除成本更高且评分不占优的模型，优先推荐不同厂商。每个模型仅按得分最高的推理档位比较，开始会话时不会自动设置档位。',
       byUseChecked: (date) => `得分和花费核对于 ${date}。`,
       byUseRanking: '看官网模型排行',
       // One line a card, from the figures of the list; `use` is the scene, `top` whether this is its best.
@@ -235,7 +242,8 @@ window.__ModuleLoader__.load({
       byUseFrom: (n) => `输入 ${n} 起加价`,
       byUseOver: (n) => `输入超过 ${n} 后加价`,
       byUsePeak: (rate) => (rate ? `高峰时段价格 ×${rate}` : '高峰时段加价'),
-      vision: '可看图',
+      vision: '图片输入',
+      modelIO: (text, image) => `输入：${image ? (text ? '文本、图片' : '图片') : '文本'} · 输出：文本`,
       context: (n) => `上下文 ${n}`,
       rename: '改名',
       renameFor: (id) => `${id} 的显示名称`,
@@ -661,8 +669,11 @@ window.__ModuleLoader__.load({
       search: 'Search models',
       filters: 'Filter',
       filterAll: 'All',
+      moreFilters: 'More filters',
       filterHidden: 'Hidden',
+      hiddenHint: 'Hidden from the chat model picker',
       filterUnlisted: 'Not in marketplace',
+      unlistedHint: 'Available to your key but absent from the marketplace',
       unlistedTag: 'Not shown in the model marketplace',
       unlistedNote: 'The model marketplace does not show these models, so they are not listed by default. Turn one on here and it appears in the picker.',
       unlistedFound: (n) => `${n} more matching model${n === 1 ? ' is' : 's are'} not shown in the model marketplace.`,
@@ -688,7 +699,11 @@ window.__ModuleLoader__.load({
       recommended: 'Recommended',
       recommendedHint: 'A model listed under "Pick by use". A label only; it does not change what is shown.',
       byUse: 'Pick by use',
-      byUseName: { code: 'Coding', chat: 'Everyday questions', long: 'Long documents', bulk: 'High volume, low cost', vision: 'Images and photos' },
+      byUseMetric: (use) => use === 'code' ? 'Coding score' : 'Chat score',
+      byUseEstimate: (use) => use === 'chat' || use === 'bulk' ? 'Blended / 1M' : 'Cost per task',
+      byUseUnit: 'Input / output · per 1M tokens',
+      byUseDetails: 'How we pick',
+      byUseName: { code: 'Coding', chat: 'Everyday questions', long: 'Long documents', vision: 'Images and photos', bulk: 'High volume, low cost' },
       byUsePosition: { best: 'Top score', balanced: 'Balanced', budget: 'Budget' },
       byUseBasis: {
         code: 'By score and cost per task in the coding ranking on modelgo.ai.',
@@ -716,6 +731,7 @@ window.__ModuleLoader__.load({
       byUseOver: (n) => `costs more above ${n} input tokens`,
       byUsePeak: (rate) => (rate ? `prices ×${rate} at peak hours` : 'costs more at peak hours'),
       vision: 'Image input',
+      modelIO: (text, image) => `Input: ${image ? (text ? 'text and images' : 'images') : 'text'} · Output: text`,
       context: (n) => `${n} context`,
       rename: 'Rename',
       renameFor: (id) => `Display name for ${id}`,
@@ -1068,10 +1084,16 @@ window.__ModuleLoader__.load({
     // Strings for the price list's official prices and discounts, the usage line
     // against official prices, and starting a conversation with a model.
     Object.assign(ZH, {
+      modelDiscount: (d, promo) => {
+        // Match the marketplace's 限时82折 / 限时5折 notation without changing the price calculation.
+        const rate = d.tenths >= 1 ? String(d.tenths).replace('.', '') : d.tenths;
+        return `${promo ? '限时' : ''}${rate}折`;
+      },
+      modelDiscountLabel: (badge, d) => `${badge} · ${d.official ? '官方价' : '标价'}`,
       discText: (d) => `${d.tenths} 折`,
       discSub: (d) => `省 ${d.off}%`,
       discLabel: (d) => `${d.tenths} 折，比${d.official ? '官方价' : '标价'}省 ${d.off}%`,
-      priceListNote: '每百万 token 的输入 / 输出价格。划线的是对照价，分两种：“官方价”是和厂商公开价核对过的价格；“标价”是 ModelGo 价格目录里的折前价，没有和厂商公开价核对。鼠标停在划线价上会写明是哪一种。折扣 = ModelGo 实际价 ÷ 对照价，按输入和输出里省得少的一边算，按平时价算。有高峰时段的模型另外写明高峰时段和倍率，正在高峰时写出此刻的价格。没有对照价、不比对照价便宜、或折前价经核对高于厂商官方价的模型不显示折扣。GLM、Kimi、MiniMax、阶跃星辰、通义千问的模型对照的是厂商中国区官方价。官方价显示的是核对时厂商的价格（目录的折前价只用来判断它是否还是那个价），折扣和“比官方价省”也按这组数算。用量页的“比官方价省”在每次调用当时判定并记下，只算可以对照的调用（有官方价、按基础价计费、用到的各项价格都核对过），之后目录怎么变都不改已记下的调用。',
+      priceListNote: '每百万 token 的输入 / 输出价格。悬停或聚焦折扣标识可查看对照价，分两种：“官方价”是和厂商公开价核对过的价格；“标价”是 ModelGo 价格目录里的折前价，没有和厂商公开价核对。折扣 = ModelGo 实际价 ÷ 对照价，按输入和输出里省得少的一边算，按平时价算。有高峰时段的模型另外写明高峰时段和倍率，正在高峰时写出此刻的价格。没有对照价、不比对照价便宜、或折前价经核对高于厂商官方价的模型不显示折扣。GLM、Kimi、MiniMax、阶跃星辰、通义千问的模型对照的是厂商中国区官方价。官方价显示的是核对时厂商的价格（目录的折前价只用来判断它是否还是那个价），折扣和“比官方价省”也按这组数算。用量页的“比官方价省”在每次调用当时判定并记下，只算可以对照的调用（有官方价、按基础价计费、用到的各项价格都核对过），之后目录怎么变都不改已记下的调用。',
       priceListUpdated: (day) => `官方价核对于 ${day}`,
       priceOfficial: (i, o) => `官方 ${i} / ${o}`,
       priceFromList: (o) => [`${o.vendor ?? ''} ${o.vendorModel ?? ''}`.trim(), '官方价', o.source ? `来源：${o.source}` : ''].filter(Boolean).join(' · '),
@@ -1091,10 +1113,12 @@ window.__ModuleLoader__.load({
       usageVsOfficialSub: (calls, left) => (!calls && left ? '暂无对照：对照在调用当时记下，从升级到本版之后的调用开始；之前的调用和当时无法对照的调用不计入' : (calls ? `按 ${calls} 次可对照的调用计` : '还没有可对比的调用') + (left ? `；${left} 次暂无可用对照，未计入（对照从升级到本版之后的调用开始）` : '')),
     });
     Object.assign(EN, {
+      modelDiscount: (d) => `${d.off}% off`,
+      modelDiscountLabel: (_, d) => `${d.off}% below the ${d.official ? 'official' : 'list'} price`,
       discText: (d) => `${d.off}% off`,
       discSub: () => '',
       discLabel: (d) => `${d.off}% below the ${d.official ? 'official' : 'list'} price`,
-      priceListNote: 'Input / output prices per million tokens. Struck out is the price compared against, of two kinds: the "official price" has been checked against the vendor\'s published price; the "list price" is the pre-promotion price in the ModelGo catalog, not checked against the vendor\'s. Hover the struck-out price to see which. The discount is ModelGo\'s actual price ÷ that price, on whichever of input and output saves less, at the usual price. A model with peak hours has them written under it, with the price it costs right now during them. Models with nothing to compare against, not cheaper, or whose pre-promotion price was checked to be above the vendor\'s official price show no discount. GLM, Kimi, MiniMax, StepFun and Qwen models are compared with the vendor\'s mainland-China official price. An official price is shown as the vendor\'s price when it was checked (the catalog\'s pre-promotion price only tells whether it still is that price); the discount and "Saved vs. official" use the same figures. "Saved vs. official" on the Usage tab is decided and recorded at each call, and counts comparable calls only (an official price, billed at the base price, every price used checked); later catalog changes do not change calls already recorded.',
+      priceListNote: 'Input / output prices per million tokens. Hover over or focus the discount to see the comparison price. There are two kinds: the "official price" has been checked against the vendor\'s published price; the "list price" is the pre-promotion price in the ModelGo catalog, not checked against the vendor\'s. The discount is ModelGo\'s actual price ÷ that price, on whichever of input and output saves less, at the usual price. A model with peak hours has them written under it, with the price it costs right now during them. Models with nothing to compare against, not cheaper, or whose pre-promotion price was checked to be above the vendor\'s official price show no discount. GLM, Kimi, MiniMax, StepFun and Qwen models are compared with the vendor\'s mainland-China official price. An official price is shown as the vendor\'s price when it was checked (the catalog\'s pre-promotion price only tells whether it still is that price); the discount and "Saved vs. official" use the same figures. "Saved vs. official" on the Usage tab is decided and recorded at each call, and counts comparable calls only (an official price, billed at the base price, every price used checked); later catalog changes do not change calls already recorded.',
       priceListUpdated: (day) => `Official prices checked on ${day}`,
       priceOfficial: (i, o) => `Official ${i} / ${o}`,
       priceFromList: (o) => [`${o.vendor ?? ''} ${o.vendorModel ?? ''}`.trim(), 'official price', o.source ? `source: ${o.source}` : ''].filter(Boolean).join(' · '),
@@ -1306,7 +1330,6 @@ window.__ModuleLoader__.load({
       .mgo-chart .bar{fill:var(--mgo-blue)}
       .mgo-chart .day:hover .bar{fill:var(--mgo-blue-hover)}
       .mgo-chart .day:hover .hit{fill:var(--mgo-hover)}
-      .mgo-activity-info{display:inline-flex;vertical-align:middle;margin-left:6px;color:var(--mgo-ink3);cursor:help}
       .mgo-activity-modes{display:flex;gap:12px}
       .mgo-page .mgo-activity-modes button{padding:3px 0;font:inherit;font-size:13px;font-weight:500;color:var(--mgo-ink2);border:0;background:none;cursor:pointer}
       .mgo-page .mgo-activity-modes button[aria-pressed=true]{font-weight:650;color:var(--mgo-ink)}
@@ -1452,18 +1475,6 @@ window.__ModuleLoader__.load({
       .mgo-pill[aria-pressed=true]{background:var(--mgo-blue-soft);color:var(--mgo-blue-text);font-weight:600}
       .mgo-count{font-size:12px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
 
-      .mgo-use{display:flex;flex-direction:column;gap:8px}
-      .mgo-use ul{margin:0;padding:0;list-style:none}
-      .mgo-use-item{display:grid;grid-template-columns:32px minmax(0,1fr) auto auto;align-items:center;gap:4px 12px;padding:10px 14px;border-top:1px solid var(--mgo-hair)}
-      .mgo-use-item:first-child{border-top:0}
-      .mgo-use-text{min-width:0}
-      .mgo-use-text b{font-weight:600;overflow-wrap:anywhere}
-      .mgo-use-pos{display:inline-block;margin-left:8px;vertical-align:1px;white-space:nowrap}
-      .mgo-use-text p{margin:2px 0 0;font-size:12px;line-height:1.5;color:var(--mgo-ink2)}
-      .mgo-use-go{display:flex;align-items:center;justify-content:flex-end;gap:8px}
-      /* The badge keeps its place when there is none, so prices line up. */
-      .mgo-use-price{display:grid;grid-template-columns:auto 108px;align-items:center;gap:8px}
-      .mgo-use-price .mgo-disc{justify-self:end}
       .mgo-groups{display:flex;flex-direction:column;gap:10px}
       .mgo-group{border:1px solid var(--mgo-line);border-radius:14px;background:var(--mgo-card);overflow:hidden}
       .mgo-group-head{display:flex;align-items:center;gap:12px;padding-right:12px}
@@ -1595,16 +1606,6 @@ window.__ModuleLoader__.load({
         .mgo-facts .mgo-pcell{flex-direction:row;align-items:baseline;gap:6px}
         .mgo-facts>.mgo-switch{position:absolute;right:16px;top:12px}
         .mgo-item-sub{margin-top:0}
-      }
-      @container mgo (max-width:760px){
-        .mgo-use-item{grid-template-columns:32px minmax(0,1fr) auto}
-        .mgo-use-text{grid-column:2/-1}
-        .mgo-use-item>.mgo-logo{align-self:start}
-        .mgo-use-price{display:flex;flex-wrap:wrap;grid-column:2}
-        .mgo-use-price .mgo-pcell{align-items:flex-start}
-      }
-      @container mgo (max-width:420px){
-        .mgo-use-price,.mgo-use-go{grid-column:2/-1;justify-content:flex-start}
       }
       @media (prefers-reduced-motion:reduce){.mgo-switch,.mgo-switch::after,.mgo-chevron svg{transition:none}}
       @media (forced-colors:active){.mgo-switch{border:1px solid ButtonText;forced-color-adjust:none}.mgo-tab[aria-selected=true],.mgo-pill[aria-pressed=true]{outline:1px solid Highlight}}
@@ -1744,10 +1745,15 @@ window.__ModuleLoader__.load({
 
       /* prices in the model rows: columns line up from row to row */
       .mgo-item-main{display:flex;flex:1 1 0;align-items:center;gap:10px;min-width:0}
-      .mgo-facts{display:grid;grid-auto-flow:column;grid-template-columns:76px 150px 92px 40px 36px;align-items:center;justify-items:end;gap:10px;margin-left:auto}
-      .mgo-facts.go{grid-template-columns:76px 150px 92px 40px max-content 36px}
+      .mgo-facts{display:grid;grid-auto-flow:column;grid-template-columns:76px 150px 64px 40px 36px;align-items:center;justify-items:end;gap:10px;margin-left:auto}
+      .mgo-facts.go{grid-template-columns:76px 150px 64px 40px max-content 36px}
       .mgo-facts>.mgo-vis{justify-self:start;white-space:nowrap}
-      .mgo-facts>.mgo-disc-cell{justify-self:center}
+      .mgo-vis[role=img]{display:inline-flex;align-items:center;justify-content:center;gap:3px;position:relative;color:var(--mgo-ink3);cursor:help;border-radius:4px;min-width:68px;min-height:22px}
+      .mgo-vis:is(:hover,:focus-visible){color:var(--mgo-ink2)}
+      .mgo-vis-input{display:inline-flex;align-items:center;justify-content:flex-end;width:25px;gap:1px}
+      .mgo-vis>svg:first-of-type{opacity:.72}
+      .mgo-vis>.mgo-hover-tip{width:max-content;max-width:85cqw;padding:7px 10px;font-size:12px}
+      .mgo-facts>.mgo-disc-cell{justify-self:start}
       .mgo-pcell{display:flex;flex-direction:column;align-items:flex-end;min-width:0;line-height:1.3}
       .mgo-was{font-size:11px;color:var(--mgo-ink3);text-decoration:line-through;font-variant-numeric:tabular-nums;white-space:nowrap}
       .mgo-now{font-size:12.5px;font-weight:600;color:var(--mgo-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -1778,16 +1784,15 @@ window.__ModuleLoader__.load({
       .mgo-pick-price{display:block;margin-top:1px;font-size:12px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums}
       .mgo-pick .mgo-disc{flex:none;padding:1px 8px;font-size:11.5px}
       .mgo-pick .mgo-disc small{display:inline;font-size:10px;font-weight:600;color:inherit}
-      /* Narrower: the struck-out official price goes first, then the context; badge and switch stay. */
+      /* Narrower: reduce the price column, then hide the context; badge and switch stay. */
       @container mgo (max-width:760px){
-        .mgo-facts .mgo-was{display:none}
-        .mgo-facts{grid-template-columns:76px 104px 92px 40px 36px}
-        .mgo-facts.go{grid-template-columns:76px 104px 92px 40px max-content 36px}
+        .mgo-facts{grid-template-columns:76px 104px 64px 40px 36px}
+        .mgo-facts.go{grid-template-columns:76px 104px 64px 40px max-content 36px}
       }
       @container mgo (max-width:660px){
         .mgo-facts>.mgo-context{display:none}
-        .mgo-facts{grid-template-columns:76px 104px 92px 36px}
-        .mgo-facts.go{grid-template-columns:76px 104px 92px max-content 36px}
+        .mgo-facts{grid-template-columns:76px 104px 64px 36px}
+        .mgo-facts.go{grid-template-columns:76px 104px 64px max-content 36px}
       }
 
       /* discount badges: four tiers from the logo band */
@@ -1910,20 +1915,99 @@ window.__ModuleLoader__.load({
       .mgo-orb:nth-child(4){bottom:8%;right:17%;transform:rotate(-8deg)}
       .mgo-scene>svg{position:absolute;width:37%;left:31%;top:15%;filter:drop-shadow(0 9px 10px #315ff225)}
       .mgo-scene>img{width:26%;position:absolute;left:37%;top:30%}
-      [data-mgo-panel] .mgo-use>.mgo-row{justify-content:space-between}
-      [data-mgo-panel] .mgo-use>.mgo-group{border:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:12px;overflow:visible}
-      [data-mgo-panel] .mgo-use .mgo-use-item{border:1px solid var(--mgo-line);display:grid;grid-template-columns:32px minmax(0,1fr);grid-template-rows:auto 1fr auto auto;gap:10px;padding:15px;align-items:start;border-radius:13px}
-      [data-mgo-panel] .mgo-use-text{display:contents}
-      [data-mgo-panel] .mgo-use-text b{align-self:center;grid-area:1/2;font-size:14px}
-      [data-mgo-panel] .mgo-use-text p{grid-area:2/1/3/3}
-      [data-mgo-panel] .mgo-use-text .mgo-use-pos{grid-area:3/1/4/3;width:max-content;margin:0}
-      [data-mgo-panel] .mgo-use-item .mgo-use-price{grid-area:4/1/5/3;display:flex;flex-wrap:wrap;gap:7px}
-      [data-mgo-panel] .mgo-use-item .mgo-use-go{grid-column:1/-1;justify-content:flex-end}
-      [data-mgo-panel] :is(.mgo-use,.mgo-usage-head,.mgo-box-chart) [role=group]{padding:3px;border-radius:8px;background:var(--mgo-soft);gap:1px}
+      .mgo-use{display:flex;flex-direction:column;gap:12px}
+      .mgo-use>.mgo-row{justify-content:space-between}
+      .mgo-use [role=group]{gap:3px}
+      body [data-mgo-panel] .mgo-use .mgo-pill{border:0;box-shadow:none}
+      body [data-mgo-panel] .mgo-use .mgo-pill[aria-pressed=true]{background:var(--mgo-blue-soft);box-shadow:none}
+      .mgo-use>.mgo-group{margin:0;padding:0;list-style:none;border:0;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;overflow:visible}
+      .mgo-use-item{display:flex;flex-direction:column;gap:17px;padding:15px;border-radius:12px;background:var(--mgo-card);border:1px solid var(--mgo-line)}
+      .mgo-use-name{display:flex;align-items:center;gap:8px}
+      .mgo-use-name b{font-size:14px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+      body [data-mgo-panel] .mgo-use-name .mgo-logo{box-shadow:none;border-radius:6px}
+      .mgo-use-name .mgo-logo img{width:84%;height:84%}
+      .mgo-use-pos{margin-left:auto;white-space:nowrap;font-weight:500;font-size:11px;color:var(--mgo-ink2);padding:2px 6px;border-radius:5px;background:var(--mgo-soft)}
+      .mgo-use-pos[data-position=best]{color:var(--mgo-blue-text);background:var(--mgo-blue-soft)}
+      .mgo-use-metrics{display:grid;grid-template-columns:1fr 1fr;align-items:end;font-size:12px;color:var(--mgo-ink2)}
+      .mgo-use-metrics>div+div{padding-left:18px;border-left:1px solid var(--mgo-hair)}
+      .mgo-use-metrics strong{display:block;margin-top:4px;font-size:20px;line-height:1.2;color:var(--mgo-ink);font-weight:600;font-variant-numeric:tabular-nums}
+      .mgo-use-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding-top:12px;border-top:1px solid var(--mgo-hair);margin-top:auto}
+      .mgo-use-price{font-size:11px;color:var(--mgo-ink2)}
+      .mgo-use-price>div{margin-top:3px;display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-height:20px}
+      .mgo-use-price .mgo-now{font-size:13px}
+      body [data-mgo-panel] .mgo-use-footer .mgo-btn{height:30px;min-height:30px;font-size:12px;padding:0 11px;margin-left:auto}
+      .mgo-use-text{font-size:12px;overflow-wrap:anywhere}
+      .mgo-use-text p{color:var(--mgo-ink2);margin:2px 0 4px}
+      .mgo-about>summary{display:flex;align-items:center;gap:7px;list-style:none;color:var(--mgo-ink2)}
+      .mgo-about>summary::-webkit-details-marker{display:none}
+      .mgo-about>summary::after{content:"";width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-1px) rotate(45deg)}
+      .mgo-about[open]>summary::after{transform:translateY(1px) rotate(225deg)}
+      .mgo-about>summary:hover{color:var(--mgo-blue-text)}
+      .mgo-groups .mgo-group{overflow:visible}
+      .mgo-group-head,.mgo-group>ul:only-child>.mgo-item:first-child{border-top-left-radius:11px;border-top-right-radius:11px}
+      .mgo-group-head:only-child,.mgo-group>ul>.mgo-item:last-child{border-bottom-left-radius:11px;border-bottom-right-radius:11px}
+      .mgo-rate,.mgo-saving-info{display:inline-flex;position:relative;cursor:help;border-radius:5px}
+      .mgo-rate:focus-visible,.mgo-saving-info:focus-visible,.mgo-vis:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:2px}
+      body [data-mgo-panel] .mgo-rate .mgo-disc.compact{padding:1px 6px;border:0;border-radius:5px;cursor:inherit;line-height:18px;font-size:11.5px;font-weight:550;background:var(--mgo-ok-soft);color:var(--mgo-ok);font-variant-numeric:tabular-nums}
+      .mgo-hover-tip{position:absolute;bottom:calc(100% + 7px);left:calc(50% + var(--tip-shift,0px));transform:translateX(-50%);display:none;flex-direction:column;gap:4px;z-index:10;width:min(234px,85vw);padding:12px;background:var(--mgo-card);box-shadow:0 4px 18px #0002;border:1px solid var(--mgo-line);border-radius:9px;white-space:normal;overflow-wrap:anywhere;font-size:11px;line-height:1.5;text-align:left;color:var(--mgo-ink2)}
+      .mgo-rate-tip strong,.mgo-rate-tip .mgo-was{font-size:12px;color:var(--mgo-ink);text-decoration:none}
+      .mgo-rate:is(:hover,:focus):not([data-dismissed])>.mgo-hover-tip,
+      :is(.mgo-saving-info,.mgo-vis):is(:hover,:focus-visible):not([data-dismissed])>.mgo-hover-tip{display:flex}
+      .mgo-hover-tip::after{content:"";position:absolute;inset:100% 0 auto;height:9px}
+      [data-below]>.mgo-hover-tip{bottom:auto;top:calc(100% + 7px)}
+      [data-below]>.mgo-hover-tip::after{inset:auto 0 100%}
+      @container mgo (min-width:761px) and (max-width:860px){
+        .mgo-use-name{gap:5px}
+        .mgo-use-name b{font-size:13px}
+        .mgo-use-pos{padding-inline:5px}
+      }
+      @container mgo (min-width:761px) and (max-width:820px){
+        .mgo-use-item{padding-inline:11px}
+        .mgo-use-footer,.mgo-use-price>div{gap:5px}
+        body [data-mgo-panel] .mgo-use-price .mgo-rate .mgo-disc.compact{font-size:11px;padding-inline:4px}
+        body [data-mgo-panel] .mgo-use-footer .mgo-btn{padding-inline:8px}
+      }
+      @container mgo (max-width:760px){
+        .mgo-use>.mgo-group{grid-auto-flow:row;gap:8px}
+        .mgo-use-item{display:grid;grid-template-columns:1fr 1.2fr;align-items:center;gap:12px}
+        .mgo-use-name{grid-column:1/-1}
+        .mgo-use-footer{border-top:0;padding-top:0;margin:0}
+        .mgo-use-metrics strong{font-size:16px}
+      }
+      @container mgo (max-width:540px){
+        .mgo-use-item{display:flex;align-items:stretch}
+        .mgo-use-footer{border-top:1px solid var(--mgo-hair);padding-top:10px}
+      }
+      [data-mgo-panel] :is(.mgo-usage-head,.mgo-box-chart) [role=group]{padding:3px;border-radius:8px;background:var(--mgo-soft);gap:1px}
       [data-mgo-panel] .mgo-pill{padding:0 11px;height:28px;font-size:13px;border-radius:6px}
       [data-mgo-panel] [role=group]>.mgo-pill{border-color:transparent}
       body [data-mgo-panel] .mgo-pill[aria-pressed=true]{color:var(--mgo-blue-text);border-color:var(--mgo-line);background:var(--mgo-card);box-shadow:0 1px 3px #0001;transform:none}
       body [data-mgo-panel] .mgo-usage-head .mgo-pill:not([aria-pressed=true]),body [data-mgo-panel] .mgo-box-chart .mgo-pill:not([aria-pressed=true]){border-color:transparent}
+      .mgo-model-tools .mgo-model-filters{gap:2px}
+      body [data-mgo-panel] .mgo-model-tools .mgo-pill,
+      .mgo-model-tools .mgo-more-filters>summary{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 10px;border:none;border-radius:6px;box-shadow:none;font-size:13px;white-space:nowrap;color:var(--mgo-ink2)}
+      .mgo-more-filters{position:relative}
+      .mgo-more-filters>summary{list-style:none}
+      .mgo-more-filters>summary::-webkit-details-marker{display:none}
+      .mgo-more-filters[open]>summary svg{transform:rotate(180deg)}
+      body [data-mgo-panel] .mgo-model-tools .mgo-pill:hover,.mgo-more-filters>summary:hover,.mgo-more-filters[open]>summary{background:var(--mgo-soft)}
+      body [data-mgo-panel] .mgo-model-tools .mgo-pill[aria-pressed=true],
+      .mgo-model-tools .mgo-more-filters>summary[data-active=true]{font-weight:600;background:var(--mgo-blue-soft);color:var(--mgo-blue-text)}
+      .mgo-filter-options{position:absolute;right:0;top:calc(100% + 5px);z-index:15;display:grid;gap:2px;width:min(240px,90cqw);padding:5px;border:1px solid var(--mgo-line);border-radius:10px;background:var(--mgo-card);box-shadow:0 4px 18px #0002}
+      .mgo-filter-options button{border:0;border-radius:6px;background:transparent;color:var(--mgo-ink);font:inherit;font-size:13px;font-weight:550;cursor:pointer;text-align:left;padding:8px 10px}
+      .mgo-filter-options small{display:block;color:var(--mgo-ink2);font-size:12px;font-weight:400;line-height:1.5;margin-top:2px}
+      .mgo-filter-options button:is(:hover,:focus-visible){background:var(--mgo-soft)}
+      .mgo-filter-options button[aria-pressed=true]{background:var(--mgo-blue-soft);color:var(--mgo-blue-text)}
+      @container mgo (max-width:760px){
+        .mgo-model-tools .mgo-find{flex-basis:100%}
+        .mgo-model-tools .mgo-sort{margin-left:auto}
+      }
+      @container mgo (max-width:535px){
+        .mgo-model-tools .mgo-model-filters{position:relative;flex:1 1 0;min-width:0}
+        .mgo-model-tools .mgo-sort span{display:none}
+        .mgo-model-tools .mgo-more-filters{position:static}
+        body [data-mgo-panel] .mgo-model-tools .mgo-pill,.mgo-model-tools .mgo-more-filters>summary{padding:0 7px}
+      }
       [data-mgo-panel] .mgo-usage-head{align-items:center}
       [data-mgo-panel] .mgo-usage-head .mgo-overview{font-size:18px;flex:1 1 auto;font-weight:600}
       [data-mgo-panel] .mgo-usage-hero .mgo-usage-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--mgo-line);border-radius:14px;padding:18px 0;gap:14px 0}
@@ -1933,13 +2017,11 @@ window.__ModuleLoader__.load({
       [data-mgo-panel] .mgo-usage-hero .mgo-tile:nth-child(4 of :not([data-saving])){border:0}
       [data-mgo-panel] .mgo-usage-hero .mgo-tile[data-saving]{order:1;grid-column:span 2;display:flex;flex-flow:row wrap;align-items:center;border:0;border-top:1px solid var(--mgo-line);padding-top:12px}
       [data-mgo-panel] .mgo-usage-hero .mgo-tile[data-saving] .mgo-big{font-size:15px;color:var(--mgo-ink)}
-      [data-mgo-panel] .mgo-usage-hero .mgo-tile[data-saving] .mgo-note{font-size:12px}
-      [data-mgo-panel] .mgo-tile[data-saving] details[open]{flex-basis:100%}
       [data-mgo-panel] .mgo-usage-hero .mgo-tile[data-saving] .mgo-big{line-height:1.4}
       [data-mgo-panel] .mgo-usage-hero .mgo-more .mgo-big{color:var(--mgo-warn)}
-      [data-mgo-panel] .mgo-tile[data-saving] details{min-width:0}
-      [data-mgo-panel] .mgo-tile[data-saving] summary{cursor:pointer;color:var(--mgo-ink2);list-style:none}
-      [data-mgo-panel] .mgo-tile[data-saving] summary svg{vertical-align:middle}
+      .mgo-saving-info{align-items:center;justify-content:center;width:20px;height:20px;color:var(--mgo-ink2)}
+      .mgo-saving-info:is(:hover,:focus-visible){color:var(--mgo-blue-text)}
+      .mgo-saving-info>.mgo-hover-tip{width:min(270px,90cqw);padding:10px 12px;font-size:12px;line-height:1.6;cursor:auto}
       [data-mgo-panel] .mgo-spark{width:30%;height:26px;flex:none;margin-inline-start:auto}
       [data-mgo-panel] .mgo-usage-hero .mgo-big{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
       [data-mgo-panel] .mgo-orb .mgo-logo{border:0;box-shadow:none}
@@ -2574,25 +2656,70 @@ window.__ModuleLoader__.load({
       ...(price.peaks ?? []).map((r) => `${t.costPeak} ${ruleLabel(t, r)}${t.costPeakZone(zoneName(t, r.timeZone), r.days)}${t.colon}${t.priceCell(unit(r.input, price.currency), unit(r.output, price.currency))}`),
     ];
 
+    // Keep the floating note inside the plugin panel, including when the sidebar is open.
+    function placeTip({ currentTarget: anchor }) {
+      anchor.removeAttribute('data-dismissed');
+      const tip = anchor.querySelector('.mgo-hover-tip');
+      const panel = anchor.closest('[data-mgo-panel]').getBoundingClientRect();
+      const rect = anchor.getBoundingClientRect();
+      const half = tip.offsetWidth / 2;
+      const center = rect.left + rect.width / 2;
+      const shift = Math.max(panel.left + half - center, Math.min(0, panel.right - half - center));
+      tip.style.setProperty('--tip-shift', `${shift}px`);
+      anchor.toggleAttribute('data-below', rect.top < tip.offsetHeight + 16 && rect.top < window.innerHeight / 2);
+    }
+    const tipEvents = {
+      onMouseEnter: placeTip, onFocus: placeTip,
+      onKeyDown: (event) => { if (event.key === 'Escape') event.currentTarget.setAttribute('data-dismissed', ''); },
+    };
+
+    function ModelDiscount({ t, facts: { price, off, discount } }) {
+      if (!discount || !price || !off) return null;
+      const source = off.from === 'catalog' ? t.priceFromCatalog(off) : t.priceFromList(off);
+      const comparison = t.priceCell(unit(off.input, price.currency), unit(off.output, price.currency));
+      const badge = t.modelDiscount(discount, off.from === 'catalog' || Boolean(price.original));
+      const label = t.modelDiscountLabel(badge, discount);
+      return h('span', {
+        className: 'mgo-rate', tabIndex: 0, role: 'img', 'aria-label': [label, comparison, source].join(' · '),
+        ...tipEvents,
+      },
+        h('span', { className: `mgo-disc compact ${discount.tier}`, 'aria-label': label }, badge),
+        h('span', { className: 'mgo-hover-tip mgo-rate-tip', role: 'tooltip' },
+          h('strong', null, label),
+          h('span', { className: 'mgo-was', title: source }, comparison),
+          h('span', null, source)));
+    }
+
     /**
-     * The price column of a model row: the official price struck out over
-     * ModelGo's. In a peak window the price that applies now is marked: with a
+     * In a peak window the price that applies now is marked: with a
      * discount the usual price stays (the badge is at the usual price) and a
      * chip says peak; without one the peak price takes its place.
      */
     function PriceCell({ t, facts }) {
-      const { price, off, discount: d, peakNow, unpriced } = facts;
+      const { price, discount: d, peakNow, unpriced } = facts;
       if (!price) return unpriced ? h('span', { className: 'mgo-pcell' }, h('span', { className: 'mgo-tag plain mgo-nop', title: t.costReason[unpriced] ?? unpriced }, t.costNoPrice)) : h('span', { className: 'mgo-pcell' });
       const cur = price.currency;
       const shown = !d && peakNow ? peakNow : price;
-      const source = off?.from === 'catalog' ? t.priceFromCatalog(off) : off ? t.priceFromList(off) : undefined;
       // The multiplier of the window in force now, as the panel found it; not the first rule's.
       const rate = peakNow?.rate;
       return h('span', { className: 'mgo-pcell', title: t.priceTitle(unit(shown.input, cur), unit(shown.output, cur), unit(shown.cacheRead ?? price.cacheRead, cur)) },
-        d ? h('span', { className: 'mgo-was', title: source }, t.priceCell(unit(off.input, cur), unit(off.output, cur))) : null,
         h('span', { className: 'mgo-now' },
           peakNow ? h('span', { className: 'mgo-peak-chip', title: t.priceInPeak(t.priceTitle(unit(peakNow.input, cur), unit(peakNow.output, cur), unit(peakNow.cacheRead ?? price.cacheRead, cur))) }, rate !== undefined ? t.peakChipRate(+Number(rate).toFixed(2)) : t.peakChip) : null,
           t.priceCell(unit(shown.input, cur), unit(shown.output, cur))));
+    }
+
+    // The DSH chat picker only serves text output. Older hosts report image support alone.
+    function ModelIO({ t, model }) {
+      const text = model.text !== false;
+      const label = t.modelIO(text, model.image);
+      const textMark = () => glyph(12, 'M3 3h10M8 3v10');
+      return h('span', { className: 'mgo-vis', role: 'img', tabIndex: 0, 'aria-label': label, ...tipEvents },
+        h('span', { className: 'mgo-vis-input' },
+          text ? textMark() : null,
+          model.image ? glyph(12, 'M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1ZM3 12l4-4 2 2 2-2 2.5 2.5M6 5.5a.5.5 0 1 1-1 0 .5.5 0 1 1 1 0') : null),
+        glyph(11, 'M2.5 8h11M9 3.5 13.5 8 9 12.5'),
+        textMark(),
+        h('span', { className: 'mgo-hover-tip', role: 'tooltip' }, label));
     }
 
     function ModelRow({ t, m, family, models, prices, start, onStart, isNew, focused = false }) {
@@ -2610,12 +2737,11 @@ window.__ModuleLoader__.load({
       const rename = (value) => edit((d) => ({ names: { ...d.names, [m.id]: value } }), true);
       const switchId = `mgo-show-${m.id}`;
       const facts = priceFacts(prices, m.id, m.price);
-      const { price, discount, peakNow, off } = facts;
+      const { price, peakNow } = facts;
       const rule = price ? peakRule(t, price) : undefined;
       // Tier bands (and each peak window's own prices) unfold under the row.
       const rules = price?.tiers ? ruleLines(t, price) : [];
       const detailsId = `mgo-rules-${m.id}`;
-      const source = off?.from === 'catalog' ? t.priceFromCatalog(off) : off ? t.priceFromList(off) : undefined;
       return h('li', { id: `mgo-model-${m.id}`, tabIndex: focused ? -1 : undefined, className: `mgo-item${shown ? '' : ' off'}${focused ? ' mgo-focus' : ''}` },
         h('div', { className: 'mgo-item-main' },
           renaming === undefined
@@ -2650,9 +2776,9 @@ window.__ModuleLoader__.load({
               label === m.id ? null : h('span', { key: 'id', className: 'mgo-id' }, m.id),
             ]),
         h('span', { className: `mgo-facts${start ? ' go' : ''}` },
-          h('span', { className: 'mgo-vis' }, m.image ? h('span', { className: 'mgo-tag plain' }, t.vision) : null),
+          h(ModelIO, { t, model: m }),
           h(PriceCell, { t, facts }),
-          h('span', { className: 'mgo-disc-cell' }, h(DiscountBadge, { t, discount, title: source, lite: true })),
+          h('span', { className: 'mgo-disc-cell' }, h(ModelDiscount, { t, facts })),
           h('span', { className: 'mgo-context', title: t.context(tokens(m.contextWindow)) }, tokens(m.contextWindow)),
           start ? h('button', { type: 'button', className: 'mgo-btn mgo-go', 'aria-label': t.startWithLabel(m.id), onClick: () => onStart(m.id) }, t.startWith) : null,
           h('input', { id: switchId, type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.modelSwitch(m.id), checked: shown, disabled: locked, onChange: toggle })),
@@ -2707,15 +2833,14 @@ window.__ModuleLoader__.load({
     /** One catalog model's price, read only: no switch, no name, no "New chat". */
     function CatalogRow({ t, id, prices }) {
       const facts = priceFacts(prices, id);
-      const { price, discount, off, peakNow } = facts;
+      const { price, peakNow } = facts;
       const rule = price ? peakRule(t, price) : undefined;
-      const source = off?.from === 'catalog' ? t.priceFromCatalog(off) : off ? t.priceFromList(off) : undefined;
       return h('li', { className: 'mgo-item' },
         h('div', { className: 'mgo-item-main' }, h('span', { className: 'mgo-name', title: id }, h(Logo, { family: familyOf(id), id, size: 24 }), h('span', null, id))),
         h('span', { className: 'mgo-facts' },
           h('span', { className: 'mgo-vis' }),
           h(PriceCell, { t, facts }),
-          h('span', { className: 'mgo-disc-cell' }, h(DiscountBadge, { t, discount, title: source, lite: true })),
+          h('span', { className: 'mgo-disc-cell' }, h(ModelDiscount, { t, facts })),
           h('span', { className: 'mgo-context' }),
           h('span', { 'aria-hidden': true })),
         rule ? h('p', { className: 'mgo-item-sub' }, h('span', null, rule),
@@ -2782,20 +2907,60 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mgo-row', role: 'group', 'aria-labelledby': 'mgo-use-title' }, scenes.map((s) => h('button', {
             key: s.id, type: 'button', className: 'mgo-pill', 'aria-pressed': s === scene, onClick: () => { setPicked(s.id); setFailed(undefined); },
           }, t.byUseName[s.id])))),
-        h('ul', { className: 'mgo-group', 'aria-label': t.byUseName[scene.id] }, scene.rows.map(({ id, position, figures, facts: known = [] }) => {
+        h('ul', { className: 'mgo-group', 'aria-label': t.byUseName[scene.id] }, scene.rows.map(({ id, position, figures }) => {
           const facts = priceFacts(prices, id, listed.get(id).price);
-          const { off, discount } = facts;
-          const source = off?.from === 'catalog' ? t.priceFromCatalog(off) : off ? t.priceFromList(off) : undefined;
+          const { score, cost } = figures ?? {};
           return h('li', { key: id, className: 'mgo-use-item' },
-            h(Logo, { family: familyOf(id), id, size: 32 }),
-            h('div', { className: 'mgo-use-text' }, h('b', null, id), t.byUsePosition[position] ? h('span', { className: `mgo-tag mgo-use-pos${position === 'best' ? '' : ' plain'}` }, t.byUsePosition[position]) : null, h('p', null, whyLine(t, scene.id, position, figures, known))),
-            h('div', { className: 'mgo-use-price' }, h(PriceCell, { t, facts }), h(DiscountBadge, { t, discount, title: source, lite: true })),
-            start ? h('div', { className: 'mgo-use-go' },
-              h('button', { type: 'button', className: 'mgo-btn primary', 'aria-label': t.startWithLabel(id), onClick: () => setFailed(start(id) ? undefined : id) }, t.startWith)) : null);
+            h('div', { className: 'mgo-use-name' },
+              h(Logo, { family: familyOf(id), id, size: 26 }),
+              h('b', { title: id }, id),
+              t.byUsePosition[position] ? h('span', { className: 'mgo-use-pos', 'data-position': position }, t.byUsePosition[position]) : null),
+            h('div', { className: 'mgo-use-metrics' },
+              h('div', null, t.byUseMetric(scene.id), h('strong', null, score > 0 ? score : '—')),
+              h('div', null, t.byUseEstimate(scene.id), h('strong', null, cost > 0 ? `≈ $${roughly(cost)}` : '—'))),
+            h('div', { className: 'mgo-use-footer' },
+              h('div', { className: 'mgo-use-price' },
+                h('span', null, t.byUseUnit),
+                h('div', null, h(PriceCell, { t, facts }), h(ModelDiscount, { t, facts }))),
+              start ? h('button', { type: 'button', className: 'mgo-btn primary', 'aria-label': t.startWithLabel(id), onClick: () => setFailed(start(id) ? undefined : id) }, t.startWith) : null));
         })),
         failed ? h('p', { className: 'mgo-msg bad', role: 'alert' }, t.startFailed(failed)) : null,
-        h('p', { className: 'mgo-note' }, t.byUseBasis[scene.id], ' ', t.byUseLevels, ' ', t.byUseChecked(checked), ' ',
-          h('a', { className: 'mgo-link', href: rankingsPage(t, scene.id), target: '_blank', rel: 'noreferrer' }, t.byUseRanking)));
+        h('details', { className: 'mgo-about' },
+          h('summary', null, t.byUseDetails),
+          scene.rows.map(({ id, position, figures, facts = [] }) => h('div', { key: id, className: 'mgo-use-text' },
+            h('b', null, id), h('p', null, whyLine(t, scene.id, position, figures, facts)))),
+          h('p', { className: 'mgo-note' }, t.byUseBasis[scene.id], ' ', t.byUseLevels, ' ', t.byUseChecked(checked), ' ',
+            h('a', { className: 'mgo-link', href: rankingsPage(t, scene.id), target: '_blank', rel: 'noreferrer' }, t.byUseRanking))));
+    }
+
+    function MoreFilters({ t, filter, choose, anyUnlisted }) {
+      const menu = useRef(null);
+      useEffect(() => {
+        const outside = (event) => {
+          if (menu.current?.open && !menu.current.contains(event.target)) menu.current.open = false;
+        };
+        document.addEventListener('pointerdown', outside);
+        return () => document.removeEventListener('pointerdown', outside);
+      }, []);
+      const close = () => {
+        if (!menu.current?.open) return;
+        menu.current.open = false;
+        menu.current.querySelector('summary').focus();
+      };
+      const option = (value, label, hint) => h('button', {
+        type: 'button', 'aria-pressed': filter === value,
+        onClick: () => { choose(value); close(); },
+      }, label, h('small', null, hint));
+      const active = filter === 'hidden' ? t.filterHidden : filter === 'unlisted' ? t.filterUnlisted : null;
+      return h('details', {
+        className: 'mgo-more-filters', ref: menu,
+        onKeyDown: (e) => { if (e.key === 'Escape' && e.currentTarget.open) { e.stopPropagation(); close(); } },
+        onBlur: (e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; },
+      },
+        h('summary', { 'data-active': Boolean(active) }, active ?? t.moreFilters, glyph(13, 'M4 6l4 4 4-4')),
+        h('div', { className: 'mgo-filter-options', role: 'group', 'aria-label': t.moreFilters },
+          option('hidden', t.filterHidden, t.hiddenHint),
+          anyUnlisted || filter === 'unlisted' ? option('unlisted', t.filterUnlisted, t.unlistedHint) : null));
     }
 
     function ModelsPanel({ t, models: given, prices, fresh: freshValue, call, onImages, focus }) {
@@ -2805,7 +2970,11 @@ window.__ModuleLoader__.load({
       // A use this page has no name for (a newer list) and a model it does not list are left out.
       const byUse = prices?.byUse;
       const ids = new Set((given.data?.models ?? []).map((m) => m.id));
-      const scenes = (byUse?.scenes ?? []).filter((s) => t.byUseName[s.id]).map((s) => ({ id: s.id, rows: s.models.filter((row) => ids.has(row.id)) })).filter((s) => s.rows.length);
+      // The tab order follows the labels. Keep the host's ranking within each scene.
+      const byScene = new Map((byUse?.scenes ?? []).map((s) => [s.id, s.models]));
+      const scenes = Object.keys(t.byUseName).map((id) => ({
+        id, rows: (byScene.get(id) ?? []).filter((row) => ids.has(row.id)),
+      })).filter((s) => s.rows.length);
       const inUse = new Set(scenes.flatMap((s) => s.rows.map((row) => row.id)));
       const models = given.data ? { ...given, data: { ...given.data, models: given.data.models.map((m) => ({ ...m, recommended: inUse.has(m.id) })) } } : given;
       const { state, data, draft, edit, locked, message } = models;
@@ -2881,7 +3050,11 @@ window.__ModuleLoader__.load({
         return { shown };
       });
       const look = (set) => (value) => { set(value); setFolded({}); };
-      const pill = (value, label) => h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': filter === value, onClick: () => { setHiddenAt(new Set(data.models.filter((m) => !draft.shown.has(m.id) && !isAside(m, draft.shown)).map((m) => m.id))); look(setFilter)(value); } }, label);
+      const choose = (value) => {
+        setHiddenAt(value === 'hidden' ? new Set(usual.filter((m) => !draft.shown.has(m.id)).map((m) => m.id)) : undefined);
+        look(setFilter)(value);
+      };
+      const pill = (value, label) => h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': filter === value, onClick: () => choose(value) }, label);
       const bulk = (label, onClick, more = {}) => h('button', { type: 'button', className: 'mgo-btn quiet', disabled: locked || !found.length, onClick, ...more }, label);
 
       const group = ({ family, models: mine }) => {
@@ -2912,19 +3085,18 @@ window.__ModuleLoader__.load({
         data.pinned ? h('p', { key: 'pinned', className: 'mgo-notice' }, t.pinned(data.pinned)) : null,
         prices ? h(PriceBar, { key: 'prices', t, prices }) : null,
         h(ByUse, { key: 'use', t, scenes, checked: byUse?.checked, models: data.models, prices: prices?.value, start }),
-        h('div', { key: 'find', className: 'mgo-row' },
+        h('div', { key: 'find', className: 'mgo-row mgo-model-tools' },
           h('div', { className: 'mgo-find' }, glyph(16, 'M7 2.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zM10.3 10.3l3.2 3.2'),
             h('input', { className: 'mgo-input mgo-text', type: 'search', value: query, placeholder: t.search, 'aria-label': t.search, onChange: (event) => look(setQuery)(event.target.value) })),
-          h('div', { className: 'mgo-row', role: 'group', 'aria-label': t.filters },
+          h('div', { className: 'mgo-row mgo-model-filters', role: 'group', 'aria-label': t.filters },
             pill('all', t.filterAll),
             data.models.some((m) => m.recommended) || filter === 'recommended' ? pill('recommended', t.recommended) : null,
+            anyDiscount ? pill('discount', t.filterDiscount) : null,
             anyNew || filter === 'fresh' ? pill('fresh', t.filterFresh) : null,
             pill('vision', t.vision),
-            anyDiscount ? pill('discount', t.filterDiscount) : null,
-            pill('hidden', t.filterHidden),
-            anyUnlisted || filter === 'unlisted' ? pill('unlisted', t.filterUnlisted) : null),
-          anyDiscount ? h('button', { type: 'button', className: 'mgo-pill mgo-sort', 'aria-pressed': byDiscount, title: t.sortDiscountHint, onClick: () => setByDiscount(!byDiscount) },
-            glyph(14, 'M5 3v10M2.5 10.5 5 13l2.5-2.5M9 4h5M9 7.5h3.5M9 11h2'), t.sortDiscount) : null),
+            h(MoreFilters, { t, filter, choose, anyUnlisted })),
+          anyDiscount ? h('button', { type: 'button', className: 'mgo-pill mgo-sort', 'aria-label': t.sortDiscount, 'aria-pressed': byDiscount, title: t.sortDiscountHint, onClick: () => setByDiscount(!byDiscount) },
+            glyph(14, 'M5 3v10M2.5 10.5 5 13l2.5-2.5M9 4h5M9 7.5h3.5M9 11h2'), h('span', null, t.sortDiscount)) : null),
         h('div', { key: 'bulk', className: 'mgo-row' },
           h('span', { className: 'mgo-count mgo-grow', role: 'status' }, t.modelsCount(draft.shown.size, usual.length)),
           bulk(t.tickAll, () => tick(() => true)),
@@ -2938,7 +3110,7 @@ window.__ModuleLoader__.load({
         failed ? h('p', { key: 'start-failed', className: 'mgo-msg bad', role: 'alert' }, t.startFailed(failed)) : null,
         flat ?? (groups.length ? h('div', { key: 'groups', className: 'mgo-groups' }, groups.map(group)) : imagesLine ? null : h('p', { key: 'none', className: 'mgo-empty', role: 'status' }, t.none)),
         elsewhere ? h('p', { key: 'unlisted-found', className: 'mgo-row mgo-note', role: 'status' }, h('span', null, t.unlistedFound(elsewhere)),
-          h('button', { type: 'button', className: 'mgo-btn quiet', onClick: () => look(setFilter)('unlisted') }, t.unlistedLook)) : null,
+          h('button', { type: 'button', className: 'mgo-btn quiet', onClick: () => choose('unlisted') }, t.unlistedLook)) : null,
         // With a list in the config file, what the site adds never arrives here by itself.
         data.pinned ? null : h('fieldset', { key: 'new', className: 'mgo-choices' },
           h('legend', null, t.newModels), h('div', { className: 'mgo-cards' }, choice(true, t.newShow, t.newShowHint), choice(false, t.newHide, t.newHideHint))),
@@ -3245,12 +3417,15 @@ window.__ModuleLoader__.load({
 
     /**
      * The saving against checked official prices, as the Host summed it (lib/usage.js `vsOfficial`):
-     * the dashboard uses a disclosure for the explanation, the session view shows it inline.
+     * the dashboard uses a tooltip, the session view shows the explanation inline.
      */
-    function SavingsNote({ t, children }) {
-      return h('details', { className: 'mgo-note' },
-        h('summary', { 'aria-label': t.moreStats, title: t.moreStats }, glyph(14, 'M8 1a7 7 0 1 0 0 14A7 7 0 1 0 8 1M8 7v4M8 4.5v.2')),
-        children);
+    function SavingsNote({ label, id, children }) {
+      return h('span', {
+        className: 'mgo-saving-info', tabIndex: 0, role: 'img', 'aria-label': label, 'aria-describedby': id,
+        ...tipEvents,
+      },
+        glyph(14, 'M8 1a7 7 0 1 0 0 14A7 7 0 1 0 8 1M8 7v4M8 4.5v.2'),
+        h('span', { className: 'mgo-hover-tip', role: 'tooltip', id }, children));
     }
 
     function saveTile(t, vs, currency, scope) {
@@ -3260,7 +3435,7 @@ window.__ModuleLoader__.load({
       return h('div', { key: 'save', 'data-saving': true, className: `mgo-glass mgo-tile wide ${more ? 'mgo-more' : 'mgo-save'}` },
         h('div', { className: 'mgo-label', title: label }, label),
         h('div', { className: 'mgo-big' }, h(Amount, { t, value: vs.calls ? Math.abs(vs.saved) : undefined, currency })),
-        h(scope ? 'div' : SavingsNote, scope ? { className: 'mgo-note' } : { t },
+        h(scope ? 'div' : SavingsNote, scope ? { className: 'mgo-note' } : { label, id: 'mgo-official-note' },
           vs.calls ? h('span', { className: 'mgo-save-line' }, t.usageVsOfficialLine(money(vs.official, currency), money(vs.cost, currency))) : null,
           vs.calls ? ' ' : null,
           h('span', null, t.usageVsOfficialSub(vs.calls, vs.uncounted)),
@@ -3687,12 +3862,11 @@ window.__ModuleLoader__.load({
       const period = first ? t.activityPeriod(first, bounds.max) : t.activityMissing;
       return h('section', { className: 'mgo-box mgo-box-activity' },
         h('div', { className: 'mgo-section-head' },
-          h('h3', { className: 'mgo-box-title mgo-grow' }, t.usageActivity,
-            h('span', { className: 'mgo-activity-info', title: period, 'aria-label': period, role: 'img' }, glyph(14, 'M8 1a7 7 0 1 0 0 14A7 7 0 1 0 8 1M8 7v4M8 4.5v.2'))),
+          h('h3', { className: 'mgo-box-title mgo-grow' }, t.usageActivity),
           h('div', { className: 'mgo-activity-modes', role: 'group', 'aria-label': t.usageActivity },
             Object.entries(t.activityModes).map(([id, name]) => h('button', { type: 'button', key: id, 'aria-pressed': mode === id, onClick: () => setMode(id) }, name)))),
         h('div', { className: 'mgo-activity', style: { '--weeks': weeks.length } },
-          h('div', { className: 'mgo-heat', role: 'group', 'aria-label': t.activityModes[mode], onKeyDown: step },
+          h('div', { className: 'mgo-heat', role: 'group', 'aria-label': t.activityModes[mode], 'aria-description': period, onKeyDown: step },
             weeks.map((week) => h('div', { className: 'mgo-heat-week', key: week[0].day }, week.map(cell)))),
           h('div', { className: 'mgo-months', 'aria-hidden': true },
             months.map(({ date, column }) => h('span', { key: column, style: { gridColumn: column === months.at(-1).column ? -2 : column } },
@@ -3939,7 +4113,7 @@ window.__ModuleLoader__.load({
         return h('div', { className: `mgo-glass mgo-tile${wide ? ' wide' : ''}`, 'data-saving': saved || undefined },
           h('div', { className: 'mgo-label', title: label }, label),
           h('div', { className: 'mgo-big' }, value, field ? h(Spark, { field, points: data.series.points }) : null),
-          saved ? h(SavingsNote, { t }, sub) : h('div', { className: 'mgo-note' }, sub));
+          saved ? h(SavingsNote, { label, id: label === t.usageSaved ? 'mgo-cache-note' : 'mgo-official-note' }, sub) : h('div', { className: 'mgo-note' }, sub));
       };
       const tags = (row) => [
         row.tier ? h('span', { key: 'tier', className: 'mgo-tag plain' }, (t === ZH ? row.tier : row.tierEn) || row.tier) : null,

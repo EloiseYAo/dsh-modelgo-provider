@@ -338,13 +338,13 @@ test('a self-check that finds the same models with less: the recommendations fol
   const ui = await openPage(plugin);
   await ui.until(() => ui.block(), 'the scenes');
   assert.deepEqual(ui.marks(), ON);
-  for (const [scene, name] of [['long', '长文档'], ['vision', '看图 / 拍照']]) assert.equal(ui.text().includes(name), Boolean(SHOWN[scene]));
+  for (const [scene, name] of [['long', '长文分析'], ['vision', '视觉理解']]) assert.equal(ui.text().includes(name), Boolean(SHOWN[scene]));
   const reads = mock.seen.filter((s) => s.catalog).length;
   for (const id of everyId) Object.assign(mock.listing[id], { context_length: 64_000, input_modalities: ['text'] });
   await selfCheck(ui, () => ui.page.find((n) => n.props.className === 'mgo-context' && /64K/.test(n.children.join(''))).length > 0);
   await ui.until(() => ui.block(), 'the scenes again');
   assert.deepEqual(ui.marks(), ON);
-  assert.doesNotMatch(ui.text(), /上下文 1M|长文档|看图/);
+  assert.doesNotMatch(ui.text(), /上下文 1M|长文分析|视觉理解/);
   assert.equal(mock.seen.filter((s) => s.catalog).length, reads, 'the held price table is used');
   const settled = ui.count('pricing');
   for (let i = 0; i < 5; i += 1) await ui.page.settle();
