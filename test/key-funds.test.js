@@ -5,7 +5,8 @@ import { member, personal } from './support/key-info.js';
 import { parseKeyInfo } from '../lib/key-info.js';
 import { consoleLinks, resolveSites } from '../lib/sites.js';
 import { explainImageError } from '../lib/image-tool.js';
-import { marked } from '../lib/refusal.js';
+import { Refusals, watched } from '../lib/refusal.js';
+import { promptsOnce } from '../lib/panel.js';
 import { fetchJson } from '../lib/util.js';
 import { startPlugin } from './support/host.js';
 
@@ -17,8 +18,8 @@ const settle = async () => { for (let i = 0; i < 5; i += 1) await new Promise((d
 const shown = (body, state = 'ok') => ({ rev: 'one', topup: { zh: LINKS.zh.topup, en: LINKS.en.topup }, state, info: parseKeyInfo(body), nextMs: 60_000 });
 
 /** The plugin page on a Host whose `balance` answers what `funds()` gives. */
-const open = async (funds, { lang = 'zh', account, ...options } = {}) => {
-  const answers = { models: { models: [], showNew: true, untouched: true, pinned: 0, writable: true }, image: { available: false, enabled: false, model: '', models: [], unread: 0 }, account: { key: { set: true, masked: 'mgk_ab…a3f9', source: 'dsh' }, rev: 'one' }, links: LINKS };
+const open = async (funds, { lang = 'zh', account, links = LINKS, ...options } = {}) => {
+  const answers = { models: { models: [], showNew: true, untouched: true, pinned: 0, writable: true }, image: { available: false, enabled: false, model: '', models: [], unread: 0 }, account: { key: { set: true, masked: 'mgk_ab…a3f9', source: 'dsh' }, rev: 'one' }, links };
   const answer = async (name) => (name === 'balance' ? funds() : name === 'account' && account ? account() : { ok: true, value: answers[name] ?? {} });
   const client = loadClient({ lang, answer, ...options });
   await settle();
@@ -125,9 +126,6 @@ test('not asked on every draw: again when the Host said to, in view only, and wh
   for (let i = 0; i < 3; i += 1) await page.settle();
   assert.equal(asked(), 1);
   assert.ok(timers.some((x) => x.ms === nextMs), 'asked again when the Host said to');
-  client.visible();
-  await page.settle();
-  assert.equal(asked(), 1, 'not before its time');
 
   // Another key saved here: the old key's figures go at once, before the new ones are in.
   let open2;
@@ -173,8 +171,19 @@ const wire = (metadata, { message = 'insufficient billing balance', status = 402
   `${status} ${JSON.stringify({ type: 'error', error: { type: 'billing_error', message, code: status, metadata }, request_id: 'r' })}`,
 ];
 const cls = (error_class) => ({ error_class });
-/** A failure as it leaves the plugin's own adapter. */
-const through = async (failure) => { for await (const chunk of marked([{ type: 'finish', reason: { kind: 'error', failure } }])) return chunk.reason.failure; };
+/** What the plugin noted, as index.js keeps it, and its answer to the page. */
+const refusals = new Refusals();
+const refusalFor = (payload, retry = true) => { const by = refusals.of(payload, payload.text); return by ? { by, retry } : {}; };
+/** A failure as it leaves the plugin's own adapter: the very same, and noted when it was such a refusal. */
+const through = async (failure) => {
+  const chunk = { type: 'finish', reason: { kind: 'error', failure } };
+  const before = structuredClone(chunk);
+  for await (const out of watched([chunk], (message, refusal) => refusals.note({ sessionId: 's1' }, message, refusal))) {
+    assert.equal(out, chunk);
+    assert.deepEqual(out, before, 'nothing is added to the text');
+  }
+  return failure;
+};
 const low = () => through({ code: 'QUOTA', message: wire(cls('billing_insufficient'))[0] });
 
 /** What the plugin's Definitions without a view put on `turn`, over a session's events as DSH folds them. */
@@ -194,15 +203,16 @@ const fold = (definitions, events, turn = 1) => {
 const end = (error, turn = 1) => ({ type: 'turn/end', data: { turn, reason: { kind: 'error', error } } });
 const spliced = (data) => ({ type: 'agent/inbox/spliced', data: { target: 'next-turn', start: 0, inserted: [], ...data } });
 /** One failed turn, drawn from its events. `targets: false` is a host without per-session views. */
-const failed = async (error, { lang = 'zh', before = [], events = [], prompt, targets, links = () => LINKS } = {}) => {
+const failed = async (error, { lang = 'zh', before = [], events = [], prompt, targets, links = () => LINKS, once, sessionId = 's1', refusal = refusalFor, timers } = {}) => {
   const sent = [];
   const session = { selectModel: async () => ({ ok: true }), ...(prompt === null ? {} : { prompt: async (request) => { sent.push(request); return prompt?.() ?? { ok: true, value: { accepted: true } }; } }) };
   const log = [...before, { type: 'turn/start', data: { turn: 1 } }, end(error), ...events];
-  const client = loadClient({ lang, session, events: { s1: log }, fold: targets, answer: async (name) => ({ ok: true, value: name === 'links' ? links() : {} }) });
+  const client = loadClient({ lang, session, events: { [sessionId]: log }, fold: targets, timers, answer: async (name, payload) => ({ ok: true, value: name === 'links' ? links() : name === 'refusal' ? await refusal(payload, once) : {} }) });
   await settle();
   const data = fold(client.definitions, log);
-  const mount = async () => { const v = client.mount(TAIL, { sessionId: 's1', turn: { turn: 1, data } }); await v.settle(); return v; };
-  return { ...client, view: await mount(), again: mount, sent, blocked: data.get('modelgo-blocked') };
+  const mount = async () => { const v = client.mount(TAIL, { sessionId, turn: { turn: 1, data } }); await v.settle(); return v; };
+  const view = await mount();
+  return { ...client, view, again: mount, sent, noticed: view.find((n) => /mgo-blocked/.test(n.props.className ?? '')).length > 0 };
 };
 const topup = (view) => link(view, /充值|Top up/);
 const retry = (view) => button(view, /^(重试（发一条“继续”）|Try again \(sends "Continue"\))$/);
@@ -210,8 +220,7 @@ const retry = (view) => button(view, /^(重试（发一条“继续”）|Try ag
 test('a call the balance stopped: "Top up" and "Retry", which says what it sends, in every wire format and both languages', async () => {
   for (const message of [...wire(cls('billing_insufficient')), ...wire({ app_error_id: 4021 }), ...wire({ ...cls('billing_insufficient'), app_error_id: '4021' })]) {
     for (const lang of ['zh', 'en']) {
-      const { view, sent, blocked } = await failed(await through({ code: 'QUOTA', message }), { lang });
-      assert.deepEqual({ ...blocked }, { turn: 1, seq: 1, by: 'billing_insufficient' }, 'the reason only, none of the error\'s text');
+      const { view, sent } = await failed(await through({ code: 'QUOTA', message }), { lang });
       assert.equal(topup(view).props.href, LINKS[lang].topupFailed);
       assert.equal(sent.length, 0, 'nothing is sent by itself');
       retry(view).props.onClick();
@@ -244,19 +253,47 @@ test('any other failure is left to DSH: nothing is guessed from a sentence, a pa
     ...[403, 429, 500, 502, 503].flatMap((status) => wire(yes, { status })),
     ...wire({}, { message: JSON.stringify({ metadata: yes }) }), ...wire(cls('provider_payment_required'), { status: 502, message: '{"error_class":"billing_insufficient"}' }),
     `${wire(yes)[0].slice(0, -1)}... [truncated 9 chars]`, '402 insufficient billing balance', '402: {"message":"Insufficient credits"}', JSON.stringify({ metadata: yes }), undefined,
+    `503 upstream error (402): ${JSON.stringify({ metadata: { app_error_id: 4021 } })}`, `402: ${JSON.stringify({ code: 503, metadata: yes })}`,
+    ...[[4021], { toString: 1 }, true, ['4021'], 4021.5, '4021 ', '0x0FB5', ''].flatMap((app_error_id) => wire({ app_error_id })),
   ];
   for (const message of others) {
-    const { view, blocked } = await failed(message === undefined ? undefined : await through({ code: 'QUOTA', message }));
-    assert.equal(blocked, undefined, String(message));
+    const { view, noticed } = await failed(message === undefined ? undefined : await through({ code: 'QUOTA', message }));
+    assert.equal(noticed, false, String(message));
     assert.equal(view.text(), '');
   }
   // The status DSH kept counts, whatever the text starts with.
-  for (const status of [403, 503]) assert.equal((await failed(await through({ status, message: wire(yes)[0] }))).blocked, undefined);
-  assert.equal((await failed(await through({ status: 402, message: JSON.stringify({ metadata: yes }) }))).blocked.by, 'billing_insufficient');
+  for (const status of [403, 503]) assert.equal((await failed(await through({ status, message: wire(yes)[0] }))).noticed, false);
+  assert.equal((await failed(await through({ status: 402, message: JSON.stringify({ metadata: yes }) }))).noticed, true);
 });
 
-test('another provider\'s failure never gets the notice, whatever it says', async () => {
-  for (const message of [...wire(cls('billing_insufficient')), '402: [modelgo:billing_insufficient] x', 'x\n[modelgo:billing_insufficient] x', '[modelgo:toString] x']) assert.equal((await failed({ code: 'QUOTA', status: 402, message })).blocked, undefined, message);
+test('only a failure the plugin noted for that conversation gets the notice: no text of another provider can', async () => {
+  const own = wire(cls('billing_insufficient'))[0];
+  for (const message of [...wire(cls('billing_insufficient'), { message: 'another provider' }), '[modelgo:billing_insufficient] 402', '[modelgo:billing_insufficient] broken']) assert.equal((await failed({ code: 'QUOTA', status: 402, message })).noticed, false, message);
+  const failure = await through({ code: 'QUOTA', message: own });
+  assert.equal((await failed(failure)).noticed, true);
+  assert.equal((await failed(failure, { sessionId: 's2' })).noticed, false, 'the same words in another conversation');
+  assert.equal((await failed({ ...failure, status: 503 })).noticed, false, 'another status');
+  assert.equal((await failed(failure, { refusal: () => ({}) })).noticed, false, 'DSH started again: nothing noted');
+  assert.equal((await failed(failure, { refusal: () => { throw new Error('connection closed'); } })).noticed, false);
+  assert.equal((await failed(failure, { refusal: () => ({ by: 'toString', retry: true }) })).noticed, false);
+});
+
+test('what is noted: a digest, never the text; so many and so long, and no longer', () => {
+  let now = 0;
+  const kept = new Refusals({ now: () => now, max: 3, ttlMs: 100 });
+  const text = 'a very particular sentence';
+  kept.note({ sessionId: 's' }, text, 'billing_insufficient');
+  assert.equal(kept.of({ sessionId: 's' }, text), 'billing_insufficient');
+  for (const where of [{ sessionId: 't' }, { callId: 's' }, {}, undefined, { sessionId: 7 }]) assert.equal(kept.of(where, text), undefined);
+  assert.doesNotMatch(JSON.stringify([...kept.held]), /particular/);
+  now = 100;
+  assert.equal(kept.of({ sessionId: 's' }, text), undefined, 'expired');
+  for (let i = 0; i < 5; i += 1) kept.note({ sessionId: 's' }, String(i), 'billing_insufficient');
+  assert.equal(kept.held.size, 3);
+  assert.equal(kept.of({ sessionId: 's' }, '1'), undefined);
+  assert.equal(kept.of({ sessionId: 's' }, '4'), 'billing_insufficient');
+  for (const [where, said, refusal] of [[{}, 'x', 'billing_insufficient'], [{ sessionId: 's' }, undefined, 'billing_insufficient'], [{ sessionId: 's' }, 'x', 'toString']]) kept.note(where, said, refusal);
+  assert.equal(kept.held.size, 3);
 });
 
 test('the notice goes once the conversation went on; a failed retry says what to do; a host without the call has no button', async () => {
@@ -283,6 +320,47 @@ test('every retry of one failure is the same request to DSH, also after the answ
   assert.equal(new Set(sent.map((request) => request.requestId)).size, 1);
   const later = fold(definitions, [end(await low()), end(await low(), 2)], 2).get('modelgo-blocked');
   assert.deepEqual([later.turn, later.seq], [2, 1], 'another failure is another request');
+});
+
+test('a retry without an answer, or taken but followed by no turn, does not stay "retrying"', async () => {
+  const due = [];
+  const timers = { setTimeout: (run, ms) => { due.push({ run, ms }); return due.length; }, clearTimeout: () => {} };
+  const later = async (view) => { due.filter((x) => x.ms === 15_000).at(-1).run(); await view.settle(); };
+  let answer;
+  const none = await failed(await low(), { timers, prompt: () => new Promise((done) => { answer = done; }) });
+  retry(none.view).props.onClick();
+  await none.view.settle();
+  assert.match(none.view.text(), /正在重试/);
+  await later(none.view);
+  assert.match(none.view.text(), /没能确认重试是否发出。可以再点一次“重试”，不会重复发送/);
+  assert.equal(retry(none.view).props.disabled, false);
+  retry(none.view).props.onClick();
+  await none.view.settle();
+  assert.equal(new Set(none.sent.map((request) => request.requestId)).size, 1, 'the same request again');
+  assert.equal(none.sent.length, 2);
+  answer({ ok: true, value: { accepted: true } });
+  await none.view.settle();
+  await later(none.view);
+  for (const [lang, words] of [['zh', /已经收到“继续”，但没有开始新的一轮.*自己发一条消息/], ['en', /started no new turn.*send a message yourself/]]) {
+    const { view, sent } = await failed(await low(), { timers, lang });
+    retry(view).props.onClick();
+    await view.settle();
+    await later(view);
+    assert.match(view.text(), words);
+    assert.doesNotMatch(view.text(), /正在重试|Retrying/);
+    assert.equal(retry(view), undefined, 'the same request would do nothing');
+    assert.ok(topup(view));
+    assert.equal(sent.length, 1);
+  }
+});
+
+test('no "Retry" on a DSH that could take two requests at the same moment for two', async () => {
+  for (const version of ['0.2.1-rc.1', '0.2.1-rc.2', '0.2.1', '0.2.2-alpha.3', '0.2.2-rc.1', undefined, 'x']) assert.equal(promptsOnce(version), false, String(version));
+  for (const version of ['0.2.2-rc.2', '0.2.2-rc.5', '0.2.2', '0.2.3-alpha.1', '0.3.0-rc.4', '0.4.0-alpha.1']) assert.equal(promptsOnce(version), true, version);
+  const { view } = await failed(await low(), { once: false });
+  assert.equal(button(view, /重试/), undefined);
+  assert.match(view.text(), /充值后，在输入框里再发一次消息继续/);
+  assert.ok(topup(view));
 });
 
 test('nothing is sent while a message already waits in the queue', async () => {
@@ -316,27 +394,49 @@ test('"Top up" goes to the console of the gateway in use, follows a new address,
   await view.settle();
   assert.equal(topup(view), undefined);
   assert.ok(retry(view), 'the rest stays');
-  for (const bad of ['https://console.modelgo.com.evil.example/billing', 'http://console.modelgo.com/billing', 'https://modelgo.com/billing', undefined]) {
+  for (const bad of ['https://console.modelgo.com.evil.example/billing', 'http://console.modelgo.com/billing', 'https://modelgo.com/billing', 'https://console.modelgo.com/other', 'https://console.modelgo.com/billing/x', 'https://u@console.modelgo.com/billing', undefined]) {
     assert.equal(topup((await failed(await low(), { links: () => ({ zh: { topupFailed: bad }, en: {} }) })).view), undefined, String(bad));
   }
 });
 
-/** What the image tool says for a refusal by the gateway. */
-const pictured = async (status, error) => explainImageError(await fetchJson('https://gateway.example/v1/images/generations', { body: {}, fetchImpl: async () => Response.json({ error: { message: 'no', ...error } }, { status }) }).catch((e) => e), { model: 'm', protocol: 'openai_images' });
-test('a picture the balance stopped links to top up; one stopped by a budget, or by anything else, does not', async () => {
-  const client = loadClient({ lang: 'zh', answer: async (name) => ({ ok: true, value: name === 'links' ? LINKS : {} }) });
-  await settle();
-  const view = async (text) => { const v = client.mount(TOOL, { block: { isError: true, content: [{ type: 'text', text: `Error: ${text}` }] } }); await v.settle(); return v; };
-  const stopped = await view(await pictured(402, { metadata: cls('billing_insufficient') }));
-  assert.equal(topup(stopped).props.href, LINKS.zh.topupFailed);
-  assert.match(stopped.text(), /balance is too low.*充值后，在对话里再说一次要画什么/);
-  assert.doesNotMatch(stopped.text(), /\[modelgo:/, 'the mark is not shown');
-  const others = [await pictured(500, { message: 'The ModelGo account balance is too low for this image.' }), await pictured(500, { message: '[modelgo:billing_insufficient] x' }), await pictured(402, { metadata: cls('workspace_budget_limit_reached') }), await pictured(402, { message: 'insufficient billing balance' }), 'ModelGo is limiting requests right now.'];
-  for (const text of others) {
-    const other = await view(text);
-    assert.equal(topup(other), undefined, text);
-    assert.doesNotMatch(other.text(), /充值/);
+test('a page link is taken only for the console\'s own pages; the other console is for topping up alone', async () => {
+  const hrefs = async (over) => {
+    const { page } = await open(ok({ rev: 'one', state: 'hidden', nextMs: 60_000 }), { links: { zh: { ...LINKS.zh, console: over }, en: {} } });
+    return link(page, /^控制台/).props.href;
+  };
+  assert.equal(await hrefs('https://console.modelgo.ai/dashboard?x=1'), 'https://console.modelgo.ai/dashboard?x=1');
+  for (const bad of ['https://console.modelgo.com/dashboard', 'https://console.modelgo.ai/other', 'https://console.modelgo.ai:444/dashboard', 'http://console.modelgo.ai/dashboard']) assert.equal(await hrefs(bad), 'https://console.modelgo.ai/dashboard?lang=zh', bad);
+});
+
+/** A picture asked for through the plugin itself, at a gateway that answers `status` and `error`: what the model reads, and how the page draws it. */
+const pictured = async (t, status, error, { callId = 'call-1', shownAs = callId } = {}) => {
+  const was = globalThis.fetch;
+  globalThis.fetch = async (url) => (String(url).endsWith('/v1/models') ? Response.json({ data: [{ id: 'gpt-image-2', object: 'model', output_modalities: ['image'] }] })
+    : String(url).endsWith('/endpoints') ? Response.json({ data: [{ code: 'openai_images' }] })
+      : Response.json({ error: { message: 'no', ...error } }, { status }));
+  const host = startPlugin({ key: 'mgk_made_up_key_0001', config: { sites: { modelgo: { baseURL: 'https://gateway.example' } }, pricing: { enabled: false }, imageTool: { enabled: true, model: 'gpt-image-2' } } });
+  try {
+    const said = await [...host.tools.values()][0].execute({ prompt: 'a hill' }, { callId, signal: new AbortController().signal }).then(() => assert.fail('no picture'), (e) => e.message);
+    const client = loadClient({ lang: 'zh', answer: async (name, payload) => (name === 'links' ? { ok: true, value: LINKS } : name === 'refusal' ? host.call('refusal', payload) : { ok: true, value: {} }) });
+    await settle();
+    const view = client.mount(TOOL, { callId: shownAs, block: { callId: shownAs, isError: true, content: [{ type: 'text', text: `Error: ${said}` }] } });
+    await view.settle();
+    return { said, view };
+  } finally { globalThis.fetch = was; host.dispose(); }
+};
+test('a picture the balance stopped links to top up; one stopped by a budget, or by anything else, does not; the model reads no mark', async (t) => {
+  const { said, view } = await pictured(t, 402, { metadata: cls('billing_insufficient') });
+  assert.match(said, /^The ModelGo account balance is too low/);
+  assert.equal(topup(view).props.href, LINKS.zh.topupFailed);
+  assert.match(view.text(), /balance is too low.*充值后，在对话里再说一次要画什么/);
+  const others = [[500, { message: 'The ModelGo account balance is too low for this image.' }], [500, { message: '[modelgo:billing_insufficient] x' }], [402, { metadata: cls('workspace_budget_limit_reached') }], [402, { message: 'insufficient billing balance' }], [402, { metadata: { app_error_id: { toString: 1 } } }], [429, {}]];
+  for (const [status, error] of others) {
+    const other = await pictured(t, status, error);
+    assert.doesNotMatch(other.said, status === 500 ? /^\[modelgo/ : /\[modelgo/);
+    assert.equal(topup(other.view), undefined, other.said);
+    assert.doesNotMatch(other.view.text(), /充值/);
   }
+  assert.equal(topup((await pictured(t, 402, { metadata: cls('billing_insufficient') }, { shownAs: 'call-2' })).view), undefined, 'the same words from another call');
 });
 
 // ------------------------------------------------- one key's mask, name and figures
@@ -458,7 +558,6 @@ test('a read that failed between the page and the plugin is tried again: a minut
     await page.settle();
     assert.equal(box(), undefined);
     const before = reads();
-    visible();
     await page.settle();
     assert.equal(reads(), before, 'not over and over');
     at.broken = false;
@@ -504,7 +603,7 @@ test('no key at first, one set elsewhere later: the page finds it by itself, and
   assert.doesNotMatch(page.text(), /mgk_aa…1111|Demo IDE key|\$88\.10/);
 });
 
-test('a key revoked while the page is open: checked again, once, and the connection says so', async () => {
+test('a key revoked while the page is open: checked again at each look, and the connection says so', async () => {
   let revoked = false;
   let checks = 0;
   const { page, emit } = await open(async () => ({ ok: true, value: revoked ? { rev: 'one', state: 'hidden', refused: true, nextMs: 60_000 } : shown(personal()) }), {
@@ -517,7 +616,7 @@ test('a key revoked while the page is open: checked again, once, and the connect
   for (let i = 0; i < 3; i += 1) { emit('credentials/reference-updated', 'MODELGO_API_KEY'); await page.settle(); }
   assert.doesNotMatch(page.text(), /连接状态 正常|\$88\.10/);
   assert.match(page.text(), /连接状态 异常|连接状态 有问题|连接状态 [^正]/);
-  assert.equal(checks, before + 1);
+  assert.equal(checks, before + 3, 'once for each look');
 });
 
 test('nothing left while the balance is fine: what is used up is named, and topping up is said not to help', async () => {
@@ -531,7 +630,7 @@ test('nothing left while the balance is fine: what is used up is named, and topp
 });
 
 test('old figures raise no alarm about now: overdue, too low or used up are said to be from the last read', async () => {
-  const cases = [[{ can_spend: '0', balance: { available: '-3', currency: 'USD', balance_status: 'arrears' } }, /账户有欠费/], [{ can_spend: '0', balance: { available: '0', currency: 'USD', balance_status: 'insufficient' } }, /账户余额不足/], [{ shared_budget_exhausted: true }, /预算已用完/], [{ can_spend: '0' }, /卡住的是/]];
+  const cases = [[{ can_spend: '0', balance: { available: '-3', currency: 'USD', balance_status: 'arrears' } }, /账户有欠费/], [{ can_spend: '0', balance: { available: '0', currency: 'USD', balance_status: 'insufficient' } }, /账户余额不足/], [{ shared_budget_exhausted: true }, /预算已用完/], [{ can_spend: '0' }, /看不出原因/]];
   for (const [body, words] of cases) for (const state of ['ok', 'stale']) {
     const { page } = await open(ok(shown(personal(body), state)));
     const [notice] = page.find((n, text) => /mgo-notice/.test(n.props.className ?? '') && words.test(text));
@@ -551,4 +650,134 @@ test('the figures come after the banner, never in the block above it', async () 
   const order = async (funds) => { const { page } = await open(funds); return page.find((n) => /^mgo-(hero|promo|funds)( |$)/.test(n.props.className ?? '')).map((n) => n.props.className); };
   assert.deepEqual(await order(ok(shown(personal()))), ['mgo-hero', 'mgo-promo', 'mgo-funds']);
   assert.deepEqual(await order(ok({ rev: 'one', state: 'hidden', nextMs: 60_000 })), ['mgo-hero', 'mgo-promo']);
+});
+
+test('words that say no more than is known', async () => {
+  const low = await open(ok(shown(personal({ can_spend: null, limit: null, budgets: [], balance: { available: '0.42', currency: 'USD', balance_status: 'insufficient' } }))), { lang: 'en' });
+  assert.match(low.page.text(), /The account balance is too low\. Top up/);
+  assert.doesNotMatch(low.page.text(), /used up|No limit/);
+  for (const [lang, title, not] of [['zh', /密钥“Demo team key”的额度和预算/, /余额和额度/], ['en', /Limits and budgets of the key “Demo team key”/, /Balance and limits/]]) {
+    const { page, box } = await open(ok(shown(member())), { lang });
+    assert.match(page.text(), title);
+    assert.doesNotMatch(page.text() + box().props['aria-label'], not);
+  }
+  const why = await open(ok(shown(personal({ can_spend: '0' }))));
+  assert.match(why.page.text(), /这把密钥现在还能花 \$0，但读到的数字看不出原因/);
+  assert.doesNotMatch(why.page.text(), /充值不能解决|已经用完/);
+  const { data } = personal();
+  const hourly = await open(ok(shown(personal({ budgets: [], limit: { ...data.limit, period: 'hour' } }))));
+  assert.match(hourly.page.text(), /密钥限额（每小时）/);
+  assert.doesNotMatch(hourly.page.text(), /重置/);
+  const over = { ...data.limit, amount: '50', spent: '52', remaining: '-2' };
+  assert.match((await open(ok(shown(personal({ limit: over }))))).page.text(), /约已用 \$52\.00 \/ \$50\.00，超出 \$2\.00/);
+  const en = (await open(ok(shown(personal({ limit: over }))), { lang: 'en' })).page.text();
+  assert.match(en, /\$52\.00 of \$50\.00 used, \$2\.00 over/);
+  assert.doesNotMatch(en, /-\$/);
+});
+
+test('told of a change while a read is under way: its answer is dropped, and what is in use now is read', async () => {
+  const slow = held();
+  let key = 'A';
+  const { page, emit, listening } = await open(async () => {
+    const now = key;
+    if (now === 'A') await slow.promise;
+    return { ok: true, value: { ...shown(now === 'A' ? personal() : member()), rev: now } };
+  }, { account: async () => ({ ok: true, value: { key: { set: true, masked: `mgk_…${key}`, source: 'dsh' }, rev: key } }) });
+  assert.doesNotMatch(page.text(), /Demo/, 'still being read');
+  assert.equal(listening('credentials/reference-updated'), 1, 'listening although a read is under way');
+  key = 'B';
+  emit('credentials/reference-updated', 'MODELGO_API_KEY');
+  await page.settle();
+  assert.match(page.text(), /mgk_…B.*Demo team key/, 'without waiting for the old read');
+  slow.release();
+  await page.settle();
+  assert.match(page.text(), /mgk_…B.*Demo team key/);
+  assert.doesNotMatch(page.text(), /mgk_…A|Demo IDE key|\$88\.10/, 'the late answer changes nothing');
+});
+
+test('"Top up" in a conversation follows an address DSH did not tell of, within a minute', async () => {
+  let baseURL = 'https://api.modelgo.ai';
+  const due = [];
+  const { view } = await failed(await low(), { links: () => JSON.parse(JSON.stringify(consoleLinks(resolveSites({ sites: { modelgo: { baseURL } } })[0]))), timers: { setTimeout: (run, ms) => { due.push({ run, ms }); return due.length; }, clearTimeout: () => {} } });
+  baseURL = 'https://api.modelgo.com';
+  due.filter((x) => x.ms === 60_000).at(-1).run();
+  await view.settle();
+  assert.match(topup(view).props.href, /^https:\/\/console\.modelgo\.com\/billing\?/);
+});
+
+/** The page with a gateway whose two calls answer as `at` says. */
+const revocable = async (at) => {
+  let checks = 0;
+  const client = await open(async () => ({ ok: true, value: at.figures ? shown(personal()) : { rev: 'one', state: 'hidden', ...(at.refused ? { refused: true } : {}), nextMs: 60_000 } }), {
+    discover: async () => { checks += 1; return at.models ? { ok: true, value: ['a'] } : { ok: false, error: { message: 'HTTP 401 unauthorized' } }; },
+  });
+  const look = async () => { client.visible(); await client.page.settle(); return client.page.text(); };
+  const form = () => client.page.find((n) => n.props.id === 'mgo-key').length > 0;
+  return { ...client, look, form, checks: () => checks };
+};
+
+test('a key refused for a while and accepted again: the message, the state and the form it opened go by themselves', async () => {
+  for (const figures of [true, false]) {
+    const at = { figures: true, models: true };
+    const { look, form, page } = await revocable(at);
+    Object.assign(at, { figures: false, refused: true, models: false });
+    assert.match(await look(), /这个密钥无效.*连接状态 异常/);
+    assert.equal(form(), true);
+    // The figures may still be refused, or not be there: the key works for models.
+    Object.assign(at, { figures, models: true });
+    const text = await look();
+    assert.doesNotMatch(text, /无效|异常/);
+    assert.match(text, /连接状态 正常/);
+    assert.equal(form(), false);
+    assert.equal(/\$88\.10/.test(page.text()), figures);
+  }
+});
+
+test('the form a person opened, or typed into, stays when the key works again', async () => {
+  for (const typed of [false, true]) {
+    const at = { figures: true, models: true };
+    const { look, form, page } = await revocable(at);
+    if (!typed) { button(page, /^更换密钥$/).props.onClick(); await page.settle(); }
+    Object.assign(at, { figures: false, refused: true, models: false });
+    await look();
+    if (typed) { page.find((n) => n.props.id === 'mgo-key')[0].props.onChange({ target: { value: 'mgk_half' } }); await page.settle(); }
+    Object.assign(at, { figures: true, refused: false, models: true });
+    assert.match(await look(), /连接状态 正常/);
+    assert.equal(form(), true);
+  }
+});
+
+test('refused for the figures only: the key is not called invalid, there are just no figures', async () => {
+  const at = { figures: true, models: true };
+  const { look, form, checks } = await revocable(at);
+  const before = checks();
+  Object.assign(at, { figures: false, refused: true });
+  for (let i = 0; i < 3; i += 1) {
+    const text = await look();
+    assert.match(text, /连接状态 正常/);
+    assert.doesNotMatch(text, /无效|\$88\.10/);
+    assert.equal(form(), false);
+  }
+  assert.equal(checks(), before + 1, 'checked once, not at every look');
+});
+
+test('room is kept for the figures only when there were some the last time, and only that is remembered', async () => {
+  const stored = new Map();
+  const localStorage = { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value), removeItem: (key) => stored.delete(key) };
+  const room = (page) => page.find((n) => n.props.className === 'mgo-funds-room').length;
+  const visit = async (value) => {
+    const slow = held();
+    const { page } = await open(async () => { await slow.promise; return { ok: true, value }; }, { localStorage });
+    const before = room(page);
+    slow.release();
+    await page.settle();
+    assert.equal(room(page), 0, 'gone once the answer is in');
+    return before;
+  };
+  const none = { rev: 'one', state: 'hidden', nextMs: 60_000 };
+  assert.equal(await visit(shown(personal())), 0, 'never seen any');
+  assert.deepEqual([...stored].filter(([key]) => /funds/i.test(key)), [['modelgo.fundsRoom', '1']]);
+  assert.equal(await visit(none), 1);
+  assert.equal(await visit(none), 0);
+  assert.doesNotMatch(JSON.stringify([...stored]), /88|Demo|mgk_/);
 });

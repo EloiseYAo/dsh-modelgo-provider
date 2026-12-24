@@ -49,7 +49,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
     createElement: (type, props, ...children) => ({ type, props: { ...props, children: children.flat(Infinity) } }),
-    useState(initial) { const cell = hook(() => ({ value: initial })); return [cell.value, (next) => { cell.value = typeof next === 'function' ? next(cell.value) : next; }]; },
+    useState(initial) { const cell = hook(() => ({ value: typeof initial === 'function' ? initial() : initial })); return [cell.value, (next) => { cell.value = typeof next === 'function' ? next(cell.value) : next; }]; },
     useRef: (value) => hook(() => ({ current: value })),
     useEffect(run, deps) { const cell = hook(() => ({})); if (!same(cell.deps, deps)) { cell.deps = deps; current.effects.push(() => { cell.undo?.(); cell.undo = run(); }); } },
   };

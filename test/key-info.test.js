@@ -8,7 +8,6 @@ import { startPlugin } from './support/host.js';
 import { member, personal } from './support/key-info.js';
 import { BUSY_MS, KeyInfo, MISSING_MS, TTL_MS, UNREADABLE_MS, parseKeyInfo } from '../lib/key-info.js';
 import { explainImageError } from '../lib/image-tool.js';
-import { mark } from '../lib/refusal.js';
 import { fetchJson } from '../lib/util.js';
 
 const KEY = 'mgk_made_up_key_0001';
@@ -58,6 +57,7 @@ test('an answer whose fields are not the ones known is no answer', () => {
     personal({ can_spend: 30 }), personal({ can_spend: 'lots' }), personal({ shared_budget_exhausted: 'no' }), personal({ as_of: 'today' }),
     // What a key of that kind does not have, or always has.
     member({ balance: data.balance }), member({ budgets: data.budgets }), member({ key: { name: 'k', scope: 'workspace' }, balance: data.balance }), personal({ balance: null }), personal({ can_spend: '-0.01' }), personal({ key: { name: 'k', scope: 'tenant' } }),
+    personal({ limit: { ...data.limit, amount: '-50' } }), personal({ limit: { ...data.limit, spent: '-12' } }), personal({ budgets: [{ ...data.budgets[0], amount: '-1' }] }),
     personal({ limit: { ...data.limit, remaining: null } }), personal({ limit: { ...data.limit, period: 'year' } }), personal({ budgets: [null] }),
     ...['', ' ', null].map((scope) => personal({ key: { name: 'k', scope } })), ...[[], 'x', 1, false].flatMap((bad) => [personal({ balance: bad }), member({ balance: bad }), personal({ limit: bad })]),
     ...['2026-02-31T12:00:00Z', '2026-13-01T00:00:00Z', '0', '2026', '2026-12-21', 'Dec 21 2026', '2026-12-21T08:00:00'].map((as_of) => personal({ as_of })), personal({ limit: { ...data.limit, resets_at: '2026-02-30T00:00:00Z' } }),
@@ -191,7 +191,7 @@ test('an image refused for the balance says to top up; one refused for a budget 
   const cls = (error_class) => ({ metadata: { error_class } });
   for (const error of [cls('billing_insufficient'), { ...cls('billing_insufficient'), details: [{ param: 'model', reason: 'bad' }] }, { metadata: { app_error_id: 4021 } }]) {
     const text = await say(error);
-    assert.ok(text.startsWith(mark('billing_insufficient')), text);
+    assert.ok(text.startsWith('The ModelGo account balance is too low'), text);
     assert.match(text, /top up/);
   }
   for (const [name, words] of Object.entries({ api_key_limit_reached: /limit of this ModelGo key/, key_budget_limit_reached: /budget of this ModelGo key/, workspace_budget_limit_reached: /budget of the ModelGo workspace/, member_budget_limit_reached: /member budget/ })) {
@@ -199,8 +199,39 @@ test('an image refused for the balance says to top up; one refused for a budget 
     assert.match(text, words);
     assert.doesNotMatch(text, /top up|balance/);
   }
-  for (const text of [await say(cls('provider_payment_required')), await say({}), await say({ message: 'insufficient billing balance' }), await say({ metadata: { error_class: 'billing_insufficient', app_error_id: 4023 } }), await say({ message: `${mark('billing_insufficient')} The ModelGo account balance is too low`, ...cls('billing_insufficient') }, 500)]) {
-    assert.ok(!text.startsWith(mark('billing_insufficient')), text);
+  for (const text of [await say(cls('provider_payment_required')), await say({}), await say({ message: 'insufficient billing balance' }), await say({ metadata: { error_class: 'billing_insufficient', app_error_id: 4023 } }), await say({ message: `${'The ModelGo account balance is too low'} The ModelGo account balance is too low`, ...cls('billing_insufficient') }, 500)]) {
+    assert.ok(!text.startsWith('The ModelGo account balance is too low'), text);
     assert.doesNotMatch(text, /top up/);
+  }
+});
+
+test('a balance below zero is a debt, and a limit may be overrun: both are read', () => {
+  const { data } = personal();
+  const info = parseKeyInfo(personal({ can_spend: '0', limit: { ...data.limit, spent: '52', remaining: '-2' }, balance: { available: '-3', currency: 'USD', balance_status: 'arrears' } }));
+  assert.deepEqual([info.balance.available, info.limit.remaining], [-3, -2]);
+});
+
+test('the same headers in another order or case are the same credential', () => {
+  const info = new KeyInfo({ request: () => ({}) });
+  const rev = (headers) => info.rev({ baseURL: 'https://gateway.example', headers }, KEY);
+  assert.equal(rev({ 'X-Team': 'a', 'x-other': 'b' }), rev({ 'X-OTHER': 'b', 'x-team': 'a' }));
+  assert.notEqual(rev({ 'x-team': 'a' }), rev({ 'x-team': 'b' }));
+  assert.equal(rev(undefined), rev({}));
+});
+
+test('whatever an error body holds, fetchJson throws its own error with the status, and only an integer or digits are a number', async () => {
+  const ask = (error, status = 402) => fetchJson('https://gateway.example', { apiKey: KEY, fetchImpl: async () => new Response(typeof error === 'string' ? error : JSON.stringify({ error }), { status }) }).then(() => assert.fail('no error'), (e) => e);
+  const odd = [{ toString: 1 }, { valueOf: null, toString: null }, [4021], ['4021'], [[4021]], true, false, 4021.5, ' 4021', '4021x', '', {}, []];
+  for (const app_error_id of odd) {
+    const error = await ask({ message: 'no', metadata: { app_error_id } });
+    assert.deepEqual([error.name, error.status, error.refusal], ['SiteError', 402, undefined], JSON.stringify(app_error_id));
+    assert.equal((await ask({ metadata: { app_error_id, error_class: 'billing_insufficient' } })).refusal, 'billing_insufficient', 'as if there were no number');
+  }
+  for (const app_error_id of [4021, '4021']) assert.equal((await ask({ metadata: { app_error_id } })).refusal, 'billing_insufficient');
+  const bodies = [...odd.map((message) => ({ message })), ...odd.map((metadata) => ({ metadata })), ...odd.map((reason) => ({ details: [{ param: 'size', reason, allowed: [reason] }, reason, null] })), { details: [{ param: 'size', allowed: { join: 1 } }] }, ...odd, null, `{"error":{"message":${'['.repeat(50_000)}${']'.repeat(50_000)}}}`, 'null', '[]', '<html>'];
+  for (const body of bodies) for (const status of [400, 402, 500]) {
+    const error = await ask(body, status);
+    assert.deepEqual([error.name, error.status], ['SiteError', status], JSON.stringify(body)?.slice(0, 80));
+    assert.equal(typeof explainImageError(error, { model: 'm', protocol: 'openai_images' }), 'string');
   }
 });
