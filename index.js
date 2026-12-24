@@ -35,6 +35,7 @@ import { Refusals } from './lib/refusal.js';
 import { SeenModels } from './lib/new-models.js';
 import { createPanel, panelRoutes } from './lib/panel.js';
 import { isDefaultPicker, isShown, normalizePicker, presentModels } from './lib/picker.js';
+import { pickerLogoStyle } from './lib/picker-logos.js';
 import { loadOfficial, officialAtCall, officialFor, officialOnly } from './lib/official.js';
 import { Pricing, catalogUrlFor, estimateCall, priceRow } from './lib/pricing.js';
 import { APIS, LEVELS, resolveModel } from './lib/profiles.js';
@@ -770,6 +771,11 @@ export function apply(ctx, config) {
     if (typeof scope.connection?.fetch?.register !== 'function') return;
     for (const route of panelRoutes(panel, imagesDir, lifetime.signal)) scope.effect(() => scope.connection.fetch.register(route));
   });
+
+  // ------------------------------------------------------------ logos in the model picker
+  // A host without a web page never asks; the page asks for its rows each time it loads.
+  const logoStyle = SITES.map((site) => pickerLogoStyle(site.id)).join('\n');
+  ctx.on('webserver/index-inject', (table) => { if (Array.isArray(table)) table.push({ kind: 'style', text: logoStyle }); });
 
   // ------------------------------------------------------------ model discovery
   // Answers the settings surface's "fetch available models" for either site.
