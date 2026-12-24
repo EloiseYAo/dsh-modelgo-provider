@@ -264,9 +264,34 @@ window.__ModuleLoader__.load({
       allHidden: '所有模型都关掉了，选择器里不会出现 ModelGo。',
       reset: '恢复默认',
 
-      imageTitle: '在对话里生成图片',
-      imageIntro: '打开后，直接在对话里说“画一张…”就行。',
-      imageFee: '费用按各模型自己的计价方式算（按张或按 token），单价见 ModelGo 官网的模型价格',
+      imageTitle: '对话生图',
+      imageFee: '开启后，在支持工具调用的对话中描述画面，即可用默认模型生成图片。按张或 Token 计费。',
+      artDefault: '默认模型  ',
+      artHistory: '生成历史',
+      backImages: '返回模型',
+      folder: '打开文件夹',
+      folderFail: '无法打开文件夹，请使用上方路径查看图片。',
+      reloadImages: '刷新',
+      noHistory: '还没有图片。在对话中生成的图片会保存在这里。',
+      earlierPage: '上一页',
+      laterPage: '下一页',
+      closeImage: '关闭',
+      setArtModel: (id) => `将 ${id} 设为默认生图模型`,
+      artScenes: ['创意设计', '写实摄影', '文字海报', '极速生成'],
+      artGeneral: '通用创作',
+      artExample: '示例提示词',
+      artDraft: '将示例填入新会话，发送前可编辑',
+      artEnable: '请先开启对话生图',
+      artFail: '请手动复制提示词到新会话。',
+      artCopy: '复制提示词',
+      artFrom: '起',
+      artUnit: '按张计费，或按每百万 Token 计费（文本输入 / 图片输出）',
+      artPrompts: [
+        '画一张太空旅行插画，紫色星环围绕漂浮的玻璃花园，远处有一艘白色飞船。',
+        '生成一张清晨的高山湖泊照片，薄雾贴着水面，暖阳照亮远处的雪峰，胶片质感。',
+        '设计一张橙色音乐节海报，标题为「日落现场」，用米白色粗体字搭配黑胶唱片。',
+        '画一张极简风格的蓝色闪电图标，圆润的立体造型，浅蓝背景，柔和投影。',
+      ],
       imagePerM: '每百万 token，输入 / 输出',
       imagePerImage: (price) => ['每张 ', price],
       imageSwitch: '生图工具',
@@ -752,9 +777,34 @@ window.__ModuleLoader__.load({
       allHidden: 'Every model is off, so ModelGo does not appear in the picker.',
       reset: 'Restore defaults',
 
-      imageTitle: 'Generate images in a conversation',
-      imageIntro: 'Turn it on, then ask for a picture in any conversation.',
-      imageFee: 'Each model charges its own way (per image or per token). Rates are on the ModelGo website\'s model prices.',
+      imageTitle: 'Images in chat',
+      imageFee: 'Describe a picture in a chat that supports tools. The default model generates it and charges per image or token.',
+      artDefault: 'Default model  ',
+      artHistory: 'History',
+      backImages: 'Back to models',
+      folder: 'Open folder',
+      folderFail: 'Could not open the folder. Use the path above to find the images.',
+      reloadImages: 'Refresh',
+      noHistory: 'Images you generate in chat will appear here.',
+      earlierPage: 'Previous',
+      laterPage: 'Next',
+      closeImage: 'Close',
+      setArtModel: (id) => `Set ${id} as the default image model`,
+      artScenes: ['Illustration', 'Photography', 'Posters', 'Fast drafts'],
+      artGeneral: 'General',
+      artExample: 'Sample prompt',
+      artDraft: 'Open an editable draft in a new chat',
+      artEnable: 'Turn on images in chat first',
+      artFail: 'Copy the prompt manually into a new chat.',
+      artCopy: 'Copy prompt',
+      artFrom: '+',
+      artUnit: 'Per image or per million tokens (text input / image output)',
+      artPrompts: [
+        'Illustrate a floating glass garden with purple planetary rings and a distant white spaceship.',
+        'Create a film photograph of an alpine lake at dawn with low mist and sunlit snowy peaks.',
+        'Design an orange music festival poster with a bold cream title “Sunset Live” and a vinyl record.',
+        'Draw a minimalist blue lightning bolt icon with rounded edges, a pale blue background and soft shadows.',
+      ],
       imagePerM: 'per million tokens, input / output',
       imagePerImage: (price) => [price, ' per image'],
       imageSwitch: 'Image tool',
@@ -2075,6 +2125,74 @@ window.__ModuleLoader__.load({
         .mgo-x:nth-child(even){display:none}
         [data-mgo-panel] .mgo-usage-hero .mgo-tile{padding-inline:10px}
       }
+      .mgo-art-head .mgo-title{font-size:18px}
+      .mgo-art-head .mgo-btn{margin-left:auto}
+      .mgo-art-head b{font-weight:500;color:var(--mgo-ink)}
+      .mgo-art-head .mgo-note{border-left:1px solid var(--mgo-line);margin-left:6px;padding-left:14px}
+      #mgo-image-fee{margin-top:-11px;font-size:13px}
+      .mgo-art,.mgo-history{display:flex;flex-direction:column;gap:12px;min-width:0}
+      .mgo-art-scenes{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr))}
+      .mgo-art-scenes button{position:relative;isolation:isolate;overflow:hidden;border:1px solid transparent;border-radius:12px;text-align:left;padding:17px 10px 17px 14px;cursor:pointer;min-height:86px;font:inherit;color:var(--mgo-ink);background:color-mix(in srgb,var(--tint) 10%,transparent)}
+      .mgo-art-scenes [data-scene="0"]{--tint:#9e6bee}
+      .mgo-art-scenes [data-scene="1"]{--tint:#20b694}
+      .mgo-art-scenes [data-scene="2"]{--tint:#fe9441}
+      .mgo-art-scenes [data-scene="3"]{--tint:#408bfb}
+      .mgo-art-scenes svg{position:absolute;right:-4px;width:36%;top:50%;transform:translateY(-50%);z-index:-1}
+      .mgo-art-scenes strong,.mgo-art-scenes span{display:block;max-width:70%;overflow-wrap:anywhere}
+      .mgo-art-scenes strong{font-size:15px;font-weight:600}
+      .mgo-art-scenes span{margin-top:5px;color:var(--mgo-ink2);font-size:12px}
+      .mgo-art-scenes button:hover{border-color:var(--tint)}
+      .mgo-art-scenes button[aria-pressed=true]{border-color:var(--mgo-blue);box-shadow:inset 0 0 0 .5px var(--mgo-blue)}
+      .mgo-art-scenes button[aria-pressed=true] strong{color:var(--mgo-blue-text)}
+      .mgo-art-prompt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-radius:12px;border:1px solid var(--mgo-line);padding:12px 15px;font-size:13px;line-height:1.6}
+      .mgo-art-prompt .mgo-grow{flex-basis:230px}
+      .mgo-art-prompt .mgo-btn:not(.primary){padding:0 7px;border:none;color:var(--mgo-ink2)}
+      .mgo-art>.mgo-row{margin-top:10px;justify-content:space-between}
+      .mgo-art .mgo-title{font-size:16px}
+      .mgo-art .mgo-title span{margin-left:4px;font-weight:400}
+      .mgo-art-list{border:1px solid var(--mgo-line);border-radius:12px}
+      body [data-mgo-panel] .mgo-art-list .mgo-pick{display:grid;grid-template-columns:minmax(0,1fr) 115px 76px 174px 74px 18px;padding:12px 15px;gap:9px;min-height:52px;border:0;border-radius:0;box-shadow:none;font-size:13px}
+      .mgo-art-list .mgo-pick+.mgo-pick{border-top:1px solid var(--mgo-hair)!important}
+      .mgo-art-list .mgo-pick:first-child{border-top-left-radius:11px!important;border-top-right-radius:11px!important}
+      .mgo-art-list .mgo-pick:last-child{border-bottom-left-radius:11px!important;border-bottom-right-radius:11px!important}
+      body [data-mgo-panel] .mgo-art-list .mgo-pick:has(input:checked){background:var(--mgo-blue-soft)}
+      .mgo-art-id{display:flex;align-items:center;gap:9px;font-weight:500;min-width:0;overflow-wrap:anywhere}
+      .mgo-art-id .mgo-tag-new{margin:0;flex:none}
+      .mgo-art-id .mgo-logo{flex:none;border:0}
+      .mgo-art-vendor,.mgo-art-type,.mgo-art-price{color:var(--mgo-ink2);font-size:12px}
+      .mgo-art-price{text-align:right}
+      .mgo-art-price .mgo-pick-price{font-size:13px;font-weight:550;color:var(--mgo-ink);margin:0}
+      .mgo-art-price .mgo-pick-price>span{color:var(--mgo-ink2);font-size:11px;font-weight:400}
+      .mgo-art-discount{white-space:nowrap}
+      .mgo-art-discount .mgo-hover-tip{white-space:normal}
+      .mgo-thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));gap:12px}
+      .mgo-thumbs button{display:grid;gap:6px;cursor:zoom-in;background:transparent;border:0;padding:0;color:var(--mgo-ink2);font-size:12px}
+      .mgo-thumbs img{width:100%;aspect-ratio:4/3;border-radius:10px;object-fit:cover;background:var(--mgo-soft)}
+      .mgo-history dialog{border:0;border-radius:14px;background:var(--mgo-card);color:var(--mgo-ink);padding:14px;margin:auto}
+      .mgo-history dialog::backdrop{background:#0009}
+      .mgo-history dialog img{display:block;max-height:75vh;max-width:85vw;margin:0 auto 10px}
+      @container mgo (max-width:825px){
+        body [data-mgo-panel] .mgo-art-list .mgo-pick{grid-template-columns:minmax(0,1fr) 70px 164px 74px 18px}
+        .mgo-art-vendor{display:none}
+      }
+      @container mgo (max-width:708px){
+        .mgo-art-scenes{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+        .mgo-art-scenes button{padding:12px;min-height:74px}
+        .mgo-art-head .mgo-note{order:4;border:0;padding:0;margin:0;width:100%}
+        .mgo-art-type{display:none}
+        body [data-mgo-panel] .mgo-art-list .mgo-pick{grid-template-columns:minmax(0,1fr) 150px 66px 16px;padding:10px}
+      }
+      @container mgo (max-width:550px){
+        body [data-mgo-panel] .mgo-art-list .mgo-pick{grid-template-columns:auto 1fr 18px;gap:5px 9px}
+        .mgo-art-id{grid-column:1/3}
+        .mgo-art-list input{grid-column:3;grid-row:1/3}
+        .mgo-art-price{grid-row:2;text-align:left;padding-left:34px}
+        .mgo-art-discount{grid-row:2}
+        .mgo-art-prompt .mgo-grow{flex-basis:100%}
+        .mgo-art-prompt{justify-content:flex-end}
+        .mgo-art-scenes span{font-size:11px}
+        .mgo-art-scenes svg{width:31%}
+      }
     `;
 
     const REDUCED = '(prefers-reduced-motion: reduce)';
@@ -2676,7 +2794,8 @@ window.__ModuleLoader__.load({
     function ModelDiscount({ t, facts: { price, off, discount } }) {
       if (!discount || !price || !off) return null;
       const source = off.from === 'catalog' ? t.priceFromCatalog(off) : t.priceFromList(off);
-      const comparison = t.priceCell(unit(off.input, price.currency), unit(off.output, price.currency));
+      const comparison = off.perCall !== undefined ? unit(off.perCall, price.currency)
+        : t.priceCell(unit(off.input, price.currency), unit(off.output, price.currency));
       const badge = t.modelDiscount(discount, off.from === 'catalog' || Boolean(price.original));
       const label = t.modelDiscountLabel(badge, discount);
       return h('span', {
@@ -3190,7 +3309,7 @@ window.__ModuleLoader__.load({
         });
       };
       return {
-        state, data, model, enabled, problem, gone, message,
+        state, data, model, enabled, problem, gone, message, saving: wanted !== undefined || picked !== undefined,
         blocked: !enabled && Boolean(problem || !model || gone),
         toggle: (on) => { setWanted(on); store({ enabled: on }); },
         pick: (next) => { setPicked(next); store({ model: next }); },
@@ -3202,41 +3321,152 @@ window.__ModuleLoader__.load({
       checked: image.enabled, disabled: image.blocked, onChange: (event) => { image.toggle(event.target.checked); onToggle?.(event.target.checked); },
     });
 
-    function ImagePanel({ t, image, prices, fresh: freshValue }) {
+    // Only recommend models actually available to the key. Picking a scene reuses the normal image setting.
+    const artScenes = [
+      ['gemini-nano-banana-3', 'gemini-3-pro-image', 'gpt-image-2.6-sunburst'],
+      ['flux-3-1-image', 'doubao-seedream-5.5', 'minimax-h3-image'],
+      ['gpt-image-2.6-flare', 'gpt-image-2.5-flare', 'gpt-image-2', 'doubao-seedream-5.0-pro'],
+      ['doubao-seedream-5.0-flash', 'gemini-3.1-flash-lite-image', 'minimax-h3-image-highspeed', 'gemini-3.1-flash-image'],
+    ];
+    const artNames = {
+      'gemini-nano-banana-3': 'Nano Banana 3', 'gemini-3-pro-image': 'Gemini 3 Pro',
+      'gemini-3.1-flash-lite-image': 'Gemini Flash Lite', 'gemini-3.1-flash-image': 'Gemini Flash',
+      'flux-3-1-image': 'FLUX 3.1', 'minimax-h3-image': 'MiniMax H3', 'minimax-h3-image-highspeed': 'H3 Highspeed',
+      'doubao-seedream-5.5': 'Seedream 5.5', 'doubao-seedream-5.0-pro': 'Seedream 5 Pro', 'doubao-seedream-5.0-flash': 'Seedream Flash',
+      'gpt-image-2': 'GPT Image 2', 'gpt-image-2.6-sunburst': 'GPT Image 2.6 Sunburst',
+      'gpt-image-2.6-flare': 'GPT Image 2.6 Flare', 'gpt-image-2.5-flare': 'GPT Image 2.5 Flare',
+    };
+    const artVendors = { gpt: 'OpenAI', gemini: 'Google', doubao: 'ByteDance', minimax: 'MiniMax' };
+    // Small illustrations, kept local so the page makes no third-party asset requests.
+    function SceneMark({ index }) {
+      const path = (d, fill) => h('path', { d, fill });
+      return h('svg', { viewBox: '0 0 80 80', width: 80, height: 80, 'aria-hidden': true },
+        index === 0 ? h('g', { transform: 'rotate(-25 42 43)' },
+          h('circle', { cx: 43, cy: 43, r: 22, fill: '#b69bff' }),
+          path('M21 43q20 11 44-3A22 22 0 0 1 21 43', '#8c6bef'),
+          h('ellipse', { cx: 43, cy: 43, rx: 35, ry: 8, fill: 'none', stroke: '#7957dc', strokeWidth: 3 }),
+          path('M22 38a22 22 0 0 1 42 0Q44 46 22 38', '#b69bff'),
+          path('M19 10q0 8 8 8-8 0-8 8 0-8-8-8 8 0 8-8M68 18l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z', '#7957dc'))
+        : index === 1 ? h('g', null,
+          h('circle', { cx: 52, cy: 26, r: 11, fill: '#ffbc6b' }),
+          path('M0 66 32 25 60 65Z', '#77c6bc'), path('M23 37 32 25 43 41 32 36 29 39Z', '#ecfffb'),
+          path('M6 68 33 52 44 55 66 34 91 68Z', '#38a398'), path('M20 68Q43 60 52 61T82 46V68Z', '#297c79'))
+        : index === 2 ? h('g', { transform: 'rotate(12 44 40)' },
+          path('M13 24 52 6 74 54 35 72Z', '#ffc489'), path('M23 14H66V66H23Z', '#f17e53'),
+          path('M30 22H59V32H56L54 26H48V48L53 50V52H36V50L41 48V26H35L33 32H30Z M31 57H58V59H31Z', '#fff5df'))
+        : h('g', null, path('M52 6 19 46H40L32 74 68 31H46Z', '#488cff'),
+          path('M52 6 19 46H40L53 31H46Z', '#8abaff'), path('M12 23H30L27 26H9ZM9 33H22L19 36H6ZM56 54H74L71 57H53Z', '#72a2fc')));
+    }
+
+    function ImageHistory({ t, call, dir }) {
+      const [offset, setOffset] = useState(0);
+      const [preview, setPreview] = useState('');
+      const [failed, setFailed] = useState(false);
+      const dialog = useRef(null);
+      const state = useLoad(call, 'imageHistory', offset, () => ({ offset }));
+      const files = state.value?.files ?? [];
+      const open = async () => {
+        try {
+          const result = await hostNav.files.open({ path: dir });
+          setFailed(!result?.ok || !result.value?.opened);
+        } catch { setFailed(true); }
+      };
+      useEffect(() => { if (preview) dialog.current?.showModal(); }, [preview]);
+      return h('div', { className: 'mgo-history' },
+        h('div', { className: 'mgo-row' },
+          h('span', { className: 'mgo-note mgo-grow' }, t.imageDir(dir)),
+          hostNav.files && files.length ? h('button', { type: 'button', className: 'mgo-btn', onClick: open }, t.folder) : null,
+          h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy, onClick: () => offset ? setOffset(0) : state.load() }, t.reloadImages)),
+        failed ? h('p', { role: 'alert', className: 'mgo-note' }, t.folderFail) : null,
+        !state.value ? h(Pending, { t, state }) : files.length ? h('div', { className: 'mgo-thumbs' }, files.map((file) =>
+          h('button', { key: file, type: 'button', title: file, onClick: () => setPreview(file) },
+            h('img', { loading: 'lazy', src: imageURL(file), alt: file }),
+            h('span', null, file.replace(/^modelgo-(....)(..)(..)-(..)(..).*$/, '$1-$2-$3  $4:$5'))))) : h('p', { className: 'mgo-empty' }, t.noHistory),
+        offset || state.value?.total > 12 ? h('div', { className: 'mgo-row' },
+          h('button', { type: 'button', className: 'mgo-btn', disabled: !offset || state.busy, onClick: () => setOffset(offset - 12) }, t.earlierPage),
+          h('span', { className: 'mgo-note' }, `${offset / 12 + 1} / ${Math.max(1, Math.ceil((state.value?.total ?? 0) / 12))}`),
+          h('button', { type: 'button', className: 'mgo-btn', disabled: offset + 12 >= state.value?.total || state.busy, onClick: () => setOffset(offset + 12) }, t.laterPage)) : null,
+        preview ? h('dialog', { ref: dialog, 'aria-label': t.openImage, onClose: () => setPreview(''), onClick: (e) => { if (e.target === dialog.current) dialog.current.close(); } },
+          h('img', { src: imageURL(preview), alt: preview }),
+          h('div', { className: 'mgo-row' }, h('span', { className: 'mgo-note mgo-grow' }, preview),
+            h('a', { className: 'mgo-link', href: imageURL(preview), download: preview }, t.download),
+            h('button', { type: 'button', className: 'mgo-btn', onClick: () => dialog.current.close() }, t.closeImage))) : null);
+    }
+
+    function ImagePanel({ t, image, prices, fresh: freshValue, call, active }) {
       const { data, state, model, problem, gone } = image;
+      const [history, setHistory] = useState(false);
+      const [copied, setCopied] = useState(false);
+      const [failed, setFailed] = useState(false);
       const newIds = freshIds(freshValue);
-      // A picture model the catalog gives an official price for shows it struck out, with the same badge as on the Models tab.
-      const option = (id, label) => {
-        const { off, discount } = priceFacts(prices, id);
-        const cur = prices?.currency ?? 'USD';
-        const perCall = prices?.shown?.[id]?.perCall;
-        // Per image with a price before the promotion: that one struck out, then the price now.
-        const perCallText = (now, c) => (discount && off?.perCall !== undefined ? [h('span', { key: 'was', className: 'mgo-was', title: source }, unit(off.perCall, c)), ' ', unit(now, c)] : unit(now, c));
-        const source = off?.from === 'catalog' ? t.priceFromCatalog(off) : off ? t.priceFromList(off) : undefined;
+      const models = data?.models ?? [];
+      const scenes = artScenes.map((ids) => ids.find((id) => models.includes(id)));
+      const selected = artScenes.findIndex((ids) => ids.includes(model));
+      const prompt = t.artPrompts[selected < 0 ? 0 : selected];
+      const canStart = image.enabled && !image.saving && !problem && models.includes(model);
+      useEffect(() => {
+        setCopied(false);
+        setFailed(false);
+      }, [model]);
+      useEffect(() => {
+        if (!copied) return undefined;
+        const timer = setTimeout(() => setCopied(false), 2200);
+        return () => clearTimeout(timer);
+      }, [copied]);
+      const start = () => {
+        try { hostNav.workspace.startSession(undefined, { prompt, whenDraftExists: 'append' }); }
+        catch { setFailed(true); }
+      };
+      const option = (id, missing = false) => {
+        const facts = priceFacts(prices, id);
+        const price = prices?.shown?.[id];
+        const family = familyOf(id);
+        const vendor = artVendors[family.key] ?? (/^flux-/i.test(id) ? 'Black Forest Labs' : '');
+        const scene = artScenes.findIndex((ids) => ids.includes(id));
+        const rate = price?.perCall !== undefined ? t.imagePerImage(unit(price.perCall, price.currency))
+          : price && Number.isFinite(price.input) && price.output > 0 ? t.priceCell(unit(price.input, price.currency), unit(price.output, price.currency)) : null;
         return h('label', { key: id, className: 'mgo-pick' },
-          h(Logo, { family: familyOf(id), id, size: 28 }), h('span', { className: 'mgo-grow' }, label,
-            newIds.has(id) ? h('span', { className: 'mgo-tag mgo-tag-new', title: t.freshTagHint }, t.freshTag) : null,
-            // Prices carry their unit: per million tokens (input / output), or per image for a model billed per call.
-            discount && off?.perCall === undefined ? h('small', { className: 'mgo-pick-price' }, `${t.imagePerM}${t.colon}`, h('span', { className: 'mgo-was', title: source }, t.priceCell(unit(off.input, cur), unit(off.output, cur))), ' ', t.priceCell(unit(discount.input, cur), unit(discount.output, cur)))
-              : perCall !== undefined ? h('small', { className: 'mgo-pick-price' }, t.imagePerImage(perCallText(perCall, prices.shown[id].currency ?? cur))) : null),
-          discount ? h(DiscountBadge, { t, discount, title: source, lite: true }) : null,
-          h('input', { type: 'radio', name: 'mgo-image-model', value: id, checked: model === id, onChange: () => image.pick(id) }));
+          h('span', { className: 'mgo-art-id' }, h(Logo, { family, id, size: 25 }),
+            h('span', null, missing ? t.imageGone(id) : id),
+            newIds.has(id) ? h('span', { className: 'mgo-tag mgo-tag-new', title: t.freshTagHint }, t.freshTag) : null),
+          h('span', { className: 'mgo-art-vendor' }, vendor),
+          h('span', { className: 'mgo-art-type' }, t.artScenes[scene] ?? t.artGeneral),
+          h('span', { className: 'mgo-art-price' }, rate ? h('span', { className: 'mgo-pick-price' }, rate, price.from ? t.artFrom : null,
+            price.perCall === undefined ? h('span', { title: price.imageOutput ? t.artUnit : t.imagePerM }, ' / 1M') : null) : '—'),
+          h('span', { className: 'mgo-art-discount' }, price && rate ? h(ModelDiscount, { t, facts: { ...facts, price } }) : null),
+          h('input', { type: 'radio', name: 'mgo-image-model', value: id, checked: model === id, disabled: missing, onChange: () => image.pick(id) }));
       };
       return [
-        h('div', { key: 'head', className: 'mgo-row' },
-          h('div', { className: 'mgo-grow' }, h('h3', { className: 'mgo-title' }, t.imageTitle), h('p', { className: 'mgo-note' }, t.imageIntro)),
-          data ? h(ImageSwitch, { t, image, feeId: 'mgo-image-fee' }) : null),
+        h('div', { key: 'head', className: 'mgo-row mgo-art-head' },
+          h('h3', { className: 'mgo-title' }, t.imageTitle),
+          data ? h(ImageSwitch, { t, image, feeId: 'mgo-image-fee' }) : null,
+          model ? h('span', { className: 'mgo-note' }, t.artDefault, h('b', null, model)) : null,
+          data ? h('button', { type: 'button', className: 'mgo-btn', onClick: () => setHistory(!history) },
+            glyph(15, history ? 'M14 8H2m5-5L2 8l5 5' : 'M2 7a6 6 0 1 1 1 4M2 3v4h4M8 5v3l2 1'), history ? t.backImages : t.artHistory) : null),
         h('p', { key: 'fee', id: 'mgo-image-fee', className: 'mgo-note' }, t.imageFee),
-        image.message ? h('div', { key: 'message', className: `mgo-notice ${image.message.kind}`, role: image.message.kind === 'bad' ? 'alert' : 'status' }, image.message.text) : null,
+        image.message ? h('div', { key: 'message', className: `mgo-notice ${image.message.kind}`, role: 'alert' }, image.message.text) : null,
         gone ? h('p', { key: 'gone', className: 'mgo-notice bad' }, t.imageGoneHint) : null,
-        !data ? h(Pending, { key: 'wait', t, state })
+        history && data ? (active ? h(ImageHistory, { key: 'history', t, call, dir: data.dir }) : null) :
+          !data ? h(Pending, { key: 'wait', t, state })
           : problem ? h(Pending, { key: 'problem', t, state: { error: problem, load: state.load } })
-            : !data.models.length && !data.model ? h('p', { key: 'none', className: 'mgo-empty' }, t.imageNone)
-              : h('div', { key: 'models', className: 'mgo-cards', role: 'radiogroup', 'aria-label': t.imageModel },
-                data.model && !data.models.includes(data.model) ? option(data.model, t.imageGone(data.model)) : null,
-                data.models.map((id) => option(id, id))),
+          : !models.length && !data.model ? h('p', { key: 'none', className: 'mgo-empty' }, t.imageNone)
+          : h('div', { key: 'content', className: 'mgo-art' },
+            scenes.some(Boolean) ? h('div', { className: 'mgo-art-scenes', role: 'group', 'aria-label': t.byUse },
+              scenes.map((id, i) => id ? h('button', { key: id, type: 'button', title: t.setArtModel(id), 'aria-pressed': id === model,
+                onClick: () => { if (id !== model) image.pick(id); }, 'data-scene': i },
+                h(SceneMark, { index: i }), h('strong', null, t.artScenes[i]), h('span', null, artNames[id])) : null)) : null,
+            models.length ? h('div', { className: 'mgo-art-prompt' },
+              h('div', { className: 'mgo-grow' }, h('span', { className: 'mgo-note' }, t.artExample), h('p', null, prompt)),
+              h('button', { type: 'button', className: 'mgo-btn', 'aria-label': t.artCopy, title: copied ? t.copied : t.artCopy, onClick: async () => {
+                const ok = await copyText(prompt); setCopied(ok); setFailed(!ok);
+              } }, glyph(16, copied ? 'M2 8l4 4 8-8' : 'M5 5h9v9H5ZM2 10V2h8')),
+              hostNav.workspace ? h('button', { type: 'button', className: 'mgo-btn primary', disabled: !canStart, title: image.enabled ? t.artDraft : t.artEnable, onClick: start }, t.startWith) : null,
+              failed ? h('p', { role: 'alert' }, t.artFail) : null) : null,
+            h('div', { className: 'mgo-row' }, h('h3', { className: 'mgo-title' }, t.imageModel, h('span', { className: 'mgo-note' }, `  ${models.length}`)),
+              h('span', { className: 'mgo-note' }, t.artUnit)),
+            h('div', { className: 'mgo-art-list', role: 'radiogroup', 'aria-label': t.imageModel },
+              data.model && !models.includes(data.model) ? option(data.model, true) : null, models.map((id) => option(id)))),
         data?.unread ? h('p', { key: 'unread', className: 'mgo-note' }, t.imageUnread(data.unread)) : null,
-        data ? h('p', { key: 'dir', className: 'mgo-note' }, t.imageDir(data.dir)) : null,
       ];
     }
 
@@ -3586,7 +3816,7 @@ window.__ModuleLoader__.load({
         setup ? ['setup', t.tabSetup, () => h(SetupPanel, { t, k })] : null,
         ['usage', t.tabUsage, () => h(UsageBoard, { t, call, connected: !k.problem && k.configured && k.count !== undefined, onModels: () => setTab('models'), newSession: hostNav.newSession(), onCleared: () => void models.refresh() })],
         ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices, fresh: freshValue, call, focus, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })],
-        image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, prices: prices.value, fresh: freshValue })],
+        image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, call, active: picked === 'image', prices: prices.value, fresh: freshValue })],
         ['check', t.tabCheck, () => [h(CheckPanel, { key: 'check', t, call, version, onDone: () => { void k.check(); void models.refresh(); } }), h(UpdateSettings, { key: 'updates', t, call, allowed: updateAllowed })]],
       ].filter(Boolean);
       // Without a key the page opens on setting one; with one, on usage.
@@ -4702,10 +4932,12 @@ window.__ModuleLoader__.load({
     // ------------------------------------------------- images in the conversation
     const SAVED_FILE = /^- (.*?(modelgo-\d{8}-\d{6}-[0-9a-f]{6}-\d\.(?:png|jpg|webp|gif))) \((.*)\)$/gm;
 
+    const imageURL = (file) => new URL(`api/modelgo.file?name=${encodeURIComponent(file)}`, document.baseURI).href;
+
     function Picture({ t, image, openFile }) {
       const [missing, setMissing] = useState(false);
       if (missing) return h('p', null, `${t.imageMissing} ${image.path}`);
-      const src = new URL(`api/modelgo.file?name=${encodeURIComponent(image.file)}`, document.baseURI).href;
+      const src = imageURL(image.file);
       return h('figure', { className: 'mgo-figure' },
         h('button', { type: 'button', className: 'mgo-image', title: t.openImage, 'aria-label': t.openImage, onClick: () => openFile?.(image.path) },
           h('img', { src, alt: image.file, onError: () => setMissing(true) })),
@@ -5418,6 +5650,12 @@ window.__ModuleLoader__.load({
         });
         // Optional host navigation: "New session" on the empty usage page and the
         // model rows, and the session tab's "Settings". A host without either simply gets no button.
+        ctx.inject(['remote.desktopFiles'], (scope) => {
+          const files = scope.remote?.desktopFiles;
+          if (typeof files?.open !== 'function') return;
+          hostNav.files = files;
+          scope.effect(() => () => { hostNav.files = undefined; });
+        });
         ctx.inject(['uiWorkspace'], (scope) => {
           const workspace = scope.uiWorkspace;
           if (typeof workspace?.startSession !== 'function') return;

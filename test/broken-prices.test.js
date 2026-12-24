@@ -31,7 +31,7 @@ const write = (over) => {
   process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-broken-'));
   const dir = path.join(process.env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'prices-modelgo.json'), JSON.stringify({ format: 8, url: URL_, fetchedAt: Date.now(), prices: { [ID]: good }, fresh: { [ID]: {} }, unpriced: [], ...over }));
+  fs.writeFileSync(path.join(dir, 'prices-modelgo.json'), JSON.stringify({ format: 9, url: URL_, fetchedAt: Date.now(), prices: { [ID]: good }, fresh: { [ID]: {} }, unpriced: [], ...over }));
   return dir;
 };
 

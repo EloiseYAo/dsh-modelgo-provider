@@ -124,8 +124,9 @@ export MODELGO_API_KEY=mgk_...
 
 ### Generate images
 
-1. On the **Images** tab of **Plugins → ModelGo**, turn on **Generate images in a conversation** and pick an **Image model**. The image switch at the top of the page turns it on too.
-2. In any conversation, ask for the image you want. It works from your next message.
+1. In **Plugins → ModelGo → Images**, turn on **Images in chat**. Pick a scene to set its recommended model as the default, or choose a model directly. The list depends on key permissions and available protocols.
+2. Describe a picture in a chat that supports tools. **New chat** opens a draft with a sample prompt for you to edit and send.
+3. Use **History** to preview and download saved pictures, or open their folder on supported desktops.
 
 > [!WARNING]
 > Every image is charged to your account at ModelGo prices. While the tool is on, the model calls it without asking you each time.
@@ -279,7 +280,7 @@ Vendors' own APIs:
 
 The key goes in `Authorization: Bearer`, `x-api-key` or `x-goog-api-key`. The Gemini API offers the endpoints in the table only.
 
-In DSH conversations the plugin uses the first three chat protocols, and the image tool the OpenAI Images generation endpoint; the others are there for your own SDK or code.
+In DSH conversations the plugin uses the first three chat protocols, and the image tool supports OpenAI Images, ModelGo Images and Gemini generateContent. The others are there for your own SDK or code.
 
 ## Design principles
 
@@ -291,7 +292,7 @@ In DSH conversations the plugin uses the first three chat protocols, and the ima
 
 ## Known limits
 
-- **Only what the common protocols carry.** Parameters or features that exist only on a vendor's own API, such as features only in OpenAI's Responses API or only in Gemini's native API, are not available through the plugin. Image models offered only on Gemini's native API are not in the image tool's list.
+- **Gemini text to image.** The tool uses `generateContent` for one image per request. You can specify an aspect ratio and a supported resolution tier such as `1K`. Custom pixel dimensions and `quality` are unavailable.
 - **Possibly fewer reasoning levels than the vendor documents.** Only the levels listed and tested in `data/model-profiles.json` are offered. A model that is new on ModelGo and not yet listed offers none; add them with `reasoningLevels`.
 - **Context length has a fallback.** Taken from what ModelGo publishes, then from the plugin's built-in data, then 128K. Override it with `contextWindow`.
 - **Output is capped at 32,768 tokens by default.** ModelGo does not yet publish per-model output limits. When DSH sets none either, the plugin uses 32,768 (half the context window for small models), which can be lower than the vendor's limit. Raise it with `maxTokens`.
@@ -310,7 +311,7 @@ In DSH conversations the plugin uses the first three chat protocols, and the ima
   - `GET /v1/models` reads the model list, and checks a key before it is saved;
   - `GET /v1/models/{model}/endpoints` asks which protocol a model is offered on;
   - `POST /v1/messages` or `POST /v1/chat/completions` carries your conversation;
-  - `POST /v1/images/generations` or `POST /v1/modelgo/images` asks for an image, only when the image tool is on and the model calls it.
+  - `POST /v1/images/generations`, `POST /v1/modelgo/images` or `POST /v1beta/models/{model}:generateContent` asks for an image, only when the image tool is on and the model calls it.
 
   The self-check uses the first two only.
 - **Which links it opens.** **Console** on the plugin page opens the ModelGo console's overview, `https://console.modelgo.ai/dashboard`; **Get a key** while no key is set (at the top of the plugin page, on the Get started tab, and beside the key field in Settings → Models) opens the API keys page, `https://console.modelgo.ai/api-keys`; **View bill** beside "Not priced" opens the billing page, `https://console.modelgo.ai/billing`. These three open in your browser with the page language (`lang=zh` or `lang=en`) and campaign tags (`utm_source=dsh-market`, `utm_medium=sponsorship`, and a `utm_content` naming where the link was, such as `plugin_console` or `plugin_get_key`), and nothing about you and no key. When the page cannot ask the plugin (Settings without the site's details, say), the links go straight to those pages with the language only, no campaign tags. When you are not signed in, the console asks you to sign in first and then returns to that page. **See the model rankings** under **Pick by use** opens a rankings page on the site: for Coding the coding ranking, `https://modelgo.ai/models/rankings/text/code-generation`, for the other uses the chat ranking, `https://modelgo.ai/models/rankings/text/chat`; from the Chinese interface the address has `zh/` before `models/`. These two links carry no parameters.

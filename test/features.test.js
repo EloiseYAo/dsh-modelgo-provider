@@ -220,7 +220,7 @@ test('a host without tools or without extra routes still runs the rest', withMoc
 
 test('only models on a protocol the plugin speaks are offered for images', withMock({}, async (mock) => {
   const { value } = await startPlugin({ key: MOCK_KEY, config: at(mock) }).call('image');
-  assert.deepEqual(value.models, ['gpt-image-2', 'doubao-seedream-5.0-pro', 'unified-image-demo']);
+  assert.deepEqual(value.models, ['gpt-image-2', 'doubao-seedream-5.0-pro', 'unified-image-demo', 'gemini-3-pro-image']);
   assert.equal(value.enabled, false);
 }));
 
@@ -272,7 +272,7 @@ test('a refused parameter names what is allowed; a failed request never repeats 
   await assert.rejects(draw(mock, 'unified-image-demo', { prompt: 'x', size: '9x9' }), /charged nothing\. size: .*allowed: 1024x1024/);
   mock.seen.length = 0;
   await assert.rejects(draw(mock, 'gpt-image-2', { prompt: 'x', aspect_ratio: '16:9' }), /does not take aspect_ratio.*Nothing was sent/);
-  await assert.rejects(draw(mock, 'gemini-3-pro-image', { prompt: 'x' }), /does not currently offer.*Nothing was sent/);
+  await assert.rejects(draw(mock, 'gpt-5', { prompt: 'x' }), /does not currently offer.*Nothing was sent/);
   assert.equal(mock.seen.filter((s) => s.method === 'POST').length, 0);
   const tool = startPlugin({ key: 'mgk_wrong_key_00001', config: at(mock, {}, { imageTool: { enabled: true, model: 'gpt-image-2' } }) }).tools.get(TOOL);
   await assert.rejects(tool.execute({ prompt: 'x' }, { signal }), (error) => !/wrong_key/.test(error.message));
@@ -282,7 +282,7 @@ test('image arguments, requests and error wording', () => {
   assert.deepEqual(parseImageArgs({ prompt: 'x', size: '', n: 2 }), { prompt: 'x', n: 2 });
   for (const bad of [{}, { prompt: ' ' }, { prompt: 'x', n: 5 }, { prompt: 'x', n: '2' }, { prompt: 'x', seed: 1 }]) assert.throws(() => parseImageArgs(bad));
   assert.equal(imageProtocol(['openai_images', 'modelgo_images']), 'modelgo_images');
-  assert.equal(imageProtocol(['gemini_generate_content_managed']), undefined);
+  assert.equal(imageProtocol(['gemini_generate_content_managed']), 'gemini_generate_content_managed');
   assert.equal('n' in imageRequest('openai_images', 'm', { prompt: 'x', n: 1 }), false);
   const say = (error) => explainImageError(error, { model: 'm', protocol: 'openai_images' });
   assert.match(say({ status: 402, code: 'HTTP' }), /no balance or budget/);
@@ -982,4 +982,41 @@ test('round 2: a call that read from a cache with no cache-read price keeps no i
   assert.ok(Number.isFinite(read.c), 'the estimate itself is as before');
   assert.equal(read.ic, undefined);
   assert.equal(write.ic, 0.196296);
+}));
+
+test('Gemini sends one native request, saves only the final inline image and validates unsupported settings before sending', withMock({}, async (mock) => {
+  const model = 'gemini-3-pro-image';
+  const { value } = await draw(mock, model, { prompt: ' panorama ', aspect_ratio: '16:9', resolution: '2k' });
+  const posts = mock.seen.filter((s) => s.method === 'POST');
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].route, '/v1beta/models/gemini-3-pro-image:generateContent');
+  assert.deepEqual(posts[0].body, {
+    contents: [{ role: 'user', parts: [{ text: 'panorama' }] }],
+    generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '16:9', imageSize: '2K' } },
+  });
+  assert.equal(value.images.length, 1);
+  assert.deepEqual(fs.readFileSync(value.images[0].path), samplePng());
+  const protocol = 'gemini_generate_content_managed';
+  assert.deepEqual(imageRequest(protocol, 'gemini-nano-banana-3', { prompt: 'x' }).generationConfig, { responseModalities: ['IMAGE'] });
+  assert.throws(() => imageRequest(protocol, 'gemini-3.1-flash-lite-image', { size: '2K' }), /1K/);
+  for (const args of [{ n: 2 }, { quality: 'high' }, { resolution: '1K', size: '2K' }, { size: '1024x1024' }]) {
+    await assert.rejects(draw(mock, model, { prompt: 'x', ...args }), /Nothing was sent/);
+  }
+  assert.equal(mock.seen.filter((s) => s.method === 'POST').length, 1);
+}));
+
+test('history paginates local plugin images only, newest first, and does not serve symlinks', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const dir = (await plugin.call('image')).value.dir;
+  fs.mkdirSync(dir, { recursive: true });
+  const files = Array.from({ length: 13 }, (_, i) => `modelgo-20991231-1200${String(i).padStart(2, '0')}-abcdef-1.png`);
+  for (const file of files) fs.writeFileSync(path.join(dir, file), 'image');
+  const link = 'modelgo-20991231-120059-abcdef-2.png';
+  fs.symlinkSync(path.join(dir, files[0]), path.join(dir, link));
+  fs.writeFileSync(path.join(dir, 'private.png'), 'other');
+  const first = (await plugin.call('imageHistory')).value;
+  assert.deepEqual(first.files, files.slice(1).reverse());
+  assert.equal((await plugin.call('imageHistory', { offset: 12 })).value.files[0], files[0]);
+  const response = await plugin.routes.get('/api/modelgo.file').fetch(new Request(`http://dsh/api/modelgo.file?name=${link}`));
+  assert.equal(response.status, 404);
 }));

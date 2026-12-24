@@ -293,7 +293,7 @@ test('a series is switched as a whole, and only what the filter shows', async ()
 });
 
 test('the image card says only on or off; the price is one grey line under the switch; both start off', async () => {
-  for (const [lang, fee, short] of [['zh', '费用按各模型自己的计价方式算（按张或按 token），单价见 ModelGo 官网的模型价格', '生图'], ['en', 'Each model charges its own way (per image or per token). Rates are on the ModelGo website\'s model prices.', 'Images']]) {
+  for (const [lang, fee, short] of [['zh', '开启后，在支持工具调用的对话中描述画面，即可用默认模型生成图片。按张或 Token 计费。', '生图'], ['en', 'Describe a picture in a chat that supports tools. The default model generates it and charges per image or token.', 'Images']]) {
     const { page, calls } = await open({ lang, answer: host() });
     const switches = () => page.find((n) => n.props.role === 'switch' && /^mgo-image/.test(n.props['aria-describedby'] ?? ''));
     assert.equal(switches().length, 2);
@@ -1635,11 +1635,11 @@ test('the Images tab shows a picture model\'s official price and badge when the 
   const pricing = { ...WITH_OFFICIAL, official: { ...WITH_OFFICIAL.official, models: { ...WITH_OFFICIAL.official.models, 'gpt-image-2': { input: 5, output: 30, from: 'catalog', official: false, discount: { ratio: 0.84, tenths: 8.4, off: 16, tier: 'clear', input: 4.2, output: 25.2, official: false } } } },
     shown: { 'gpt-image-2': { currency: 'USD', input: 4.2, output: 25.2, original: { input: 5, output: 30 } }, 'doubao-seedream-5.0-flash': { currency: 'USD', perCall: 0.0111 } } };
   const models = ['gpt-image-2', 'doubao-seedream-5.0-flash', 'doubao-seedream-5.0-pro'];
-  for (const [lang, perM, perImage] of [['zh', /每百万 token，输入 \/ 输出：\s*\$5 \/ \$30 \$4\.2 \/ \$25\.2/, /每张 \$0\.0111/], ['en', /per million tokens, input \/ output:\s*\$5 \/ \$30 \$4\.2 \/ \$25\.2/, /\$0\.0111 per image/]]) {
+  for (const [lang, perM, perImage] of [['zh', /\$4\.2 \/ \$25\.2\s+\/ 1M/, /每张 \$0\.0111/], ['en', /\$4\.2 \/ \$25\.2\s+\/ 1M/, /\$0\.0111 per image/]]) {
     const { page } = await open({ lang, answer: host({ pricing, image: { available: true, enabled: false, model: '', dir: '/images', models, unread: 0 } }) });
     const cards = within(panel(page, 'image'), (n) => n.props.className === 'mgo-pick');
     const card = (id) => cards.find((n) => within(n, (m) => m.type === 'input' && m.props.value === id).length);
-    if (lang === 'zh') assert.equal(within(card('gpt-image-2'), (n) => /mgo-disc /.test(n.props.className ?? ''))[0].props['aria-label'], '8.4 折，比标价省 16%');
+    if (lang === 'zh') assert.equal(within(card('gpt-image-2'), (n) => /mgo-disc /.test(n.props.className ?? ''))[0].props['aria-label'], '限时84折 · 标价');
     assert.match(textOf(card('gpt-image-2')), perM, `${lang}: a token-priced model says per million tokens, input / output`);
     assert.match(textOf(card('doubao-seedream-5.0-flash')), perImage, `${lang}: a model billed per call says per image`);
     assert.equal(within(card('doubao-seedream-5.0-flash'), (n) => /mgo-disc |mgo-was/.test(n.props.className ?? '')).length, 0, 'per image: no badge');
@@ -1911,10 +1911,10 @@ test('the Images tab strikes out a per-image model\'s catalog price before the p
   const discount = discountFor({ currency: 'USD', input: 0.0111, output: 0.0111 }, { input: 0.0179, output: 0.0179 });
   const pricing = { ...WITH_OFFICIAL, official: { ...WITH_OFFICIAL.official, models: { ...WITH_OFFICIAL.official.models, 'doubao-seedream-5.0-flash': { perCall: 0.0179, from: 'catalog', official: false, discount: { ...discount, official: false } } } },
     shown: { 'doubao-seedream-5.0-flash': { currency: 'USD', perCall: 0.0111, original: { perCall: 0.0179 } } } };
-  for (const [lang, line, badge] of [['zh', /每张 \$0\.0179 \$0\.0111/, '6.2 折，比标价省 38%'], ['en', /\$0\.0179 \$0\.0111 per image/, undefined]]) {
+  for (const [lang, line, badge] of [['zh', /每张 \$0\.0111/, '限时62折 · 标价'], ['en', /\$0\.0111 per image/, undefined]]) {
     const { page } = await open({ lang, answer: host({ pricing, image: { available: true, enabled: false, model: '', dir: '/images', models: ['doubao-seedream-5.0-flash'], unread: 0 } }) });
     const card = within(panel(page, 'image'), (n) => n.props.className === 'mgo-pick')[0];
-    assert.match(textOf(card), line, `${lang}: struck-out price, then the price now, per image`);
+    assert.match(textOf(card), line, `${lang}: current price per image with the original in the tooltip`);
     assert.equal(textOf(within(card, (n) => n.props.className === 'mgo-was')[0]), '$0.0179');
     const mark = within(card, (n) => /mgo-disc /.test(n.props.className ?? ''))[0];
     assert.ok(mark, `${lang}: the badge`);
@@ -3129,4 +3129,28 @@ test('a key that can use only models the marketplace does not show is not told t
   const { page } = await open({ lang: 'zh', answer: answers, discover: async () => ({ ok: true, value: [] }) });
   assert.doesNotMatch(page.text(), /检查它的模型权限/);
   assert.match(page.text(), /另有 1 个匹配的模型未在模型广场展示/);
+});
+
+test('image recommendations respect the key, save a model and open an editable draft without sending', async () => {
+  const image = { available: true, enabled: true, model: 'gpt-image-2', models: ['gpt-image-2', 'gemini-nano-banana-3'], dir: '/images' };
+  const drafts = [];
+  const { page, calls } = await open({ lang: 'zh', workspace: { startSession: (...args) => drafts.push(args) }, answer: async (name, payload) => {
+    if (name === 'saveImage') Object.assign(image, payload);
+    return host({ image, imageHistory: { total: 1, files: [FILE] } })(name);
+  } });
+  button(page, /^图像生成$/).props.onClick();
+  await page.settle();
+  assert.ok(!button(page, /写实摄影/));
+  button(page, /创意设计/).props.onClick();
+  await page.settle();
+  assert.deepEqual(calls.find((c) => c.method === 'modelgo.saveImage').payload, { enabled: true, model: 'gemini-nano-banana-3' });
+  assert.equal(drafts.length, 0);
+  within(panel(page, 'image'), (n) => n.type === 'button' && textOf(n) === '开始会话')[0].props.onClick();
+  assert.equal(drafts[0][1].whenDraftExists, 'append');
+  assert.match(drafts[0][1].prompt, /太空旅行/);
+  assert.ok(!calls.some((c) => c.method === 'modelgo.imageHistory'));
+  button(page, /^生成历史$/).props.onClick();
+  await page.settle();
+  const thumb = within(panel(page, 'image'), (n) => n.type === 'img' && n.props.alt === FILE)[0];
+  assert.equal(thumb.props.src, 'http://dsh.local/api/modelgo.file?name=' + FILE);
 });

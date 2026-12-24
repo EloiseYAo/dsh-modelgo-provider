@@ -29,7 +29,7 @@ import { assertUsableApiKey } from './lib/api-key.js';
 import { clientHeaders } from './lib/client-id.js';
 import { Catalog, DEFAULT_TTL_MS, isChatModel } from './lib/catalog.js';
 import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
-import { generateImages, imageProtocol, imageRequest, saveImages } from './lib/images.js';
+import { generateImages, imageProtocol, imageRequest, mayBeImageModel, saveImages } from './lib/images.js';
 import { SeenModels } from './lib/new-models.js';
 import { createPanel, panelRoutes } from './lib/panel.js';
 import { isDefaultPicker, isShown, normalizePicker, presentModels } from './lib/picker.js';
@@ -527,12 +527,12 @@ export function apply(ctx, config) {
     const site = structuredClone(sites()[0]);
     const apiKey = await keyFor(site);
     const known = (await listFor(site, apiKey, { signal })).entries.find((entry) => entry.id === model);
-    const protocol = imageProtocol(known?.protocols ?? await catalog.protocolsFor(site, apiKey, model, { signal }));
+    const protocol = known && mayBeImageModel(known) && imageProtocol(known.protocols ?? await catalog.protocolsFor(site, apiKey, model, { signal }));
     if (!protocol) throw new Error(`The site does not currently offer "${model}" for image generation with this key. The user can pick another image model under Plugins → ModelGo. Nothing was sent.`);
     const body = imageRequest(protocol, model, args);
     let result;
     try {
-      result = await generateImages({ site, apiKey, headers: { ...attributionHeaders(), ...clientHeadersFor(site) }, protocol, body, signal });
+      result = await generateImages({ site, apiKey, headers: { ...attributionHeaders(), ...clientHeadersFor(site) }, protocol, model, body, signal });
     } catch (error) {
       if (signal?.aborted) throw error;
       throw new Error(redact(explainImageError(error, { model, protocol }), apiKey));
