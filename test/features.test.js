@@ -715,6 +715,12 @@ const peakMock = { models: ['gpt-5', 'peak-demo', 'flash-demo'], catalog: [...CA
 const mondayCst = (h, m = 0) => Date.UTC(2026, 11, 21, h - 8, m);
 const at$ = async (time, run) => { mocks.timers.enable({ apis: ['Date'], now: time }); try { return await run(); } finally { mocks.timers.reset(); } };
 
+test('the mock gateway says each model\'s protocols, so one that is no chat model is not listed as one', withMock({ models: ['gpt-5', 'claude-sonnet-5', 'jev-1'] }, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  assert.deepEqual((await plugin.adapter.listModels('modelgo')).map((m) => m.id), ['gpt-5', 'claude-sonnet-5']);
+  assert.equal(mock.seen.filter((s) => s.route?.endsWith('/endpoints')).length, 0, 'told by the list, not asked model by model');
+}));
+
 test('the peak hint: in the window, the multiplier, the end and a cheaper shown model', withMock(peakMock, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   const hint = (await at$(mondayCst(10, 30), () => plugin.call('peakHint', { model: 'peak-demo' }))).value;

@@ -35,7 +35,10 @@ const sse = async (res, events) => {
   res.end();
 };
 const json = (res, status, body) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
-const item = (id) => ({ id, object: 'model', created: 1735689600, context_length: 200000, max_request_bytes: 33554432, input_modalities: ['text', 'image'], output_modalities: ['text'] });
+/** The protocols a model is offered on, in the list and at its endpoints alike. `jev-*` answers text, but on no chat protocol. */
+const protocolsOf = (id) => IMAGE_PROTOCOL[id]
+  ?? [id.startsWith('claude') ? 'anthropic_messages' : id.startsWith('jev-') ? 'typesafe_systemone' : id.startsWith('text-embedding') ? 'openai_embeddings' : 'openai_chat_completions'];
+const item = (id) => ({ id, object: 'model', created: 1735689600, context_length: 200000, max_request_bytes: 33554432, input_modalities: ['text', 'image'], output_modalities: ['text'], public_protocols: protocolsOf(id) });
 
 const imageItem = (id) => ({ ...item(id), output_modalities: ['image'] });
 
@@ -160,8 +163,7 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
     }
     const endpoints = route.match(/^\/v1\/models\/([^/]+)\/endpoints$/);
     if (req.method === 'GET' && endpoints) {
-      const codes = IMAGE_PROTOCOL[endpoints[1]] ?? [endpoints[1].startsWith('claude') ? 'anthropic_messages' : 'openai_chat_completions'];
-      return json(res, 200, { object: 'list', model: endpoints[1], data: codes.map((code) => ({ code })) });
+      return json(res, 200, { object: 'list', model: endpoints[1], data: protocolsOf(endpoints[1]).map((code) => ({ code })) });
     }
     if (req.method === 'POST' && route === '/v1/images/generations') {
       await new Promise((done) => setTimeout(done, imageDelayMs));

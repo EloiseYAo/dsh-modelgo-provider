@@ -53,6 +53,13 @@ test('nothing cheaper: the window and its end alone', () => {
   assert.deepEqual(hint.cheaper, [], 'half is cheaper on input only, so it is not offered');
 });
 
+test('a model whose output price is 0 is never offered, however cheap it looks', () => {
+  const now = cst(...MON, 10);
+  const some = { ...prices, ...table(item('free-output', '0.04', '0'), item('free-input', '0', '1')) };
+  const offered = peakHint({ prices: some, model: 'busy', candidates: [{ id: 'free-output' }, { id: 'free-input' }, ...shown], now }).cheaper.map((c) => c.id);
+  assert.deepEqual(offered, ['free-input', 'flash']);
+});
+
 test('a window past midnight ends the next morning; a rule with its own prices gives its ratio', () => {
   const night = table(item('n', '1', '4', [window('22:00', '02:00')]), item('p', '1', '4', [window('09:00', '12:00', { mode: 'fixed', rate: undefined, input_per_1m: '1.5', output_per_1m: '6' })]));
   const late = peakNow(night.n, cst(...MON, 23, 30));
