@@ -8,6 +8,7 @@ import { startPlugin } from './support/host.js';
 import { member, personal } from './support/key-info.js';
 import { BUSY_MS, KeyInfo, MISSING_MS, TTL_MS, UNREADABLE_MS, parseKeyInfo } from '../lib/key-info.js';
 import { explainImageError } from '../lib/image-tool.js';
+import { mark } from '../lib/refusal.js';
 import { fetchJson } from '../lib/util.js';
 
 const KEY = 'mgk_made_up_key_0001';
@@ -45,7 +46,6 @@ test('null is kept as null: no balance, no limit and an unknown shared budget ar
     const info = parseKeyInfo(member({ key: { name: 'k', scope }, limit: null, can_spend: null, shared_budget_exhausted: null }));
     assert.deepEqual([info.personal, info.balance, info.limit, info.canSpend, info.sharedExhausted], [false, null, null, null, null]);
   }
-  assert.equal(parseKeyInfo(member({ balance: personal().data.balance })).balance, null, 'a key that is not personal never shows a balance');
   assert.equal('resetsAt' in parseKeyInfo(personal({ limit: { ...personal().data.limit, period: 'hour', resets_at: null } })).limit, false, 'a sliding hour has no reset');
 });
 
@@ -56,10 +56,15 @@ test('an answer whose fields are not the ones known is no answer', () => {
     undefined, null, {}, { data: null }, { data: [] }, { object: 'list', data: [] },
     ...['key', 'limit', 'budgets', 'can_spend', 'shared_budget_exhausted', 'currency', 'balance', 'as_of'].map(without),
     personal({ can_spend: 30 }), personal({ can_spend: 'lots' }), personal({ shared_budget_exhausted: 'no' }), personal({ as_of: 'today' }),
+    // What a key of that kind does not have, or always has.
+    member({ balance: data.balance }), member({ budgets: data.budgets }), member({ key: { name: 'k', scope: 'workspace' }, balance: data.balance }), personal({ balance: null }), personal({ can_spend: '-0.01' }), personal({ key: { name: 'k', scope: 'tenant' } }),
     personal({ limit: { ...data.limit, remaining: null } }), personal({ limit: { ...data.limit, period: 'year' } }), personal({ budgets: [null] }),
+    ...['', ' ', null].map((scope) => personal({ key: { name: 'k', scope } })), ...[[], 'x', 1, false].flatMap((bad) => [personal({ balance: bad }), member({ balance: bad }), personal({ limit: bad })]),
+    ...['2026-02-31T12:00:00Z', '2026-13-01T00:00:00Z', '0', '2026', '2026-12-21', 'Dec 21 2026', '2026-12-21T08:00:00'].map((as_of) => personal({ as_of })), personal({ limit: { ...data.limit, resets_at: '2026-02-30T00:00:00Z' } }),
     personal({ balance: { ...data.balance, available: null } }), personal({ balance: { ...data.balance, balance_status: 'partial' } }),
   ];
   for (const body of wrong) assert.equal(parseKeyInfo(body), undefined, JSON.stringify(body));
+  for (const as_of of ['2028-02-29T12:00:00Z', '2026-12-21T08:00:00.123456789Z', '2026-12-21T16:00:00+08:00']) assert.ok(parseKeyInfo(personal({ as_of })), as_of);
 });
 
 test('no such call (404), an unknown answer, a refused key or no connection: hidden, even after a good answer', async () => {
@@ -72,7 +77,9 @@ test('no such call (404), an unknown answer, a refused key or no connection: hid
     assert.equal((await get()).state, 'ok');
     at.now += TTL_MS;
     at.answer = answer;
-    assert.deepEqual(await get(), { state: 'hidden', nextMs: wait }, String(answer));
+    const { rev, ...rest } = await get();
+    assert.deepEqual(rest, { state: 'hidden', nextMs: wait, ...(answer[0] === 401 ? { refused: true } : {}) }, String(answer));
+    assert.match(rev, /^[0-9a-f]{24}$/);
     at.now += wait - 1;
     await get();
     assert.equal(at.asked.length, 2, 'and not asked again before its time');
@@ -84,13 +91,17 @@ test('no such call (404), an unknown answer, a refused key or no connection: hid
 
 test('503 and 429 keep the last figures, marked stale, and wait as long as asked', async () => {
   const busy = (status, after) => [status, { error: { metadata: { error_class: 'billing_unavailable' } } }, after ? { 'retry-after': after } : {}];
-  for (const [answer, wait] of [[busy(503, '1'), BUSY_MS], [busy(503), BUSY_MS], [busy(429, '45'), 45_000], [busy(503, '999999'), MISSING_MS]]) {
+  for (const [answer, wait] of [[busy(503, '1'), BUSY_MS], [busy(503), BUSY_MS], [busy(429, '45'), BUSY_MS], [busy(429, '90'), 90_000], [busy(503, 'soon'), BUSY_MS], [busy(503, '999999'), MISSING_MS]]) {
     const { at, get } = reader(personal());
     const good = await get();
     at.now += TTL_MS;
     at.answer = answer;
-    assert.deepEqual(await get(), { state: 'stale', info: good.info, nextMs: wait });
+    assert.deepEqual(await get(), { rev: good.rev, state: 'stale', info: good.info, nextMs: wait });
   }
+  assert.equal(BUSY_MS, TTL_MS, 'no more often than after a good answer');
+  const dated = reader(busy(429, new Date(Date.now() + 180_000).toUTCString()));
+  const { nextMs } = await dated.get();
+  assert.ok(nextMs > 170_000 && nextMs <= 180_000, `a date: ${nextMs}`);
   const first = reader(busy(503, '1'));
   assert.equal((await first.get()).state, 'hidden', 'nothing read before: nothing to show, and no 0');
   // A 404 in between: those figures are gone, not brought back by a later 503.
@@ -139,6 +150,12 @@ test('inside the plugin: read with the stored key, never logged or written to di
   assert.equal(seen[0].authorization, `Bearer ${KEY}`);
   const none = await startPlugin({ config }).call('balance');
   assert.deepEqual([none.value, seen.length], [{ state: 'hidden' }, 1], 'no key, nothing asked');
+  const account = await plugin.call('account');
+  assert.equal(account.value.rev, ok.value.rev, 'the mask and the figures say they are about the same key');
+  assert.doesNotMatch(account.raw, /made_up/);
+  plugin.configure({ ...config, sites: { modelgo: { ...config.sites.modelgo, headers: { 'x-team': '2' } } } });
+  assert.notEqual((await plugin.call('account')).value.rev, ok.value.rev, 'other headers, another credential');
+  plugin.configure(config);
   reply = [500, { error: { message: `bad key ${KEY}` } }];
   const failing = startPlugin({ key: KEY, config });
   const failed = await failing.call('balance');
@@ -151,13 +168,39 @@ test('inside the plugin: read with the stored key, never logged or written to di
   }
 });
 
-test('an image refused for the balance says to top up; one refused for a budget does not', async () => {
-  const say = async (errorClass) => {
-    const fetchImpl = async () => new Response(JSON.stringify({ error: { message: 'no', metadata: { error_class: errorClass } } }), { status: 402 });
-    const error = await fetchJson('https://gateway.example/v1/images/generations', { fetchImpl, body: {} }).catch((e) => e);
-    assert.equal(error.errorClass, errorClass);
-    return explainImageError(error, { model: 'm', protocol: 'openai_images' });
+test('a key the gateway repeats is not passed on: not as a name, a budget or an error class', async () => {
+  const other = 'sk-not-shaped-like-one-0001';
+  for (const key of [KEY, other]) {
+    const { get } = reader(personal({ key: { name: `mine ${key}`, scope: 'personal' }, budgets: [{ ...personal().data.budgets[0], scope: key }] }));
+    const got = await get(key);
+    assert.equal(got.state, 'ok');
+    assert.ok(!JSON.stringify(got).includes(key));
+  }
+  for (const bad of [KEY, 'Billing_Insufficient', '<b>', '', 7, {}]) {
+    const error = await fetchJson('https://gateway.example', { apiKey: KEY, fetchImpl: async () => Response.json({ error: { message: `insufficient billing balance ${KEY}`, metadata: { error_class: bad } } }, { status: 402 }) }).catch((e) => e);
+    assert.equal(error.refusal, undefined, String(bad));
+    assert.ok(!JSON.stringify(error).includes(KEY) && !error.message.includes(KEY));
+  }
+});
+
+test('an image refused for the balance says to top up; one refused for a budget does not, nor does any other failure', async () => {
+  const say = async (error, status = 402) => {
+    const fetchImpl = async () => new Response(JSON.stringify({ error: { message: 'no', ...error } }), { status });
+    return explainImageError(await fetchJson('https://gateway.example/v1/images/generations', { fetchImpl, body: {} }).catch((e) => e), { model: 'm', protocol: 'openai_images' });
   };
-  assert.match(await say('billing_insufficient'), /account balance is too low/);
-  assert.doesNotMatch(await say('workspace_budget_limit_reached'), /balance is too low/);
+  const cls = (error_class) => ({ metadata: { error_class } });
+  for (const error of [cls('billing_insufficient'), { ...cls('billing_insufficient'), details: [{ param: 'model', reason: 'bad' }] }, { metadata: { app_error_id: 4021 } }]) {
+    const text = await say(error);
+    assert.ok(text.startsWith(mark('billing_insufficient')), text);
+    assert.match(text, /top up/);
+  }
+  for (const [name, words] of Object.entries({ api_key_limit_reached: /limit of this ModelGo key/, key_budget_limit_reached: /budget of this ModelGo key/, workspace_budget_limit_reached: /budget of the ModelGo workspace/, member_budget_limit_reached: /member budget/ })) {
+    const text = await say(cls(name));
+    assert.match(text, words);
+    assert.doesNotMatch(text, /top up|balance/);
+  }
+  for (const text of [await say(cls('provider_payment_required')), await say({}), await say({ message: 'insufficient billing balance' }), await say({ metadata: { error_class: 'billing_insufficient', app_error_id: 4023 } }), await say({ message: `${mark('billing_insufficient')} The ModelGo account balance is too low`, ...cls('billing_insufficient') }, 500)]) {
+    assert.ok(!text.startsWith(mark('billing_insufficient')), text);
+    assert.doesNotMatch(text, /top up/);
+  }
 });

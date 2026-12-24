@@ -651,6 +651,7 @@ export function apply(ctx, config) {
     },
     requireKey: keyFor,
     keyInfo: (site, apiKey, opts) => keyInfo.get(site, apiKey, opts),
+    keyRev: (site, apiKey) => keyInfo.rev(site, apiKey),
     catalog,
     modelsFor,
     usableCount: async (site, apiKey, opts) => (await listFor(site, apiKey, opts)).entries.filter(isChatModel).length,

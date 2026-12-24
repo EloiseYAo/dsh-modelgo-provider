@@ -35,3 +35,15 @@ test('every placement, in both languages, for the page to draw', () => {
   // Each place says where the click came from.
   assert.equal(new Set(Object.values(all.zh).map((url) => new URL(url).searchParams.get('utm_content'))).size, 7);
 });
+
+test('topping up goes to the console of the gateway in use; a gateway that is neither has no such link; the other links stay', () => {
+  const at = (baseURL) => consoleLinks(resolveSites({ sites: { modelgo: { baseURL } } })[0]).zh;
+  for (const [baseURL, origin] of [['https://api.modelgo.ai', 'https://console.modelgo.ai'], ['https://api.modelgo.com', 'https://console.modelgo.com'], ['https://api.modelgo.com/v1/', 'https://console.modelgo.com']]) {
+    assert.equal(at(baseURL).topup, `${origin}/billing?lang=zh&${TAGS}&utm_content=plugin_topup&${CAMPAIGN}`);
+    assert.equal(at(baseURL).topupFailed, `${origin}/billing?lang=zh&${TAGS}&utm_content=plugin_topup_failed&${CAMPAIGN}`);
+  }
+  for (const baseURL of ['https://gateway.example', 'https://api.modelgo.com.evil.example', 'http://api.modelgo.ai', 'https://api-test.modelgo.com', 'not an address']) {
+    assert.deepEqual([at(baseURL).topup, at(baseURL).topupFailed], [undefined, undefined], baseURL);
+    assert.equal(at(baseURL).billing, at('https://api.modelgo.ai').billing);
+  }
+});

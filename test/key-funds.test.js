@@ -4,18 +4,22 @@ import { loadClient } from './support/browser.js';
 import { member, personal } from './support/key-info.js';
 import { parseKeyInfo } from '../lib/key-info.js';
 import { consoleLinks, resolveSites } from '../lib/sites.js';
+import { explainImageError } from '../lib/image-tool.js';
+import { marked } from '../lib/refusal.js';
+import { fetchJson } from '../lib/util.js';
+import { startPlugin } from './support/host.js';
 
 const PAGE = 'plugins.bundle.config#@model-go/dsh-modelgo-provider';
 const TAIL = 'conversation.chat.turnTail#@model-go/dsh-modelgo-provider';
 const TOOL = 'tool.call.toolview#modelgo_generate_image';
 const LINKS = consoleLinks(resolveSites({})[0]);
 const settle = async () => { for (let i = 0; i < 5; i += 1) await new Promise((done) => setImmediate(done)); };
-const shown = (body, state = 'ok') => ({ state, info: parseKeyInfo(body), nextMs: 60_000 });
+const shown = (body, state = 'ok') => ({ rev: 'one', topup: { zh: LINKS.zh.topup, en: LINKS.en.topup }, state, info: parseKeyInfo(body), nextMs: 60_000 });
 
 /** The plugin page on a Host whose `balance` answers what `funds()` gives. */
-const open = async (funds, { lang = 'zh', ...options } = {}) => {
-  const answers = { models: { models: [], showNew: true, untouched: true, pinned: 0, writable: true }, image: { available: false, enabled: false, model: '', models: [], unread: 0 }, account: { key: { set: true, masked: 'mgk_ab…a3f9', source: 'dsh' } }, links: LINKS };
-  const answer = async (name) => (name === 'balance' ? funds() : { ok: true, value: answers[name] ?? {} });
+const open = async (funds, { lang = 'zh', account, ...options } = {}) => {
+  const answers = { models: { models: [], showNew: true, untouched: true, pinned: 0, writable: true }, image: { available: false, enabled: false, model: '', models: [], unread: 0 }, account: { key: { set: true, masked: 'mgk_ab…a3f9', source: 'dsh' }, rev: 'one' }, links: LINKS };
+  const answer = async (name) => (name === 'balance' ? funds() : name === 'account' && account ? account() : { ok: true, value: answers[name] ?? {} });
   const client = loadClient({ lang, answer, ...options });
   await settle();
   const page = client.mount(PAGE, { view: 'page' });
@@ -28,12 +32,13 @@ const button = (view, label) => view.find((n, text) => n.type === 'button' && la
 
 test('a personal key: its name, the balance, what it can spend, its limit and budgets', async () => {
   const { page, box } = await open(ok(shown(personal())));
-  assert.match(page.text(), /mgk_ab…a3f9 Demo IDE key/);
+  assert.match(page.text(), /mgk_ab…a3f9/);
+  assert.match(page.text(), /密钥“Demo IDE key”的余额和额度/);
   assert.match(page.text(), /账户余额 约 \$88\.10/);
   assert.match(page.text(), /这把密钥还能花 约 \$30\.00/);
   assert.match(page.text(), /密钥限额（每天）：约已用 \$12\.34 \/ \$50\.00，剩 \$37\.66/);
   assert.match(page.text(), /空间总预算（每月）：约已用 \$120\.00 \/ \$500\.00/);
-  assert.doesNotMatch(page.text(), /所在空间的预算|看不到账户余额/);
+  assert.doesNotMatch(page.text(), /空间或成员预算|看不到账户余额/);
   assert.equal(box().props.className, 'mgo-funds');
   const promo = page.find((n) => n.props.className === 'mgo-promo')[0];
   assert.doesNotMatch(JSON.stringify(promo.children), /余额|充值/, 'the banner is left alone');
@@ -45,26 +50,34 @@ test('a member or workspace key shows no balance, and says that what is left is 
   for (const scope of ['member', 'workspace']) {
     const { page } = await open(ok(shown(member({ key: { name: 'Demo team key', scope } }))));
     assert.match(page.text(), /这把密钥的剩余额度 约 \$35\.00/);
-    assert.match(page.text(), /所在空间的预算 没有用完/);
+    assert.match(page.text(), /空间或成员预算 没有用完/);
     assert.match(page.text(), /看不到账户余额，余额不足时调用仍会失败/);
     assert.doesNotMatch(page.text(), /账户余额 约|\$0|去充值/);
   }
   const free = await open(ok(shown(member({ limit: null, can_spend: null }))));
   assert.match(free.page.text(), /剩余额度 没有设限额/);
+  const nothing = await open(ok(shown(personal({ limit: null, budgets: [], can_spend: null }))));
+  assert.match(nothing.page.text(), /还能花 不限/);
+  // No amount given beside a limit or a budget: not known, not unlimited.
+  for (const body of [personal({ can_spend: null }), personal({ can_spend: null, limit: null }), member({ can_spend: null })]) {
+    const { page } = await open(ok(shown(body)));
+    assert.match(page.text(), /(还能花|剩余额度) 未知/);
+    assert.doesNotMatch(page.text(), /不限|没有设限额/);
+  }
   assert.doesNotMatch(free.page.text(), /\$0|不限/);
 });
 
 test('the shared budget: used up is said whatever the key has left, and null is "unknown"', async () => {
   for (const can_spend of ['35', null]) {
     const used = await open(ok(shown(member({ can_spend, shared_budget_exhausted: true }))));
-    assert.match(used.page.text(), /所在空间的预算 已用完/);
-    assert.match(used.page.text(), /现在的调用会被拦下/);
+    assert.match(used.page.text(), /空间或成员预算 已用完/);
+    assert.match(used.page.text(), /空间预算或成员预算已用完，按金额计价的调用会被拦下/);
     const unknown = await open(ok(shown(member({ can_spend, shared_budget_exhausted: null }))));
-    assert.match(unknown.page.text(), /所在空间的预算 未知/);
+    assert.match(unknown.page.text(), /空间或成员预算 未知/);
     assert.doesNotMatch(unknown.page.text(), /没有用完|会被拦下/);
   }
   const own = await open(ok(shown(personal({ shared_budget_exhausted: null }))), { lang: 'en' });
-  assert.match(own.page.text(), /Workspace budget Unknown/);
+  assert.match(own.page.text(), /Workspace or member budget Unknown/);
 });
 
 test('nothing to read: no box, no error and no empty frame', async () => {
@@ -93,6 +106,13 @@ test('a low or overdue balance: a line with a button, which is a link; nothing o
   }
 });
 
+test('a debt too small to show is said in words', async () => {
+  const { page } = await open(ok(shown(personal({ can_spend: '0', limit: { ...personal().data.limit, remaining: '-0.00001' }, balance: { available: '-0.00001', currency: 'USD', balance_status: 'arrears' } }))));
+  assert.match(page.text(), /账户余额 欠款不足 \$0\.0001/);
+  assert.match(page.text(), /密钥限额（每天）：[^，]*，剩 \$0，/);
+  assert.doesNotMatch(page.text(), /-</);
+});
+
 test('not asked on every draw: again when the Host said to, in view only, and when the key changes', async () => {
   const timers = [];
   let body = personal();
@@ -104,9 +124,8 @@ test('not asked on every draw: again when the Host said to, in view only, and wh
   const { page, asked } = client;
   for (let i = 0; i < 3; i += 1) await page.settle();
   assert.equal(asked(), 1);
-  const timer = timers.filter((x) => x.ms === nextMs).at(-1);
+  assert.ok(timers.some((x) => x.ms === nextMs), 'asked again when the Host said to');
   client.visible();
-  timer.run();
   await page.settle();
   assert.equal(asked(), 1, 'not before its time');
 
@@ -126,96 +145,410 @@ test('not asked on every draw: again when the Host said to, in view only, and wh
   await page.settle();
   assert.match(page.text(), /Demo team key/);
 
-  const soon = await open(ok({ ...shown(personal()), nextMs: 1 }));
-  await new Promise((done) => setTimeout(done, 5));
+  // The timer itself, once its time has come.
+  const at = { now: 1_800_000_000_000 };
+  const due = [];
+  const soon = await open(ok(shown(personal())), { clock: () => at.now, timers: { setTimeout: (run, ms) => { due.push({ run, ms }); return due.length; }, clearTimeout: () => {} } });
+  const fire = async () => { at.now += nextMs; due.filter((x) => x.ms === nextMs).at(-1).run(); await soon.page.settle(); };
+  await fire();
+  assert.equal(soon.asked(), 2, 'asked when its time came');
   soon.hidden();
-  await soon.page.settle();
-  assert.equal(soon.asked(), 1, 'due, but out of view: not asked');
+  await fire();
+  assert.equal(soon.asked(), 2, 'due, but out of view: not asked');
   soon.visible();
   await soon.page.settle();
-  assert.equal(soon.asked(), 2, 'asked when back in view');
+  assert.equal(soon.asked(), 3, 'asked when back in view');
+  // A browser may run a timer a millisecond before its clock says so.
+  at.now += nextMs - 1;
+  due.filter((x) => x.ms === nextMs).at(-1).run();
+  await soon.page.settle();
+  assert.equal(soon.asked(), 4, 'a timer that ran a moment early still asks');
 });
 
 // ------------------------------------------------------------- refused calls
-/** The gateway's 402 in the wire formats the plugin calls, as DSH keeps it in the turn's failure. */
-const wire = (cls, message = 'insufficient billing balance') => [
-  `402: ${JSON.stringify({ message, type: 'insufficient_quota', param: null, code: 'insufficient_quota', metadata: { request_id: 'r', error_class: cls } })}`,
-  `modelgo API error (402): ${JSON.stringify({ message, metadata: { error_class: cls } })}`,
-  `402 ${JSON.stringify({ type: 'error', error: { type: 'billing_error', message, code: 402, metadata: { error_class: cls } }, request_id: 'r' })}`,
+/** The gateway's refusals in the wire formats the plugin calls, as the SDK renders them. */
+const wire = (metadata, { message = 'insufficient billing balance', status = 402 } = {}) => [
+  `${status}: ${JSON.stringify({ message, type: 'insufficient_quota', param: null, code: 'insufficient_quota', metadata: { request_id: 'r', ...metadata } })}`,
+  `modelgo API error (${status}): ${JSON.stringify({ message, metadata })}`,
+  `${status} ${JSON.stringify({ type: 'error', error: { type: 'billing_error', message, code: status, metadata }, request_id: 'r' })}`,
 ];
-/** One failed turn through the plugin's own Definitions, as the host folds it, then its tail. */
-const failed = async (error, { lang = 'zh', events = [], prompt, fold } = {}) => {
+const cls = (error_class) => ({ error_class });
+/** A failure as it leaves the plugin's own adapter. */
+const through = async (failure) => { for await (const chunk of marked([{ type: 'finish', reason: { kind: 'error', failure } }])) return chunk.reason.failure; };
+const low = () => through({ code: 'QUOTA', message: wire(cls('billing_insufficient'))[0] });
+
+/** What the plugin's Definitions without a view put on `turn`, over a session's events as DSH folds them. */
+const fold = (definitions, events, turn = 1) => {
+  const data = new Map();
+  events.forEach((raw, i) => {
+    const event = { seq: i, ...raw };
+    for (const definition of definitions.filter((d) => !d.target)) {
+      const match = definition.match(event);
+      if (match?.role !== 'start') continue;
+      const put = definition.buildLocationData({ state: definition.start({}, { event }, { previous: () => undefined }) }, 'turn', null);
+      if (put?.turn === turn) data.set(put.key, put.value);
+    }
+  });
+  return data;
+};
+const end = (error, turn = 1) => ({ type: 'turn/end', data: { turn, reason: { kind: 'error', error } } });
+const spliced = (data) => ({ type: 'agent/inbox/spliced', data: { target: 'next-turn', start: 0, inserted: [], ...data } });
+/** One failed turn, drawn from its events. `targets: false` is a host without per-session views. */
+const failed = async (error, { lang = 'zh', before = [], events = [], prompt, targets, links = () => LINKS } = {}) => {
   const sent = [];
   const session = { selectModel: async () => ({ ok: true }), ...(prompt === null ? {} : { prompt: async (request) => { sent.push(request); return prompt?.() ?? { ok: true, value: { accepted: true } }; } }) };
-  const turns = [{ type: 'turn/start', data: { turn: 1 } }, ...events];
-  const client = loadClient({ lang, session, events: { s1: turns }, fold, answer: async (name) => ({ ok: true, value: name === 'links' ? LINKS : {} }) });
+  const log = [...before, { type: 'turn/start', data: { turn: 1 } }, end(error), ...events];
+  const client = loadClient({ lang, session, events: { s1: log }, fold: targets, answer: async (name) => ({ ok: true, value: name === 'links' ? links() : {} }) });
   await settle();
-  const definition = client.definitions.find((d) => d.kind === 'modelgo-blocked');
-  const start = { event: { type: 'turn/start', data: { turn: 1 } } };
-  const end = { event: { type: 'turn/end', data: { turn: 1, reason: { kind: 'error', error } } } };
-  assert.deepEqual([{ ...definition.match(start.event) }, { ...definition.match(end.event) }], [{ id: '1', role: 'start' }, { id: '1', role: 'update' }]);
-  const state = definition.update({ state: definition.start({}, start) }, end);
-  const data = definition.buildLocationData({ state }, 'turn');
-  const view = client.mount(TAIL, { sessionId: 's1', turn: { turn: 1, data: new Map(data ? [[data.key, data.value]] : []) } });
-  await view.settle();
-  return { view, sent, data };
+  const data = fold(client.definitions, log);
+  const mount = async () => { const v = client.mount(TAIL, { sessionId: 's1', turn: { turn: 1, data } }); await v.settle(); return v; };
+  return { ...client, view: await mount(), again: mount, sent, blocked: data.get('modelgo-blocked') };
 };
+const topup = (view) => link(view, /充值|Top up/);
+const retry = (view) => button(view, /^(重试（发一条“继续”）|Try again \(sends "Continue"\))$/);
 
-test('a call the balance stopped: "Top up" and "Retry", in every wire format and both languages', async () => {
-  for (const message of [...wire('billing_insufficient'), '402 insufficient billing balance']) {
-    for (const [lang, topup, retry] of [['zh', /^去充值/, /^重试$/], ['en', /^Top up/, /^Try again$/]]) {
-      const { view, sent, data } = await failed({ code: 'QUOTA', message }, { lang });
-      assert.equal(data.value, 'billing_insufficient', 'the reason only, none of the error\'s text');
-      assert.equal(link(view, topup).props.href, LINKS[lang].topupFailed);
+test('a call the balance stopped: "Top up" and "Retry", which says what it sends, in every wire format and both languages', async () => {
+  for (const message of [...wire(cls('billing_insufficient')), ...wire({ app_error_id: 4021 }), ...wire({ ...cls('billing_insufficient'), app_error_id: '4021' })]) {
+    for (const lang of ['zh', 'en']) {
+      const { view, sent, blocked } = await failed(await through({ code: 'QUOTA', message }), { lang });
+      assert.deepEqual({ ...blocked }, { turn: 1, seq: 1, by: 'billing_insufficient' }, 'the reason only, none of the error\'s text');
+      assert.equal(topup(view).props.href, LINKS[lang].topupFailed);
       assert.equal(sent.length, 0, 'nothing is sent by itself');
-      assert.match(button(view, retry).props.title, /继续|Continue/, 'the button says what it sends');
-      button(view, retry).props.onClick();
-      button(view, retry).props.onClick();
+      retry(view).props.onClick();
+      retry(view).props.onClick();
       await view.settle();
       assert.equal(sent.length, 1, 'one message for two clicks');
-      const { requestId, ...request } = structuredClone(sent[0]);
-      assert.match(requestId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-      assert.deepEqual(request, { sessionId: 's1', mode: 'queue', content: [{ type: 'text', text: lang === 'zh' ? '继续' : 'Continue' }] });
+      assert.deepEqual(structuredClone(sent[0]), { requestId: 'modelgo-retry/s1/1/1', sessionId: 's1', mode: 'queue', content: [{ type: 'text', text: lang === 'zh' ? '继续' : 'Continue' }] });
     }
   }
 });
 
 test('a limit or a budget used up is named, with "Retry" and without "Top up"', async () => {
-  const said = { api_key_limit_reached: /密钥的限额已用完/, key_budget_limit_reached: /密钥的预算已用完/, workspace_budget_limit_reached: /所在空间的预算已用完/, member_budget_limit_reached: /成员预算已用完/ };
-  for (const [cls, words] of Object.entries(said)) for (const message of wire(cls, 'budget limit reached')) {
-    const { view } = await failed({ code: 'QUOTA', message });
-    assert.match(view.text(), words);
-    assert.equal(link(view, /充值/), undefined, cls);
-    assert.ok(button(view, /^重试$/));
+  const said = { api_key_limit_reached: [4022, /密钥的限额已用完/], workspace_budget_limit_reached: [4023, /所在空间的预算已用完/], member_budget_limit_reached: [4024, /成员预算已用完/], key_budget_limit_reached: [4025, /密钥的预算已用完/] };
+  for (const [name, [app_error_id, words]] of Object.entries(said)) {
+    // The sentence of another reason beside it changes nothing.
+    for (const message of [...wire(cls(name)), ...wire({ app_error_id }), ...wire({ ...cls(name), app_error_id }), ...wire(cls(name), { message: JSON.stringify({ metadata: cls('billing_insufficient') }) })]) {
+      const { view } = await failed(await through({ code: 'QUOTA', status: 402, message }));
+      assert.match(view.text(), words, message);
+      assert.equal(topup(view), undefined, name);
+      assert.ok(retry(view));
+    }
   }
 });
 
-test('any other failure is left to DSH', async () => {
-  const others = [...wire('billing_unavailable'), ...wire('provider_payment_required'), '402: {"message":"Insufficient credits"}', '429 insufficient billing balance', undefined];
+test('any other failure is left to DSH: nothing is guessed from a sentence, a part of a class, another status or two that disagree', async () => {
+  const yes = cls('billing_insufficient');
+  const others = [
+    ...['billing_insufficient2', 'billing_insufficient_v2', 'billing_insufficient-v2', 'BILLING_INSUFFICIENT', 'x_billing_insufficient', 'billing_unavailable', 'provider_payment_required', 'policy', '', 7, {}].flatMap((name) => wire(cls(name))),
+    ...wire({ ...yes, app_error_id: 4023 }), ...wire({ ...yes, app_error_id: 9 }), ...wire({ ...cls('billing_insufficient2'), app_error_id: 4021 }), ...wire({ app_error_id: 4026 }), ...wire({}),
+    ...[403, 429, 500, 502, 503].flatMap((status) => wire(yes, { status })),
+    ...wire({}, { message: JSON.stringify({ metadata: yes }) }), ...wire(cls('provider_payment_required'), { status: 502, message: '{"error_class":"billing_insufficient"}' }),
+    `${wire(yes)[0].slice(0, -1)}... [truncated 9 chars]`, '402 insufficient billing balance', '402: {"message":"Insufficient credits"}', JSON.stringify({ metadata: yes }), undefined,
+  ];
   for (const message of others) {
-    const { view, data } = await failed({ code: 'QUOTA', message });
-    assert.equal(data, null, String(message));
+    const { view, blocked } = await failed(message === undefined ? undefined : await through({ code: 'QUOTA', message }));
+    assert.equal(blocked, undefined, String(message));
     assert.equal(view.text(), '');
   }
+  // The status DSH kept counts, whatever the text starts with.
+  for (const status of [403, 503]) assert.equal((await failed(await through({ status, message: wire(yes)[0] }))).blocked, undefined);
+  assert.equal((await failed(await through({ status: 402, message: JSON.stringify({ metadata: yes }) }))).blocked.by, 'billing_insufficient');
+});
+
+test('another provider\'s failure never gets the notice, whatever it says', async () => {
+  for (const message of [...wire(cls('billing_insufficient')), '402: [modelgo:billing_insufficient] x', 'x\n[modelgo:billing_insufficient] x', '[modelgo:toString] x']) assert.equal((await failed({ code: 'QUOTA', status: 402, message })).blocked, undefined, message);
 });
 
 test('the notice goes once the conversation went on; a failed retry says what to do; a host without the call has no button', async () => {
-  const [message] = wire('billing_insufficient');
-  assert.equal((await failed({ message }, { events: [{ type: 'turn/start', data: { turn: 2 } }] })).view.text(), '');
-  const { view } = await failed({ message }, { prompt: () => ({ ok: false, error: { code: 'session/agent-busy' } }) });
-  button(view, /^重试$/).props.onClick();
+  assert.equal((await failed(await low(), { events: [{ type: 'turn/start', data: { turn: 2 } }] })).view.text(), '');
+  const { view } = await failed(await low(), { prompt: () => ({ ok: false, error: { code: 'session/agent-busy' } }) });
+  retry(view).props.onClick();
   await view.settle();
-  assert.match(view.text(), /没能重试，请直接在输入框里再发一次消息/);
-  assert.equal(button(view, /^重试$/).props.disabled, false);
-  const older = await failed({ message }, { prompt: null, fold: false });
+  assert.match(view.text(), /没能确认重试是否发出。可以再点一次“重试”，不会重复发送/);
+  assert.equal(retry(view).props.disabled, false);
+  const older = await failed(await low(), { prompt: null, targets: false });
   assert.equal(button(older.view, /重试/), undefined);
-  assert.ok(link(older.view, /^去充值/));
+  assert.match(older.view.text(), /充值后，在输入框里再发一次消息继续/);
+  assert.doesNotMatch(older.view.text(), /重试/, 'no word of a button that is not there');
+  assert.ok(topup(older.view));
 });
 
-test('a picture the balance stopped links to top up', async () => {
+test('every retry of one failure is the same request to DSH, also after the answer was lost and on a page opened anew', async () => {
+  const { view, again, sent, definitions } = await failed(await low(), { prompt: () => { throw new Error('connection closed'); } });
+  for (let i = 0; i < 2; i += 1) { retry(view).props.onClick(); await view.settle(); }
+  const reopened = await again();
+  retry(reopened).props.onClick();
+  await reopened.settle();
+  assert.equal(sent.length, 3);
+  assert.equal(new Set(sent.map((request) => request.requestId)).size, 1);
+  const later = fold(definitions, [end(await low()), end(await low(), 2)], 2).get('modelgo-blocked');
+  assert.deepEqual([later.turn, later.seq], [2, 1], 'another failure is another request');
+});
+
+test('nothing is sent while a message already waits in the queue', async () => {
+  const one = spliced({ inserted: [{ id: 'm1' }] });
+  for (const options of [{ before: [one] }, { events: [one] }, { events: [spliced({ start: 1, inserted: [{ id: 'm2' }] })] }, { events: [spliced({ target: 'next-step', inserted: [{ id: 'm3' }] })] }]) {
+    const { view, sent } = await failed(await low(), options);
+    assert.equal(retry(view).props.disabled, true);
+    assert.match(view.text(), /已有排队中的消息，这里不再发送/);
+    retry(view).props.onClick();
+    await view.settle();
+    assert.equal(sent.length, 0);
+  }
+  const { view, sent } = await failed(await low(), { before: [one, spliced({ removedCount: 1 })] });
+  retry(view).props.onClick();
+  await view.settle();
+  assert.equal(sent.length, 1, 'the queue is empty again');
+});
+
+test('"Top up" goes to the console of the gateway in use, follows a new address, and is left out for a gateway not known', async () => {
+  let baseURL = 'https://api.modelgo.com/v1';
+  const links = () => JSON.parse(JSON.stringify(consoleLinks(resolveSites({ sites: { modelgo: { baseURL } } })[0])));
+  const { view, emit, visible } = await failed(await low(), { links });
+  const at = () => { const url = topup(view) && new URL(topup(view).props.href); return url && [url.origin + url.pathname, url.searchParams.get('utm_source'), url.searchParams.get('utm_content')]; };
+  assert.deepEqual(at(), ['https://console.modelgo.com/billing', 'dsh-market', 'plugin_topup_failed']);
+  baseURL = 'https://api.modelgo.ai';
+  emit('settings/document-updated', 'modelgo');
+  await view.settle();
+  assert.deepEqual(at(), ['https://console.modelgo.ai/billing', 'dsh-market', 'plugin_topup_failed']);
+  baseURL = 'https://gateway.example';
+  visible();
+  await view.settle();
+  assert.equal(topup(view), undefined);
+  assert.ok(retry(view), 'the rest stays');
+  for (const bad of ['https://console.modelgo.com.evil.example/billing', 'http://console.modelgo.com/billing', 'https://modelgo.com/billing', undefined]) {
+    assert.equal(topup((await failed(await low(), { links: () => ({ zh: { topupFailed: bad }, en: {} }) })).view), undefined, String(bad));
+  }
+});
+
+/** What the image tool says for a refusal by the gateway. */
+const pictured = async (status, error) => explainImageError(await fetchJson('https://gateway.example/v1/images/generations', { body: {}, fetchImpl: async () => Response.json({ error: { message: 'no', ...error } }, { status }) }).catch((e) => e), { model: 'm', protocol: 'openai_images' });
+test('a picture the balance stopped links to top up; one stopped by a budget, or by anything else, does not', async () => {
   const client = loadClient({ lang: 'zh', answer: async (name) => ({ ok: true, value: name === 'links' ? LINKS : {} }) });
   await settle();
-  const view = async (text) => { const v = client.mount(TOOL, { block: { isError: true, content: [{ type: 'text', text }] } }); await v.settle(); return v; };
-  assert.equal(link(await view('Error: The ModelGo account balance is too low for this image.'), /^去充值/).props.href, LINKS.zh.topupFailed);
-  assert.equal(link(await view('Error: ModelGo is limiting requests right now.'), /充值/), undefined);
+  const view = async (text) => { const v = client.mount(TOOL, { block: { isError: true, content: [{ type: 'text', text: `Error: ${text}` }] } }); await v.settle(); return v; };
+  const stopped = await view(await pictured(402, { metadata: cls('billing_insufficient') }));
+  assert.equal(topup(stopped).props.href, LINKS.zh.topupFailed);
+  assert.match(stopped.text(), /balance is too low.*充值后，在对话里再说一次要画什么/);
+  assert.doesNotMatch(stopped.text(), /\[modelgo:/, 'the mark is not shown');
+  const others = [await pictured(500, { message: 'The ModelGo account balance is too low for this image.' }), await pictured(500, { message: '[modelgo:billing_insufficient] x' }), await pictured(402, { metadata: cls('workspace_budget_limit_reached') }), await pictured(402, { message: 'insufficient billing balance' }), 'ModelGo is limiting requests right now.'];
+  for (const text of others) {
+    const other = await view(text);
+    assert.equal(topup(other), undefined, text);
+    assert.doesNotMatch(other.text(), /充值/);
+  }
+});
+
+// ------------------------------------------------- one key's mask, name and figures
+/** The page on the real Host code: two keys, a gateway that knows them, and answers a test can hold back. */
+const twoKeys = async (t, { nextMs, ...more } = {}) => {
+  const A = 'mgk_aaaa_made_up_1111';
+  const B = 'mgk_bbbb_made_up_2222';
+  const at = { key: 'key' in more ? more.key : A, hold: {} };
+  const bodies = { [`Bearer ${A}`]: personal(), [`Bearer ${B}`]: member() };
+  const was = globalThis.fetch;
+  globalThis.fetch = async (url, { headers }) => {
+    if (!String(url).endsWith('/v1/key')) return new Response('{}', { status: 404 });
+    if (String(url).startsWith('https://other.example')) return Response.json(member({ key: { name: 'Other site key', scope: 'member' } }));
+    if (headers['x-team']) return Response.json(member({ key: { name: 'Other header key', scope: 'member' } }));
+    return Response.json(bodies[headers.authorization]);
+  };
+  const config = (over) => ({ sites: { modelgo: { baseURL: 'https://gateway.example', ...over } }, pricing: { enabled: false } });
+  const host = startPlugin({ config: config(), extra: { credentials: { resolve: async () => (at.key ? { value: at.key } : undefined) } } });
+  t.after(() => { globalThis.fetch = was; host.dispose(); });
+  const relay = (name) => async () => {
+    const answer = await host.call(name);
+    await at.hold[name];
+    if (name === 'balance' && nextMs) answer.value.nextMs = nextMs;
+    return answer;
+  };
+  const client = await open(relay('balance'), { account: relay('account'), ...(more.discover ? { discover: more.discover } : {}) });
+  /** The page never shows one key's mask with the other's name or figures. */
+  const check = () => {
+    const text = client.page.text();
+    if (/Demo team key|Other|\$35\.00/.test(text)) assert.doesNotMatch(text, /Demo IDE key|\$88\.10/);
+    if (/mgk_aa…1111/.test(text)) assert.doesNotMatch(text, /Demo team key|\$35\.00/);
+    if (/mgk_bb…2222/.test(text)) assert.doesNotMatch(text, /Demo IDE key|\$88\.10/);
+    return text;
+  };
+  return { ...client, at, A, B, host, config, check };
+};
+const held = () => { let release; const promise = new Promise((done) => { release = done; }); return { promise, release }; };
+
+test('another key saved on the page while `account` answers late: no figures under the old mask', async (t) => {
+  const { page, at, B, check } = await twoKeys(t);
+  assert.match(check(), /mgk_aa…1111.*Demo IDE key/);
+  const slow = held();
+  at.hold.account = slow.promise;
+  button(page, /^更换密钥$/).props.onClick();
+  await page.settle();
+  page.find((n) => n.props.id === 'mgo-key')[0].props.onChange({ target: { value: B } });
+  await page.settle();
+  at.key = B;
+  page.find((n) => n.type === 'form')[0].props.onSubmit({ preventDefault() {} });
+  await page.settle();
+  assert.doesNotMatch(check(), /Demo (IDE|team) key|\$88\.10|\$35\.00/, 'the new figures wait for their own mask');
+  slow.release();
+  await page.settle();
+  assert.match(check(), /mgk_bb…2222.*Demo team key/);
+});
+
+test('the key changed in another window: found at the next look, never mixed, and an answer still on its way is dropped', async (t) => {
+  const { page, at, B, check, visible, asked: reads } = await twoKeys(t);
+  // An old answer about A is still on its way when the key changes.
+  const slow = held();
+  at.key = B;
+  at.hold.account = slow.promise;
+  visible();
+  await page.settle();
+  check();
+  slow.release();
+  await page.settle();
+  assert.match(check(), /mgk_bb…2222.*Demo team key/);
+  assert.match(page.text(), /\$35\.00/);
+  assert.ok(reads() <= 3, `asked ${reads()} times`);
+});
+
+test('the balance answers about another key first: hidden at once, the mask read again', async (t) => {
+  const { page, at, B, check, visible, calls } = await twoKeys(t, { nextMs: 1 });
+  const mask = () => calls.filter((c) => c.method === 'modelgo.account').length;
+  await new Promise((done) => setTimeout(done, 5));
+  const before = mask();
+  at.key = B;
+  const slow = held();
+  at.hold.account = slow.promise;
+  visible();
+  await page.settle();
+  assert.doesNotMatch(check(), /Demo (IDE|team) key|\$88\.10|\$35\.00/);
+  slow.release();
+  await page.settle();
+  assert.match(check(), /mgk_bb…2222.*Demo team key/);
+  assert.ok(mask() > before);
+});
+
+test('the address or a header changed: the figures of the one before go, and are read again', async (t) => {
+  const { page, host, config, visible } = await twoKeys(t);
+  for (const [over, name] of [[{ baseURL: 'https://other.example' }, /Other site key/], [{ headers: { 'x-team': '2' } }, /Other header key/]]) {
+    host.configure(config(over));
+    visible();
+    await page.settle();
+    assert.match(page.text(), name);
+    assert.doesNotMatch(page.text(), /Demo IDE key|\$88\.10/);
+  }
+});
+
+test('answers that never agree are not asked for without end', async () => {
+  const { page, asked: reads } = await open(ok({ ...shown(personal()), rev: 'two' }));
+  for (let i = 0; i < 5; i += 1) await page.settle();
+  assert.doesNotMatch(page.text(), /Demo IDE key|\$88\.10/);
+  assert.ok(reads() <= 5, `asked ${reads()} times`);
+});
+
+test('a read that failed between the page and the plugin is tried again: a minute later, or when back in view', async () => {
+  const timers = [];
+  const at = { now: 1_800_000_000_000, broken: false };
+  const { page, box, asked: reads, visible } = await open(async () => { if (at.broken) throw new Error('offline'); return { ok: true, value: shown(personal()) }; }, {
+    clock: () => at.now, timers: { setTimeout: (run, ms) => { timers.push({ run, ms }); return timers.length; }, clearTimeout: () => {} },
+  });
+  const minute = () => { at.now += 60_000; timers.filter((x) => x.ms === 60_000).at(-1).run(); };
+  for (const look of [minute, () => { at.now += 60_000; visible(); }]) {
+    assert.ok(box());
+    at.broken = true;
+    minute();
+    await page.settle();
+    assert.equal(box(), undefined);
+    const before = reads();
+    visible();
+    await page.settle();
+    assert.equal(reads(), before, 'not over and over');
+    at.broken = false;
+    look();
+    await page.settle();
+    assert.ok(box(), 'back by itself');
+    assert.equal(reads(), before + 1);
+  }
+});
+
+test('however long the Host says to wait, the page looks again within a minute: the key may be another by then', async () => {
+  const timers = [];
+  await open(ok({ rev: 'one', state: 'hidden', nextMs: 3_600_000 }), { timers: { setTimeout: (run, ms) => { timers.push(ms); return timers.length; }, clearTimeout: () => {} } });
+  assert.ok(timers.includes(60_000));
+  assert.ok(!timers.includes(3_600_000));
+});
+
+test('DSH says a credential or the settings changed: read again at once, and once more a moment later', async (t) => {
+  const { page, at, B, host, config, check, emit, listening } = await twoKeys(t);
+  at.key = B;
+  emit('credentials/reference-updated', 'MODELGO_API_KEY');
+  await page.settle();
+  assert.match(check(), /mgk_bb…2222.*Demo team key/);
+  host.configure(config({ baseURL: 'https://other.example' }));
+  emit('settings/document-updated', 'modelgo');
+  await page.settle();
+  assert.match(page.text(), /Other site key/);
+  assert.equal(listening('settings/document-updated'), 1, 'one listener, however often it was read');
+});
+
+test('no key at first, one set elsewhere later: the page finds it by itself, and a key removed elsewhere goes', async (t) => {
+  let set = false;
+  const { page, at, A, check, emit } = await twoKeys(t, { key: undefined, discover: async () => (set ? { ok: true, value: ['a'] } : { ok: false, error: { message: 'MISSING_CREDENTIAL' } }) });
+  assert.match(page.text(), /还没有|未设置/);
+  assert.equal(page.find((n) => /^mgo-funds/.test(n.props.className ?? '')).length, 0);
+  at.key = A; set = true;
+  emit('credentials/reference-updated', 'MODELGO_API_KEY');
+  await page.settle();
+  assert.match(check(), /mgk_aa…1111.*Demo IDE key/);
+  at.key = undefined; set = false;
+  emit('credentials/reference-updated', 'MODELGO_API_KEY');
+  await page.settle();
+  assert.doesNotMatch(page.text(), /mgk_aa…1111|Demo IDE key|\$88\.10/);
+});
+
+test('a key revoked while the page is open: checked again, once, and the connection says so', async () => {
+  let revoked = false;
+  let checks = 0;
+  const { page, emit } = await open(async () => ({ ok: true, value: revoked ? { rev: 'one', state: 'hidden', refused: true, nextMs: 60_000 } : shown(personal()) }), {
+    nextMs: 1, discover: async () => { checks += 1; return revoked ? { ok: false, error: { message: 'HTTP 401 unauthorized' } } : { ok: true, value: ['a'] }; },
+    clock: (() => { let now = 1_800_000_000_000; return () => (now += 61_000); })(),
+  });
+  assert.match(page.text(), /连接状态 正常/);
+  const before = checks;
+  revoked = true;
+  for (let i = 0; i < 3; i += 1) { emit('credentials/reference-updated', 'MODELGO_API_KEY'); await page.settle(); }
+  assert.doesNotMatch(page.text(), /连接状态 正常|\$88\.10/);
+  assert.match(page.text(), /连接状态 异常|连接状态 有问题|连接状态 [^正]/);
+  assert.equal(checks, before + 1);
+});
+
+test('nothing left while the balance is fine: what is used up is named, and topping up is said not to help', async () => {
+  const { data } = personal();
+  const { page } = await open(ok(shown(personal({ can_spend: '0', budgets: [{ ...data.budgets[0], spent: '500', remaining: '0' }] }))));
+  assert.match(page.text(), /现在卡住的是空间总预算（每月），已经用完；账户余额正常，充值不能解决/);
+  assert.doesNotMatch(page.text(), /卡住的是密钥限额|账户余额不足/);
+  assert.ok(link(page, /^去充值/), 'the link beside the balance stays');
+  const fine = await open(ok(shown(personal())));
+  assert.doesNotMatch(fine.page.text(), /卡住/);
+});
+
+test('old figures raise no alarm about now: overdue, too low or used up are said to be from the last read', async () => {
+  const cases = [[{ can_spend: '0', balance: { available: '-3', currency: 'USD', balance_status: 'arrears' } }, /账户有欠费/], [{ can_spend: '0', balance: { available: '0', currency: 'USD', balance_status: 'insufficient' } }, /账户余额不足/], [{ shared_budget_exhausted: true }, /预算已用完/], [{ can_spend: '0' }, /卡住的是/]];
+  for (const [body, words] of cases) for (const state of ['ok', 'stale']) {
+    const { page } = await open(ok(shown(personal(body), state)));
+    const [notice] = page.find((n, text) => /mgo-notice/.test(n.props.className ?? '') && words.test(text));
+    assert.equal(notice.props.className, state === 'stale' ? 'mgo-notice' : 'mgo-notice bad');
+    assert.equal(/上次读到时：/.test(page.text()), state === 'stale');
+  }
+});
+
+test('over several periods the window slides: its next moment is not called a reset', async () => {
+  const { data } = personal();
+  const { page } = await open(ok(shown(personal({ budgets: [], limit: { ...data.limit, period: 'week', period_length: 2 } }))));
+  assert.match(page.text(), /密钥限额（每 2 周）/);
+  assert.doesNotMatch(page.text(), /重置/);
+});
+
+test('the figures come after the banner, never in the block above it', async () => {
+  const order = async (funds) => { const { page } = await open(funds); return page.find((n) => /^mgo-(hero|promo|funds)( |$)/.test(n.props.className ?? '')).map((n) => n.props.className); };
+  assert.deepEqual(await order(ok(shown(personal()))), ['mgo-hero', 'mgo-promo', 'mgo-funds']);
+  assert.deepEqual(await order(ok({ rev: 'one', state: 'hidden', nextMs: 60_000 })), ['mgo-hero', 'mgo-promo']);
 });

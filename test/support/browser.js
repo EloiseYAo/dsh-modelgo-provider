@@ -30,7 +30,7 @@ const conversationHost = (definitions, viewDefs, events, fold) => {
             if (!match) continue;
             const key = `${definition.kind}:${match.id}`;
             const context = contexts.get(key);
-            if (match.role === 'start' || !context) {
+            if (!context) {
               contexts.set(key, { definition, key, kind: definition.kind, id: match.id, state: definition.start({}, { event }, { previous: () => undefined }) });
             } else context.state = definition.update({ state: context.state }, { event });
           }
@@ -44,7 +44,7 @@ const conversationHost = (definitions, viewDefs, events, fold) => {
   return service;
 };
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom, clock } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -69,6 +69,8 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     // Timers run only when a test brings its own (to watch them); otherwise nothing is scheduled.
     setTimeout: timers?.setTimeout ?? (() => 0), clearTimeout: timers?.clearTimeout ?? (() => {}),
     AbortController, crypto: globalThis.crypto,
+    // The page's clock, when a test moves it.
+    ...(clock ? { Date: class extends Date { static now() { return clock(); } } } : {}),
     ...(reducedMotion ? { matchMedia: () => reducedMotion } : {}),
     // Only when a test gives one: browsers in private mode may have none.
     ...(localStorage ? { localStorage } : {}),
@@ -146,5 +148,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   const visible = () => { document.visibilityState = 'visible'; for (const listener of docListeners.visibilitychange ?? []) listener(); };
   /** The tab goes out of view. */
   const hidden = () => { document.visibilityState = 'hidden'; for (const listener of docListeners.visibilitychange ?? []) listener(); };
-  return { slots, definitions, calls, nav, mount, emit, visible, hidden };
+  /** How many of the plugin's listeners a host event has. */
+  const listening = (name) => remoteListeners[name]?.size ?? 0;
+  return { slots, definitions, calls, nav, mount, emit, listening, visible, hidden };
 }
