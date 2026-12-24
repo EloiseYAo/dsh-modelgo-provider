@@ -14,7 +14,9 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](../LICENSE)
 
-현재 버전 **0.12.1** · 지원 DSH **0.2.1 – 0.4.x** · 이번 버전: 이제 `deepseek-flash`의 사고 강도를 고를 수 있습니다. 모델 메뉴의 추론 수준에서 Low, High, Max 중 하나를 고르거나 Off로 사고를 끌 수 있습니다. 아무것도 고르지 않으면 이전과 같이 DeepSeek의 기본 방식으로 사고합니다. 업데이트하면 바로 적용되며 키를 다시 저장할 필요가 없습니다
+현재 버전 **0.13.0** · 지원 DSH **0.2.1 – 0.4.x** · 이번 버전: **추론 수준을 고르지 않으면 이제 모델이 공급사의 기본 방식으로 실행되며**, 메뉴에는 Default로 표시됩니다. 지금까지는 아무것도 고르지 않아도 Off로 처리되어, 기본적으로 사고하는 많은 모델(예: Claude Opus 5, Claude Sonnet 5, GPT-5.5, GPT-6 Sol, 그리고 대부분의 Qwen, GLM, DeepSeek 모델)이 실제로는 사고하지 않았습니다. 이제는 사고하므로 답변은 대체로 좋아지지만 대기 시간과 비용이 늘어납니다. 업데이트한 뒤 모델 메뉴의 추론 수준을 확인하세요. Default로 표시되는데 사고를 원하지 않으면 Off를 한 번 고르세요(이전 화면은 처음부터 Off로 표시되었고, 다시 클릭해도 저장되지 않았습니다). 여전히 Off로 표시되는데 사고를 원하면 Default를 고르세요(예를 들어 `/model` 명령으로 모델을 골랐다면 DSH가 Off도 함께 저장했습니다). DSH가 스스로 보내는 요청(컨텍스트 압축, 자동 검토, 제목 생성 등)은 영향을 받지 않습니다
+
+**0.12.1 변경 사항**: 이제 `deepseek-flash`의 사고 강도를 고를 수 있습니다. 모델 메뉴의 추론 수준에서 Low, High, Max 중 하나를 고르거나 Off로 사고를 끌 수 있습니다. 아무것도 고르지 않으면 이전과 같이 DeepSeek의 기본 방식으로 사고합니다. 업데이트하면 바로 적용되며 키를 다시 저장할 필요가 없습니다
 
 **0.12.0 변경 사항**: ModelGo 페이지의 배너 아래에 키 이름, 계정 잔액, 이 키로 더 쓸 수 있는 금액, 한도와 예산을 표시합니다(모두 대략적인 값). 잔액이 부족하거나 미납금이 있으면 그 자리에 알리고 **Top up**을 표시합니다. 팀 키로는 계정 잔액도 예산 금액도 볼 수 없으며, 이 키로 더 쓸 수 있는 금액, 키 자체의 한도, 팀이 공유하는 예산의 소진 여부만 표시합니다(읽을 수 없으면 "Unknown"). 대화 중 호출이 잔액 부족으로 ModelGo에서 거부되면 해당 턴 아래에 이유와 함께 **Top up**, **Try again**(대화에 "Continue"를 전송)을 표시합니다. 키 한도나 예산을 다 쓴 경우에는 **Try again**만 표시합니다. 이 알림은 가장 최근에 실패한 턴 아래에만 나타나며, 새 턴이 시작되거나 DSH를 다시 시작하면 사라집니다. 잔액 부족으로 이미지 생성에 실패하면 **Top up**만 표시합니다. **Try again**에는 DSH 0.2.2-rc.2 이상이 필요합니다. **Top up**이 여는 곳은 게이트웨이 주소에 따라 달라집니다. `api.modelgo.com`이면 중국 본토 사이트의 콘솔이 열리고, `api.modelgo.ai`와 `api.modelgo.com` 이외의 주소에서는 표시되지 않습니다. 잔액 표시에는 ModelGo 게이트웨이의 지원이 필요합니다. 읽을 수 없으면 이 부분을 표시하지 않지만, 게이트웨이가 나중에 다시 시도하라고 응답한 경우에는 이전에 읽은 수치를 회색으로 남겨 둡니다
 
@@ -41,7 +43,7 @@
 명령줄:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.12.1
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.13.0
 ```
 
 다른 프로필에서는 `--profile tui` 또는 `--profile headless`를 사용하세요.
@@ -252,7 +254,7 @@ Models 탭 아래의 **New-model count in the sidebar** 스위치 또는 `newMod
 - **모델은 사이트에서 가져옵니다.** 키로 `GET /v1/models`를 읽어 그 키로 쓸 수 있는 모든 채팅 모델을 가져옵니다. 선택기는 기본적으로 ModelGo 모델 마켓플레이스에 표시되는 모델을 보여 주며, 나머지는 [알려진 제한 사항](#-알려진-제한-사항)에 적힌 경우를 제외하고 표시하지 않습니다. 목록은 10분 동안 캐시하고 디스크에도 보관하므로 다시 시작한 뒤에도 바로 쓸 수 있습니다.
 - **모델마다 사이트가 제공하는 프로토콜을 사용합니다.** Claude 모델은 `/v1/messages`, 다른 채팅 모델은 `/v1/chat/completions`, Responses로만 제공되는 모델은 `/v1/responses`를 사용하며, 사이트의 `GET /v1/models/{model}/endpoints`를 기준으로 합니다. 이미지 도구는 선택한 이미지 모델에 대해 사이트가 제공하는 이미지 프로토콜을 사용합니다.
 - **컨텍스트 윈도와 이미지 입력**은 사이트가 모델별로 공개한 정보를 따릅니다.
-- **추론 수준**은 [`data/model-profiles.json`](../data/model-profiles.json)을 따르며, 각 수준은 실제 도구 호출로 확인했습니다. 수준을 고르지 않으면 모델은 공급사의 기본값으로 실행되고, 플러그인이 임의로 추론 설정을 보내지 않습니다.
+- **추론 수준**은 [`data/model-profiles.json`](../data/model-profiles.json)을 따르며, 각 수준은 실제 도구 호출로 확인했습니다. 수준을 고르지 않으면(메뉴에 Default로 표시) 모델은 공급사의 기본값으로 실행되고, 요청에는 사고 설정이 전혀 담기지 않습니다. 기본적으로 사고하는 모델은 사고하고, 그렇지 않은 모델은 사고하지 않습니다. 사고하면 대기 시간과 비용이 늘어나므로 원하지 않으면 Off를 고르세요. 메뉴에 Off로 표시되는데 사고를 원하면 Default를 고르세요. 이 설명은 대화 자체에만 해당합니다. 컨텍스트 압축, 자동 검토, 제목 생성처럼 DSH가 스스로 보내는 요청은 이전과 같습니다. 다른 모델로 바꾸면 수준이 Default로 돌아가므로 필요하면 다시 고르세요. 일부 모델은 공급사가 사고 끄기를 지원하지 않아(예: claude-opus-5.5, glm-5.3) Off를 골라도 사고할 수 있습니다.
 - **스트리밍, 도구 호출, 추론 내용 재전달**은 DSH에 포함된 pi-ai 어댑터가 처리하므로 기본 제공자와 똑같이 동작합니다.
 
 임베딩, 동영상, 오디오 모델은 표시하지 않습니다. 이미지 모델은 선택기에 나타나지 않고 이미지 도구에서만 사용합니다.
@@ -325,7 +327,7 @@ ModelGo 게이트웨이는 여러 프로토콜을 지원하며 모두 같은 키
   자가 점검은 처음 두 가지만 사용합니다.
 - **여는 링크.** 플러그인 페이지의 **Console**은 ModelGo 콘솔의 개요 페이지 `https://console.modelgo.ai/dashboard`를 엽니다. 키가 없을 때의 **Get a key**(플러그인 페이지 상단, Get started 탭, Settings → Models의 키 입력란 옆)는 API 키 페이지 `https://console.modelgo.ai/api-keys`를, "Not priced" 옆의 **View bill**은 결제 페이지 `https://console.modelgo.ai/billing`을 엽니다. 잔액 옆과 잔액 부족 알림의 **Top up**은 게이트웨이에 맞는 결제 페이지를 엽니다. `api.modelgo.ai`는 `https://console.modelgo.ai/billing`, `api.modelgo.com`은 `https://console.modelgo.com/billing`이며, 그 밖의 게이트웨이 주소에서는 표시하지 않습니다. 이 링크들은 브라우저에서 열리며 페이지 언어(`lang=zh` 또는 `lang=en`)와 캠페인 태그(`utm_source=dsh-market`, `utm_medium=sponsorship`, 그리고 `plugin_console`이나 `plugin_get_key`처럼 링크 위치를 나타내는 `utm_content`)가 붙습니다. 사용자에 관한 정보나 키는 없습니다. 페이지가 플러그인에 물어볼 수 없을 때(예: Settings에서 사이트 정보를 얻지 못할 때)는 캠페인 태그 없이 언어만 붙여 해당 페이지로 바로 연결합니다. 로그인하지 않았으면 콘솔이 먼저 로그인을 요청한 뒤 그 페이지로 돌아갑니다. **Pick by use** 아래의 **See the model rankings**는 사이트의 순위 페이지를 엽니다. Coding은 코딩 순위 `https://modelgo.ai/models/rankings/text/code-generation`, 다른 용도는 채팅 순위 `https://modelgo.ai/models/rankings/text/chat`입니다. 중국어 화면에서 열면 주소의 `models/` 앞에 `zh/`가 붙습니다. 이 두 링크에는 매개변수가 없습니다.
 - **요청에 담기는 내용.** 키(인증 헤더), DSH 자체의 `User-Agent`, 이 플러그인을 나타내는 `X-ModelGo-Client` 헤더, `sites.modelgo.headers`에 추가한 헤더입니다. 대화 내용은 ModelGo로 전송되고, ModelGo가 업스트림 모델 서비스로 전달합니다. 이미지 요청에는 대화가 아니라 모델이 쓴 이미지 설명과 크기 등의 설정만 담깁니다. 공개 가격 카탈로그와 프로모션 목록을 읽을 때는 키를 보내지 않고, DSH가 `User-Agent`에 덧붙이는 프로필 이름(`dsh-profile/…`)도 제거하므로 직접 지은 프로필 이름은 전송되지 않습니다.
-- **`X-ModelGo-Client` 헤더.** 호출이 이 플러그인에서 왔음을 ModelGo가 알 수 있게 합니다. 플러그인 버전, DSH 버전, 보낸 DSH 앱(`desktop`, `web`, `headless` 등)을 담으며, 예를 들면 `dsh-modelgo-provider/0.12.1 (dsh/0.3.0-rc.4; desktop)`입니다. 읽을 수 없는 부분은 생략하고, 직접 이름을 지은 프로필은 보내지 않습니다. 키, 계정, 대화, 파일 경로, 기기 정보 등 사용자에 관한 정보는 전혀 없습니다. 위에 나열한 게이트웨이 호출 중 ModelGo 주소(`*.modelgo.ai`)로 가는 것에만 보냅니다. 가격 카탈로그, 이미지 다운로드 링크, 다른 곳을 가리키는 `baseURL`에는 보내지 않습니다.
+- **`X-ModelGo-Client` 헤더.** 호출이 이 플러그인에서 왔음을 ModelGo가 알 수 있게 합니다. 플러그인 버전, DSH 버전, 보낸 DSH 앱(`desktop`, `web`, `headless` 등)을 담으며, 예를 들면 `dsh-modelgo-provider/0.13.0 (dsh/0.3.0-rc.4; desktop)`입니다. 읽을 수 없는 부분은 생략하고, 직접 이름을 지은 프로필은 보내지 않습니다. 키, 계정, 대화, 파일 경로, 기기 정보 등 사용자에 관한 정보는 전혀 없습니다. 위에 나열한 게이트웨이 호출 중 ModelGo 주소(`*.modelgo.ai`)로 가는 것에만 보냅니다. 가격 카탈로그, 이미지 다운로드 링크, 다른 곳을 가리키는 `baseURL`에는 보내지 않습니다.
 - **디스크에 보관하는 내용.** `~/.dsh`(`DSH_HOME`을 설정했으면 그 위치) 아래에 있습니다.
   - `plugin-data/dsh-modelgo-provider/models-modelgo.json`, 모드 `600`: 모델 목록과, 캐시가 현재 키의 것인지 판단하는 데 쓰는 키의 단방향 다이제스트. 키 자체는 들어 있지 않습니다.
   - `plugin-data/dsh-modelgo-provider/prices-modelgo.json`, 모드 `600`: 웹사이트 가격 카탈로그의 사본.
