@@ -87,6 +87,37 @@ test('a key is saved and removed under the site\'s own reference, on the plugin 
   }
 });
 
+test('"saved" takes the place of the vendor marks and gives it back, so nothing below moves; a problem still gets a block', async () => {
+  const timers = [];
+  const client = loadClient({ lang: 'zh', answer: host({ models: { models: [{ id: 'gpt-5', name: 'gpt-5', shown: true }], writable: true } }), timers: { setTimeout: (run, ms) => timers.push({ run, ms }), clearTimeout() {} } });
+  const page = client.mount(PAGE, { view: 'page' });
+  await page.settle();
+  const hero = () => page.find((n) => n.props.className === 'mgo-hero')[0];
+  const parts = () => hero().children.flat().filter(Boolean).map((n) => n.props.className);
+  const marks = () => within(hero(), (n) => n.props.className === 'mgo-marks').length;
+  const before = parts();
+  assert.equal(marks(), 1);
+  const save = async (value) => {
+    button(page, /^更换密钥$/).props.onClick();
+    await page.settle();
+    page.find((n) => n.type === 'input' && n.props.type === 'password')[0].props.onChange({ target: { value } });
+    await page.settle();
+    page.find((n) => n.type === 'form')[0].props.onSubmit({ preventDefault() {} });
+    await page.settle();
+  };
+  await save('mgk_made_up_key_00000001');
+  assert.match(page.text(), /已保存，可用 1 个模型。/);
+  assert.deepEqual(parts(), before, 'no block added');
+  assert.equal(marks(), 0);
+  assert.equal(within(hero(), (n) => /mgo-hero-said/.test(n.props.className ?? ''))[0].props.role, 'status');
+  timers.filter((timer) => timer.ms === 6000).at(-1).run();
+  await page.settle();
+  assert.doesNotMatch(page.text(), /已保存/);
+  assert.deepEqual([parts(), marks()], [before, 1]);
+  await save('short');
+  assert.ok(parts().includes('mgo-notice bad'));
+});
+
 test('where the key goes cannot be told: nothing is stored, and the page says it was not', async () => {
   const stored = [];
   const client = loadClient({ lang: 'zh', answer: host({ keyRef: { refuse: { message: 'network error' } } }), credentials: { set: async (...args) => { stored.push(args); return { ok: true }; } } });

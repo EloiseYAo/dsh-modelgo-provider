@@ -1466,6 +1466,8 @@ window.__ModuleLoader__.load({
       .mgo-hero-head{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
       .mgo-hero-title{font-size:18px;font-weight:600;line-height:1.4}
       .mgo-marks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+      /* As tall as the row of marks it stands in for. */
+      .mgo-hero-said{display:flex;align-items:center;min-height:28px;margin-top:8px}
       .mgo-logo.tile{border-radius:9px;background:rgba(255,255,255,.9);box-shadow:inset 0 0 0 1px rgba(255,255,255,.95),0 1px 3px rgba(5,50,255,.12)}
       body[data-ds-dark-theme] .mgo-logo.tile{background:rgba(255,255,255,.86);box-shadow:inset 0 0 0 1px rgba(255,255,255,.4),0 1px 3px rgba(0,0,0,.3)}
       .mgo-keyval.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.02em}
@@ -3362,15 +3364,17 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-hero-head' },
           h('div', { className: 'mgo-grow' },
             h('h3', { className: 'mgo-hero-title' }, setup && !onSetup ? t.heroStart : t.heroTitle),
-            setup ? h('p', { className: 'mgo-note' }, t.missing)
-              : families.length ? h('div', { className: 'mgo-marks' }, families.map((family) => h(Logo, { key: family.key, family, size: 28, tile: true }))) : null),
+            // Good news leaves by itself, so it takes the place of this line: a block of its own would push the page down and let it back up.
+            k.result?.kind === 'ok' ? h('p', { className: `mgo-msg ok${setup ? '' : ' mgo-hero-said'}`, role: 'status' }, k.result.text)
+              : setup ? h('p', { className: 'mgo-note' }, t.missing)
+                : families.length ? h('div', { className: 'mgo-marks' }, families.map((family) => h(Logo, { key: family.key, family, size: 28, tile: true }))) : null),
           k.configured ? h('button', { ref: opener, type: 'button', className: 'mgo-btn', 'aria-expanded': open, onClick: () => { k.forget(); setEditing(!open); } }, t.replaceKey)
             : setup && onSetup ? h('button', { type: 'button', className: 'mgo-btn', onClick: onSetup }, t.enterKey) : null,
           h(ConsoleLink, { t, place: setup ? 'heroKey' : 'console', className: `mgo-btn${setup ? '' : ' primary'}` }, setup ? t.getKey : t.console)),
         open ? h('div', { key: 'key', className: 'mgo-glass mgo-key' },
           h('label', { className: 'mgo-label', htmlFor: 'mgo-key' }, t.label),
           h(KeyForm, { t, k, id: 'mgo-key', autoFocus: editing === true, onDone: () => setEditing(false), onCancel: k.configured ? () => { k.forget(); setEditing(false); } : undefined })) : null,
-        k.result ? h('div', { className: `mgo-notice ${k.result.kind}`, role: k.result.kind === 'bad' ? 'alert' : 'status' }, k.result.text) : null,
+        k.result && k.result.kind !== 'ok' ? h('div', { className: `mgo-notice ${k.result.kind}`, role: k.result.kind === 'bad' ? 'alert' : 'status' }, k.result.text) : null,
         k.configured && k.problem ? h('div', { className: 'mgo-notice bad' },
           h('span', { className: 'mgo-grow', role: 'alert' }, t.storedBroken(k.problem)), h('button', { type: 'button', className: 'mgo-btn', onClick: () => void k.check().then(() => models.retry()) }, t.retry)) : null,
         h('div', { className: 'mgo-stats' },
