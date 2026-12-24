@@ -71,7 +71,7 @@ dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.11.0
 </tr>
 </table>
 
-同一个输入框也在**设置 → 模型**的 [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 一行里。
+也可在**设置 → 模型**的 [ModelGo](https://modelgo.ai/?utm_source=dsh-market&utm_medium=sponsorship&utm_content=market_first_plugin&campaign_id=dsh-market&ad_group_id=market_first_plugin) 一栏配置密钥。已配置的密钥仅显示首尾几位，点击**更换密钥**可输入新密钥。
 
 密钥在保存前会先向站点验证，填错了会当场提示。它保存在 DSH 凭据库里，不会写进配置文件，也不会再次显示。
 
@@ -164,7 +164,7 @@ DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没
 
 <img alt="ModelGo 页面的用量页签（近 7 天）：顶部是估算费用、Token、会话、缓存命中、缓存省下和比官方价省；下面是按天的用量柱状图、近 13 周的活跃度方格，以及耗时区块" src="docs/images/screenshot-usage-zh.png" width="100%">
 
-- **范围**：今天、近 7 天、近 30 天、全部，或**自选**起止日期（两头都算；只选一天时按小时显示）。只能选近 90 天，因为更早的记录已经删除，日期下方会写明。所有区块都按所选范围算。
+- **范围**：今天、近 7 天、近 30 天、全部，或**自选**起止日期（两头都算；只选一天时按小时显示）。本地保留近 90 天的用量记录，日期选择器下方显示最早可选日期。所有区块都按所选范围算。
 - **总览**：估算费用、Token（输入 / 输出 / 缓存读 / 缓存写）、会话数和调用次数、缓存命中率，以及缓存省下的钱（缓存读按缓存价而不是输入价计费的差额）。
 - **输入 Token 构成** 按用量从高到低列出输入来源、占比、估算 Token 数和估算费用。表头显示已纳入统计的调用数、有输入的调用总数和已统计调用的缓存命中率。悬停或聚焦标题旁的信息图标可查看统计口径和适用的优化建议。
   - 来源包括系统提示词、工具定义、用户消息、技能内容、附加上下文、工具结果、历史推理、历史回复与调用及未分类内容。将鼠标悬停在来源名称上可查看定义。
@@ -173,11 +173,12 @@ DSH 自带的用量统计只记 token 数，不算钱（DSH 的 `TokenUsage` 没
   - 分类依据为消息角色、DSH 来源标记（`source.kind`）及内容块类型。每个 Token 约对应 4 个 ASCII 字符或 1 个非 ASCII 字符。图片按尺寸估算，附件仅计文件名和大小信息，缓存命中率仅按整体统计。
   - 单次请求的统计上限为 5 万条消息、20 万个内容块、1600 万字符，工具定义最多 64 层、20 万个值。超出上限或无法完整读取时，该次调用不提供构成数据。
 - **范围用量**柱状图（可切换 Token / 估算费用）和近 13 周的**活跃度**方格。
-- **按厂商**、**按模型**：调用次数、Token 和费用占比。
-- **分档与高峰价**：按长上下文档或在高峰时段计价的调用，以及比基础价多出多少。
-- **按项目**、**按会话**：会话显示 DSH 里的标题，项目取会话所在的文件夹；没有标题或已删除的会话显示为“未命名会话”和时间。
-- **耗时**：首字延迟的平均值、P50 和 P95，平均总耗时，输出速度（首字之后每秒输出的 token），失败率（自己中断的不算失败）；**回应时间花在哪**：正常结束的调用的总耗时里，等首字、模型思考、写正文、写工具参数和其余各占多少（按流式输出的分片类型分，每两个分片之间的时间记到后一个分片的类型上）；模型回报了思考 token 时也写出来，和这段时间拆分是同一批调用。再按模型并排列出首字延迟和输出速度，最快的在前。耗时是本机到 ModelGo 的端到端时间，包含网络。工具执行在 DSH 里进行，插件看不到，不在这些数字里。0.7.0 之前的记录没有耗时，不计入；记录回应时间构成之前的调用不参加构成的占比。
-- **最近调用**：时间、模型、各类 token、首字延迟 / 总耗时（以及“出错”或“中断”）、估算费用，以及命中的分档或高峰时段。
+- **调用性能** 展示平均首字延迟、平均总耗时、输出速度和失败率。耗时包含网络传输时间。缺少耗时记录的调用不计入统计，中断不计为失败。模型性能表按首字延迟 P50 升序排列，并列出 P95。
+- **响应耗时构成** 按累计耗时显示首字等待、模型推理、文本生成、工具参数生成和其他阶段的占比。仅纳入正常完成且有分阶段记录的调用。流式分片间隔归入后一个分片的类型，不含工具执行时间。悬停或聚焦信息图标可查看统计范围及已报告的推理 Token 数。
+- **用量分布** 可切换模型系列、模型和项目，查看调用次数、Token 用量及估算费用。占比按估算费用计算，估算总额为零时按 Token 用量计算。项目按会话目录名汇总，最多展示 8 项。
+- **长上下文与高峰时段计费** 列出适用的调用次数及相对基础价增加的估算费用。
+- **会话明细** 按最近调用时间展示所选时段内的 8 条会话记录，包括项目、调用次数、Token 用量及估算费用。无标题或已删除的会话显示为“未命名会话”。
+- **最近调用** 展示调用时间、模型、各类 Token 用量、首字延迟、总耗时、异常状态、估算费用及适用的计费规则。
 - 每个模型的单价和规则在旁边的**模型**页签。
 
 <img alt="ModelGo 用量看板的自选范围：选中“自选”，有开始日期和结束日期两个输入框，下方说明只能选近 90 天、更早的记录已经删除；汇总和柱状图按所选日期计算" src="docs/images/screenshot-usage-range-zh.png" width="100%">
@@ -316,7 +317,7 @@ ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 
   - `POST /v1/images/generations`、`POST /v1/modelgo/images` 或 `POST /v1beta/models/{model}:generateContent`：生成图片，只在打开生图工具、并且模型调用它时才会发出。
 
   一键自检只用前两个。
-- **会打开哪些链接。** 插件页上的**控制台**打开 ModelGo 控制台的总览页 `https://console.modelgo.ai/dashboard`；还没有密钥时的**获取密钥**（插件页顶部、开始使用页签、设置 → 模型里的密钥输入框旁）打开 API 密钥页 `https://console.modelgo.ai/api-keys`；“未定价”旁的**查看账单**打开账单页 `https://console.modelgo.ai/billing`。这几个都在浏览器里打开，带界面语言（`lang=zh` 或 `lang=en`）和推广参数（`utm_source=dsh-market`、`utm_medium=sponsorship`，`utm_content` 标明是哪个位置的链接，如 `plugin_console`、`plugin_get_key`），不带 Key 和任何个人信息。页面一时问不到插件（例如设置页取不到站点信息）时，链接直接指向这几个页面，只带界面语言、不带推广参数。没有登录时，控制台会先让你登录，再回到这一页。**场景推荐**中展开**推荐说明**后，**看官网模型排行**打开官网的排行页：编程开发打开编程排行 `https://modelgo.ai/zh/models/rankings/text/code-generation`，其余场景打开对话排行 `https://modelgo.ai/zh/models/rankings/text/chat`；英文界面打开的地址里没有 `zh/`。这两个链接不带任何参数。
+- **会打开哪些链接。** 插件页上的**控制台**打开 ModelGo 控制台的总览页 `https://console.modelgo.ai/dashboard`；还没有密钥时的**获取密钥**（插件页顶部、开始使用页签、设置 → 模型里的密钥输入框旁）打开 API 密钥页 `https://console.modelgo.ai/api-keys`；“未定价”旁的**查看账单**打开账单页 `https://console.modelgo.ai/billing`。这几个都在浏览器里打开，带界面语言（`lang=zh` 或 `lang=en`）和推广参数（`utm_source=dsh-market`、`utm_medium=sponsorship`，`utm_content` 标明是哪个位置的链接，如 `plugin_console`、`plugin_get_key`），不带 Key 和任何个人信息。页面一时问不到插件（例如设置页取不到站点信息）时，链接直接指向这几个页面，只带界面语言、不带推广参数。没有登录时，控制台会先让你登录，再回到这一页。**场景推荐**中展开**推荐说明**后，**查看ModelGo模型排行**打开官网的排行页：编程开发打开编程排行 `https://modelgo.ai/zh/models/rankings/text/code-generation`，其余场景打开对话排行 `https://modelgo.ai/zh/models/rankings/text/chat`；英文界面打开的地址里没有 `zh/`。这两个链接不带任何参数。
 - **请求里带什么。** Key（作为鉴权头）、DSH 自带的 `User-Agent`、标明本插件的 `X-ModelGo-Client` 头，以及你在 `sites.modelgo.headers` 里加的头。对话内容会发给 ModelGo，再由 ModelGo 转给上游模型服务。生图请求只带模型写的图片描述和尺寸等参数，不带对话内容。读公开价格目录和活动列表时不带 Key，`User-Agent` 末尾 DSH 附加的 profile 名称（`dsh-profile/…`）会去掉，你自己起的 profile 名不会随这两类请求发出。
 - **`X-ModelGo-Client` 头。** 用来让 ModelGo 认出这次调用来自本插件。内容是插件版本、DSH 版本，以及是哪个 DSH 应用发出的（`desktop`、`web`、`headless` 等），例如 `dsh-modelgo-provider/0.11.0 (dsh/0.3.0-rc.4; desktop)`。读不到的部分直接省略；你自己起名的 profile 不会发出去。里面没有任何个人信息：不含 Key、账户、对话、文件路径或设备信息。只在发往 ModelGo 地址（`*.modelgo.ai`）的上述网关请求里带；价格目录、生图结果的下载链接，以及 `baseURL` 改到别处时都不带。
 - **本机存了什么。** 都在 `~/.dsh` 下（设置了 `DSH_HOME` 时在它下面）：
