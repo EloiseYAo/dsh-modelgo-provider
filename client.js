@@ -45,6 +45,7 @@ window.__ModuleLoader__.load({
     const SESSION_VIEW = 'modelgo-session';
     const TURN_IMAGES = 'modelgo-images';
     const TURN_COST = 'modelgo-cost';
+    const TURN_BLOCKED = 'modelgo-blocked';
     // The session tab's own fold of the same calls, one node per turn, read without the Chat view.
     const TURN_ROWS = 'modelgo-turns';
     // Peak-hour days as lib/pricing.js resolves them, and their names.
@@ -149,6 +150,40 @@ window.__ModuleLoader__.load({
       keyUnset: '未设置',
       keySet: '已设置',
       keyFromEnv: '来自环境变量',
+      topup: '去充值',
+      balance: '账户余额',
+      balanceLow: '账户余额不足，充值后才能继续调用。',
+      balanceArrears: '账户有欠费，请充值结清。',
+      canSpend: '这把密钥还能花',
+      canSpendKey: '这把密钥的剩余额度',
+      noLimit: '不限',
+      noKeyLimit: '没有设限额',
+      about: (v) => `约 ${v}`,
+      sharedLabel: '所在空间的预算',
+      sharedUsed: '已用完',
+      sharedFree: '没有用完',
+      sharedUnknown: '未知',
+      sharedNotice: '所在空间的预算已用完，现在的调用会被拦下。请联系空间管理员。',
+      keyNoBalance: '这把密钥看不到账户余额，余额不足时调用仍会失败。',
+      limitKey: '密钥限额',
+      budgetNames: { guardrail_total: '空间总预算', per_member: '成员预算', per_api_key: '密钥预算' },
+      budgetOther: '预算',
+      period: (unit, n) => (n === 1 ? { hour: '每小时', day: '每天', week: '每周', month: '每月' }[unit] : `每 ${n} ${{ hour: '小时', day: '天', week: '周', month: '个月' }[unit]}`),
+      limitLine: (name, period, spent, amount, left, resets) => `${name}（${period}）：约已用 ${spent} / ${amount}，剩 ${left}${resets ? `，${resets} 重置` : ''}`,
+      fundsAsOf: (when) => `截至 ${when}。进行中的调用还没有算进去。`,
+      fundsStale: (when) => `暂时读不到最新的数字，这是 ${when} 读到的，可能已经变了。`,
+      blocked: {
+        billing_insufficient: 'ModelGo 账户余额不足，这次调用没有成功。充值后点“重试”继续；用的是团队的密钥时，请联系管理员充值。',
+        api_key_limit_reached: '这把密钥的限额已用完，这次调用没有成功。可以在 ModelGo 控制台调高限额，或等限额重置后重试。',
+        key_budget_limit_reached: '这把密钥的预算已用完，这次调用没有成功。请调高预算，或等预算重置后重试。',
+        workspace_budget_limit_reached: '所在空间的预算已用完，这次调用没有成功。请联系空间管理员，处理后再重试。',
+        member_budget_limit_reached: '你在这个空间的成员预算已用完，这次调用没有成功。请联系空间管理员，处理后再重试。',
+      },
+      blockedRetryHint: '会在对话里发一条“继续”',
+      blockedRetrySays: '继续',
+      blockedRetrying: '正在重试…',
+      blockedRetryFailed: '没能重试，请直接在输入框里再发一次消息。',
+      imageTopup: '充值后，在对话里再说一次要画什么。',
       enterKey: '填写密钥',
       setupSteps: ['在 ModelGo 控制台创建一个 API 密钥（以 mgk_ 开头）。', '粘贴到下面，点“验证并保存”。', '回到对话，在模型选择器里选 ModelGo 的模型。'],
       promo: ['最高省 70%（相对厂商官方价）', '一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%'],
@@ -619,6 +654,40 @@ window.__ModuleLoader__.load({
       keyUnset: 'Not set',
       keySet: 'Set',
       keyFromEnv: 'from the environment',
+      topup: 'Top up',
+      balance: 'Account balance',
+      balanceLow: 'The account balance is used up. Top up to keep making calls.',
+      balanceArrears: 'The account has an amount overdue. Top up to settle it.',
+      canSpend: 'This key can still spend',
+      canSpendKey: 'Left on this key',
+      noLimit: 'No limit',
+      noKeyLimit: 'No limit set',
+      about: (v) => `about ${v}`,
+      sharedLabel: 'Workspace budget',
+      sharedUsed: 'Used up',
+      sharedFree: 'Not used up',
+      sharedUnknown: 'Unknown',
+      sharedNotice: 'The workspace budget is used up, so calls are refused for now. Ask your workspace admin.',
+      keyNoBalance: 'This key cannot see the account balance. Calls still fail when the balance runs out.',
+      limitKey: 'Key limit',
+      budgetNames: { guardrail_total: 'Workspace total budget', per_member: 'Member budget', per_api_key: 'Key budget' },
+      budgetOther: 'Budget',
+      period: (unit, n) => (n === 1 ? { hour: 'hourly', day: 'daily', week: 'weekly', month: 'monthly' }[unit] : `every ${n} ${unit}s`),
+      limitLine: (name, period, spent, amount, left, resets) => `${name} (${period}): about ${spent} of ${amount} used, ${left} left${resets ? `, resets ${resets}` : ''}`,
+      fundsAsOf: (when) => `As of ${when}. Calls still running are not counted yet.`,
+      fundsStale: (when) => `The latest figures cannot be read right now. These are from ${when} and may have changed.`,
+      blocked: {
+        billing_insufficient: 'The ModelGo account balance is too low, so this call did not go through. Top up, then choose Try again. With a team\'s key, ask your admin to top up.',
+        api_key_limit_reached: 'This key\'s limit is used up, so this call did not go through. Raise the limit in the ModelGo console, or retry after it resets.',
+        key_budget_limit_reached: 'This key\'s budget is used up, so this call did not go through. Raise the budget, or retry after it resets.',
+        workspace_budget_limit_reached: 'The workspace budget is used up, so this call did not go through. Ask your workspace admin, then retry.',
+        member_budget_limit_reached: 'Your member budget in this workspace is used up, so this call did not go through. Ask your workspace admin, then retry.',
+      },
+      blockedRetryHint: 'Sends "Continue" in the conversation',
+      blockedRetrySays: 'Continue',
+      blockedRetrying: 'Retrying…',
+      blockedRetryFailed: 'Could not retry. Send your message again from the message box.',
+      imageTopup: 'After topping up, ask for the picture again in the conversation.',
       enterKey: 'Enter key',
       setupSteps: ['Create an API key in the ModelGo console (it starts with mgk_).', 'Paste it below and choose “Verify and save”.', 'Back in a conversation, pick a ModelGo model in the model picker.'],
       promo: ['Save up to 70% (vs. vendors\' official prices)', '100+ models with one key', 'OpenAI, Anthropic, Gemini & more APIs', '99.5% SLA'],
@@ -1397,6 +1466,12 @@ window.__ModuleLoader__.load({
       .mgo-big .mgo-dot{margin:0}
       .mgo-big small{font-size:12px;font-weight:500;color:var(--mgo-ink2)}
       .mgo-big .mgo-switch{margin-left:auto}
+      .mgo-funds{display:flex;flex-direction:column;gap:8px}
+      .mgo-funds.stale .mgo-stats,.mgo-funds.stale .mgo-limits{opacity:.5;filter:grayscale(1)}
+      .mgo-funds .mgo-big .mgo-link{margin-left:auto}
+      .mgo-page .mgo-limits{display:flex;flex-direction:column;gap:2px;margin:0;padding:0;list-style:none}
+      .mgo-blocked p{margin:0}
+      .mgo-blocked .mgo-btn{height:28px;font-size:12px}
       .mgo-key{display:flex;flex-direction:column;gap:8px}
       .mgo-hero .mgo-notice{background:var(--mgo-glass)}
 
@@ -2965,10 +3040,9 @@ window.__ModuleLoader__.load({
 
     /**
      * Which key is in use, masked by the Host (`account`): enough to tell two keys
-     * apart, never enough to use one. The key's name, budget and the balance join
-     * this answer once ModelGo can be asked for them; nothing stands in for them now.
+     * apart, never enough to use one. Its name, where the site tells it.
      */
-    function KeyStat({ t, k, account }) {
+    function KeyStat({ t, k, account, name }) {
       const key = account?.value?.key;
       const set = key ? key.set : k.known ? k.configured : undefined;
       const shown = set === false || (k.known && !k.configured) ? t.keyUnset
@@ -2976,7 +3050,58 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'mgo-glass' },
         h('div', { className: 'mgo-label' }, t.keyInUse),
         h('div', { className: `mgo-big mgo-keyval${key?.masked ? ' mono' : ''}` }, shown,
-          key?.masked && key.source === 'environment' ? h('small', null, ` ${t.keyFromEnv}`) : null));
+          key?.masked && key.source === 'environment' ? h('small', null, ` ${t.keyFromEnv}`) : null),
+        key?.masked && name ? h('p', { className: 'mgo-note' }, name) : null);
+    }
+
+    /**
+     * What the key may still spend (lib/key-info.js), read when the page opens, when the key changes, and
+     * while the page is looked at once the Host says asking again can tell something new.
+     * @returns the answer to draw, or undefined: nothing is said about figures that cannot be read.
+     */
+    function useFunds(call, version) {
+      const [tick, setTick] = useState(0);
+      const state = useLoad(call, 'balance', `${version}|${tick}`);
+      const next = state.value?.nextMs;
+      useEffect(() => {
+        if (!call || state.busy || !Number.isFinite(next)) return undefined;
+        const due = Date.now() + next;
+        const look = () => { if (document.visibilityState !== 'hidden' && Date.now() >= due) setTick((n) => n + 1); };
+        const timer = setTimeout(look, next);
+        document.addEventListener('visibilitychange', look);
+        return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', look); };
+      }, [state.at, state.busy]);
+      const { value } = state;
+      // Never the figures of the key used before.
+      const mine = String(state.of).split('|')[0] === String(version);
+      return mine && value?.info && (value.state === 'ok' || value.state === 'stale') ? { ...value.info, stale: value.state === 'stale' } : undefined;
+    }
+
+    /**
+     * The balance and what the key may still spend. A null is said as what it is: no balance to see, no limit,
+     * or not known. For a key that is not personal neither the amount left nor "no limit" means a call goes
+     * through: the shared budget and the unseen balance are said beside it.
+     */
+    function Funds({ t, funds }) {
+      const { balance, limit, budgets, canSpend, sharedExhausted: shared, personal, currency, stale } = funds;
+      const about = (n, unit) => t.about(money(n, unit));
+      const tile = (key, label, ...value) => h('div', { key, className: 'mgo-glass' }, h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-big' }, ...value));
+      const line = (key, name, row) => h('li', { key, className: 'mgo-note' }, t.limitLine(name, t.period(row.period, row.every),
+        money(row.spent, row.currency), money(row.amount, row.currency), money(row.remaining, row.currency), row.resetsAt === undefined ? '' : when(t, row.resetsAt)));
+      const short = balance && balance.status !== 'ok';
+      const topup = (className) => h(ConsoleLink, { t, place: 'topup', className }, t.topup);
+      return h('div', { className: `mgo-funds${stale ? ' stale' : ''}` },
+        h('div', { className: 'mgo-stats' },
+          balance ? tile('balance', t.balance, about(balance.available, balance.currency), short ? null : topup('mgo-link')) : null,
+          tile('spend', personal ? t.canSpend : t.canSpendKey, canSpend === null ? (personal ? t.noLimit : t.noKeyLimit) : about(canSpend, currency)),
+          personal && shared === false ? null : tile('shared', t.sharedLabel, shared === true ? t.sharedUsed : shared === false ? t.sharedFree : t.sharedUnknown)),
+        short ? h('div', { key: 'short', className: 'mgo-notice bad' },
+          h('span', { className: 'mgo-grow', role: 'status' }, balance.status === 'arrears' ? t.balanceArrears : t.balanceLow), topup('mgo-btn primary')) : null,
+        shared === true ? h('p', { key: 'used', className: 'mgo-notice bad', role: 'status' }, t.sharedNotice) : null,
+        limit || budgets.length ? h('ul', { key: 'limits', className: 'mgo-limits' },
+          limit ? line('limit', t.limitKey, limit) : null,
+          budgets.map((row, i) => line(`b${i}`, (Object.hasOwn(t.budgetNames, row.scope) && t.budgetNames[row.scope]) || t.budgetOther, row))) : null,
+        h('p', { key: 'asof', className: 'mgo-note' }, [personal ? null : t.keyNoBalance, (stale ? t.fundsStale : t.fundsAsOf)(when(t, funds.asOf))].filter(Boolean).join(t === ZH ? '' : ' ')));
     }
 
     /** The first tab while there is no key: where to get one, and the field. */
@@ -3099,7 +3224,7 @@ window.__ModuleLoader__.load({
      * The coloured top of the page: the key while there is none, else where things
      * stand. DSH prints the plugin's logo and name right above, so neither is repeated.
      */
-    function Hero({ t, k, account, models, image, onImageOn, onSetup }) {
+    function Hero({ t, k, account, funds, models, image, onImageOn, onSetup }) {
       const [editing, setEditing] = useState(undefined);
       const opener = useRef(null);
       const before = useRef(undefined);
@@ -3128,12 +3253,13 @@ window.__ModuleLoader__.load({
         k.configured && k.problem ? h('div', { className: 'mgo-notice bad' },
           h('span', { className: 'mgo-grow', role: 'alert' }, t.storedBroken(k.problem)), h('button', { type: 'button', className: 'mgo-btn', onClick: () => void k.check().then(() => models.retry()) }, t.retry)) : null,
         h('div', { className: 'mgo-stats' },
-          h(KeyStat, { t, k, account }),
+          h(KeyStat, { t, k, account, name: setup ? undefined : funds?.name }),
           setup ? null : stat(t.connection, h('span', { className: `mgo-dot ${tone}` }), word),
           setup ? null : data ? stat(t.shownLabel, String(data.models.filter((m) => m.shown).length), h('small', null, t.shownOf(data.models.filter((m) => !m.heldBack).length)))
             : k.count === undefined || k.count === null ? null : stat(t.available, String(k.count)),
           !setup && image.data?.available ? stat(h('span', { id: 'mgo-image-short' }, t.imageShort), image.enabled ? t.imageStateOn : t.imageStateOff,
-            h(ImageSwitch, { t, image, feeId: 'mgo-image-short', onToggle: (on) => { if (on) onImageOn(); } })) : null));
+            h(ImageSwitch, { t, image, feeId: 'mgo-image-short', onToggle: (on) => { if (on) onImageOn(); } })) : null),
+        funds && !setup ? h(Funds, { key: 'funds', t, funds }) : null);
     }
 
     /** The plugin's own page under Plugins: the key first, so setup finishes where install ended. */
@@ -3200,6 +3326,7 @@ window.__ModuleLoader__.load({
       }, [pricesState.busy, pricesState.at]);
       const prices = { ...pricesState, byUse: pricesOk && !apart ? pricesState.value.byUse : undefined, reload: () => { freshPrices.current = true; setPriceVersion((n) => n + 1); } };
       const account = useLoad(call, 'account', version);
+      const funds = useFunds(call, version);
       const setup = k.known && !k.configured;
       // New models: the sidebar count, the "New" tags and filter; no notice on the page itself.
       const freshValue = useFresh();
@@ -3209,7 +3336,7 @@ window.__ModuleLoader__.load({
       const batchKey = batch.map((m) => m.id).join(',');
       useEffect(() => { if (call && picked === 'models' && batch.length) void closeFresh(batch); }, [picked, batchKey]);
       const hero = h(Hero, {
-        key: 'hero', t, k, account, models: { ...models, retry: () => setVersion((n) => n + 1) }, image, onImageOn: () => setTab('image'),
+        key: 'hero', t, k, account, funds, models: { ...models, retry: () => setVersion((n) => n + 1) }, image, onImageOn: () => setTab('image'),
         onSetup: call ? () => { setTab('setup'); document.getElementById('mgo-key')?.focus(); } : undefined,
       });
       if (!call) return h('div', { ref: glass, className: 'mgo-page' }, hero);
@@ -4143,6 +4270,8 @@ window.__ModuleLoader__.load({
     // host calls the button is not shown.
     let startSessionCall;
     let selectModelCall;
+    // The host's public "send a message" call, for "Retry" under a call the balance or a limit stopped.
+    let promptCall;
     let pendingStart;
     const START_WINDOW_MS = 20_000;
     const sessionStarter = () => (startSessionCall && selectModelCall ? (model) => {
@@ -4247,6 +4376,35 @@ window.__ModuleLoader__.load({
     };
 
     /**
+     * Why ModelGo refused a call for want of money: the gateway's own `error_class`, which its error body carries
+     * in every wire format and DSH keeps in the turn's failure text. DSH's code does not tell a balance from a
+     * budget, and is not the same for every format. Without a class, the gateway's sentence for the balance.
+     */
+    const BLOCKED = ['billing_insufficient', 'api_key_limit_reached', 'key_budget_limit_reached', 'workspace_budget_limit_reached', 'member_budget_limit_reached'];
+    const blockedBy = (error) => {
+      const text = typeof error?.message === 'string' ? error.message : '';
+      const named = /error_class\\?"\s*:\s*\\?"([a-z_]+)/.exec(text)?.[1];
+      if (named) return BLOCKED.includes(named) ? named : undefined;
+      return /\b402\b/.test(text) && /insufficient billing balance/i.test(text) ? BLOCKED[0] : undefined;
+    };
+    /** The turn that ended that way: its reason only, nothing of the error's text. */
+    const turnBlocked = {
+      kind: TURN_BLOCKED,
+      match(event) {
+        if (event.type === 'turn/start') return { id: String(event.data.turn), role: 'start' };
+        if (event.type === 'turn/end' && event.data?.reason?.kind === 'error') return { id: String(event.data.turn), role: 'update' };
+        return null;
+      },
+      start: (_context, { event }) => ({ turn: event.data.turn }),
+      update: ({ state }, { event }) => ({ ...state, by: blockedBy(event.data.reason.error) }),
+      buildLocationData({ state }, scope, previous) {
+        if (scope !== 'turn' || !state?.by) return null;
+        if (previous?.key === TURN_BLOCKED && previous.value === state.by) return previous;
+        return { kind: 'turn', turn: state.turn, key: TURN_BLOCKED, value: state.by };
+      },
+    };
+
+    /**
      * The same calls folded for the session tab: one node per turn, ModelGo
      * calls or not, in a target of its own. The host folds a target whenever
      * the session's events are loaded and someone subscribes to it, whichever
@@ -4330,7 +4488,7 @@ window.__ModuleLoader__.load({
      * lib/sites.js (test/manifest.test.js checks); without the campaign tags.
      */
     const CONSOLE_FALLBACK = Object.freeze({ origin: 'https://console.modelgo.ai', pages: Object.freeze({ console: '/dashboard', keys: '/api-keys', billing: '/billing' }) });
-    const FALLBACK_PAGE = Object.freeze({ console: 'console', heroKey: 'keys', setupKey: 'keys', settingsKey: 'keys', billing: 'billing' });
+    const FALLBACK_PAGE = Object.freeze({ console: 'console', heroKey: 'keys', setupKey: 'keys', settingsKey: 'keys', billing: 'billing', topup: 'billing', topupFailed: 'billing' });
     /**
      * A console link the plugin sent, checked again here: https, on the
      * console's own host (CONSOLE_FALLBACK), no user, password or port.
@@ -4465,16 +4623,56 @@ window.__ModuleLoader__.load({
         h('li', { key: 'note', className: 'mgo-note' }, t.costNote)) : null);
     }
 
-    /** What the plugin adds under a finished turn: its pictures, then its estimated cost. */
+    /** A request id for the host, on plain-http pages too (where `crypto.randomUUID` is missing). */
+    const requestId = () => {
+      const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+      bytes[6] = (bytes[6] & 15) | 64;
+      bytes[8] = (bytes[8] & 63) | 128;
+      return [...bytes].map((b, i) => `${[4, 6, 8, 10].includes(i) ? '-' : ''}${b.toString(16).padStart(2, '0')}`).join('');
+    };
+
+    /**
+     * Under a turn ModelGo refused for want of money: why, the way to top up when it is the balance, and
+     * "Retry". Nothing opens or is sent by itself. DSH's own "go on after a failure" (an empty prompt) does
+     * not take this failure, so a retry is a short message, as its button says. Gone once the conversation went on.
+     */
+    function BlockedNotice({ t, by, turn, sessionId }) {
+      const [state, setState] = useState(undefined);
+      const [, setTick] = useState(0);
+      // A second click in the same moment, before the button is drawn disabled, sends nothing.
+      const sending = useRef(false);
+      const source = useRef({});
+      if (source.current.sessionId !== sessionId) source.current = { sessionId, value: openTurnSource(sessionId) };
+      const rows = source.current.value;
+      useEffect(() => rows?.subscribe(() => setTick((n) => n + 1)), [rows]);
+      if ((rows?.getSnapshot() ?? []).some((row) => row.turn > turn)) return null;
+      const retry = () => {
+        if (sending.current) return;
+        sending.current = true;
+        setState('busy');
+        Promise.resolve().then(() => promptCall({ requestId: requestId(), sessionId, mode: 'queue', content: [{ type: 'text', text: t.blockedRetrySays }] })).then(
+          (result) => result?.ok !== false, () => false,
+        ).then((ok) => { sending.current = ok; setState(ok ? 'sent' : 'failed'); });
+      };
+      return h('div', { className: 'mgo-notice warn mgo-blocked' },
+        h('p', { className: 'mgo-grow', role: 'status' }, t.blocked[by]),
+        by === BLOCKED[0] ? h(ConsoleLink, { t, place: 'topupFailed', className: 'mgo-btn primary' }, t.topup) : null,
+        promptCall && sessionId ? h('button', { type: 'button', className: 'mgo-btn', title: t.blockedRetryHint, disabled: state === 'busy' || state === 'sent', onClick: retry }, state === 'busy' || state === 'sent' ? t.blockedRetrying : t.retry) : null,
+        state === 'failed' ? h('p', { className: 'mgo-msg bad', role: 'alert' }, t.blockedRetryFailed) : null);
+    }
+
+    /** What the plugin adds under a finished turn: its pictures, its estimated cost, and why ModelGo refused to go on. */
     function TurnImages({ turn, openFile, sessionId }) {
       const t = strings();
       const images = turn?.data?.get(TURN_IMAGES);
       const cost = turn?.data?.get(TURN_COST);
       useEffect(() => { if (cost?.calls.length) turnLedger.note(sessionId, cost); }, [sessionId, cost]);
-      if (!images?.length && !cost?.calls.length) return null;
+      const by = turn?.data?.get(TURN_BLOCKED);
+      if (!images?.length && !cost?.calls.length && !by) return null;
       return h('div', { className: 'mgo-tool' },
         images?.length ? h(Gallery, { t, images, openFile }) : null,
-        cost?.calls.length ? h(TurnCost, { t, value: cost }) : null);
+        cost?.calls.length ? h(TurnCost, { t, value: cost }) : null,
+        by ? h(BlockedNotice, { key: 'blocked', t, by, turn: turn.turn, sessionId }) : null);
     }
 
     /** One call of the image tool. The files are read from the result's text, which every kind of call records. */
@@ -4485,7 +4683,9 @@ window.__ModuleLoader__.load({
       const images = savedImages(text);
       if (block.isError || !images.length) {
         const stopped = /abort/i.test(text) && !/ModelGo/.test(text);
-        return h('div', { className: 'mgo-tool' }, h('p', null, stopped ? t.drawStopped : t.drawFailed), stopped ? null : h('p', { className: 'mgo-msg bad' }, text.replace(/^Error: /, '')));
+        return h('div', { className: 'mgo-tool' }, h('p', null, stopped ? t.drawStopped : t.drawFailed), stopped ? null : h('p', { className: 'mgo-msg bad' }, text.replace(/^Error: /, '')),
+          // The words of lib/image-tool.js for `billing_insufficient`.
+          /ModelGo account balance is too low/.test(text) ? h('p', { className: 'mgo-note' }, h(ConsoleLink, { t, place: 'topupFailed', className: 'mgo-link' }, t.topup), ` ${t.imageTopup}`) : null);
       }
       return h('div', { className: 'mgo-tool' },
         h('p', null, t.drew(images.length)),
@@ -4880,6 +5080,10 @@ window.__ModuleLoader__.load({
         let sessionCalls;
         ctx.inject(['remote.session'], (scope) => {
           const remote = scope.remote?.session;
+          if (typeof remote?.prompt === 'function') {
+            promptCall = (request) => remote.prompt(request);
+            scope.effect(() => () => { promptCall = undefined; });
+          }
           if (typeof remote?.selectModel !== 'function') return;
           sessionCalls = (request) => remote.selectModel(request);
           selectModelCall = sessionCalls;
@@ -5001,6 +5205,7 @@ window.__ModuleLoader__.load({
           if (typeof scope.uiConversation?.events?.register !== 'function') return;
           scope.uiConversation.events.register(turnImages);
           scope.uiConversation.events.register(turnCost);
+          scope.uiConversation.events.register(turnBlocked);
           // The session tab's turns, folded by the host without the Chat view (DSH 0.2.1 and later).
           const conversation = scope.uiConversation;
           if (typeof conversation.views?.register === 'function' && typeof conversation.binding === 'function') {

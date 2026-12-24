@@ -68,7 +68,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     document, navigator: { language: lang, clipboard: { writeText: async () => {} } }, URL, console,
     // Timers run only when a test brings its own (to watch them); otherwise nothing is scheduled.
     setTimeout: timers?.setTimeout ?? (() => 0), clearTimeout: timers?.clearTimeout ?? (() => {}),
-    AbortController,
+    AbortController, crypto: globalThis.crypto,
     ...(reducedMotion ? { matchMedia: () => reducedMotion } : {}),
     // Only when a test gives one: browsers in private mode may have none.
     ...(localStorage ? { localStorage } : {}),

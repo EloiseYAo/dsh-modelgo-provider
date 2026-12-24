@@ -5,6 +5,7 @@
  *
  *   GET  /v1/models                    model list
  *   GET  /v1/models/{id}/endpoints     advertised protocols
+ *   GET  /v1/key                       the key's limits and balance, when a test gives them; 404 otherwise, as on a gateway without it
  *   POST /v1/chat/completions          OpenAI SSE stream
  *   POST /v1/messages                  Anthropic SSE stream
  *   POST /v1/images/generations        OpenAI Images; a link, or base64 for gpt-image models
@@ -108,9 +109,11 @@ const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits']
  *   (`coding_tool` and `include_hidden=true`), as the website does; `null` answers that read with 503.
  * @param options.usage - tokens each chat reports: `{ input, cached, output }` (input excludes cached).
  * @param options.thinkMs - pause inside the Messages reply's thinking and its text, so their times can be told apart.
+ * @param options.keyInfo - () => `[status, body, headers]` for `GET /v1/key`.
+ * @param options.refuse - () => an `error_class` to refuse chats with (402), or undefined.
  * @returns the origin, every request seen so far, and a close function.
  */
-export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, hidden = [], usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {} } = {}) {
+export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, hidden = [], usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, keyInfo, refuse } = {}) {
   const seen = [];
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://mock');
@@ -137,6 +140,19 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
     seen.push({ method: req.method, route, key, model: payload?.model, tools, body: payload });
     if (key !== MOCK_KEY) return json(res, 401, { error: { code: 401, message: 'unauthorized' } });
 
+    if (req.method === 'GET' && route === '/v1/key' && keyInfo) {
+      const [status, answer, headers = {}] = keyInfo();
+      res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'private, no-store', ...headers });
+      return res.end(JSON.stringify(answer));
+    }
+    const refused = req.method === 'POST' && ['/v1/chat/completions', '/v1/messages'].includes(route) ? refuse?.() : undefined;
+    if (refused) {
+      const message = refused === 'billing_insufficient' ? 'insufficient billing balance' : `${refused.replaceAll('_', ' ')}`;
+      const metadata = { request_id: 'mock', error_class: refused };
+      return json(res, 402, route === '/v1/messages'
+        ? { type: 'error', error: { type: 'billing_error', message, code: 402, metadata }, request_id: 'mock' }
+        : { error: { message, type: 'insufficient_quota', param: null, code: refused === 'billing_insufficient' ? 'insufficient_quota' : refused, metadata }, trace_id: 'mock' });
+    }
     if (req.method === 'GET' && route === '/v1/models') {
       return json(res, 200, { object: 'list', data: [...models.map((id) => ({ ...item(id), ...listing[id] })), ...Object.keys(IMAGE_PROTOCOL).map(imageItem), { ...item('text-embedding-3-large'), output_modalities: ['embedding'] }] });
     }

@@ -30,6 +30,7 @@ import { clientHeaders } from './lib/client-id.js';
 import { Catalog, DEFAULT_TTL_MS, isChatModel } from './lib/catalog.js';
 import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
 import { generateImages, imageProtocol, imageRequest, saveImages } from './lib/images.js';
+import { KeyInfo } from './lib/key-info.js';
 import { SeenModels } from './lib/new-models.js';
 import { createPanel, panelRoutes } from './lib/panel.js';
 import { isDefaultPicker, isShown, normalizePicker, presentModels } from './lib/picker.js';
@@ -187,6 +188,9 @@ export function apply(ctx, config) {
     onChange: (siteId) => { try { ctx.emit('llm/models-updated', siteId); } catch (error) { ctx.logger.warn(error); } },
     onError: (siteId, error) => reportError(siteId, error),
   });
+
+  // What the key in use may still spend, asked with that key; in memory only, one key at a time (lib/key-info.js).
+  const keyInfo = new KeyInfo({ request: (site, apiKey) => catalog.request(site, apiKey) });
 
   // Public reads (the price catalog, the website's offers) go without the key and say
   // nothing about who uses the plugin: DSH's User-Agent without its `dsh-profile/<name>`
@@ -646,6 +650,7 @@ export function apply(ctx, config) {
       try { return { value: assertUsableApiKey(value, 'modelgo', site.apiKeyEnv), source }; } catch { return { code: 'INVALID_CREDENTIAL' }; }
     },
     requireKey: keyFor,
+    keyInfo: (site, apiKey, opts) => keyInfo.get(site, apiKey, opts),
     catalog,
     modelsFor,
     usableCount: async (site, apiKey, opts) => (await listFor(site, apiKey, opts)).entries.filter(isChatModel).length,

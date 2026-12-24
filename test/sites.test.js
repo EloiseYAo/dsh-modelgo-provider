@@ -12,6 +12,8 @@ test('the console links go to the console itself: the overview, the API keys pag
   assert.equal(consoleLink(site, 'setupKey', 'zh'), `https://console.modelgo.ai/api-keys?lang=zh&${TAGS}&utm_content=plugin_setup_key&${CAMPAIGN}`);
   assert.equal(consoleLink(site, 'settingsKey', 'zh'), `https://console.modelgo.ai/api-keys?lang=zh&${TAGS}&utm_content=plugin_settings_key&${CAMPAIGN}`);
   assert.equal(consoleLink(site, 'billing', 'en'), `https://console.modelgo.ai/billing?lang=en&${TAGS}&utm_content=plugin_billing&${CAMPAIGN}`);
+  assert.equal(consoleLink(site, 'topup', 'zh'), `https://console.modelgo.ai/billing?lang=zh&${TAGS}&utm_content=plugin_topup&${CAMPAIGN}`);
+  assert.equal(consoleLink(site, 'topupFailed', 'en'), `https://console.modelgo.ai/billing?lang=en&${TAGS}&utm_content=plugin_topup_failed&${CAMPAIGN}`);
   assert.equal(consoleLink(site, 'console', 'fr'), consoleLink(site, 'console', 'en'), 'a language the console does not have reads English');
   assert.equal(consoleLink(site, 'nowhere', 'zh'), undefined, 'no address is made up for a place it does not know');
 });
@@ -21,7 +23,7 @@ test('every placement, in both languages, for the page to draw', () => {
   const all = consoleLinks(site);
   assert.deepEqual(Object.keys(all), ['zh', 'en']);
   for (const lang of ['zh', 'en']) {
-    assert.deepEqual(Object.keys(all[lang]), ['console', 'heroKey', 'setupKey', 'settingsKey', 'billing']);
+    assert.deepEqual(Object.keys(all[lang]), ['console', 'heroKey', 'setupKey', 'settingsKey', 'billing', 'topup', 'topupFailed']);
     for (const url of Object.values(all[lang])) {
       const parsed = new URL(url);
       assert.equal(parsed.origin, 'https://console.modelgo.ai');
@@ -31,5 +33,5 @@ test('every placement, in both languages, for the page to draw', () => {
     }
   }
   // Each place says where the click came from.
-  assert.equal(new Set(Object.values(all.zh).map((url) => new URL(url).searchParams.get('utm_content'))).size, 5);
+  assert.equal(new Set(Object.values(all.zh).map((url) => new URL(url).searchParams.get('utm_content'))).size, 7);
 });
