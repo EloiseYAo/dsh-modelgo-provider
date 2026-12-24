@@ -170,3 +170,11 @@ test('a manual entry adds a model, or corrects single fields of an imported one'
   assert.deepEqual(merged, { a: { api: 'openai-completions', reasoning: true, thinkingLevelMap: { medium: null } }, b: { api: 'openai-completions' }, c: { api: 'anthropic-messages' } });
   assert.deepEqual(mergeProfiles({}), {});
 });
+
+test('a field given in both is the manual one, whole: nested keys are not merged', () => {
+  const merged = mergeProfiles({
+    models: { a: { reasoning: false, thinkingLevelMap: { off: null, high: 'high' }, compat: { supportsStore: false, thinkingFormat: 'zai' } } },
+    manual: { a: { reasoning: true, thinkingLevelMap: { medium: null, high: 'max' } } },
+  });
+  assert.deepEqual(merged.a, { reasoning: true, thinkingLevelMap: { medium: null, high: 'max' }, compat: { supportsStore: false, thinkingFormat: 'zai' } });
+});

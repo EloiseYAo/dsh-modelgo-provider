@@ -29,6 +29,29 @@ test('importing again replaces the imported models and keeps everything maintain
   assert.match(stdout, /in both.*qwen3\.6-flash/);
 }));
 
+test('a source without models is refused and nothing is written', inDir((save) => {
+  const text = '{ "models": { "gpt-5": {} } }';
+  const target = save('profiles.json', text);
+  for (const source of [{}, { providers: {} }, { providers: { modelgo: { api: 'openai-completions', models: [] } } }]) {
+    const { status, stderr } = run('import-pi-models.mjs', save('pi.json', source), target);
+    assert.equal(status, 1);
+    assert.match(stderr, /no models in/);
+    assert.equal(fs.readFileSync(target, 'utf8'), text);
+  }
+}));
+
+test('far fewer models than before are written with a warning that names those gone; a few less without one', inDir((save) => {
+  const source = (n) => save('pi.json', { providers: { modelgo: { api: 'openai-completions', models: Array.from({ length: n }, (_, i) => ({ id: `m${i}` })) } } });
+  const target = path.join(path.dirname(source(10)), 'profiles.json');
+  assert.equal(run('import-pi-models.mjs', source(10), target).status, 0);
+  const few = run('import-pi-models.mjs', source(8), target);
+  assert.deepEqual([few.status, few.stderr], [0, '']);
+  const far = run('import-pi-models.mjs', source(6), target);
+  assert.equal(far.status, 0);
+  assert.match(far.stderr, /far fewer imported models than before \(8 to 6\).*Gone: m6, m7/);
+  assert.equal(Object.keys(read(target).models).length, 6);
+}));
+
 test('a snapshot that cannot be read is not overwritten; one that is not there is created', inDir((save) => {
   const source = save('pi.json', pi);
   const broken = save('broken.json', '{ "manual": ');
@@ -64,9 +87,9 @@ test('the coverage check lists hidden models apart and does not fail on them, no
 
 test('the coverage check tells a catalog it could not read from one that is covered', inDir((save) => {
   const hidden = save('hidden.json', { data: { items: [] } });
-  for (const catalog of [save('empty.json', { data: { items: [] } }), path.join(path.dirname(hidden), 'none.json')]) {
+  for (const catalog of [save('empty.json', { data: { items: [] } }), save('shape.json', { data: {} }), save('null.json', 'null'), path.join(path.dirname(hidden), 'none.json')]) {
     const { status, stderr } = run('check-profiles.mjs', '--catalog', catalog, '--hidden', hidden);
     assert.equal(status, 2);
-    assert.notEqual(stderr, '');
+    assert.match(stderr, /^[^\n]+\n$/, 'one line, not a stack trace');
   }
 }));

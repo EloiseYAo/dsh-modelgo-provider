@@ -1121,7 +1121,9 @@ for (const host of [NAMES_OFF, 'names no default']) {
   }));
 }
 
-const ADDED = { 'gpt-6.3-astra': ['low', 'max'], 'claude-opus-5.6': ['low', 'max'], 'claude-sonnet-5.6': ['low', 'max'], 'step-5': ['low', 'max'], 'minimax-m4': ['low', 'max'], 'glm-5.4': ['low', 'max'], 'qwen4-35b-a3b': ['off', 'low', 'xhigh'], 'amazon.ergo-1.0': [] };
+const FIVE = ['low', 'medium', 'high', 'xhigh', 'max'];
+/** Every level each model offers. */
+const ADDED = { 'gpt-6.3-astra': FIVE, 'claude-opus-5.6': FIVE, 'claude-sonnet-5.6': FIVE, 'step-5': FIVE, 'minimax-m4': FIVE, 'glm-5.4': ['low', 'high', 'max'], 'qwen4-35b-a3b': ['off', 'low', 'high', 'xhigh'], 'amazon.ergo-1.0': [] };
 /** What a level sends on Chat Completions, where vendors differ; the others take the plain `reasoning_effort`. */
 const ADDED_CHAT = {
   'glm-5.4': (effort) => ({ thinking: { type: 'enabled', clear_thinking: false }, reasoning_effort: effort }),
@@ -1134,7 +1136,7 @@ const ADDED_WIRES = {
 };
 for (const [protocol, [route, fields]] of Object.entries(ADDED_WIRES)) {
   const only = Object.fromEntries(Object.keys(ADDED).map((id) => [id, { public_protocols: [protocol] }]));
-  test(`models added on 2026-12-24, served on ${protocol} alone: nothing chosen, Off, the lowest and the highest level, both rounds of a tool call`, withMock({ models: Object.keys(ADDED), listing: only }, async (mock) => {
+  test(`models added on 2026-12-24, served on ${protocol} alone: nothing chosen and every level, both rounds of a tool call`, withMock({ models: Object.keys(ADDED), listing: only }, async (mock) => {
     globalThis.mockWireApis = wireApis;
     try {
       const { adapter } = startPlugin({ key: MOCK_KEY, config: at(mock, {}, NO_PRICES) });

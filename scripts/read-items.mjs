@@ -4,7 +4,9 @@ import fs from 'node:fs';
 export async function readItems(where) {
   if (!/^https?:\/\//.test(where)) {
     const body = JSON.parse(fs.readFileSync(where, 'utf8'));
-    return Array.isArray(body) ? body : body.data.items;
+    const items = Array.isArray(body) ? body : body?.data?.items;
+    if (!Array.isArray(items)) throw new Error(`no items in ${where}`);
+    return items;
   }
   const items = [];
   let cursor;
