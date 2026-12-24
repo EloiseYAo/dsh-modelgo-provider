@@ -12,7 +12,9 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-当前版本 **0.12.0** · 适配 **DSH 0.2.1 – 0.4.x** · 本版：ModelGo 页面的推广条下面新增余额区，写着密钥的名字、账户余额、这把密钥还能花多少，以及它的限额和预算（都是大约数）；余额不足或有欠费时写明，并给出**去充值**；团队的密钥看不到账户余额，也看不到预算金额，只显示这把密钥还能花多少、它自己的限额，以及团队共用的预算是否已用完（读不到时写“未知”）；对话里的调用因余额不足被 ModelGo 拒绝时，那一轮下面写明原因，给出**去充值**和**重试**（在对话里发一条“继续”）；因密钥限额或预算用完被拒绝时只有**重试**；这条提示只在最近失败的那一轮下面显示，之后又有新的一轮，或重启 DSH 后，就不再显示；生图因余额不足失败时只有**去充值**；**重试**要 DSH 0.2.2-rc.2 或更高版本；**去充值**跟着网关地址走，`api.modelgo.com` 打开国内站控制台，`api.modelgo.ai` 和 `api.modelgo.com` 以外的地址不显示；余额区需要 ModelGo 网关支持，读不到时整块不显示，只有网关说稍后再试、之前又读到过时，保留上次的数字并变灰
+当前版本 **0.12.1** · 适配 **DSH 0.2.1 – 0.4.x** · 本版：`deepseek-flash` 现在可以选思考强度：在模型菜单的**推理等级**里选 Low、High 或 Max，也可以选 Off 关闭思考；不选时和以前一样，按 DeepSeek 的默认方式思考；更新后直接生效，不用重新保存密钥
+
+**0.12.0 的变化**：ModelGo 页面的推广条下面新增余额区，写着密钥的名字、账户余额、这把密钥还能花多少，以及它的限额和预算（都是大约数）；余额不足或有欠费时写明，并给出**去充值**；团队的密钥看不到账户余额，也看不到预算金额，只显示这把密钥还能花多少、它自己的限额，以及团队共用的预算是否已用完（读不到时写“未知”）；对话里的调用因余额不足被 ModelGo 拒绝时，那一轮下面写明原因，给出**去充值**和**重试**（在对话里发一条“继续”）；因密钥限额或预算用完被拒绝时只有**重试**；这条提示只在最近失败的那一轮下面显示，之后又有新的一轮，或重启 DSH 后，就不再显示；生图因余额不足失败时只有**去充值**；**重试**要 DSH 0.2.2-rc.2 或更高版本；**去充值**跟着网关地址走，`api.modelgo.com` 打开国内站控制台，`api.modelgo.ai` 和 `api.modelgo.com` 以外的地址不显示；余额区需要 ModelGo 网关支持，读不到时整块不显示，只有网关说稍后再试、之前又读到过时，保留上次的数字并变灰
 
 **0.11.0 的变化**：**模型**页签的**按场景选**改成按定位推荐，每个场景最多三张卡，标着**效果最好**、**均衡**或**省钱**；卡片上写排行得分和花费：写代码、长文档、看图是排行里单个任务的花费，日常问答和低成本跑量是折算单价（每百万 token，3 份输入、1 份输出），均衡和省钱两张卡另写比最高分那款低多少；写代码里“效果最好”的是 claude-fable-5.2，日常问答把“均衡”放在最前；“推荐”标记、“推荐”筛选和**只留推荐**跟着换成新名单；GLM 模型换成 Z.ai 的标志，`jev-*` 模型（你的列表里有时）单独归到 TypeSafe 一组；手动点**更新**并确认后，页面右下角有浮层，写着进行到哪一步、已用多久，结束时写明结果；发布不满一小时的新版本先不显示更新提示和按钮，**自检**页签会写明有刚发布的版本；自动更新（默认关闭）只装发布满 24 小时的版本，同一版本反复装不上时，重试前的等待从 24 小时起逐次加倍，最长 8 天；更新方面的这几项从 0.11.0 起生效，更新到 0.11.0 的这一次还不适用；可以装在 DSH 0.4.x 上，在 0.4.0-alpha.1 上验证过
 
@@ -36,7 +38,7 @@
 命令行：
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.12.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.12.1
 ```
 
 其他 profile 把 `web` 换成 `tui` 或 `headless`。
@@ -322,7 +324,7 @@ ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 
   一键自检只用前两个。
 - **会打开哪些链接。** 插件页上的**控制台**打开 ModelGo 控制台的总览页 `https://console.modelgo.ai/dashboard`；还没有密钥时的**获取密钥**（插件页顶部、开始使用页签、设置 → 模型里的密钥输入框旁）打开 API 密钥页 `https://console.modelgo.ai/api-keys`；“未定价”旁的**查看账单**，打开账单页 `https://console.modelgo.ai/billing`；余额旁和余额不足提示里的**去充值**打开当前网关对应的账单页：`api.modelgo.ai` 对应 `https://console.modelgo.ai/billing`，`api.modelgo.com` 对应 `https://console.modelgo.com/billing`，其他网关地址不显示**去充值**。这几个都在浏览器里打开，带界面语言（`lang=zh` 或 `lang=en`）和推广参数（`utm_source=dsh-market`、`utm_medium=sponsorship`，`utm_content` 标明是哪个位置的链接，如 `plugin_console`、`plugin_get_key`），不带 Key 和任何个人信息。页面一时问不到插件（例如设置页取不到站点信息）时，链接直接指向这几个页面，只带界面语言、不带推广参数。没有登录时，控制台会先让你登录，再回到这一页。**按场景选**下面的**看官网模型排行**打开官网的排行页：写代码打开编程排行 `https://modelgo.ai/zh/models/rankings/text/code-generation`，其余场景打开对话排行 `https://modelgo.ai/zh/models/rankings/text/chat`；英文界面打开的地址里没有 `zh/`。这两个链接不带任何参数。
 - **请求里带什么。** Key（作为鉴权头）、DSH 自带的 `User-Agent`、标明本插件的 `X-ModelGo-Client` 头，以及你在 `sites.modelgo.headers` 里加的头。对话内容会发给 ModelGo，再由 ModelGo 转给上游模型服务。生图请求只带模型写的图片描述和尺寸等参数，不带对话内容。读公开价格目录和活动列表时不带 Key，`User-Agent` 末尾 DSH 附加的 profile 名称（`dsh-profile/…`）会去掉，你自己起的 profile 名不会随这两类请求发出。
-- **`X-ModelGo-Client` 头。** 用来让 ModelGo 认出这次调用来自本插件。内容是插件版本、DSH 版本，以及是哪个 DSH 应用发出的（`desktop`、`web`、`headless` 等），例如 `dsh-modelgo-provider/0.12.0 (dsh/0.3.0-rc.4; desktop)`。读不到的部分直接省略；你自己起名的 profile 不会发出去。里面没有任何个人信息：不含 Key、账户、对话、文件路径或设备信息。只在发往 ModelGo 地址（`*.modelgo.ai`）的上述网关请求里带；价格目录、生图结果的下载链接，以及 `baseURL` 改到别处时都不带。
+- **`X-ModelGo-Client` 头。** 用来让 ModelGo 认出这次调用来自本插件。内容是插件版本、DSH 版本，以及是哪个 DSH 应用发出的（`desktop`、`web`、`headless` 等），例如 `dsh-modelgo-provider/0.12.1 (dsh/0.3.0-rc.4; desktop)`。读不到的部分直接省略；你自己起名的 profile 不会发出去。里面没有任何个人信息：不含 Key、账户、对话、文件路径或设备信息。只在发往 ModelGo 地址（`*.modelgo.ai`）的上述网关请求里带；价格目录、生图结果的下载链接，以及 `baseURL` 改到别处时都不带。
 - **本机存了什么。** 都在 `~/.dsh` 下（设置了 `DSH_HOME` 时在它下面）：
   - `plugin-data/dsh-modelgo-provider/models-modelgo.json`，文件权限 `600`：模型列表和 Key 的单向摘要（用来判断缓存是否属于当前 Key），没有 Key 本身；
   - `plugin-data/dsh-modelgo-provider/prices-modelgo.json`，文件权限 `600`：官网价格目录的副本；

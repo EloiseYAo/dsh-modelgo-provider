@@ -246,6 +246,24 @@
         "supportsStrictTools": true
       }
     },
+    "deepseek-flash": {
+      "api": "openai-completions",
+      "reasoning": true,
+      "vendorDefault": true,
+      "thinkingLevelMap": {
+        "minimal": null,
+        "low": "low",
+        "medium": null,
+        "high": "high",
+        "max": "max"
+      },
+      "compat": {
+        "supportsStore": false,
+        "supportsDeveloperRole": false,
+        "requiresReasoningContentOnAssistantMessages": true,
+        "thinkingFormat": "deepseek"
+      }
+    },
     "deepseek-v4-flash": {
       "api": "openai-completions",
       "contextWindow": 1048576,

@@ -20,7 +20,7 @@ const STUBS = {
   '@deepseek-ai/dsh-credentials': 'export const credentialRef = (name) => name;',
   '@deepseek-ai/dsh-llm-pi-ai': 'export class PiAiAdapter { constructor(config) { this.config = config; } }',
   '@earendil-works/pi-ai': 'export const createProvider = (options) => options;',
-  '@earendil-works/pi-ai/api/openai-completions.lazy': 'export const openAICompletionsApi = () => ({});',
+  '@earendil-works/pi-ai/api/openai-completions.lazy': 'export const openAICompletionsApi = () => globalThis.mockCompletionsApi ?? {};',
   '@earendil-works/pi-ai/api/openai-responses.lazy': 'export const openAIResponsesApi = () => ({});',
   '@earendil-works/pi-ai/api/anthropic-messages.lazy': 'export const anthropicMessagesApi = () => ({});',
 };

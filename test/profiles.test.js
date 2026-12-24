@@ -107,3 +107,30 @@ test('a level the model does not have is not offered', () => {
   assert.equal(model.thinkingLevelMap.medium, null);
   assert.notEqual(model.thinkingLevelMap.high, null);
 });
+
+// DeepSeek documents low, high and max for deepseek-flash, and thinking can be turned off:
+// https://api-docs.deepseek.com/guides/thinking_mode
+test('deepseek-flash offers low, high and max, can turn thinking off, and is sized by the site', () => {
+  const listed = { id: 'deepseek-flash', contextWindow: 1000000, input: ['text', 'image'], protocols: ['openai_chat_completions', 'openai_responses', 'anthropic_messages'] };
+  const { model } = resolveModel(site, listed);
+  assert.equal(model.api, 'openai-completions');
+  assert.equal(model.reasoning, true);
+  // `off` is absent, which pi-ai reads as "can be turned off"; `null` would hide it.
+  assert.deepEqual(model.thinkingLevelMap, { minimal: null, low: 'low', medium: null, high: 'high', max: 'max' });
+  assert.deepEqual(model.input, ['text', 'image']);
+  // The sizes are the site's to state: the snapshot holds none that could disagree with it.
+  const shipped = shippedProfiles()['deepseek-flash'];
+  assert.deepEqual(['contextWindow', 'maxTokens', 'input'].filter((field) => field in shipped), []);
+  assert.equal(model.contextWindow, 1000000);
+  assert.equal(resolveModel(site, { ...listed, maxTokens: 393216 }).model.maxTokens, 393216);
+});
+
+test('every DeepSeek model carries the switches its multi-turn tool calls need', () => {
+  const ids = Object.keys(shippedProfiles()).filter((id) => id.startsWith('deepseek-'));
+  assert.ok(ids.includes('deepseek-flash'));
+  for (const id of ids) {
+    const { compat } = resolveModel(site, { id }).model;
+    assert.equal(compat?.thinkingFormat, 'deepseek', id);
+    assert.equal(compat?.requiresReasoningContentOnAssistantMessages, true, id);
+  }
+});
