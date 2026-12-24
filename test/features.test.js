@@ -1042,7 +1042,8 @@ const wireApis = {
   })),
   messages: wireApi('/v1/messages', (model, effort, messages) => ({
     messages,
-    ...(effort ? { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort } } : canTurnOff(model) ? { thinking: { type: 'disabled' } } : {}),
+    // Without the switch pi-ai asks for a token budget instead, and the level's own name is lost.
+    ...(effort ? model.compat?.forceAdaptiveThinking ? { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort } } : { thinking: { type: 'enabled', budget_tokens: 1024, display: 'summarized' } } : canTurnOff(model) ? { thinking: { type: 'disabled' } } : {}),
   })),
 };
 
@@ -1113,6 +1114,46 @@ for (const host of [NAMES_OFF, 'names no default']) {
               // DeepSeek needs the field back on every assistant turn, empty when there was no thinking.
               if (model === 'deepseek-flash' && round === 1) assert.deepEqual(body.messages[1], { role: 'assistant', content: null, tool_calls: [call], reasoning_content: thinking ?? '' }, label);
             }
+          }
+        }
+      }
+    } finally { delete globalThis.mockWireApis; }
+  }));
+}
+
+const FIVE = ['low', 'medium', 'high', 'xhigh', 'max'];
+/** Every level each model offers. */
+const ADDED = { 'gpt-6.3-astra': FIVE, 'claude-opus-5.6': FIVE, 'claude-sonnet-5.6': FIVE, 'step-5': FIVE, 'minimax-m4': FIVE, 'glm-5.4': ['low', 'high', 'max'], 'qwen4-35b-a3b': ['off', 'low', 'high', 'xhigh'], 'amazon.ergo-1.0': [] };
+/** What a level sends on Chat Completions, where vendors differ; the others take the plain `reasoning_effort`. */
+const ADDED_CHAT = {
+  'glm-5.4': (effort) => ({ thinking: { type: 'enabled', clear_thinking: false }, reasoning_effort: effort }),
+  'qwen4-35b-a3b': (effort) => (effort === 'off' ? { enable_thinking: false } : { enable_thinking: true, reasoning_effort: effort }),
+};
+const ADDED_WIRES = {
+  openai_chat_completions: ['/v1/chat/completions', (level, id) => (ADDED_CHAT[id] ?? ((effort) => ({ reasoning_effort: effort })))(level)],
+  openai_responses: ['/v1/responses', (level) => ({ reasoning: level === 'off' ? { effort: 'none' } : { effort: level, summary: 'auto' } })],
+  anthropic_messages: ['/v1/messages', (level) => (level === 'off' ? disabled : { thinking: { type: 'adaptive', display: 'summarized' }, output_config: { effort: level } })],
+};
+for (const [protocol, [route, fields]] of Object.entries(ADDED_WIRES)) {
+  const only = Object.fromEntries(Object.keys(ADDED).map((id) => [id, { public_protocols: [protocol] }]));
+  test(`models added on 2026-12-24, served on ${protocol} alone: nothing chosen and every level, both rounds of a tool call`, withMock({ models: Object.keys(ADDED), listing: only }, async (mock) => {
+    globalThis.mockWireApis = wireApis;
+    try {
+      const { adapter } = startPlugin({ key: MOCK_KEY, config: at(mock, {}, NO_PRICES) });
+      const { prepareCall } = await asDsh(adapter, 'names no default');
+      const tools = [{ type: 'function', function: { name: 'read', parameters: { type: 'object', properties: {} } } }];
+      const asked = { role: 'user', content: 'read it' };
+      const call = { id: 'call_1', type: 'function', function: { name: 'read', arguments: '{}' } };
+      const rounds = [[asked], [asked, { role: 'assistant', content: null, thinking: 'I should read the file.', toolCalls: [call] }, { role: 'tool', content: 'text', toolCallId: 'call_1' }]];
+      for (const [model, levels] of Object.entries(ADDED)) {
+        for (const level of [undefined, ...levels]) {
+          for (const [round, messages] of rounds.entries()) {
+            const label = `${model}, ${level ?? 'nothing chosen'}, round ${round + 1}`;
+            mock.seen.length = 0;
+            for await (const chunk of await prepareCall({ provider: 'modelgo', model, sessionId: 's1', messages, tools, ...(level ? { reasoningEffort: level } : {}) })) assert.ok(chunk);
+            const sent = mock.seen.filter((s) => s.method === 'POST');
+            assert.deepEqual(sent.map((s) => s.route), [route], label);
+            assert.deepEqual(thinkingFields(sent[0].body), level ? fields(level, model) : {}, label);
           }
         }
       }
