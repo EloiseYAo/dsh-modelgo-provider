@@ -911,7 +911,7 @@ test('the usage page: totals, a chart and activity, vendors and models with logo
   assert.deepEqual(names('rules'), ['按长上下文档计价的调用', '在高峰时段的调用']);
   assert.ok(page.find((n) => n.props.className?.startsWith?.('mgo-logo')).length >= 8, 'vendor marks');
   assert.match(text, /重构支付回调/, 'a session shows by its title');
-  assert.match(text, /未命名会话 \d{1,2}\/\d\d \d\d:\d\d/, 'one without a title is named as such, with its time');
+  assert.match(text, /未命名会话 \d{1,2}\/\d{1,2} \d\d:\d\d/, 'one without a title is named as such, with its time');
   assert.doesNotMatch(text, /#sess|sess-a/, 'never by its internal id');
   const untitled = page.find((n) => n.type === 'strong' && n.children.join('') === '未命名会话');
   assert.equal(untitled[0].props.title, '未命名会话', 'no internal id in the hover hint either');
