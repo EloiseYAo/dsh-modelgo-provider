@@ -14,7 +14,9 @@
 [![CI](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml/badge.svg)](https://github.com/modelgo/dsh-modelgo-provider/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-0fb36a)](LICENSE)
 
-当前版本 **0.12.1** · 适配 **DSH 0.2.1 – 0.4.x** · 本版：`deepseek-flash` 现在可以选思考强度：在模型菜单的**推理等级**里选 Low、High 或 Max，也可以选 Off 关闭思考；不选时和以前一样，按 DeepSeek 的默认方式思考；更新后直接生效，不用重新保存密钥
+当前版本 **0.13.0** · 适配 **DSH 0.2.1 – 0.4.x** · 本版：**没选过思考档位时，模型按厂商的默认方式运行**，菜单显示 Default。以前没选也会被当成 Off，所以很多默认会思考的模型（例如 Claude Opus 5、Claude Sonnet 5、GPT-5.5、GPT-6 Sol，以及多数 Qwen、GLM、DeepSeek 模型）其实没有思考；现在它们会开始思考，回答通常更好，但等待时间和费用会增加。升级后请看一眼模型菜单的**推理等级**：显示 Default 而你不想让它思考的，选一次 Off（旧界面默认就显示 Off，当时再点一次并不会保存）；仍显示 Off 而你想让它思考的，改选 Default（例如用 `/model` 命令选过模型的，DSH 当时把 Off 一起存下了）。DSH 自己发起的请求（压缩上下文、自动审查、生成标题等）不受影响
+
+**0.12.1 的变化**：`deepseek-flash` 现在可以选思考强度：在模型菜单的**推理等级**里选 Low、High 或 Max，也可以选 Off 关闭思考；不选时和以前一样，按 DeepSeek 的默认方式思考；更新后直接生效，不用重新保存密钥
 
 **0.12.0 的变化**：ModelGo 页面的推广条下面新增余额区，写着密钥的名字、账户余额、这把密钥还能花多少，以及它的限额和预算（都是大约数）；余额不足或有欠费时写明，并给出**去充值**；团队的密钥看不到账户余额，也看不到预算金额，只显示这把密钥还能花多少、它自己的限额，以及团队共用的预算是否已用完（读不到时写“未知”）；对话里的调用因余额不足被 ModelGo 拒绝时，那一轮下面写明原因，给出**去充值**和**重试**（在对话里发一条“继续”）；因密钥限额或预算用完被拒绝时只有**重试**；这条提示只在最近失败的那一轮下面显示，之后又有新的一轮，或重启 DSH 后，就不再显示；生图因余额不足失败时只有**去充值**；**重试**要 DSH 0.2.2-rc.2 或更高版本；**去充值**跟着网关地址走，`api.modelgo.com` 打开国内站控制台，`api.modelgo.ai` 和 `api.modelgo.com` 以外的地址不显示；余额区需要 ModelGo 网关支持，读不到时整块不显示，只有网关说稍后再试、之前又读到过时，保留上次的数字并变灰
 
@@ -41,7 +43,7 @@
 命令行：
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.12.1
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.13.0
 ```
 
 其他 profile 把 `web` 换成 `tui` 或 `headless`。
@@ -252,7 +254,7 @@ ModelGo 上线了新模型时，插件不在页面上弹提示条，页面顶部
 - **模型列表来自站点。** 用你的密钥读取 `GET /v1/models`，得到这把密钥能用的全部对话模型。选择器默认列出其中在 ModelGo 模型广场展示的；没展示的默认不列出，哪些会保留见[已知边界](#-已知边界)。列表缓存 10 分钟，并保存在本地，重启后立刻可用。
 - **每个模型走站点为它开放的协议。** Claude 模型走 `/v1/messages`，其他对话模型走 `/v1/chat/completions`，只开放 Responses 的模型走 `/v1/responses`，以站点的 `GET /v1/models/{model}/endpoints` 为准。生图工具使用站点为所选生图模型开放的图片协议。
 - **上下文窗口和图片输入**取自站点为每个模型发布的信息。
-- **思考档位**按 [`data/model-profiles.json`](data/model-profiles.json) 提供，每个档位都用真实的工具调用验证过。不选档位时按模型厂商的默认行为运行，插件不会自己加思考开关。
+- **思考档位**按 [`data/model-profiles.json`](data/model-profiles.json) 提供，每个档位都用真实的工具调用验证过。不选档位时（菜单显示 Default）按模型厂商的默认行为运行，请求里不带任何思考开关：厂商默认会思考的就思考，默认不思考的就不思考。思考会增加等待时间和费用，不想要就选 Off。菜单显示 Off 而你想让它思考，就改选 Default。这只管对话本身：DSH 自己发起的压缩上下文、自动审查、生成标题等请求不跟着变，和以前一样。换到另一个模型后，档位会回到 Default，需要的话再选一次。少数模型厂商不支持关闭思考（例如 claude-opus-5.5、glm-5.3），选了 Off 也可能照样思考。
 - **流式输出、工具调用和思考回放**由 DSH 自带的 pi-ai 适配器处理，行为与内置提供商一致。
 
 向量、视频、音频模型不会列出。图片模型不出现在选择器里，只供生图工具使用。
@@ -325,7 +327,7 @@ ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 
   一键自检只用前两个。
 - **会打开哪些链接。** 插件页上的**控制台**打开 ModelGo 控制台的总览页 `https://console.modelgo.ai/dashboard`；还没有密钥时的**获取密钥**（插件页顶部、开始使用页签、设置 → 模型里的密钥输入框旁）打开 API 密钥页 `https://console.modelgo.ai/api-keys`；“未定价”旁的**查看账单**，打开账单页 `https://console.modelgo.ai/billing`；余额旁和余额不足提示里的**去充值**打开当前网关对应的账单页：`api.modelgo.ai` 对应 `https://console.modelgo.ai/billing`，`api.modelgo.com` 对应 `https://console.modelgo.com/billing`，其他网关地址不显示**去充值**。这几个都在浏览器里打开，带界面语言（`lang=zh` 或 `lang=en`）和推广参数（`utm_source=dsh-market`、`utm_medium=sponsorship`，`utm_content` 标明是哪个位置的链接，如 `plugin_console`、`plugin_get_key`），不带 Key 和任何个人信息。页面一时问不到插件（例如设置页取不到站点信息）时，链接直接指向这几个页面，只带界面语言、不带推广参数。没有登录时，控制台会先让你登录，再回到这一页。**按场景选**下面的**看官网模型排行**打开官网的排行页：写代码打开编程排行 `https://modelgo.ai/zh/models/rankings/text/code-generation`，其余场景打开对话排行 `https://modelgo.ai/zh/models/rankings/text/chat`；英文界面打开的地址里没有 `zh/`。这两个链接不带任何参数。
 - **请求里带什么。** Key（作为鉴权头）、DSH 自带的 `User-Agent`、标明本插件的 `X-ModelGo-Client` 头，以及你在 `sites.modelgo.headers` 里加的头。对话内容会发给 ModelGo，再由 ModelGo 转给上游模型服务。生图请求只带模型写的图片描述和尺寸等参数，不带对话内容。读公开价格目录和活动列表时不带 Key，`User-Agent` 末尾 DSH 附加的 profile 名称（`dsh-profile/…`）会去掉，你自己起的 profile 名不会随这两类请求发出。
-- **`X-ModelGo-Client` 头。** 用来让 ModelGo 认出这次调用来自本插件。内容是插件版本、DSH 版本，以及是哪个 DSH 应用发出的（`desktop`、`web`、`headless` 等），例如 `dsh-modelgo-provider/0.12.1 (dsh/0.3.0-rc.4; desktop)`。读不到的部分直接省略；你自己起名的 profile 不会发出去。里面没有任何个人信息：不含 Key、账户、对话、文件路径或设备信息。只在发往 ModelGo 地址（`*.modelgo.ai`）的上述网关请求里带；价格目录、生图结果的下载链接，以及 `baseURL` 改到别处时都不带。
+- **`X-ModelGo-Client` 头。** 用来让 ModelGo 认出这次调用来自本插件。内容是插件版本、DSH 版本，以及是哪个 DSH 应用发出的（`desktop`、`web`、`headless` 等），例如 `dsh-modelgo-provider/0.13.0 (dsh/0.3.0-rc.4; desktop)`。读不到的部分直接省略；你自己起名的 profile 不会发出去。里面没有任何个人信息：不含 Key、账户、对话、文件路径或设备信息。只在发往 ModelGo 地址（`*.modelgo.ai`）的上述网关请求里带；价格目录、生图结果的下载链接，以及 `baseURL` 改到别处时都不带。
 - **本机存了什么。** 都在 `~/.dsh` 下（设置了 `DSH_HOME` 时在它下面）：
   - `plugin-data/dsh-modelgo-provider/models-modelgo.json`，文件权限 `600`：模型列表和 Key 的单向摘要（用来判断缓存是否属于当前 Key），没有 Key 本身；
   - `plugin-data/dsh-modelgo-provider/prices-modelgo.json`，文件权限 `600`：官网价格目录的副本；
