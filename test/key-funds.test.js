@@ -34,36 +34,55 @@ const button = (view, label) => view.find((n, text) => n.type === 'button' && la
 test('a personal key: its name, the balance, what it can spend, its limit and budgets', async () => {
   const { page, box } = await open(ok(shown(personal())));
   assert.match(page.text(), /mgk_ab…a3f9/);
-  assert.match(page.text(), /密钥“Demo IDE key”的余额和额度/);
-  assert.match(page.text(), /账户余额 约 \$88\.10/);
-  assert.match(page.text(), /这把密钥还能花 约 \$30\.00/);
-  assert.match(page.text(), /密钥限额（每天）：约已用 \$12\.34 \/ \$50\.00，剩 \$37\.66/);
-  assert.match(page.text(), /空间总预算（每月）：约已用 \$120\.00 \/ \$500\.00/);
-  assert.doesNotMatch(page.text(), /空间或成员预算|看不到账户余额/);
+  assert.match(page.text(), /密钥名称 Demo IDE key/);
+  assert.match(page.text(), /账户余额 ≈ \$88\.10/);
+  assert.match(page.text(), /密钥可用额度 ≈ \$30\.00/);
+  assert.match(page.text(), /密钥限额（每天） 已用 \$12\.34 \/ \$50\.00 剩余 \$37\.66/);
+  assert.match(page.text(), /空间总预算（每月） 已用 \$120\.00 \/ \$500\.00/);
+  assert.doesNotMatch(page.text(), /共享预算|无法查看账户余额/);
   assert.equal(box().props.className, 'mgo-funds');
   const promo = page.find((n) => n.props.className === 'mgo-promo')[0];
   assert.doesNotMatch(JSON.stringify(promo.children), /余额|充值/, 'the banner is left alone');
   const en = await open(ok(shown(personal())), { lang: 'en' });
-  assert.match(en.page.text(), /Account balance about \$88\.10/);
+  assert.match(en.page.text(), /Account balance ≈ \$88\.10/);
+});
+
+test('quota details start collapsed and toggle without a new balance request', async () => {
+  const { page, asked } = await open(ok(shown(personal())));
+  const toggle = () => button(page, /^额度明细/);
+  const detail = () => page.find((n) => n.props.className === 'mgo-funds-detail')[0];
+  assert.equal(detail().props.hidden, true);
+  assert.equal(toggle().props['aria-expanded'], false);
+  for (const expanded of [true, false]) {
+    toggle().props.onClick();
+    await page.settle();
+    assert.equal(toggle().props['aria-expanded'], expanded);
+    assert.equal(detail().props.hidden, !expanded);
+    if (expanded) {
+      assert.match(page.text(), /重置/);
+      assert.match(page.text(), /未计入进行中的调用/);
+    }
+  }
+  assert.equal(asked(), 1);
 });
 
 test('a member or workspace key shows no balance, and says that what is left is not a promise', async () => {
   for (const scope of ['member', 'workspace']) {
     const { page } = await open(ok(shown(member({ key: { name: 'Demo team key', scope } }))));
-    assert.match(page.text(), /这把密钥的剩余额度 约 \$35\.00/);
-    assert.match(page.text(), /空间或成员预算 没有用完/);
-    assert.match(page.text(), /看不到账户余额，余额不足时调用仍会失败/);
-    assert.doesNotMatch(page.text(), /账户余额 约|\$0|去充值/);
+    assert.match(page.text(), /密钥可用额度 ≈ \$35\.00/);
+    assert.match(page.text(), /共享预算 未用尽/);
+    assert.match(page.text(), /无法查看账户余额。余额不足时，调用仍可能失败/);
+    assert.doesNotMatch(page.text(), /账户余额 ≈|\$0|去充值/);
   }
   const free = await open(ok(shown(member({ limit: null, can_spend: null }))));
-  assert.match(free.page.text(), /剩余额度 没有设限额/);
+  assert.match(free.page.text(), /密钥可用额度 未设限额/);
   const nothing = await open(ok(shown(personal({ limit: null, budgets: [], can_spend: null }))));
-  assert.match(nothing.page.text(), /还能花 不限/);
+  assert.match(nothing.page.text(), /密钥可用额度 不限/);
   // No amount given beside a limit or a budget: not known, not unlimited.
   for (const body of [personal({ can_spend: null }), personal({ can_spend: null, limit: null }), member({ can_spend: null })]) {
     const { page } = await open(ok(shown(body)));
-    assert.match(page.text(), /(还能花|剩余额度) 未知/);
-    assert.doesNotMatch(page.text(), /不限|没有设限额/);
+    assert.match(page.text(), /密钥可用额度 未知/);
+    assert.doesNotMatch(page.text(), /不限|未设限额/);
   }
   assert.doesNotMatch(free.page.text(), /\$0|不限/);
 });
@@ -71,14 +90,14 @@ test('a member or workspace key shows no balance, and says that what is left is 
 test('the shared budget: used up is said whatever the key has left, and null is "unknown"', async () => {
   for (const can_spend of ['35', null]) {
     const used = await open(ok(shown(member({ can_spend, shared_budget_exhausted: true }))));
-    assert.match(used.page.text(), /空间或成员预算 已用完/);
-    assert.match(used.page.text(), /空间预算或成员预算已用完，按金额计价的调用会被拦下/);
+    assert.match(used.page.text(), /共享预算 已用尽/);
+    assert.match(used.page.text(), /空间或成员预算已用尽，付费调用已暂停/);
     const unknown = await open(ok(shown(member({ can_spend, shared_budget_exhausted: null }))));
-    assert.match(unknown.page.text(), /空间或成员预算 未知/);
-    assert.doesNotMatch(unknown.page.text(), /没有用完|会被拦下/);
+    assert.match(unknown.page.text(), /共享预算 未知/);
+    assert.doesNotMatch(unknown.page.text(), /未用尽|已暂停/);
   }
   const own = await open(ok(shown(personal({ shared_budget_exhausted: null }))), { lang: 'en' });
-  assert.match(own.page.text(), /Workspace or member budget Unknown/);
+  assert.match(own.page.text(), /Shared budget Unknown/);
 });
 
 test('nothing to read: no box, no error and no empty frame', async () => {
@@ -94,11 +113,11 @@ test('stale figures stay, greyed, and say when they are from', async () => {
   const { page, box } = await open(ok(shown(personal(), 'stale')));
   assert.equal(box().props.className, 'mgo-funds stale');
   assert.match(page.text(), /\$88\.10/);
-  assert.match(page.text(), /暂时读不到最新的数字/);
+  assert.match(page.text(), /更新失败，当前显示/);
 });
 
 test('a low or overdue balance: a line with a button, which is a link; nothing opens by itself', async () => {
-  for (const [status, available, said] of [['insufficient', '0', /账户余额不足/], ['arrears', '-3', /账户有欠费/]]) {
+  for (const [status, available, said] of [['insufficient', '0', /账户余额不足/], ['arrears', '-3', /账户已欠费/]]) {
     const { page } = await open(ok(shown(personal({ can_spend: '0', balance: { available, currency: 'USD', balance_status: status } }))));
     assert.match(page.text(), said);
     const go = link(page, /^去充值/);
@@ -110,7 +129,7 @@ test('a low or overdue balance: a line with a button, which is a link; nothing o
 test('a debt too small to show is said in words', async () => {
   const { page } = await open(ok(shown(personal({ can_spend: '0', limit: { ...personal().data.limit, remaining: '-0.00001' }, balance: { available: '-0.00001', currency: 'USD', balance_status: 'arrears' } }))));
   assert.match(page.text(), /账户余额 欠款不足 \$0\.0001/);
-  assert.match(page.text(), /密钥限额（每天）：[^，]*，剩 \$0，/);
+  assert.match(page.text(), /密钥限额（每天） 已用 [^，]* 剩余 \$0 /);
   assert.doesNotMatch(page.text(), /-</);
 });
 
@@ -610,32 +629,32 @@ test('a key revoked while the page is open: checked again at each look, and the 
     nextMs: 1, discover: async () => { checks += 1; return revoked ? { ok: false, error: { message: 'HTTP 401 unauthorized' } } : { ok: true, value: ['a'] }; },
     clock: (() => { let now = 1_800_000_000_000; return () => (now += 61_000); })(),
   });
-  assert.match(page.text(), /连接状态 正常/);
+  assert.match(page.text(), /连接状态 已连接/);
   const before = checks;
   revoked = true;
   for (let i = 0; i < 3; i += 1) { emit('credentials/reference-updated', 'MODELGO_API_KEY'); await page.settle(); }
-  assert.doesNotMatch(page.text(), /连接状态 正常|\$88\.10/);
-  assert.match(page.text(), /连接状态 异常|连接状态 有问题|连接状态 [^正]/);
+  assert.doesNotMatch(page.text(), /连接状态 已连接|\$88\.10/);
+  assert.match(page.text(), /连接状态 异常/);
   assert.equal(checks, before + 3, 'once for each look');
 });
 
 test('nothing left while the balance is fine: what is used up is named, and topping up is said not to help', async () => {
   const { data } = personal();
   const { page } = await open(ok(shown(personal({ can_spend: '0', budgets: [{ ...data.budgets[0], spent: '500', remaining: '0' }] }))));
-  assert.match(page.text(), /现在卡住的是空间总预算（每月），已经用完；账户余额正常，充值不能解决/);
-  assert.doesNotMatch(page.text(), /卡住的是密钥限额|账户余额不足/);
+  assert.match(page.text(), /空间总预算（每月）已用尽，充值不会增加可用额度/);
+  assert.doesNotMatch(page.text(), /密钥限额（每天）已用尽|账户余额不足/);
   assert.ok(link(page, /^去充值/), 'the link beside the balance stays');
   const fine = await open(ok(shown(personal())));
-  assert.doesNotMatch(fine.page.text(), /卡住/);
+  assert.doesNotMatch(fine.page.text(), /充值不会增加/);
 });
 
 test('old figures raise no alarm about now: overdue, too low or used up are said to be from the last read', async () => {
-  const cases = [[{ can_spend: '0', balance: { available: '-3', currency: 'USD', balance_status: 'arrears' } }, /账户有欠费/], [{ can_spend: '0', balance: { available: '0', currency: 'USD', balance_status: 'insufficient' } }, /账户余额不足/], [{ shared_budget_exhausted: true }, /预算已用完/], [{ can_spend: '0' }, /看不出原因/]];
+  const cases = [[{ can_spend: '0', balance: { available: '-3', currency: 'USD', balance_status: 'arrears' } }, /账户已欠费/], [{ can_spend: '0', balance: { available: '0', currency: 'USD', balance_status: 'insufficient' } }, /账户余额不足/], [{ shared_budget_exhausted: true }, /预算已用尽/], [{ can_spend: '0' }, /核查额度限制/]];
   for (const [body, words] of cases) for (const state of ['ok', 'stale']) {
     const { page } = await open(ok(shown(personal(body), state)));
     const [notice] = page.find((n, text) => /mgo-notice/.test(n.props.className ?? '') && words.test(text));
     assert.equal(notice.props.className, state === 'stale' ? 'mgo-notice' : 'mgo-notice bad');
-    assert.equal(/上次读到时：/.test(page.text()), state === 'stale');
+    assert.equal(/上次状态 ·/.test(page.text()), state === 'stale');
   }
 });
 
@@ -656,22 +675,22 @@ test('words that say no more than is known', async () => {
   const low = await open(ok(shown(personal({ can_spend: null, limit: null, budgets: [], balance: { available: '0.42', currency: 'USD', balance_status: 'insufficient' } }))), { lang: 'en' });
   assert.match(low.page.text(), /The account balance is too low\. Top up/);
   assert.doesNotMatch(low.page.text(), /used up|No limit/);
-  for (const [lang, title, not] of [['zh', /密钥“Demo team key”的额度和预算/, /余额和额度/], ['en', /Limits and budgets of the key “Demo team key”/, /Balance and limits/]]) {
+  for (const [lang, title, not] of [['zh', /密钥名称 Demo team key/, /账户余额与密钥额度/], ['en', /Key name Demo team key/, /Account balance and key quota/]]) {
     const { page, box } = await open(ok(shown(member())), { lang });
     assert.match(page.text(), title);
     assert.doesNotMatch(page.text() + box().props['aria-label'], not);
   }
   const why = await open(ok(shown(personal({ can_spend: '0' }))));
-  assert.match(why.page.text(), /这把密钥现在还能花 \$0，但读到的数字看不出原因/);
-  assert.doesNotMatch(why.page.text(), /充值不能解决|已经用完/);
+  assert.match(why.page.text(), /密钥可用额度为 \$0，请在控制台核查额度限制/);
+  assert.doesNotMatch(why.page.text(), /充值不会增加|已用尽/);
   const { data } = personal();
   const hourly = await open(ok(shown(personal({ budgets: [], limit: { ...data.limit, period: 'hour' } }))));
   assert.match(hourly.page.text(), /密钥限额（每小时）/);
   assert.doesNotMatch(hourly.page.text(), /重置/);
   const over = { ...data.limit, amount: '50', spent: '52', remaining: '-2' };
-  assert.match((await open(ok(shown(personal({ limit: over }))))).page.text(), /约已用 \$52\.00 \/ \$50\.00，超出 \$2\.00/);
+  assert.match((await open(ok(shown(personal({ limit: over }))))).page.text(), /已用 \$52\.00 \/ \$50\.00 超出 \$2\.00/);
   const en = (await open(ok(shown(personal({ limit: over }))), { lang: 'en' })).page.text();
-  assert.match(en, /\$52\.00 of \$50\.00 used, \$2\.00 over/);
+  assert.match(en, /Used \$52\.00 \/ \$50\.00 \$2\.00 over/);
   assert.doesNotMatch(en, /-\$/);
 });
 
@@ -721,13 +740,13 @@ test('a key refused for a while and accepted again: the message, the state and t
     const at = { figures: true, models: true };
     const { look, form, page } = await revocable(at);
     Object.assign(at, { figures: false, refused: true, models: false });
-    assert.match(await look(), /这个密钥无效.*连接状态 异常/);
+    assert.match(await look(), /连接状态 异常.*这个密钥无效/);
     assert.equal(form(), true);
     // The figures may still be refused, or not be there: the key works for models.
     Object.assign(at, { figures, models: true });
     const text = await look();
     assert.doesNotMatch(text, /无效|异常/);
-    assert.match(text, /连接状态 正常/);
+    assert.match(text, /连接状态 已连接/);
     assert.equal(form(), false);
     assert.equal(/\$88\.10/.test(page.text()), figures);
   }
@@ -742,7 +761,7 @@ test('the form a person opened, or typed into, stays when the key works again', 
     await look();
     if (typed) { page.find((n) => n.props.id === 'mgo-key')[0].props.onChange({ target: { value: 'mgk_half' } }); await page.settle(); }
     Object.assign(at, { figures: true, refused: false, models: true });
-    assert.match(await look(), /连接状态 正常/);
+    assert.match(await look(), /连接状态 已连接/);
     assert.equal(form(), true);
   }
 });
@@ -754,7 +773,7 @@ test('refused for the figures only: the key is not called invalid, there are jus
   Object.assign(at, { figures: false, refused: true });
   for (let i = 0; i < 3; i += 1) {
     const text = await look();
-    assert.match(text, /连接状态 正常/);
+    assert.match(text, /连接状态 已连接/);
     assert.doesNotMatch(text, /无效|\$88\.10/);
     assert.equal(form(), false);
   }

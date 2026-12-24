@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { CATALOG, MOCK_KEY, samplePng, startMockGateway } from '../scripts/mock-gateway.mjs';
 import { compareVersions, inRange, rangeBounds } from '../lib/diagnose.js';
+import { createPanel } from '../lib/panel.js';
 import { explainImageError, parseImageArgs, renderImageResult } from '../lib/image-tool.js';
 import { IMAGE_FILE, imageProtocol, imageRequest, patientFetch, saveImages, sniffImage } from '../lib/images.js';
 import { editPicker, isDefaultPicker, normalizePicker, presentModels } from '../lib/picker.js';
@@ -82,6 +83,15 @@ test('the models list in the config file still decides what is served; the page 
   assert.deepEqual(value.models.map((m) => [m.id, m.defaultName, m.shown]), [['a', 'From file', true], ['b', 'b', false]]);
   await plugin.call('saveModels', { changes: { b: true } });
   assert.deepEqual(plugin.writes[0].ops.map((op) => op.path), [['sites', 'modelgo', 'picker']], 'nothing else in the configuration is written');
+}));
+
+test('model rows describe the inputs resolved for the chat picker, including overrides', withMock({
+  models: ['a', 'b', 'c'], listing: { a: { input_modalities: ['text'] }, b: { input_modalities: ['text', 'image'] } },
+}, async (mock) => {
+  const models = [{ id: 'a' }, { id: 'b' }, { id: 'c', input: ['image'] }];
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, { models }) });
+  const { value } = await plugin.call('models');
+  assert.deepEqual(value.models.map((m) => [m.id, m.image]), [['a', false], ['b', true], ['c', true]]);
 }));
 
 test('saving stores the choice, reset removes it, and the picker is told', withMock({ models: ['a', 'b'] }, async (mock) => {
@@ -216,9 +226,22 @@ test('a host without tools or without extra routes still runs the rest', withMoc
 
 test('only models on a protocol the plugin speaks are offered for images', withMock({}, async (mock) => {
   const { value } = await startPlugin({ key: MOCK_KEY, config: at(mock) }).call('image');
-  assert.deepEqual(value.models, ['gpt-image-2', 'doubao-seedream-5.0-pro', 'unified-image-demo']);
+  assert.deepEqual(value.models, ['gpt-image-2', 'doubao-seedream-5.0-pro', 'unified-image-demo', 'gemini-3-pro-image']);
   assert.equal(value.enabled, false);
+  assert.equal(value.model, '', 'nothing is chosen for the user');
+  assert.equal(value.defaultModel, 'gpt-image-2');
 }));
+
+test('the default image model stays what it was before Gemini was offered, unless Gemini is all there is', async () => {
+  const defaultOf = async (models) => (await createPanel({
+    site: () => ({ id: 'modelgo' }), requireKey: async () => 'k', toolsAvailable: () => true, imageTool: () => ({ enabled: false }), imagesDir: '/images',
+    catalog: { imageModels: async () => ({ models, unread: 0 }) },
+  }).image()).defaultModel;
+  const gemini = { id: 'gemini-3-pro-image', protocol: 'gemini_generate_content_managed' };
+  assert.equal(await defaultOf([gemini, { id: 'gpt-image-2', protocol: 'openai_images' }]), 'gpt-image-2');
+  assert.equal(await defaultOf([gemini]), 'gemini-3-pro-image');
+  assert.equal(await defaultOf([]), undefined);
+});
 
 test('the image settings can still be read, and so switched off, when the site refuses the key', withMock({}, async (mock) => {
   const { value } = await startPlugin({ key: 'mgk_not_the_right_one', config: at(mock, {}, { imageTool: { enabled: true, model: 'gpt-image-2' } }) }).call('image');
@@ -268,7 +291,7 @@ test('a refused parameter names what is allowed; a failed request never repeats 
   await assert.rejects(draw(mock, 'unified-image-demo', { prompt: 'x', size: '9x9' }), /charged nothing\. size: .*allowed: 1024x1024/);
   mock.seen.length = 0;
   await assert.rejects(draw(mock, 'gpt-image-2', { prompt: 'x', aspect_ratio: '16:9' }), /does not take aspect_ratio.*Nothing was sent/);
-  await assert.rejects(draw(mock, 'gemini-3-pro-image', { prompt: 'x' }), /does not currently offer.*Nothing was sent/);
+  await assert.rejects(draw(mock, 'gpt-5', { prompt: 'x' }), /does not currently offer.*Nothing was sent/);
   assert.equal(mock.seen.filter((s) => s.method === 'POST').length, 0);
   const tool = startPlugin({ key: 'mgk_wrong_key_00001', config: at(mock, {}, { imageTool: { enabled: true, model: 'gpt-image-2' } }) }).tools.get(TOOL);
   await assert.rejects(tool.execute({ prompt: 'x' }, { signal }), (error) => !/wrong_key/.test(error.message));
@@ -278,7 +301,7 @@ test('image arguments, requests and error wording', () => {
   assert.deepEqual(parseImageArgs({ prompt: 'x', size: '', n: 2 }), { prompt: 'x', n: 2 });
   for (const bad of [{}, { prompt: ' ' }, { prompt: 'x', n: 5 }, { prompt: 'x', n: '2' }, { prompt: 'x', seed: 1 }]) assert.throws(() => parseImageArgs(bad));
   assert.equal(imageProtocol(['openai_images', 'modelgo_images']), 'modelgo_images');
-  assert.equal(imageProtocol(['gemini_generate_content_managed']), undefined);
+  assert.equal(imageProtocol(['gemini_generate_content_managed']), 'gemini_generate_content_managed');
   assert.equal('n' in imageRequest('openai_images', 'm', { prompt: 'x', n: 1 }), false);
   const say = (error) => explainImageError(error, { model: 'm', protocol: 'openai_images' });
   assert.match(say({ status: 402, code: 'HTTP' }), /refused to charge.*HTTP 402/);
@@ -767,6 +790,22 @@ const peakMock = { models: ['gpt-5', 'peak-demo', 'flash-demo'], catalog: [...CA
 const mondayCst = (h, m = 0) => Date.UTC(2026, 11, 21, h - 8, m);
 const at$ = async (time, run) => { mocks.timers.enable({ apis: ['Date'], now: time }); try { return await run(); } finally { mocks.timers.reset(); } };
 
+test('the peak hint preference persists independently of the picker and new-model notice', withMock(peakMock, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  assert.equal((await plugin.call('models')).value.peakHint, true);
+  assert.equal((await plugin.call('savePeakHint', { enabled: 'false' })).error.code, 'modelgo/BAD_REQUEST');
+  assert.equal(plugin.writes.length, 0);
+  for (const enabled of [false, true]) {
+    assert.equal((await plugin.call('savePeakHint', { enabled })).ok, true);
+    assert.deepEqual(plugin.writes.at(-1), { ns: 'modelgo', ops: [{ op: 'set', path: ['peakHint', 'enabled'], value: enabled }] });
+    plugin.configure(at(mock, {}, { peakHint: { enabled } }));
+    assert.equal((await plugin.call('models')).value.peakHint, enabled);
+    assert.equal((await at$(mondayCst(10), () => plugin.call('peakHint', { model: 'peak-demo' }))).value.enabled, enabled);
+  }
+  const readOnly = startPlugin({ config: at(mock), services: ['connection'] });
+  assert.equal((await readOnly.call('savePeakHint', { enabled: false })).error.code, 'modelgo/READ_ONLY');
+}));
+
 test('the mock gateway says each model\'s protocols, so one that is no chat model is not listed as one', withMock({ models: ['gpt-5', 'claude-sonnet-5', 'jev-1'] }, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
   assert.deepEqual((await plugin.adapter.listModels('modelgo')).map((m) => m.id), ['gpt-5', 'claude-sonnet-5']);
@@ -1117,6 +1156,94 @@ test('round 2: a call that read from a cache with no cache-read price keeps no i
   assert.ok(Number.isFinite(read.c), 'the estimate itself is as before');
   assert.equal(read.ic, undefined);
   assert.equal(write.ic, 0.196296);
+}));
+
+test('Gemini sends one native request, saves only the final inline image and validates unsupported settings before sending', withMock({}, async (mock) => {
+  const model = 'gemini-3-pro-image';
+  const { value } = await draw(mock, model, { prompt: ' panorama ', aspect_ratio: '16:9', resolution: '2k' });
+  const posts = mock.seen.filter((s) => s.method === 'POST');
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].route, '/v1beta/models/gemini-3-pro-image:generateContent');
+  assert.deepEqual(posts[0].body, {
+    contents: [{ role: 'user', parts: [{ text: 'panorama' }] }],
+    generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '16:9', imageSize: '2K' } },
+  });
+  assert.equal(value.images.length, 1);
+  assert.deepEqual(fs.readFileSync(value.images[0].path), samplePng());
+  const protocol = 'gemini_generate_content_managed';
+  assert.deepEqual(imageRequest(protocol, 'gemini-nano-banana-3', { prompt: 'x' }).generationConfig, { responseModalities: ['IMAGE'] });
+  assert.throws(() => imageRequest(protocol, 'gemini-3.1-flash-lite-image', { size: '2K' }), /1K/);
+  for (const args of [{ n: 2 }, { quality: 'high' }, { resolution: '1K', size: '2K' }, { size: '1024x1024' }]) {
+    await assert.rejects(draw(mock, model, { prompt: 'x', ...args }), /Nothing was sent/);
+  }
+  assert.equal(mock.seen.filter((s) => s.method === 'POST').length, 1);
+}));
+
+for (const [name, gemini, expected] of [
+  ['a picture stopped for safety, with the model\'s words', { candidates: [{ content: { parts: [{ text: 'secret thinking', thought: true }, { text: 'I cannot draw\n that person.' }] }, finishReason: 'IMAGE_SAFETY', finishMessage: 'Blocked by the image policy.' }] },
+    /\(stopped: IMAGE_SAFETY; Blocked by the image policy\.; the model said: I cannot draw that person\.\)/],
+  ['a prompt blocked outright', { promptFeedback: { blockReason: 'PROHIBITED_CONTENT', blockReasonMessage: 'Not allowed.' } }, /\(prompt blocked: PROHIBITED_CONTENT; Not allowed\.\)/],
+  ['only text, ended normally', { candidates: [{ content: { parts: [{ text: 'Which cat do you mean?' }] }, finishReason: 'STOP' }] }, /\(the model said: Which cat do you mean\?\)/],
+  ['nothing at all', { candidates: [{ finishReason: 'STOP' }] }, /\(empty result\)/],
+]) test(`Gemini without a picture says why: ${name}`, withMock({ gemini }, async (mock) => {
+  await assert.rejects(draw(mock, 'gemini-3-pro-image', { prompt: 'x' }), (error) => {
+    assert.match(error.message, expected);
+    assert.match(error.message, /Do not call again by yourself/);
+    assert.doesNotMatch(error.message, /secret thinking/);
+    return true;
+  });
+  assert.equal(mock.seen.filter((s) => s.method === 'POST').length, 1, 'never sent twice');
+}));
+
+test('an image model set by hand that the site does not list is still asked about, and used when it draws', withMock({ unlisted: { 'my-studio-model': ['openai_images'], 'my-writer-model': ['openai_chat_completions'] } }, async (mock) => {
+  const { value: page } = await startPlugin({ key: MOCK_KEY, config: at(mock) }).call('image');
+  assert.ok(!page.models.includes('my-studio-model'), 'not in the list');
+  const { value } = await draw(mock, 'my-studio-model', { prompt: 'a cat' });
+  assert.equal(value.images.length, 1);
+  await assert.rejects(draw(mock, 'my-writer-model', { prompt: 'a cat' }), /does not currently offer.*Nothing was sent/, 'one that draws on no protocol is refused');
+  assert.deepEqual(mock.seen.filter((s) => s.method === 'POST').map((s) => [s.route, s.body.model]), [['/v1/images/generations', 'my-studio-model']]);
+}));
+
+test('a model on Gemini\'s protocol that the site does not list is judged by its name: a text model is sent nothing, and the error says what to do', withMock({ unlisted: { 'gemini-3.5-flash': ['gemini_generate_content_managed'], 'gemini-9-studio-image': ['gemini_generate_content_managed'] } }, async (mock) => {
+  await assert.rejects(draw(mock, 'gemini-3.5-flash', { prompt: 'a cat' }), /not in the site's model list and its name does not say.*could charge.*pick one of the image models listed on the Images tab.*Nothing was sent/);
+  assert.equal(mock.seen.filter((s) => s.method === 'POST').length, 0);
+  assert.equal((await draw(mock, 'gemini-9-studio-image', { prompt: 'a cat' })).value.images.length, 1);
+  assert.deepEqual(mock.seen.filter((s) => s.method === 'POST').map((s) => s.route), ['/v1beta/models/gemini-9-studio-image:generateContent']);
+}));
+
+test('a listed text model on Gemini\'s protocol is not asked for a picture: nothing is sent', withMock({ listing: { 'gpt-5': { public_protocols: ['gemini_generate_content_managed'] } } }, async (mock) => {
+  await assert.rejects(draw(mock, 'gpt-5', { prompt: 'a cat' }), /does not list it as an image model.*Nothing was sent/);
+  assert.equal(mock.seen.filter((s) => s.method === 'POST').length, 0);
+}));
+
+test('only a Gemini image model\'s tool carries Gemini\'s own limits', withMock({}, async (mock) => {
+  const described = (model) => startPlugin({ key: MOCK_KEY, config: at(mock, {}, { imageTool: { enabled: true, model } }) }).tools.get(TOOL).description;
+  for (const model of ['gemini-3-pro-image', 'gemini-nano-banana-3']) assert.match(described(model), /one image, omit quality.*1K/, model);
+  for (const model of ['gpt-image-2', 'doubao-seedream-5.0-pro', 'unified-image-demo']) assert.doesNotMatch(described(model), /omit quality|1K|Gemini/i, model);
+}));
+
+test('Gemini\'s reason is cut short and never repeats a key', withMock({ gemini: { candidates: [{ content: { parts: [{ text: `${MOCK_KEY} ${'x'.repeat(5000)}` }] }, finishReason: 'SAFETY' }] } }, async (mock) => {
+  await assert.rejects(draw(mock, 'gemini-3-pro-image', { prompt: 'x' }), (error) => {
+    assert.equal(error.message.includes(MOCK_KEY), false);
+    assert.ok(error.message.length < 700, String(error.message.length));
+    return true;
+  });
+}));
+
+test('history paginates local plugin images only, newest first, and does not serve symlinks', withMock({}, async (mock) => {
+  const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
+  const dir = (await plugin.call('image')).value.dir;
+  fs.mkdirSync(dir, { recursive: true });
+  const files = Array.from({ length: 13 }, (_, i) => `modelgo-20991231-1200${String(i).padStart(2, '0')}-abcdef-1.png`);
+  for (const file of files) fs.writeFileSync(path.join(dir, file), 'image');
+  const link = 'modelgo-20991231-120059-abcdef-2.png';
+  fs.symlinkSync(path.join(dir, files[0]), path.join(dir, link));
+  fs.writeFileSync(path.join(dir, 'private.png'), 'other');
+  const first = (await plugin.call('imageHistory')).value;
+  assert.deepEqual(first.files, files.slice(1).reverse());
+  assert.equal((await plugin.call('imageHistory', { offset: 12 })).value.files[0], files[0]);
+  const response = await plugin.routes.get('/api/modelgo.file').fetch(new Request(`http://dsh/api/modelgo.file?name=${link}`));
+  assert.equal(response.status, 404);
 }));
 
 // ------------------------------------------------------------------ reasoning

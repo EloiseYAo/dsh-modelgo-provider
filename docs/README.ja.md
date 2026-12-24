@@ -44,7 +44,7 @@ DSH 0.2.1-rc.1 以降、0.5.0 未満が必要です（0.5.0 とそのプレリ�
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-key-en-dark.png">
-  <img alt="左サイドバーの ModelGo ページの Get started タブ。上部に「One key for every model family」と、使用中のキーが未設定（Not set）であることを表示。その下のバナーには 1 つのキーで 100+ モデル、OpenAI・Anthropic・Gemini などの API、SLA 99.5%、最大 70% 節約（ベンダー公式価格比）。タブは Get started、Usage、Models、Images、Self-check。キーを貼り付ける 3 つの手順、API key 入力欄、Verify and save ボタン" src="images/screenshot-key-en-light.png" width="100%">
+  <img alt="左サイドバーの ModelGo ページの Get started タブ。キーは未設定（Not set）。バナーの先頭は最大 70% 節約（ベンダー公式価格比）、続いて 1 つのキーで 100+ モデル、OpenAI・Anthropic・Gemini などの API、SLA 99.5%。タブは Get started、Usage、Models、Images。Connect ModelGo の下に 3 つの手順、API key 入力欄、Verify and save ボタン" src="images/screenshot-key-en-light.png" width="100%">
 </picture>
 <br><sub>② ここにキーを貼り付け、Verify and save をクリック（キーを貼り付ける前の画面）</sub>
 </td>
@@ -77,13 +77,13 @@ export MODELGO_API_KEY=mgk_...
 |---|---|
 | 🤖 **DSH で ModelGo のモデルを使う** | モデルピッカーに ModelGo グループを追加し、お使いのキーで利用できるチャットモデルを表示します。 |
 | 🔌 **キーが使えるか確認する** | **ModelGo** ページの上部に、使用中のキーと接続状態を常に表示します。 |
-| 💰 **残りの金額を確認する** | 同じページに、アカウント残高と、このキーであと使える金額を表示します。 |
+| 💰 **残高と利用枠** | アカウント残高、このキーであと使える金額、予算の内訳を確認できます。 |
 | 📋 **ピッカーをすっきりさせる** | **Models** タブでオン・オフの切り替え、検索、名前の変更ができ、すぐに反映されます。 |
 | 🎯 **どのモデルを使うか決める** | **Pick by use** が、コーディング、日常の質問、長文などの用途ごとに最大 3 つのモデルをすすめます。 |
 | 🧮 **おおよその費用を知る** | 回答ごとに推定費用を表示し、**Usage** タブで日、モデル、プロジェクト別に集計します。 |
 | ⏰ **ピーク時の割増を避ける** | 会話のモデルがピーク時間帯に入ると知らせ、その時点でより安いモデルを示します。 |
 | 🎨 **会話の中で画像を生成する** | **Images** タブでオンにして、会話で頼むだけです。既定はオフで、**画像 1 枚ごとに課金されます**。 |
-| 🩺 **モデルが使えない原因を調べる** | **Self-check** タブがネットワーク、キー、モデルを順に確認し、次にすべきことを案内します。 |
+| 🩺 **モデルが使えない原因を調べる** | **Usage** タブの一番下にある **Self-check and updates** がネットワーク、キー、モデルを順に確認し、次にすべきことを案内します。 |
 | 🔄 **プラグインを更新する** | 新しいバージョンが出るとページで知らせ、2 回のクリックで更新できます。自動更新は既定でオフです。 |
 
 <table>
@@ -91,12 +91,12 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="ModelGo ページ。上部にベンダーのマークが並び、伏せ字のキー mgk_de…w9Rb、接続は正常、ピッカーに 77 / 77 モデルを表示、画像生成はオン。Models タブには価格の出典、通貨、価格のあるモデル数、読み取り時刻を示す行と Read prices again。その下に検索欄、All・Recommended・New・Image input・Discounted・Hidden のフィルター、By discount。開いた Claude グループの各行に、モデル名、Image input、ModelGo 価格、コンテキスト長、New chat、スイッチ。割引のある行には取り消し線付きの公式価格と割引バッジも表示" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="ModelGo ページの Models タブ。上部に接続状態、伏せ字のキー、Replace key、Console。価格の出典、通貨、価格のあるモデル数、読み取り時刻を示す行。Pick by use には Coding 向けの 3 モデルがあり、それぞれにスコア、タスクあたりの費用、価格、Show in list、New chat。その下に検索欄、フィルター、By discount。開いた Claude グループの各行に、モデル名、Image input、ModelGo 価格、New chat、スイッチ。割引のある行には取り消し線付きの公式価格と割引バッジも表示" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 <br><sub>ベンダーごとにまとまったモデル。表示するモデルを選び、名前も変更できます</sub>
 </td>
 <td width="50%" align="center">
-<img alt="ModelGo ページの Usage タブ（過去 7 日間）。上部に推定費用、トークン、セッション、キャッシュヒット、キャッシュによる節約額、公式価格に対する節約額。日別の使用量の棒グラフ、13 週間のアクティビティのマス目、Timing セクション" src="images/screenshot-usage-en.png" width="100%">
+<img alt="ModelGo ページの Usage タブ（過去 7 日間）。先頭の最も大きな数値は公式価格に対する節約額。続いて推定費用、トークン、呼び出し回数、キャッシュヒット、キャッシュによる節約額。その下に使用量の推移、13 週間の Token Activity のマス目、モデル別の内訳" src="images/screenshot-usage-en.png" width="100%">
 <br><sub>Usage タブ：いくら、何に使ったか</sub>
 </td>
 </tr>
@@ -114,7 +114,7 @@ export MODELGO_API_KEY=mgk_...
 
 ## ❓ トラブルシューティング
 
-まず **ModelGo** ページの **Self-check** タブで **Run self-check** を実行してください。次にすべきことを案内します。
+まず **ModelGo** ページの **Usage** タブを開き、一番下の **Self-check and updates** を展開してください。次にすべきことを案内します。
 
 | 症状 | 対処 |
 |---|---|

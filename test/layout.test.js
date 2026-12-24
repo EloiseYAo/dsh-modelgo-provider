@@ -8,10 +8,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { discountFor } from '../lib/official.js';
 import { parsePrice, ratesFor } from '../lib/pricing.js';
+import { summarize } from '../lib/usage.js';
 import { loadClient } from './support/browser.js';
-import { chromePath, measureRows, toHtml } from './support/render.js';
+import { chromePath, measurePages, measureRows, toHtml } from './support/render.js';
 
-const WIDTHS = [420, 560, 660, 661, 700, 760, 761, 800, 860, 900, 901, 920, 940, 980, 1040, 1100];
+const WIDTHS = [420, 560, 659, 660, 661, 700, 760, 761, 800, 860, 900, 901, 920, 940, 980, 1040, 1100];
 /** Up to here the facts go under the name; a desktop settings page (from about 908 px) keeps the columns. */
 const STACKED = 900;
 const PEAK = Date.UTC(2026, 11, 24, 9, 40); // Thursday 17:40 in Shanghai
@@ -73,7 +74,120 @@ for (const situation of ['rest', 'hover', 'touch']) {
     const full = (width) => situation === 'rest' || width <= STACKED || width >= 980;
     assert.deepEqual(rows.filter((row) => RECOMMENDED.includes(row.id) && full(row.width) && row.name[0] < row.name[1]).map((row) => `${at(row)}: ${row.name.join('/')}`), []);
     // What a discount is off from: shown wherever it fits on the price's line.
-    assert.deepEqual(rows.filter((row) => row.struck !== (DISCOUNTED.includes(row.id) && row.width > 660)).map((row) => `${at(row)}: struck-out price ${row.struck ? 'shown' : 'missing'}`), []);
+    assert.deepEqual(rows.filter((row) => row.struck !== (DISCOUNTED.includes(row.id) && row.width >= 660)).map((row) => `${at(row)}: struck-out price ${row.struck ? 'shown' : 'missing'}`), []);
+    assert.deepEqual(rows.filter((row) => !row.reachable).map((row) => `${at(row)}: no way to start a chat`), []);
     assert.deepEqual(rows.filter((row) => row.stacked !== (row.width <= STACKED)).map(at), []);
   });
 }
+
+/** The page as it opens, on usage, with the self-check folded (`folded`) or opened, and a saving or a loss against official prices. */
+const usagePage = async (lang, { folded = false, dearer = false } = {}) => {
+  const NOW = Date.now();
+  const rows = Array.from({ length: 60 }, (_, i) => ({ t: NOW - i * 36 * 3_600_000, m: ['claude-opus-5.5', 'gpt-6.2-sol', MODELS.at(-1)[0]][i % 3], s: `s-${i % 7}`, i: 182_400 + i, o: 9_350, cr: 1_218_400, cw: 1_200, c: 12.3456, cur: 'USD', oc: dearer ? 11.1 : 41.2345, ft: 1850, d: 21850 }));
+  const answers = {
+    models: { models: MODELS.map(([id]) => ({ id, defaultName: id, name: '', shown: true })), showNew: true, untouched: true, pinned: 0, writable: true },
+    image: { available: true, enabled: false, model: '', dir: '/images', models: [], unread: 0 },
+    usage: { enabled: true, currency: 'USD', file: '/home/me/.dsh/plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl', ...summarize(rows, { now: NOW, range: '30d', currency: 'USD' }) },
+    updates: { mode: 'host', via: 'host', installed: '0.12.0', checkedAt: NOW, auto: false, hmr: true, writable: true },
+    diagnose: { text: 'report', checks: [{ id: 'site', status: 'ok', code: 'OK', data: { origin: 'https://api.modelgo.ai', ms: 82 } }, { id: 'key', status: 'fail', code: 'REJECTED', data: { status: 401 } }] },
+  };
+  const styles = [];
+  const make = () => { const element = { style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, append() {}, appendChild() {}, remove() {}, addEventListener() {} }; styles.push(element); return element; };
+  const client = loadClient({ lang, dom: { body: make(), make }, answer: async (name) => ({ ok: true, value: answers[name] ?? {} }) });
+  const page = client.mount('plugins.bundle.config#@model-go/dsh-modelgo-provider', { view: 'page' });
+  await page.settle();
+  if (!folded) { page.find((n) => n.props.id === 'mgo-check-toggle')[0].props.onClick(); await page.settle(); }
+  return { css: styles.map((element) => element.textContent ?? '').join('\n'), html: toHtml(page.find((n) => n.props['data-mgo-panel'])[0].children) };
+};
+
+test('the banner, the usage page and the self-check under it in a real Chrome: nothing covers anything, and savings stand out', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
+  const pages = {};
+  for (const lang of ['zh', 'en']) for (const [name, options] of [['open', {}], ['folded', { folded: true }], ['dearer', { dearer: true }]]) pages[`${lang} ${name}`] = await usagePage(lang, options);
+  const widths = [420, 700, 1040];
+  const cases = Object.fromEntries(Object.entries(pages).map(([name, { html }]) => [name, html]));
+  for (const situation of ['rest', 'touch']) {
+    const areas = await measurePages(chrome, { css: pages['zh open'].css, cases, widths, situation });
+    assert.equal(areas.length, Object.keys(pages).length * widths.length);
+    for (const area of areas) {
+      const at = `${situation} ${area.case} ${area.width}px`;
+      const shows = (text) => area.texts.some((t) => text.test(t));
+      assert.deepEqual(area.covered, [], at);
+      assert.ok(shows(/^(连接自检与更新|Self-check and updates)$/), `${at}: the way to the self-check is there`);
+      for (const text of [/^(重新自检|Run again)$/, /^(自动更新|Update automatically)$/, /^(立即检查|Check now)$/, /HTTP 401/]) assert.equal(shows(text), !area.case.endsWith('folded'), `${at}: ${text}`);
+      // The two places that say what is saved: the banner's first point, and the first figure of the usage page.
+      assert.ok(area.lead > area.promo * 1.2, `${at}: ${area.lead} against ${area.promo}`);
+      assert.ok(area.figures.length === 6 && area.figures.slice(1).every((size) => size < area.figures[0]), `${at}: ${area.figures}`);
+    }
+  }
+});
+
+test('dearer than official is not drawn in the colour of a saving, and both read well in light and dark, in a real Chrome', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the colours go unchecked');
+  const [saved, dearer] = [await usagePage('zh', { folded: true }), await usagePage('zh', { folded: true, dearer: true })];
+  const light = ([r, g, b]) => [r, g, b].map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = ({ ink, ground }) => { const [a, b] = [light(ink), light(ground)].sort((x, y) => y - x); return (a + 0.05) / (b + 0.05); };
+  for (const dark of [false, true]) {
+    const [good, bad] = await measurePages(chrome, { css: saved.css, cases: { saved: saved.html, dearer: dearer.html }, widths: [1040], situation: 'rest', dark });
+    const at = `${dark ? 'dark' : 'light'}: ${JSON.stringify([good.first, bad.first])}`;
+    assert.ok(good.first.ink[2] > good.first.ink[0], `a saving is blue, ${at}`);
+    assert.ok(bad.first.ink[0] > bad.first.ink[2] + 60, `a loss is amber, ${at}`);
+    for (const { first } of [good, bad]) assert.ok(contrast(first) >= 4.5, `${contrast(first)}, ${at}`);
+  }
+});
+
+test('the image models in a real Chrome: the struck-out price shows by itself wherever the Models tab shows it, and nothing covers anything', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
+  const cases = {};
+  let css;
+  const was = { 'gpt-image-2': { input: 5.1234, output: 30.4567 }, 'doubao-seedream-5.0-flash': { perCall: 0.0179 } };
+  const shown = { 'gpt-image-2': { currency: 'USD', input: 4.2345, output: 25.2345 }, 'doubao-seedream-5.0-flash': { currency: 'USD', perCall: 0.0111, from: true }, 'gemini-3-pro-image': { currency: 'USD', perCall: 0.05 } };
+  const discount = { ratio: 0.84, tenths: 8.4, off: 16, tier: 'clear', official: false };
+  const answers = {
+    models: { models: [], showNew: true, untouched: true, pinned: 0, writable: true },
+    image: { available: true, enabled: false, model: '', dir: '/images', models: Object.keys(shown), unread: 0 },
+    pricing: { enabled: true, keyed: true, url: 'https://example.com/pricing', source: { kind: 'site', host: 'modelgo.ai' }, currency: 'USD', prices: {}, unpriced: [], shown,
+      official: { currency: 'USD', models: Object.fromEntries(Object.entries(was).map(([id, price]) => [id, { ...price, from: 'catalog', official: false, discount }])) } },
+  };
+  for (const lang of ['zh', 'en']) {
+    const styles = [];
+    const make = () => { const element = { style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, append() {}, appendChild() {}, remove() {}, addEventListener() {} }; styles.push(element); return element; };
+    const page = loadClient({ lang, dom: { body: make(), make }, answer: async (name) => ({ ok: true, value: answers[name] ?? {} }) }).mount('plugins.bundle.config#@model-go/dsh-modelgo-provider', { view: 'page' });
+    await page.settle();
+    page.find((n) => n.props.role === 'tab' && n.props.id === 'mgo-tab-image')[0].props.onClick();
+    await page.settle();
+    cases[lang] = toHtml(page.find((n) => n.props.id === 'mgo-panel-image')[0]);
+    css = styles.map((element) => element.textContent ?? '').join('\n');
+  }
+  for (const area of await measurePages(chrome, { css, cases, widths: [...WIDTHS, 590, 591, 775, 776], situation: 'rest' })) {
+    const at = `${area.case} ${area.width}px`;
+    assert.deepEqual(area.covered, [], at);
+    for (const price of ['$5.1234 / $30.4567', '$0.0179']) assert.equal(area.texts.includes(price), area.width >= 660, `${at}: ${price}`);
+    for (const price of [/^\$4\.2345 \/ \$25\.2345$/, /^\$0\.0111$/, /^\$0\.05$/]) assert.ok(area.texts.some((t) => price.test(t)), `${at}: ${price}`);
+  }
+});
+
+test('the peak-hour line above the message box in a real Chrome: the models it offers can be read by name', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
+  const cases = {};
+  let css;
+  for (const lang of ['zh', 'en']) for (const count of [1, 2]) {
+    const cheaper = [{ id: 'glm-5.3-flash', name: 'glm-5.3-flash', input: 0.03, output: 0.12, inputOff: 0.54, outputOff: 0.6 }, { id: 'claude-sonnet-5.6', name: 'claude-sonnet-5.6', input: 0.03, output: 0.18, inputOff: 0.6, outputOff: 0.4 }].slice(0, count);
+    const hint = { enabled: true, peak: true, model: 'deepseek-flash', rate: 2, end: '18:00', timeZone: 'Asia/Shanghai', endsAt: Date.now() + 3600_000, currency: 'USD', current: { input: 0.15, output: 0.6 }, cheaper };
+    const styles = [];
+    const make = () => { const element = { style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, append() {}, appendChild() {}, remove() {}, addEventListener() {} }; styles.push(element); return element; };
+    const client = loadClient({ lang, session: { selectModel: async () => ({ ok: true }) }, dom: { body: make(), make }, answer: async (name) => ({ ok: true, value: name === 'peakHint' ? hint : {} }) });
+    await new Promise((done) => setTimeout(done, 20)); // the row is registered once the host's services are in
+    const next = { provider: 'modelgo', model: 'deepseek-flash' };
+    const dock = client.mount('conversation.input.dock#@model-go/dsh-modelgo-provider/peak-hint', { sessionId: 'sess-1', useProjection: (key) => (key === 'modelSelection' ? { lastUsed: next, next } : undefined), useAccess: () => true });
+    await dock.settle();
+    cases[`${lang} ${count}`] = toHtml(dock.find((n) => n.props.className === 'mgo-peak')[0]);
+    css = styles.map((element) => element.textContent ?? '').join('\n');
+  }
+  // The room DSH gives the row: a narrow window up to its widest conversation.
+  for (const situation of ['rest', 'touch']) for (const area of await measurePages(chrome, { css, cases, widths: [390, 420, 560, 700, 712, 760], situation })) {
+    const at = `${situation} ${area.case} ${area.width}px`;
+    assert.deepEqual([area.covered, area.cut], [[], []], at);
+    for (const text of [/^glm-5\.3-flash$/, /^(切换并设为默认|Switch & set default)$/, /^(模型能力可能有所差异。|Model capabilities may differ\.)$/]) assert.ok(area.texts.some((t) => text.test(t)), `${at}: ${text}`);
+  }
+});

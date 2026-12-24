@@ -801,7 +801,7 @@ test('7. a version just published: no line and no button, and the check tab does
   const { page, button, click } = await openPage({ value: offer({ latest: undefined, soon: '0.10.1', checkedAt: T0 }) });
   assert.equal(button(/^Update$/), undefined);
   assert.doesNotMatch(page.text(), /is available/);
-  await click(/^Self-check$/);
+  await click(/^Self-check and updates/);
   assert.match(page.text(), /v0\.10\.1 was just published and can be installed an hour after that/);
   assert.doesNotMatch(page.text(), /Up to date/);
 });

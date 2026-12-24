@@ -44,7 +44,7 @@ Requires DSH 0.2.1-rc.1 or later and below 0.5.0, but not 0.5.0 or its prereleas
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-key-en-dark.png">
-  <img alt="The Get started tab of the ModelGo page in the left sidebar: the top block reads One key for every model family, with Key in use: Not set; a banner below it: 100+ models with one key, OpenAI, Anthropic, Gemini & more APIs, 99.5% SLA, save up to 70% (vs. vendors' official prices); the tabs Get started, Usage, Models, Images and Self-check; three steps to paste a key, the API key field and the Verify and save button" src="images/screenshot-key-en-light.png" width="100%">
+  <img alt="The Get started tab of the ModelGo page in the left sidebar, with the key not set; the banner leads with save up to 70% (vs. vendors' official prices), then 100+ models with one key, OpenAI, Anthropic, Gemini & more APIs and 99.5% SLA; the tabs Get started, Usage, Models and Images; under Connect ModelGo, three steps, the API key field and the Verify and save button" src="images/screenshot-key-en-light.png" width="100%">
 </picture>
 <br><sub>② Paste the key here, then Verify and save (shown before a key is pasted)</sub>
 </td>
@@ -77,13 +77,13 @@ export MODELGO_API_KEY=mgk_...
 |---|---|
 | 🤖 **Use ModelGo models in DSH** | Adds a ModelGo group to the model picker, with the chat models your key may use. |
 | 🔌 **See whether the key works** | The top of the **ModelGo** page always shows the key in use and the connection. |
-| 💰 **See how much money is left** | The same page shows the account balance and what this key can still spend. |
+| 💰 **Balance and quota** | See the account balance, what this key can still spend, and its budgets. |
 | 📋 **Keep the picker short** | Switch models on or off, search and rename them on the **Models** tab; changes apply at once. |
 | 🎯 **Decide which model to use** | **Pick by use** recommends up to three models each for coding, everyday questions, long documents and more. |
 | 🧮 **Know roughly what you spend** | Each answer shows its estimated cost, and the **Usage** tab adds it up by day, model and project. |
 | ⏰ **Avoid peak-hour prices** | Tells you when the conversation's model is in peak hours, and which models cost less right now. |
 | 🎨 **Generate images in a conversation** | Turn it on in the **Images** tab, then ask for a picture; off by default, and **every image is charged**. |
-| 🩺 **Find out why a model does not work** | The **Self-check** tab goes through the network, key and models, and says what to do next. |
+| 🩺 **Find out why a model does not work** | **Self-check and updates**, at the foot of the **Usage** tab, goes through the network, key and models, and says what to do next. |
 | 🔄 **Update the plugin** | The page says when a new version is out, and two clicks install it; automatic updates are off by default. |
 
 <table>
@@ -91,12 +91,12 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="The ModelGo page: a row of vendor marks at the top, the masked key mgk_de…w9Rb, the connection working, 77 of 77 models shown in the picker and images on; on the Models tab, one line names the price source, currency, how many models are priced and when they were read, with Read prices again; then a search box, the All, Recommended, New, Image input, Discounted and Hidden filters and By discount; the Claude group is open, each row showing the model, Image input, the ModelGo price, context length, New chat and a switch, and a discounted one also the official price struck out and the discount badge" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="The Models tab of the ModelGo page: the connection, the masked key, Replace key and Console at the top; one line names the price source, currency, how many models are priced and when they were read; Pick by use lists three models for Coding, each with its score, cost per task, price, Show in list and New chat; then a search box, the filters and By discount; the Claude group is open, each row showing the model, Image input, the ModelGo price, New chat and a switch, and a discounted one also the official price struck out and the discount badge" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 <br><sub>Models grouped by vendor: choose which appear, and rename them</sub>
 </td>
 <td width="50%" align="center">
-<img alt="The Usage tab of the ModelGo page, last 7 days: estimated cost, tokens, sessions, cache hits, what the cache saved and the saving against official prices at the top; a bar chart of usage by day, 13 weeks of activity squares and the Timing section" src="images/screenshot-usage-en.png" width="100%">
+<img alt="The Usage tab of the ModelGo page, last 7 days: the saving against official prices first and largest, then estimated cost, tokens, calls, cache hits and what the cache saved; below, the usage trend, 13 weeks of Token Activity squares and the split by model" src="images/screenshot-usage-en.png" width="100%">
 <br><sub>The Usage tab: what you spent, and on what</sub>
 </td>
 </tr>
@@ -114,13 +114,13 @@ In full: [Network and privacy](privacy.en.md)
 
 ## ❓ Troubleshooting
 
-Start with **Run self-check** on the **Self-check** tab of the **ModelGo** page: it says what to do next.
+Start on the **Usage** tab of the **ModelGo** page: open **Self-check and updates** at its foot, and it says what to do next.
 
 | Symptom | What to do |
 |---|---|
 | No ModelGo group in the model picker | No key is saved yet: set it on the **ModelGo** page. |
 | The key is reported as not valid | It is mistyped or has been deleted. |
-| A model is missing | Find it on the **Models** tab with the "Hidden" or "Not in marketplace" filter, then switch it on. |
+| A model is missing | Find it on the **Models** tab with "Hidden" or "Not in marketplace" under **More filters**, then switch it on. |
 | The model does not generate images when asked | Turn image generation on in the **Images** tab, and pick an image model. |
 | ModelGo is gone during an update | It is usually back in a minute or two; if DSH was quit half-way, install it again with **Add plugin**. The key and settings are kept. |
 | An answer stops partway | It may have hit the default output cap: raise `maxTokens` in the [configuration](configuration.en.md). |

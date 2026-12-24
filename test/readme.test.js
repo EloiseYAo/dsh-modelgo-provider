@@ -198,10 +198,8 @@ test('the numbers on a line are the same in every language', () => {
   ];
   // The rest: written differently on purpose. `values` are the ones not every language has.
   const exceptions = [
-    { line: '并按折扣排序：kimi', why: 'the Chinese badge in the screenshot also says 3.8 折', values: ['3.8'] },
     { line: '- **折扣**：', why: 'the badge reads 2.7 折 in Chinese, 73% off (27% of the price) elsewhere', values: ['2.7', '27', '73'] },
     { line: '`catalog_overstated`，目前只有', why: 'the peak hours are quoted as text in Chinese and as code, not read here, in the others', values: ['09', '12', '14', '18', '00', '2'] },
-    { line: '<img alt="输入都花在哪', why: 'only the Chinese description reads out how many calls the card rests on', values: ['74', '36'] },
     { line: '<img alt="会话顶部「对话」', why: 'only the Chinese description leaves out that the session has two turns', values: ['2'] },
   ];
   const numbers = (line) => {
@@ -293,7 +291,7 @@ test('setting the key names both ways to the page, and the upgrade tip comes aft
 test('the privacy page lists every gateway call the plugin makes', () => {
   const chat = { 'openai-completions': '/v1/chat/completions', 'anthropic-messages': '/v1/messages', 'openai-responses': '/v1/responses' };
   assert.deepEqual(Object.keys(chat).sort(), [...APIS].sort(), 'a chat protocol whose address is not known here');
-  const calls = ['GET /v1/models', 'GET /v1/models/{model}/endpoints', 'GET /v1/key', ...[...Object.values(chat), ...Object.values(IMAGE_ROUTES)].map((path) => `POST ${path}`)];
+  const calls = ['GET /v1/models', 'GET /v1/models/{model}/endpoints', 'GET /v1/key', ...[...Object.values(chat), ...Object.values(IMAGE_ROUTES)].map((path) => `POST ${typeof path === 'function' ? decodeURIComponent(path('{model}')) : path}`)];
   for (const { file, text } of PAGES.privacy) for (const call of calls) assert.ok(text.includes(`\`${call}\``), `${file}: ${call}`);
 });
 

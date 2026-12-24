@@ -27,10 +27,10 @@
 | `sites.modelgo.picker` | 显示全部 | 选择器里显示其中哪些模型，以及显示名称；由插件页写入 |
 | `imageTool.enabled` | `false` | 是否提供生图工具，每张图都会扣费 |
 | `imageTool.model` | 无 | 生图模型；不填则不提供工具 |
-| `pricing.enabled` | `true` | 是否读取官网价格、估算每次调用的费用并记录用量（关闭后用量页签不记录，会话顶部的 ModelGo 页签不显示） |
+| `pricing.enabled` | `true` | 是否读取官网价格、估算每次调用的费用并记录用量（关闭后用量统计页签不记录，会话顶部的 ModelGo 页签不显示） |
 | `peakHint.enabled` | `true` | 是否在输入框上方显示高峰省钱提示（`pricing.enabled` 关闭时也不显示） |
 | `autoUpdate.enabled` | `false` | 是否在空闲时自动更新插件（见[自动更新](updates.zh.md)，包括打开前要知道的两件事）；关掉时有新版本在插件页提示，点**更新**即可 |
-| `newModelNotice.enabled` | `true` | 是否在侧栏 ModelGo 旁标出新上线模型的数量，打开模型页签后消失；“新”标识和筛选不受影响（`pricing.enabled` 关闭时也不显示） |
+| `newModelNotice.enabled` | `true` | 是否在侧栏 ModelGo 旁标出新上线模型的数量，打开模型管理页签后消失；“新”标识和筛选不受影响（`pricing.enabled` 关闭时也不显示） |
 | `pricing.catalogURL` | 按站点 | 价格目录地址；不填时按站点地址选择 |
 | `catalogTtlMs` | `600000` | 模型列表的缓存时长 |
 | `streamIdleTimeoutMs` | `300000` | 流式响应静默超过该时长则中止 |

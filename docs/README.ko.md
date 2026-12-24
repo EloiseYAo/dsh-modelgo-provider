@@ -44,7 +44,7 @@ DSH 0.2.1-rc.1 이상, 0.5.0 미만이 필요합니다(0.5.0과 그 사전 출�
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-key-en-dark.png">
-  <img alt="왼쪽 사이드바 ModelGo 페이지의 Get started 탭. 맨 위에 One key for every model family와 사용 중인 키가 설정되지 않음(Not set)을 표시. 그 아래 배너에는 키 하나로 100+ 모델, OpenAI·Anthropic·Gemini 등의 API, SLA 99.5%, 최대 70% 절약(공급사 공식 가격 대비). 탭은 Get started, Usage, Models, Images, Self-check. 키를 붙여넣는 세 단계, API key 입력란, Verify and save 버튼" src="images/screenshot-key-en-light.png" width="100%">
+  <img alt="왼쪽 사이드바 ModelGo 페이지의 Get started 탭. 키는 설정되지 않음(Not set). 배너의 첫 항목은 최대 70% 절약(공급사 공식 가격 대비)이고, 이어서 키 하나로 100+ 모델, OpenAI·Anthropic·Gemini 등의 API, SLA 99.5%. 탭은 Get started, Usage, Models, Images. Connect ModelGo 아래에 세 단계, API key 입력란, Verify and save 버튼" src="images/screenshot-key-en-light.png" width="100%">
 </picture>
 <br><sub>② 여기에 키를 붙여넣고 Verify and save 클릭(키를 붙여넣기 전 화면)</sub>
 </td>
@@ -77,13 +77,13 @@ export MODELGO_API_KEY=mgk_...
 |---|---|
 | 🤖 **DSH에서 ModelGo 모델 사용하기** | 모델 선택기에 ModelGo 그룹을 추가하고, 키로 사용할 수 있는 채팅 모델을 보여 줍니다. |
 | 🔌 **키가 작동하는지 확인하기** | **ModelGo** 페이지 상단에 사용 중인 키와 연결 상태를 항상 표시합니다. |
-| 💰 **남은 금액 확인하기** | 같은 페이지에 계정 잔액과 이 키로 더 쓸 수 있는 금액을 표시합니다. |
+| 💰 **잔액과 한도** | 계정 잔액, 이 키로 더 쓸 수 있는 금액, 예산 내역을 확인합니다. |
 | 📋 **선택기를 간결하게 유지하기** | **Models** 탭에서 모델을 켜고 끄고, 검색하고, 이름을 바꿀 수 있으며 바로 적용됩니다. |
 | 🎯 **어떤 모델을 쓸지 정하기** | **Pick by use**가 코딩, 일상 질문, 긴 문서 등 용도마다 최대 세 개의 모델을 추천합니다. |
 | 🧮 **대략적인 비용 알기** | 답변마다 예상 비용을 표시하고, **Usage** 탭에서 날짜, 모델, 프로젝트별로 집계합니다. |
 | ⏰ **피크 시간대 할증 피하기** | 대화 모델이 피크 시간대에 들어가면 알려 주고, 지금 더 저렴한 모델을 보여 줍니다. |
 | 🎨 **대화에서 이미지 생성하기** | **Images** 탭에서 켠 뒤 대화에서 그림을 요청하면 됩니다. 기본값은 꺼짐이며, **이미지마다 요금이 부과됩니다**. |
-| 🩺 **모델이 작동하지 않는 이유 찾기** | **Self-check** 탭이 네트워크, 키, 모델을 차례로 점검하고 다음에 할 일을 알려 줍니다. |
+| 🩺 **모델이 작동하지 않는 이유 찾기** | **Usage** 탭 맨 아래의 **Self-check and updates**가 네트워크, 키, 모델을 차례로 점검하고 다음에 할 일을 알려 줍니다. |
 | 🔄 **플러그인 업데이트하기** | 새 버전이 나오면 페이지에서 알려 주며 두 번 클릭하면 업데이트됩니다. 자동 업데이트는 기본적으로 꺼져 있습니다. |
 
 <table>
@@ -91,12 +91,12 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="ModelGo 페이지. 상단에 공급사 마크, 가려진 키 mgk_de…w9Rb, 정상 연결, 선택기에 77개 중 77개 모델 표시, 이미지 생성 켜짐. Models 탭에는 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄과 Read prices again. 그 아래 검색창, All·Recommended·New·Image input·Discounted·Hidden 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, Image input, ModelGo 가격, 컨텍스트 길이, New chat, 스위치. 할인이 있는 행에는 취소선이 그어진 공식 가격과 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="ModelGo 페이지의 Models 탭. 상단에 연결 상태, 가려진 키, Replace key, Console. 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄. Pick by use에는 Coding용 모델 세 개가 있고 각각 점수, 작업당 비용, 가격, Show in list, New chat 표시. 그 아래 검색창, 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, Image input, ModelGo 가격, New chat, 스위치. 할인이 있는 행에는 취소선이 그어진 공식 가격과 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 <br><sub>공급사별로 묶인 모델: 표시할 모델을 고르고 이름도 바꿀 수 있습니다</sub>
 </td>
 <td width="50%" align="center">
-<img alt="ModelGo 페이지의 Usage 탭(최근 7일). 상단에 예상 비용, 토큰, 세션, 캐시 적중, 캐시로 절약한 금액, 공식 가격 대비 절약액. 일별 사용량 막대그래프, 13주간의 활동 격자, Timing 섹션" src="images/screenshot-usage-en.png" width="100%">
+<img alt="ModelGo 페이지의 Usage 탭(최근 7일). 맨 앞의 가장 큰 수치는 공식 가격 대비 절약액. 이어서 예상 비용, 토큰, 호출 수, 캐시 적중, 캐시로 절약한 금액. 그 아래에 사용량 추이, 13주간의 Token Activity 격자, 모델별 비중" src="images/screenshot-usage-en.png" width="100%">
 <br><sub>Usage 탭: 얼마를 어디에 썼는지</sub>
 </td>
 </tr>
@@ -114,7 +114,7 @@ export MODELGO_API_KEY=mgk_...
 
 ## ❓ 문제 해결
 
-먼저 **ModelGo** 페이지의 **Self-check** 탭에서 **Run self-check**를 실행하세요. 다음에 할 일을 알려 줍니다.
+먼저 **ModelGo** 페이지의 **Usage** 탭을 열고 맨 아래의 **Self-check and updates**를 펼치세요. 다음에 할 일을 알려 줍니다.
 
 | 증상 | 해결 방법 |
 |---|---|

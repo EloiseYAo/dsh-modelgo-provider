@@ -47,4 +47,4 @@ Vendors' own APIs:
 
 The key goes in `Authorization: Bearer`, `x-api-key` or `x-goog-api-key`. The Gemini API offers the endpoints in the table only.
 
-In DSH conversations the plugin uses the first three chat protocols, and the image tool the OpenAI Images generation endpoint; the others are there for your own SDK or code.
+DSH chats use the first three protocols. The image tool supports OpenAI Images, ModelGo Images and Gemini generateContent.

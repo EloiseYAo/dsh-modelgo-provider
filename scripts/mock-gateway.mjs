@@ -115,10 +115,13 @@ const IMAGE_PROTOCOL = { 'gpt-image-2': ['openai_images', 'openai_images_edits']
  * @param options.usage - tokens each chat reports: `{ input, cached, output }` (input excludes cached).
  * @param options.thinkMs - pause inside the Messages reply's thinking and its text, so their times can be told apart.
  * @param options.keyInfo - () => `[status, body, headers]` for `GET /v1/key`.
+ * @param options.gemini - the whole answer to a Gemini image request, instead of one with a picture.
+ * @param options.unlisted - `{ id: protocols }`: models it answers for that its list does not name.
  * @param options.refuse - () => an `error_class` to refuse chats with (402), or undefined.
  * @returns the origin, every request seen so far, and a close function.
  */
-export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, keyInfo, refuse } = {}) {
+export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-sonnet-5'], imageDelayMs = 0, catalog = CATALOG, catalogDelayMs = 0, hidden = [], hiddenDelayMs = 0, usage = { input: 5, cached: 0, output: 3 }, thinkMs = 0, listing = {}, keyInfo, refuse, gemini, unlisted = {} } = {}) {
+  const offered = (id) => unlisted[id] ?? protocolsOf(id);
   const seen = [];
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://mock');
@@ -165,11 +168,17 @@ export async function startMockGateway({ port = 0, models = ['gpt-5', 'claude-so
     }
     const endpoints = route.match(/^\/v1\/models\/([^/]+)\/endpoints$/);
     if (req.method === 'GET' && endpoints) {
-      return json(res, 200, { object: 'list', model: endpoints[1], data: protocolsOf(endpoints[1]).map((code) => ({ code })) });
+      return json(res, 200, { object: 'list', model: endpoints[1], data: offered(endpoints[1]).map((code) => ({ code })) });
+    }
+    if (req.method === 'POST' && offered(route.match(/^\/v1beta\/models\/([^/]+):generateContent$/)?.[1] ?? '').includes('gemini_generate_content_managed')) {
+      if (gemini) return json(res, 200, gemini);
+      const inlineData = { mimeType: 'image/png', data: samplePng().toString('base64') };
+      const parts = [{ text: 'interleaved text' }, { thought: true, inlineData }, { inlineData }];
+      return json(res, 200, { candidates: [{ content: { parts }, finishReason: 'STOP' }] });
     }
     if (req.method === 'POST' && route === '/v1/images/generations') {
       await new Promise((done) => setTimeout(done, imageDelayMs));
-      if (!IMAGE_PROTOCOL[payload.model]?.includes('openai_images')) return json(res, 400, { error: { code: 'model_protocol_not_offered', message: 'model protocol not offered' } });
+      if (!offered(payload.model).includes('openai_images')) return json(res, 400, { error: { code: 'model_protocol_not_offered', message: 'model protocol not offered' } });
       const count = payload.n ?? 1;
       const one = payload.model.startsWith('gpt-image') ? { b64_json: samplePng().toString('base64') } : { url: `http://${req.headers.host}/files/seedream.png` };
       return json(res, 200, { created: 1795395612, data: Array.from({ length: count }, () => one) });

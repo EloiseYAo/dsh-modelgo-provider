@@ -89,7 +89,10 @@ const measure = (widths) => {
         const [was, now] = ['.mgo-was', '.mgo-now'].map((part) => row.querySelector(part)?.getBoundingClientRect());
         // The struck-out price reads before the price in force: above it, or to its left on the same line.
         const struck = Boolean(was?.width) && (was.bottom <= now.top + 1 || was.right <= now.left);
-        out.push({ case: root.dataset.case, width, id: name.title, covered: [...new Set(covered)], name: [label.clientWidth, label.scrollWidth], stacked: getComputedStyle(row.querySelector('.mgo-facts')).display === 'flex', struck });
+        const go = row.querySelector('.mgo-go');
+        const goBox = go?.getBoundingClientRect();
+        const reachable = Boolean(goBox?.width) && shows(go) && getComputedStyle(go).pointerEvents !== 'none' && goBox.right <= edge.right + 1;
+        out.push({ case: root.dataset.case, width, id: name.title, reachable, covered: [...new Set(covered)], name: [label.clientWidth, label.scrollWidth], stacked: getComputedStyle(row.querySelector('.mgo-facts')).display === 'flex', struck });
       }
     }
   }
@@ -98,14 +101,72 @@ const measure = (widths) => {
 };
 
 /** The document the rows are measured in: `cases` maps a name to the HTML of a mounted page. */
-export const documentOf = (css, cases, situation) => `<!doctype html><meta charset="utf-8"><style>body{margin:16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans CJK SC",sans-serif;background:#fff}${inSituation(css, situation)}*{transition:none!important;animation:none!important}</style><body>${Object.entries(cases).map(([name, html]) => `<div data-case="${esc(name)}"><div class="mgo-page">${html}</div></div>`).join('')}`;
+export const documentOf = (css, cases, situation, dark) => `<!doctype html><meta charset="utf-8"><style>body{margin:16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Noto Sans CJK SC",sans-serif;background:${dark ? '#151517' : '#fff'}}${inSituation(css, situation)}*{transition:none!important;animation:none!important}</style><body${dark ? ' data-ds-dark-theme' : ''}>${Object.entries(cases).map(([name, html]) => `<div data-case="${esc(name)}"><div class="mgo-page" data-mgo-panel>${html}</div></div>`).join('')}`;
 
-/** Every model row of every case at every width: [{ case, width, id, covered, name: [shown, full], stacked, struck }]. */
-export async function measureRows(chrome, { css, cases, widths, situation }) {
+/** Runs in Chrome: a whole page at every width, which texts lie on each other and what is wider than the page. */
+const measureArea = (widths) => {
+  const out = [];
+  /** A text's colour and what is painted behind it, as [r, g, b], whatever notation the styles use. */
+  const pen = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+  const colours = (el) => {
+    if (!el) return undefined;
+    const grounds = [];
+    for (let up = el; up; up = up.parentElement) grounds.unshift(getComputedStyle(up).backgroundColor);
+    const paint = (list) => { pen.fillStyle = '#fff'; pen.fillRect(0, 0, 1, 1); for (const colour of list) { pen.fillStyle = colour; pen.fillRect(0, 0, 1, 1); } return [...pen.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+    return { ink: paint([...grounds, getComputedStyle(el).color]), ground: paint(grounds) };
+  };
+  for (const root of document.querySelectorAll('[data-case]')) {
+    for (const width of widths) {
+      root.style.width = `${width}px`;
+      const edge = root.getBoundingClientRect();
+      const boxes = [];
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        const element = text.parentElement;
+        if (!text.data.trim() || element.closest('svg,.mgo-vh,.mgo-hover-tip,style') || !element.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        for (const rect of range.getClientRects()) {
+          const box = { label: text.data.trim(), element, left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
+          // Only the part that shows: scrolled or cut-off text covers nothing.
+          for (let up = element; up && up !== root; up = up.parentElement) {
+            if (getComputedStyle(up).overflowX === 'visible') continue;
+            const clip = up.getBoundingClientRect();
+            Object.assign(box, { left: Math.max(box.left, clip.left), top: Math.max(box.top, clip.top), right: Math.min(box.right, clip.right), bottom: Math.min(box.bottom, clip.bottom) });
+          }
+          if (box.right - box.left > 0 && box.bottom - box.top > 0) boxes.push(box);
+        }
+      }
+      const covered = new Set();
+      boxes.forEach((a, i) => {
+        if (a.right > edge.right + 1 || a.left < edge.left - 1) covered.add(`${a.label} sticks out of the page`);
+        for (const b of boxes.slice(i + 1)) {
+          if (a.element === b.element) continue;
+          const [x, y] = [Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)];
+          if (x > 1 && y > 3) covered.add(`${a.label} × ${b.label}`);
+        }
+      });
+      const size = (selector) => { const el = root.querySelector(selector); return el ? parseFloat(getComputedStyle(el).fontSize) : undefined; };
+      out.push({ case: root.dataset.case, width, texts: boxes.map((box) => box.label), covered: [...covered],
+        cut: [...root.querySelectorAll('.mgo-ellipsis')].filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1).map((el) => `${el.textContent} ${el.clientWidth}/${el.scrollWidth}`), lead: size('.mgo-promo-lead'), promo: size('.mgo-promo li:not(.mgo-promo-lead)'),
+        figures: [...root.querySelectorAll('.mgo-usage-tiles .mgo-big')].map((el) => parseFloat(getComputedStyle(el).fontSize)),
+        first: colours(root.querySelector('.mgo-usage-tiles .mgo-big .mgo-amt') ?? root.querySelector('.mgo-usage-tiles .mgo-big')) });
+    }
+  }
+  document.body.textContent = '';
+  document.body.append(Object.assign(document.createElement('pre'), { id: 'measured', textContent: encodeURIComponent(JSON.stringify(out)) }));
+};
+
+/** Every model row of every case at every width: [{ case, width, id, covered, name: [shown, full], stacked, struck, reachable }]. */
+export const measureRows = (chrome, options) => run(chrome, measure, options);
+/** Every case, a whole page, at every width: [{ case, width, texts, covered, cut, lead, promo, figures, first }]. `first`: the first figure's colours. `dark` draws DSH's dark theme. */
+export const measurePages = (chrome, options) => run(chrome, measureArea, options);
+
+async function run(chrome, measure, { css, cases, widths, situation, dark }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modelgo-chrome-'));
   try {
     const page = path.join(dir, 'page.html');
-    fs.writeFileSync(page, `${documentOf(css, cases, situation)}<script>(${measure})(${JSON.stringify(widths)})</script>`);
+    fs.writeFileSync(page, `${documentOf(css, cases, situation, dark)}<script>(${measure})(${JSON.stringify(widths)})</script>`);
     const args = ['--headless=new', `--user-data-dir=${path.join(dir, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--use-mock-keychain', '--window-size=1300,1000', '--dump-dom', `file://${page}`];
     const html = await new Promise((done, fail) => {
       execFile(chrome, args, { env: { ...process.env, HOME: dir }, timeout: 60_000, maxBuffer: 1 << 28 }, (error, stdout, stderr) => (/id="measured"/.test(stdout) ? done(stdout) : fail(new Error(`Chrome measured nothing: ${error?.message ?? ''}\n${stderr.slice(-2000)}`))));

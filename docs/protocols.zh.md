@@ -47,4 +47,4 @@ ModelGo 网关兼容多种协议，同一个 Key 都能用。下表是国际站 
 
 鉴权头 `Authorization: Bearer`、`x-api-key`、`x-goog-api-key` 都可以。Gemini API 只提供表里列出的接口。
 
-插件在 DSH 对话里用前三种对话协议，生图工具用 OpenAI Images 生成接口；其余接口可以用你自己的 SDK 或代码直接调用。
+DSH 对话使用前三种协议。生图工具支持 OpenAI Images、ModelGo Images 和 Gemini generateContent。

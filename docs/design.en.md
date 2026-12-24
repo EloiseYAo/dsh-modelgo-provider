@@ -12,7 +12,7 @@
 
 ## Known limits
 
-- **Only what the common protocols carry.** Parameters or features that exist only on a vendor's own API, such as features only in OpenAI's Responses API or only in Gemini's native API, are not available through the plugin. Image models offered only on Gemini's native API are not in the image tool's list.
+- **Only what the common protocols carry.** Parameters or features that exist only on a vendor's own API, such as features only in OpenAI's Responses API, are not available through the plugin. Gemini's native API is used by the image tool only.
 - **Possibly fewer reasoning levels than the vendor documents.** Only the levels listed and tested in `data/model-profiles.json` are offered. A model that is new on ModelGo and not yet listed offers none; add them with `reasoningLevels`.
 - **Context length has a fallback.** Taken from what ModelGo publishes, then from the plugin's built-in data, then 128K. Override it with `contextWindow`.
 - **Output is capped at 32,768 tokens by default.** ModelGo does not yet publish per-model output limits. When DSH sets none either, the plugin uses 32,768 (half the context window for small models), which can be lower than the vendor's limit. Raise it with `maxTokens`.

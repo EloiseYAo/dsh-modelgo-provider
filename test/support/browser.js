@@ -44,7 +44,7 @@ const conversationHost = (definitions, viewDefs, events, fold) => {
   return service;
 };
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom, clock, credentials } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom, elementFor, clock, MutationObserver, credentials } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -62,18 +62,27 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     addEventListener: (name, listener) => { (docListeners[name] ??= new Set()).add(listener); },
     removeEventListener: (name, listener) => { docListeners[name]?.delete(listener); },
   };
+  const ReactDOM = { createPortal: (child, target) => ({ type: 'portal', props: { target, children: [child] } }) };
   let client;
+  const winListeners = {};
+  const window = {
+    innerWidth: 1000, innerHeight: 800,
+    addEventListener: (name, listener) => { (winListeners[name] ??= new Set()).add(listener); },
+    removeEventListener: (name, listener) => { winListeners[name]?.delete(listener); },
+    __ModuleLoader__: { load: ({ factory }) => { client = factory((name) => name === 'react-dom' ? ReactDOM : React); } },
+  };
   vm.runInNewContext(fs.readFileSync(new URL('../../client.js', import.meta.url), 'utf8'), {
-    window: { __ModuleLoader__: { load: ({ factory }) => { client = factory(() => React); } } },
-    document, navigator: { language: lang, clipboard: { writeText: async () => {} } }, URL, console,
+    window, document, navigator: { language: lang, clipboard: { writeText: async () => {} } }, URL, console,
     // Timers run only when a test brings its own (to watch them); otherwise nothing is scheduled.
     setTimeout: timers?.setTimeout ?? (() => 0), clearTimeout: timers?.clearTimeout ?? (() => {}),
     AbortController, crypto: globalThis.crypto,
     // The page's clock, when a test moves it.
-    ...(clock ? { Date: class extends Date { static now() { return clock(); } } } : {}),
+    ...(clock ? { Date: class extends Date { constructor(...args) { if (args.length) super(...args); else super(clock()); } static now() { return clock(); } } } : {}),
     ...(reducedMotion ? { matchMedia: () => reducedMotion } : {}),
     // Only when a test gives one: browsers in private mode may have none.
     ...(localStorage ? { localStorage } : {}),
+    // Only when a test drives one.
+    ...(MutationObserver ? { MutationObserver } : {}),
   });
 
   const slots = new Map();
@@ -120,11 +129,16 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
     const { options, component } = slots.get(slot);
     const instances = new Map();
     let tree;
+    let drawn = new Set();
     const expand = (node, at) => {
       if (Array.isArray(node)) return node.map((child, i) => expand(child, `${at}/${child?.props?.key ?? i}`));
       if (node == null || typeof node !== 'object') return node;
-      if (typeof node.type !== 'function') return { ...node, children: expand(node.props.children, at) };
+      if (typeof node.type !== 'function') {
+        if (elementFor && node.props.ref && typeof node.props.ref === 'object') node.props.ref.current = elementFor(node);
+        return { ...node, children: expand(node.props.children, at) };
+      }
       const name = `${at}:${node.type.name}`;
+      drawn.add(name);
       const mine = instances.get(name) ?? instances.set(name, { hooks: [] }).get(name);
       [current, mine.at, mine.effects] = [mine, 0, []];
       const out = node.type(node.props);
@@ -133,7 +147,9 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
       for (const run of effects) run();
       return expanded;
     };
-    const settle = async () => { for (let i = 0; i < 12; i += 1) { tree = expand({ type: component, props: { ...options.inject?.(props.sessionId), ...props } }, ''); await new Promise((done) => setImmediate(done)); } };
+    // A component that is no longer drawn is gone, as in React: its effects are undone and its state is forgotten.
+    const leave = () => { for (const [name, { hooks }] of instances) if (!drawn.has(name)) { instances.delete(name); for (const cell of hooks) cell.undo?.(); } };
+    const settle = async () => { for (let i = 0; i < 12; i += 1) { drawn = new Set(); tree = expand({ type: component, props: { ...options.inject?.(props.sessionId), ...props } }, ''); leave(); await new Promise((done) => setImmediate(done)); } };
     const walk = (node, visit) => { if (Array.isArray(node)) node.forEach((child) => walk(child, visit)); else if (node && typeof node === 'object') { visit(node); walk(node.children, visit); } };
     const text = (node) => (Array.isArray(node) ? node.map(text).join(' ') : node && typeof node === 'object' ? text(node.children) : typeof node === 'string' || typeof node === 'number' ? String(node) : '');
     return {
@@ -148,7 +164,13 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
   const visible = () => { document.visibilityState = 'visible'; for (const listener of docListeners.visibilitychange ?? []) listener(); };
   /** The tab goes out of view. */
   const hidden = () => { document.visibilityState = 'hidden'; for (const listener of docListeners.visibilitychange ?? []) listener(); };
+  /** Something the reader does anywhere on the page (`pointerdown`, `keydown`). */
+  const onDocument = (name, event) => { for (const listener of [...docListeners[name] ?? []]) listener(event); };
+  /** The window changes size. */
+  const resize = (width, height) => { Object.assign(window, { innerWidth: width, innerHeight: height }); for (const listener of [...winListeners.resize ?? []]) listener(); };
+  /** How many listeners the page and the window have, by event. */
+  const pageListeners = () => Object.fromEntries(Object.entries({ ...docListeners, ...winListeners }).filter(([, set]) => set.size).map(([name, set]) => [name, set.size]));
   /** How many of the plugin's listeners a host event has. */
   const listening = (name) => remoteListeners[name]?.size ?? 0;
-  return { slots, definitions, calls, nav, mount, emit, listening, visible, hidden };
+  return { slots, definitions, calls, nav, mount, emit, listening, visible, hidden, onDocument, resize, pageListeners };
 }

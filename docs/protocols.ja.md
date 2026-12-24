@@ -47,4 +47,4 @@ ModelGo ゲートウェイは複数のプロトコルに対応し、すべて同
 
 キーは `Authorization: Bearer`、`x-api-key`、`x-goog-api-key` のいずれかで渡します。Gemini API で提供するのは、表にあるエンドポイントだけです。
 
-プラグインは、DSH の会話では最初の 3 つのチャットプロトコルを、画像ツールでは OpenAI Images の生成エンドポイントを使います。その他はご自身の SDK やコードから直接利用できます。
+DSH の会話では最初の 3 つのプロトコルを使います。画像ツールは OpenAI Images、ModelGo Images、Gemini generateContent に対応します。

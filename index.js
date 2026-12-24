@@ -29,7 +29,7 @@ import { assertUsableApiKey } from './lib/api-key.js';
 import { clientHeaders } from './lib/client-id.js';
 import { Catalog, DEFAULT_TTL_MS, isChatModel } from './lib/catalog.js';
 import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
-import { generateImages, imageProtocol, imageRequest, saveImages } from './lib/images.js';
+import { GEMINI_IMAGE, generateImages, imageProtocol, imageRequest, mayBeImageModel, saveImages } from './lib/images.js';
 import { KeyInfo } from './lib/key-info.js';
 import { Refusals } from './lib/refusal.js';
 import { SeenModels } from './lib/new-models.js';
@@ -562,12 +562,19 @@ export function apply(ctx, config) {
     const site = structuredClone(sites()[0]);
     const apiKey = await keyFor(site);
     const known = (await listFor(site, apiKey, { signal })).entries.find((entry) => entry.id === model);
+    // A model that is not in the list (set by hand in the configuration) is asked about like any other.
     const protocol = imageProtocol(known?.protocols ?? await catalog.protocolsFor(site, apiKey, model, { signal }));
+    // Gemini's `generateContent` is one address for text and pictures alike, unlike the image-only ones: a text model
+    // would be sent, and might bill, a request for a picture it cannot make. One the list does not name is judged by its name.
+    if (protocol === GEMINI_IMAGE && !mayBeImageModel(known ?? { id: model })) {
+      const why = known ? 'the site does not list it as an image model' : 'it is not in the site\'s model list and its name does not say that it makes images';
+      throw new Error(`"${model}" was not asked for an image: ${why}, and Gemini's text models take the same request and could charge for it without drawing. The user can pick one of the image models listed on the Images tab under Plugins → ModelGo. Nothing was sent.`);
+    }
     if (!protocol) throw new Error(`The site does not currently offer "${model}" for image generation with this key. The user can pick another image model under Plugins → ModelGo. Nothing was sent.`);
     const body = imageRequest(protocol, model, args);
     let result;
     try {
-      result = await generateImages({ site, apiKey, headers: { ...attributionHeaders(), ...clientHeadersFor(site) }, protocol, body, signal });
+      result = await generateImages({ site, apiKey, headers: { ...attributionHeaders(), ...clientHeadersFor(site) }, protocol, model, body, signal });
     } catch (error) {
       if (signal?.aborted) throw error;
       const text = redact(explainImageError(error, { model, protocol }), apiKey);

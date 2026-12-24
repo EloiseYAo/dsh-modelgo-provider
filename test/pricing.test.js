@@ -589,3 +589,19 @@ test('a cache-write price of "0" inside a context band or a priced peak rule is 
   const free = parsePrice(item('gift', { input_per_1m: '0', output_per_1m: '0' }, { free: true, pricing_rules: [{ ...band, input_per_1m: '0', output_per_1m: '0' }] })).price;
   assert.equal(free.tiers[0].cacheWrite, 0);
 });
+
+test('the image picker displays generation prices independently of chat and reference images', () => {
+  const model = (price_tiers) => parsePrice(item('picture', { input_per_1m: '1.395', output_per_1m: '6.975' }, {
+    output_modalities: ['text', 'image'], promotion: { original_input_per_1m: '1.5' }, price_tiers,
+  }));
+  const token = model([{ bucket: 'image_output', price: '27.9', original_price: '30', unit_en: 'M' }]);
+  assert.equal(token.price, undefined);
+  assert.deepEqual(token.shown, { currency: 'USD', input: 1.395, output: 27.9, imageOutput: true, original: { input: 1.5, output: 30 } });
+  const per = model([
+    { bucket: 'image_input', price: '0.001', unit_en: 'image' },
+    { bucket: 'image_output_small', price: '0.0121', unit_en: 'image', label_en: 'Layer decomposition' },
+    { bucket: 'image_output_small', price: '0.0242', unit_en: 'image', original_price: '0.0448' },
+    { bucket: 'image_output_large', price: '0.0484', unit_en: 'image' },
+  ]);
+  assert.deepEqual(per.shown, { currency: 'USD', perCall: 0.0242, from: true, original: { perCall: 0.0448 } });
+});

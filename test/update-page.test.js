@@ -156,6 +156,25 @@ test('nothing to say: no line at all', async () => {
   assert.equal(notice(none.page), undefined);
 });
 
+test('self-check keeps update conditions in a keyboard-accessible tooltip beside the heading', async () => {
+  for (const lang of ['zh', 'en']) {
+    const { page } = await open({ lang, answer: host(offer()) });
+    const hint = page.find((n) => n.props.id === 'mgo-update-hint')[0].children.join('');
+    assert.match(hint, /24 /);
+    assert.doesNotMatch(hint, /10 |1–2/);
+    const info = page.find((n) => n.props['aria-describedby'] === 'mgo-update-rules')[0];
+    assert.equal(info.props.tabIndex, 0);
+    assert.equal(typeof info.props.onMouseEnter, 'function');
+    assert.equal(typeof info.props.onFocus, 'function');
+    assert.equal(typeof info.props.onKeyDown, 'function');
+    assert.equal(page.find((n) => n.props.id === 'mgo-update-rules' && n.props.role === 'tooltip')[0].children.flat().length, 3);
+    if (lang === 'zh') {
+      assert.match(page.text(), /检测 API 密钥、网络连接、模型配置及插件版本。自检过程不调用模型，不产生费用。/);
+      assert.match(page.text(), /最近 10 分钟.*1–2 分钟.*重启 DSH/);
+    }
+  }
+});
+
 test('the check tab: the version, "Check now", and "Update automatically", off by default and stored when switched on', async () => {
   let auto = false;
   const { page, calls } = await open({ answer: host(() => offer({ auto }), { saveAutoUpdate: (payload) => { auto = payload.enabled; return { ok: true, value: {} }; } }) });
@@ -249,7 +268,7 @@ test('6. an update under way says who began it', async () => {
 test('7. waiting for a restart comes first, and the check tab offers nothing more (a real view: restart set, no offer)', async () => {
   const { page } = await open({ answer: host(offer({ hmr: false, latest: undefined, via: undefined, restart: '0.9.1', waiting: undefined })) });
   assert.match(page.text(), /v0\.9\.1 is installed and takes effect when DSH restarts\./);
-  await click(page, /^Self-check$/);
+  await click(page, /^Self-check and updates/);
   assert.doesNotMatch(page.text(), /is available/);
   assert.match(page.text(), /v0\.9\.1 takes effect when DSH restarts/);
 });
@@ -274,7 +293,7 @@ test('10. the page reads the record again each time it opens, and a confirmation
 
 test('without the right to manage plugins, the automatic switch is greyed out and says why', async () => {
   const { page } = await open({ answer: host(offer()) }, { useRemoteAccess: () => false });
-  await click(page, /^Self-check$/);
+  await click(page, /^Self-check and updates/);
   const toggle = page.find((n) => n.type === 'input' && n.props['aria-label'] === 'Update automatically')[0];
   assert.equal(toggle.props.disabled, true);
   assert.match(page.text(), /Only someone who may manage plugins on this DSH can change this\./);
@@ -283,9 +302,9 @@ test('without the right to manage plugins, the automatic switch is greyed out an
 test('1. the wording does not promise that no conversation is ever cut off', async () => {
   for (const lang of ['zh', 'en']) {
     const { page } = await open({ lang, answer: host(offer()), pluginManager: managerWith(() => ({})) });
-    await click(page, lang === 'zh' ? /^自检$/ : /^Self-check$/);
+    await click(page, lang === 'zh' ? /^连接自检与更新/ : /^Self-check and updates/);
     assert.doesNotMatch(page.text(), /不会打断|no conversation is cut off/);
-    assert.match(page.text(), lang === 'zh' ? /刚好在这时开始的对话可能需要重发/ : /a conversation started just then may need to be sent again/);
+    assert.match(page.text(), lang === 'zh' ? /插件将暂时不可用.*部分请求可能需要重试/ : /plugin is temporarily unavailable.*may need to retry some requests/);
   }
 });
 
@@ -411,7 +430,7 @@ test('a failure line closes with one ×', async () => {
 
 test('automatic updates unavailable on this DSH: the switch is off and greyed, with the reason', async () => {
   const { page } = await open({ answer: host(offer({ autoBroken: true })) });
-  await click(page, /^Self-check$/);
+  await click(page, /^Self-check and updates/);
   const sw = page.find((n) => n.props?.role === 'switch')[0];
   assert.equal(sw.props.disabled, true);
   assert.equal(sw.props.checked, false);
