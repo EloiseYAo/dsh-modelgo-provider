@@ -36,7 +36,7 @@
     "LICENSE-lobe-icons"
   ],
   "scripts": {
-    "test": "node --test test/*.test.js",
+    "test": "node scripts/test.mjs",
     "test:clock": "node scripts/test-clock.mjs",
     "smoke:e2e": "node scripts/smoke-e2e.mjs",
     "smoke:install": "node scripts/smoke-install.mjs",

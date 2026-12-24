@@ -3,9 +3,11 @@
 // either side of midnight (Beijing time and UTC), so no test leans on today's time.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const files = process.argv.length > 2 ? process.argv.slice(2) : fs.readdirSync('test').filter((f) => f.endsWith('.test.js')).map((f) => `test/${f}`);
 const preload = new URL('../test/support/fake-clock.mjs', import.meta.url).pathname;
+const runner = fileURLToPath(new URL('./test.mjs', import.meta.url));
 const moments = [
   '2026-12-26T03:00:00+08:00', // Saturday, small hours
   '2026-12-23T10:00:00+08:00', // weekday, in peak
@@ -19,7 +21,7 @@ const moments = [
 let failed = 0;
 for (const tz of ['Asia/Shanghai', 'UTC']) {
   for (const now of moments) {
-    const run = spawnSync('node', ['--test', '--test-reporter=dot', ...files], {
+    const run = spawnSync(process.execPath, [runner, '--test-reporter=dot', ...files], {
       env: { ...process.env, TZ: tz, FAKE_NOW: now, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import ${preload}`.trim() },
       encoding: 'utf8',
     });
