@@ -88,12 +88,110 @@ test('links inside a README land: anchors on a heading, relative ones on a file'
   for (const [, source] of zh.text.matchAll(/srcset="([^"]+)"/g)) assert.ok(source.startsWith(raw), source);
 });
 
-test('each README keeps to its language: no other script, and the English screenshots outside Chinese', () => {
+/** Pairs up line n of all four files: they match line for line (tested above). */
+const rows = zh.text.split('\n').map((_, index) => READMES.map(({ text }) => text.split('\n')[index] ?? ''));
+const inlineCode = (line) => [...line.matchAll(/`([^`]+)`/g)].map((match) => match[1]).sort();
+
+test('the inline code on a line is the same in every language', () => {
+  // The only lines where the Chinese one is meant to differ from the other three. `rest`: what those have in its place.
+  const exceptions = [
+    { line: '其他 profile 把', why: 'Chinese says which word of the command to replace, the others give the flag', zh: ['headless', 'tui', 'web'], rest: ['--profile headless', '--profile tui'] },
+    { line: '`catalog_overstated`，目前只有', why: 'the wording of the interface, quoted as text in Chinese and as code in the others', zh: [], rest: ['Peak hours weekdays 09:00–12:00, 14:00–18:00: ×2'] },
+    { line: '记录只保存在本机的', why: 'the placeholders in the archive name are translated in Chinese', zh: ['usage-modelgo.<时间>-<进程>-<随机>.jsonl'], rest: ['usage-modelgo.<time>-<process>-<random>.jsonl'] },
+    { line: '**会打开哪些链接。**', why: 'the Chinese interface opens the Chinese rankings; the others add where zh/ goes', zh: ['https://modelgo.ai/zh/models/rankings/text/chat', 'https://modelgo.ai/zh/models/rankings/text/code-generation'], rest: ['https://modelgo.ai/models/rankings/text/chat', 'https://modelgo.ai/models/rankings/text/code-generation', 'models/'] },
+  ];
+  const minus = (list, other) => { const left = [...other]; return list.filter((item) => { const at = left.indexOf(item); if (at >= 0) left.splice(at, 1); return at < 0; }); };
+  const used = new Set();
+  rows.forEach(([first, ...others], index) => {
+    const exception = exceptions.find(({ line }) => first.includes(line));
+    if (exception) used.add(exception);
+    const expected = inlineCode(first);
+    others.forEach((line, at) => {
+      const actual = inlineCode(line);
+      assert.deepEqual({ onlyChinese: minus(expected, actual), onlyHere: minus(actual, expected) }, { onlyChinese: exception?.zh ?? [], onlyHere: exception?.rest ?? [] }, `${translations[at].file}:${index + 1}`);
+    });
+  });
+  assert.equal(used.size, exceptions.length, 'an exception no line needs');
+});
+
+test('the numbers on a line are the same in every language', () => {
+  // Small numbers may be a digit in one language and a word in another ("two" / 2): the word must then be there.
+  const words = [
+    { 1: /[一每单首]/, 2: /[两二]|倍/, 3: /[三3]/, 4: /四/, 5: /五/, 6: /六/, 30: /半小时/, 70: /七成/, 80: /八成/, 1000000: /百万/ },
+    { 1: /\b(one|once|an?|each|every|per|first|single|whole|only|next|minute)\b/i, 2: /\b(two|twice|doubl\w+|both|second)\b/i, 3: /\b(three|third)\b/i, 4: /\bfour\b/i, 5: /\bfive\b/i, 6: /\bsix\b/i, 30: /half an hour/i, 1000000: /per million/i },
+    { 1: /[一毎各]|ごと|片方/, 2: /[二両倍]/, 3: /三/ },
+    { 1: /한|하나|하루|마다|첫|매번|일주일|건/, 2: /두|둘|양쪽/, 3: /세|셋/, 4: /네/, 5: /다섯/, 6: /여섯/ },
+  ];
+  // The rest: written differently on purpose. `values` are the ones not every language has.
+  const exceptions = [
+    { line: '并按折扣排序：kimi', why: 'the Chinese badge in the screenshot also says 3.8 折', values: ['3.8'] },
+    { line: '- **折扣**：', why: 'the badge reads 2.7 折 in Chinese, 73% off (27% of the price) elsewhere', values: ['2.7', '27', '73'] },
+    { line: '`catalog_overstated`，目前只有', why: 'the peak hours are quoted as text in Chinese and as code, not read here, in the others', values: ['09', '12', '14', '18', '00', '2'] },
+    { line: '<img alt="输入都花在哪', why: 'only the Chinese description reads out how many calls the card rests on', values: ['74', '36'] },
+    { line: '<img alt="会话顶部「对话」', why: 'only the Chinese description leaves out that the session has two turns', values: ['2'] },
+  ];
+  const numbers = (line) => {
+    const text = line.replace(/`[^`]*`|\]\([^)]*\)|(?:src|srcset|href)="[^"]*"/g, ' ').replace(/(\d),(?=\d{3})/g, '$1');
+    // 5 万, 1600 万, 100만 and 16 million are the same numbers as 50,000, 16,000,000 and 1,000,000.
+    return new Set([...text.matchAll(/(\d+(?:\.\d+)*)(?:\s*(万|만|million\b))?/g)].map(([, digits, unit]) => (unit ? String(Number(digits) * (unit === 'million' ? 1e6 : 1e4)) : digits)));
+  };
+  const used = new Set();
+  const problems = [];
+  rows.forEach((lines, index) => {
+    const exception = exceptions.find(({ line }) => lines[0].includes(line));
+    if (exception) used.add(exception);
+    const found = lines.map(numbers);
+    for (const value of new Set(found.flatMap((set) => [...set]))) {
+      if (exception?.values.includes(value)) continue;
+      found.forEach((set, at) => { if (!set.has(value) && !words[at][value]?.test(lines[at])) problems.push(`${READMES[at].file}:${index + 1} has no ${value}`); });
+    }
+  });
+  assert.deepEqual(problems, []);
+  assert.equal(used.size, exceptions.length, 'an exception no line needs');
+});
+
+test('every mention of the supported DSH versions and of the SLA is right', () => {
+  const lowest = /^>=(\S+)/.exec(pkg.engines.dsh)[1];
+  const bound = /<(\d+\.\d+\.\d+)-0$/.exec(pkg.engines.dsh)[1];
+  const [major, minor] = bound.split('.').map(Number);
+  const range = `${lowest.replace(/-.*/, '')} – ${major}.${minor - 1}.x`;
+  for (const { file, text } of READMES) {
+    const ranges = [...text.matchAll(/\d+\.\d+\.\d+ ?[–—~-] ?\d+\.\d+\.x/g)].map((match) => match[0]);
+    assert.deepEqual(ranges, [range], `${file}: the range at the top`);
+    const lines = text.split('\n');
+    const required = lines.find((line, index) => index > lines.findIndex((entry) => entry.startsWith('> 📌')) && line.includes('CI') && line.includes('Node.js'));
+    assert.ok(required?.includes(lowest) && required.includes(bound), `${file}: the versions required`);
+    const sla = [...text.matchAll(/(\d[\d.]*)% SLA|SLA (\d[\d.]*)%/g)].map((match) => match[1] ?? match[2]);
+    assert.equal(sla.length, [...text.matchAll(/SLA/g)].length, `${file}: an SLA without its figure`);
+    assert.ok(sla.length >= 2 && sla.every((figure) => figure === '99.5'), `${file}: SLA ${sla}`);
+  }
+});
+
+test('each README keeps to its language: no other language, and the English screenshots outside Chinese', () => {
   const foreign = { 'README.md': /[\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u, 'docs/README.en.md': /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u, 'docs/README.ja.md': /\p{sc=Hangul}/u, 'docs/README.ko.md': /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u };
   for (const { file, text } of READMES) {
     text.split('\n').forEach((line, index) => {
       if (!line.includes('**简体中文**') && !line.includes('[简体中文]')) assert.doesNotMatch(line, foreign[file], `${file}:${index + 1}`);
     });
+    // Japanese shares its kanji with Chinese: look for characters only simplified Chinese has, and for a sentence without any kana.
+    if (file === 'docs/README.ja.md') {
+      text.split('\n').forEach((line, index) => {
+        if (line.includes('[简体中文]')) return;
+        const plain = line.replace(/`[^`]*`|\]\([^)]*\)/g, ' ');
+        assert.doesNotMatch(plain, /[这们为对时间请说读设开关个见单费张让从进该选还样钥额账价话调录删]/u, `${file}:${index + 1}`);
+        for (const sentence of plain.split(/[。！？：|]/)) {
+          if (/[\p{sc=Hiragana}\p{sc=Katakana}]/u.test(sentence)) continue;
+          assert.ok((sentence.match(/\p{sc=Han}/gu) ?? []).length < 10, `${file}:${index + 1}: no kana in "${sentence}"`);
+        }
+      });
+    }
+    // English in the other three: names and quoted interface text only, never a run of prose.
+    if (file !== 'docs/README.en.md') {
+      prose(text).forEach((line) => {
+        const plain = line.replace(/`[^`]*`|\]\([^)]*\)|(?:src|srcset|href)="[^"]*"|<!--.*?-->/g, ' ').replace(/[「“][^」”]*[」”]|"[^"]{1,90}"|\*\*[^*]{1,60}\*\*/g, ' ');
+        assert.doesNotMatch(plain, /[A-Za-z][A-Za-z'’-]*(?:[ ,;]+[A-Za-z][A-Za-z'’-]*){6,}/, file);
+      });
+    }
     const wrong = file === 'README.md' ? /-en[-.]/ : /-zh[-.]/;
     for (const link of links(text).filter((entry) => entry.includes('images/'))) assert.doesNotMatch(link, wrong, file);
   }
