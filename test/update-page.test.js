@@ -283,7 +283,7 @@ test('without the right to manage plugins, the automatic switch is greyed out an
 test('1. the wording does not promise that no conversation is ever cut off', async () => {
   for (const lang of ['zh', 'en']) {
     const { page } = await open({ lang, answer: host(offer()), pluginManager: managerWith(() => ({})) });
-    await click(page, lang === 'zh' ? /^自检$/ : /^Self-check$/);
+    await click(page, lang === 'zh' ? /^连接自检$/ : /^Self-check$/);
     assert.doesNotMatch(page.text(), /不会打断|no conversation is cut off/);
     assert.match(page.text(), lang === 'zh' ? /刚好在这时开始的对话可能需要重发/ : /a conversation started just then may need to be sent again/);
   }
