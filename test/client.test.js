@@ -60,6 +60,46 @@ test('both languages say the same things', () => {
   assert.deepEqual(keys('ZH'), keys('EN'));
 });
 
+test('a key is saved and removed under the site\'s own reference, on the plugin page and in Settings → Models', async () => {
+  const CARD = 'settings.models.provider-card#modelgo';
+  const typed = 'mgk_made_up_key_00000001';
+  for (const slot of [PAGE, CARD]) for (const [keyRef, services, ref] of [
+    [{ ref: 'TEAM_MODELGO_KEY' }, undefined, 'TEAM_MODELGO_KEY'], [{ ref: 'MODELGO_API_KEY' }, undefined, 'MODELGO_API_KEY'], [undefined, [], 'MODELGO_API_KEY'],
+  ]) {
+    const stored = [];
+    const credentials = { set: async (...args) => { stored.push(['set', ...args]); return { ok: true }; }, unset: async (...args) => { stored.push(['unset', ...args]); return { ok: true }; } };
+    const client = loadClient({ lang: 'zh', answer: host({ keyRef }), credentials, ...(services ? { services } : {}) });
+    const page = client.mount(slot, slot === PAGE ? { view: 'page' } : { keyConfigured: true });
+    await page.settle();
+    if (slot === PAGE) button(page, /^更换密钥$/).props.onClick();
+    await page.settle();
+    page.find((n) => n.type === 'input' && n.props.type === 'password')[0].props.onChange({ target: { value: typed } });
+    await page.settle();
+    page.find((n) => n.type === 'form')[0].props.onSubmit({ preventDefault() {} });
+    await page.settle();
+    if (slot === PAGE) button(page, /^更换密钥$/).props.onClick();
+    await page.settle();
+    button(page, /^移除$/).props.onClick();
+    await page.settle();
+    page.find((n) => n.type === 'button' && n.props.autoFocus)[0].props.onClick();
+    await page.settle();
+    assert.deepEqual(stored, [['set', ref, typed], ['unset', ref]], `${slot} ${ref}`);
+  }
+});
+
+test('where the key goes cannot be told: nothing is stored, and the page says it was not', async () => {
+  const stored = [];
+  const client = loadClient({ lang: 'zh', answer: host({ keyRef: { refuse: { message: 'network error' } } }), credentials: { set: async (...args) => { stored.push(args); return { ok: true }; } } });
+  const page = client.mount('settings.models.provider-card#modelgo', { keyConfigured: false });
+  await page.settle();
+  page.find((n) => n.type === 'input' && n.props.type === 'password')[0].props.onChange({ target: { value: 'mgk_made_up_key_00000001' } });
+  await page.settle();
+  page.find((n) => n.type === 'form')[0].props.onSubmit({ preventDefault() {} });
+  await page.settle();
+  assert.deepEqual(stored, []);
+  assert.match(page.text(), /没有保存|未保存/);
+});
+
 test('the page is the top block and four tabs, opening on usage; without the plugin\'s own calls it is the top block alone', async () => {
   for (const [lang, labels] of [['zh', ['用量', '模型', '生图', '自检']], ['en', ['Usage', 'Models', 'Images', 'Self-check']]]) {
     const { page } = await open({ lang, answer: host() });

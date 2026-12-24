@@ -44,7 +44,7 @@ const conversationHost = (definitions, viewDefs, events, fold) => {
   return service;
 };
 
-export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom, clock } = {}) {
+export function loadClient({ lang = 'en', services = ['connection', 'uiConversation'], answer = async () => ({ ok: true, value: {} }), discover = async () => ({ ok: true, value: ['a'] }), undeclared = [], titles, session, localStorage, workspace, events, fold, pluginManager, timers, visibility = 'visible', reducedMotion, dom, clock, credentials } = {}) {
   let current;
   const hook = (create) => { const i = current.at; current.at += 1; return (current.hooks[i] ??= create()); };
   const React = {
@@ -94,7 +94,7 @@ export function loadClient({ lang = 'en', services = ['connection', 'uiConversat
       },
     },
     remote: {
-      credentials: { status: async () => ({ ok: true, value: {} }), set: async () => ({ ok: true, value: {} }), unset: async () => ({ ok: true, value: {} }) },
+      credentials: { status: async () => ({ ok: true, value: {} }), set: async () => ({ ok: true, value: {} }), unset: async () => ({ ok: true, value: {} }), ...credentials },
       llm: { discoverModels: discover },
       // The host's Session calls, when a test gives them (`selectModel`).
       ...(session ? { session } : {}),

@@ -2069,6 +2069,11 @@ window.__ModuleLoader__.load({
       const [probed, setProbed] = useState(undefined);
       const turn = useRef(0);
       useFading(result, setResult);
+      /**
+       * Where this site's key lives: the configured `apiKeyEnv`, which only the Host knows. Without the plugin's own
+       * calls it is the default; a call that fails is a failure, never a key put where nothing reads it.
+       */
+      const keyRef = async () => (call ? (await call('keyRef')).ref ?? KEY_REF : KEY_REF);
       const told = keyConfigured !== undefined;
       const configured = override ?? (keyConfigured ?? probed) === true;
 
@@ -2124,7 +2129,7 @@ window.__ModuleLoader__.load({
         try {
           const answer = await listModels(value);
           if (!answer.ok) return refused(answer.message);
-          const stored = await remote.credentials.set(KEY_REF, value);
+          const stored = await remote.credentials.set(await keyRef(), value);
           if (!stored.ok) { setResult({ kind: 'bad', text: stored.error?.message ?? t.refused }); return false; }
           turn.current += 1;
           setKey('');
@@ -2146,7 +2151,7 @@ window.__ModuleLoader__.load({
         setBusy(true);
         setResult(undefined);
         try {
-          const removed = await remote.credentials.unset(KEY_REF);
+          const removed = await remote.credentials.unset(await keyRef());
           if (removed && removed.ok === false) { setResult({ kind: 'bad', text: removed.error?.message ?? t.refused }); return false; }
           turn.current += 1;
           setOverride(false);
