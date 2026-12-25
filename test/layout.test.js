@@ -138,7 +138,7 @@ const usagePage = async (lang, { folded = false, dearer = false } = {}) => {
   return { css: styles.map((element) => element.textContent ?? '').join('\n'), html: toHtml(page.find((n) => n.props['data-mgo-panel'])[0].children) };
 };
 
-test('the banner, the usage page and the self-check under it in a real Chrome: the header is compact and the usage saving stands out', { skip }, async () => {
+test('the banner, the usage page and the self-check under it in a real Chrome: the header is compact and usage figures align', { skip }, async () => {
   assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
   const pages = {};
   for (const lang of ['zh', 'en']) for (const [name, options] of [['open', {}], ['folded', { folded: true }], ['dearer', { dearer: true }]]) pages[`${lang} ${name}`] = await usagePage(lang, options);
@@ -159,7 +159,8 @@ test('the banner, the usage page and the self-check under it in a real Chrome: t
       assert.equal(area.promo.length, 4, at);
       assert.equal(area.promo[0].fontSize, '12px', at);
       for (const point of area.promo) assert.deepEqual(point, area.promo[0], at);
-      assert.ok(area.figures.length === 6 && area.figures.slice(1).every((size) => size < area.figures[0]), `${at}: ${area.figures}`);
+      const emphasis = area.case.endsWith('dearer') ? 0 : 2;
+      assert.ok(area.figures.length === 6 && area.figures.slice(1).every((size) => Math.abs(area.figures[0] - size - emphasis) < 0.01), `${at}: ${area.figures}`);
     }
   }
 });

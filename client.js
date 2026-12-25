@@ -554,7 +554,6 @@ window.__ModuleLoader__.load({
       usageCacheRead: '缓存读',
       usageCacheWrite: '缓存写',
       usageTokens: 'Token',
-      usageTokensSub: (i, o, cr, cw) => `输入 ${i} · 输出 ${o} · 缓存读 ${cr}${cw ? ` · 缓存写 ${cw}` : ''}`,
       usageCost: '估算费用',
       usageCostSub: (n) => (n ? `${n} 次调用缺少定价，未计入估算` : '按 ModelGo 官网定价'),
       usageHit: '缓存命中',
@@ -1220,7 +1219,6 @@ window.__ModuleLoader__.load({
       usageCacheRead: 'Cache read',
       usageCacheWrite: 'Cache write',
       usageTokens: 'Tokens',
-      usageTokensSub: (i, o, cr, cw) => `input ${i} · output ${o} · cache read ${cr}${cw ? ` · cache write ${cw}` : ''}`,
       usageCost: 'Estimated cost',
       usageCostSub: (n) => (n ? `${n} ${n === 1 ? 'call has' : 'calls have'} no price, not counted` : 'at ModelGo\'s published prices'),
       usageHit: 'Cache hits',
@@ -1487,7 +1485,8 @@ window.__ModuleLoader__.load({
       usageVsOfficialMore: '比官方价多花',
       usageVsOfficialNone: '这些调用没有 ModelGo 价格，无法和官方价对比',
       // A call is left out for want of a checked price, but also for a higher band, an unchecked cache price or no saved estimate: said as such.
-      usageVsOfficialSub: (calls, left) => (!calls && left ? '暂无对照：对照在调用当时记下，从 0.10.0 版开始；更早的调用和当时无法对照的调用不计入' : (calls ? `按 ${calls} 次可对照的调用计` : '还没有可对比的调用') + (left ? `；${left} 次暂无可用对照，未计入（对照从 0.10.0 版开始记录）` : '')),
+      usageVsOfficialSub: (was, now, calls) => calls ? `官方价 ${was} · ModelGo ${now} · ${calls} 次调用` : '暂无可比调用',
+      usageVsOfficialInfo: (calls, left) => `已对比 ${calls} / ${calls + left} 次调用。` + (left ? `${left} 次缺少可比价格，未计入。自 0.10.0 版起记录调用时的对照价。` : '按相同用量下的厂商官方价与 ModelGo 估算费用计算差额。'),
     });
     Object.assign(EN, {
       modelDiscount: (d) => `${d.off}% off`,
@@ -1525,7 +1524,8 @@ window.__ModuleLoader__.load({
       usageVsOfficial: 'Saved vs. official',
       usageVsOfficialMore: 'More than official',
       usageVsOfficialNone: 'These calls have no ModelGo price to compare with the official one',
-      usageVsOfficialSub: (calls, left) => (!calls && left ? 'Nothing to compare: a comparison is recorded with each call since version 0.10.0; earlier calls, and calls that could not be compared then, are not counted' : (calls ? `Over ${calls} comparable calls` : 'No calls to compare yet') + (left ? `; ${left} with no usable comparison not counted (comparisons are recorded since version 0.10.0)` : '')),
+      usageVsOfficialSub: (was, now, calls) => calls ? `Official ${was} · ModelGo ${now} · ${calls} ${calls === 1 ? 'call' : 'calls'}` : 'No comparable calls',
+      usageVsOfficialInfo: (calls, left) => `Compared ${calls} of ${calls + left} calls. ` + (left ? `Excluded ${left} without comparable prices. Version 0.10.0 introduced per-call price records for comparisons.` : 'Compares the official price with the estimated ModelGo cost for the same usage.'),
     });
 
     // Strings for the website's offers in the banner, the saving in usage, and a price that may be low.
@@ -1715,6 +1715,7 @@ window.__ModuleLoader__.load({
       .mgo-usage-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
       .mgo-tile{display:flex;flex-direction:column;gap:2px;min-width:0}
       .mgo-tile .mgo-note{overflow-wrap:anywhere}
+      .mgo-token-part{display:inline-block;max-width:100%}
       /* Label, figure, note: each tile spans three rows of the row it sits in, so a label that wraps
          lowers every figure of that row alike and the figures stay on one line. */
       @supports (grid-template-rows:subgrid){
@@ -1725,7 +1726,6 @@ window.__ModuleLoader__.load({
       /* six totals: one row of six, three and three when narrower, never five and one */
       .mgo-usage-tiles.six{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
       .mgo-usage-tiles.six .mgo-big{font-size:20px}
-      .mgo-usage-tiles.six .mgo-tile.wide .mgo-big{font-size:22px}
       @container mgo (max-width:820px){.mgo-usage-tiles.six{grid-template-columns:repeat(3,minmax(0,1fr))}}
       @container mgo (max-width:420px){.mgo-usage-tiles.six{grid-template-columns:repeat(2,minmax(0,1fr))}}
       .mgo-tile .mgo-big{font-size:24px}
@@ -2168,8 +2168,6 @@ window.__ModuleLoader__.load({
       .mgo-usage-tiles.six{grid-template-columns:minmax(0,1.7fr) repeat(5,minmax(0,1fr))}
       @container mgo (max-width:820px){.mgo-usage-tiles.six{grid-template-columns:repeat(3,minmax(0,1fr))}.mgo-usage-tiles.six>:is(.mgo-save,.mgo-more){grid-column:1 / -1}}
       @container mgo (max-width:420px){.mgo-usage-tiles.six{grid-template-columns:repeat(2,minmax(0,1fr))}}
-      .mgo-tile.mgo-more .mgo-label{color:var(--mgo-ink);font-weight:600}
-      .mgo-usage-tiles .mgo-tile.mgo-more .mgo-big{font-size:30px}
       .mgo-save-line{display:block;color:var(--mgo-ink)}
       .mgo-item.mgo-focus{outline:2px solid var(--mgo-blue-text);outline-offset:-2px;border-radius:10px;background:rgba(36,75,255,.06)}
       .mgo-low-tier span{color:#a15c00}
@@ -2612,8 +2610,11 @@ window.__ModuleLoader__.load({
       [data-mgo-panel] .mgo-usage-hero .mgo-usage-tiles.six>:nth-child(n+4),[data-mgo-panel] .mgo-usage-hero .mgo-usage-tiles:not(.six)>:nth-child(5){border-top:1px solid var(--mgo-line);padding-top:14px}
       [data-mgo-panel] .mgo-usage-hero .mgo-usage-tiles:not(.six)>:nth-child(4){border-right:0}
       [data-mgo-panel] .mgo-usage-hero .mgo-usage-tiles:not(.six)>:nth-child(5){grid-column:1/-1}
-      [data-mgo-panel] .mgo-usage-hero .mgo-tile:is(.mgo-save,.mgo-more) .mgo-big{font-size:clamp(30px,4.2cqw,40px);line-height:1.15;color:var(--mgo-blue-text)}
-      [data-mgo-panel] .mgo-usage-hero .mgo-tile:is(.mgo-save,.mgo-more) .mgo-label{color:var(--mgo-ink);font-weight:600}
+      [data-mgo-panel] .mgo-usage-hero .mgo-tile:is(.mgo-save,.mgo-more) .mgo-big{color:var(--mgo-blue-text)}
+      /* Resolve the line height before enlarging the amount to keep the notes aligned. */
+      [data-mgo-panel] .mgo-usage-hero .mgo-save .mgo-big{line-height:1.5em}
+      [data-mgo-panel] .mgo-usage-hero .mgo-save .mgo-amt[aria-label]{font-size:calc(1em + 2px)}
+      [data-mgo-panel] .mgo-usage-hero .mgo-tile:is(.mgo-save,.mgo-more) .mgo-label{display:flex;align-items:center;gap:3px}
       .mgo-session-view .mgo-page{gap:16px}
       .mgo-session-view .mgo-usage-head{align-items:center;justify-content:space-between}
       .mgo-session-view .mgo-usage-hero{display:grid;gap:10px;min-width:0;padding:0}
@@ -4759,25 +4760,28 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * The saving against checked official prices, as the Host summed it (lib/usage.js `vsOfficial`): the first and
-     * largest total on the usage page; with `scope`, a line in the session tab's cost. Nothing to compare is "—", never $0.
+     * The saving against checked official prices, as the Host summed it (lib/usage.js `vsOfficial`): the first
+     * total on the usage page; with `scope`, a line in the session tab's cost. Nothing to compare is "—", never $0.
      */
     function saveTile(t, vs, currency, scope) {
       // Dearer than official overall (peak hours, say): said as such, and not drawn as a saving.
       const more = vs.calls > 0 && vs.saved < 0;
       const label = more ? t.usageVsOfficialMore : t.usageVsOfficial;
       const amount = h(Amount, { t, value: vs.calls ? Math.abs(vs.saved) : undefined, currency });
-      const line = vs.calls ? h('span', { className: 'mgo-save-line' }, t.usageVsOfficialLine(money(vs.official, currency), money(vs.cost, currency))) : null;
+      const was = vs.calls ? money(vs.official, currency) : null;
+      const now = vs.calls ? money(vs.cost, currency) : null;
       if (scope) {
+        const line = vs.calls ? h('span', { className: 'mgo-save-line' }, t.usageVsOfficialLine(was, now)) : null;
         const title = vs.calls ? label : t.sessionCompare;
         return h('span', { 'data-saving': true, className: more ? 'mgo-more' : undefined },
           title, vs.calls ? h('strong', null, amount) : h('span', null, t.sessionTurnNoCompare),
           h(InfoTip, { label: title, id: 'mgo-session-official-note' }, line, h('span', null, scope)));
       }
       return h('div', { key: 'save', className: `mgo-glass mgo-tile wide ${more ? 'mgo-more' : 'mgo-save'}` },
-        h('div', { className: 'mgo-label', title: label }, label),
+        h('div', { className: 'mgo-label' }, label,
+          h(InfoTip, { label, id: 'mgo-usage-official-note' }, t.usageVsOfficialInfo(vs.calls, vs.uncounted))),
         h('div', { className: 'mgo-big' }, amount),
-        h('div', { className: 'mgo-note' }, line, line ? ' ' : null, h('span', null, t.usageVsOfficialSub(vs.calls, vs.uncounted))));
+        h('div', { className: 'mgo-note' }, t.usageVsOfficialSub(was, now, vs.calls)));
     }
 
     /** Keep connection state and key controls in reach on every tab. */
@@ -5538,7 +5542,11 @@ window.__ModuleLoader__.load({
       // Prices out of reach: the calls without a saved estimate wait for the catalog, whatever their model.
       const down = data.catalog === 'unavailable';
       const chartMetric = unpriced ? 'tokens' : metric;
-      const tokensSub = t.usageTokensSub(shortTokens(sum.input), shortTokens(sum.output), shortTokens(sum.cacheRead), sum.cacheWrite ? shortTokens(sum.cacheWrite) : '');
+      const tokenPart = (label, value) => h('span', { className: 'mgo-token-part' }, label, ' ', shortTokens(value));
+      const tokensSub = h('span', null,
+        tokenPart(t.usageInput, sum.input), ' · ', tokenPart(t.usageOutput, sum.output),
+        h('br'), tokenPart(t.usageCacheRead, sum.cacheRead),
+        sum.cacheWrite ? ' · ' : null, sum.cacheWrite ? tokenPart(t.usageCacheWrite, sum.cacheWrite) : null);
       const nothing = h('p', { className: 'mgo-note' }, t.usageNone);
       const whole = data.shareBy === 'cost' ? sum.cost : sum.tokens;
       const shareOf = (row) => (whole ? (data.shareBy === 'cost' ? row.cost : row.tokens) / whole : 0);
@@ -5637,7 +5645,7 @@ window.__ModuleLoader__.load({
               tile(t.usageSaved, '—', t.usageSavedNone),
               data.vsOfficial ? tile(t.usageVsOfficial, '—', t.usageVsOfficialNone) : null,
             ] : [
-              // The saving against official prices leads, the largest figure on the page; dearer is said as such, and nothing to compare is "—", never $0.
+              // The saving against official prices leads; dearer is said as such, and nothing to compare is "—", never $0.
               data.vsOfficial ? saveTile(t, data.vsOfficial, currency) : null,
               tile(t.usageCost, h(Amount, { t, value: costOf(sum), currency }), down && sum.unpriced ? t.usageUnpricedDown(sum.unpriced) : t.usageCostSub(sum.unpriced), !data.vsOfficial, 'cost'),
               tile(t.usageTokens, shortTokens(sum.tokens), tokensSub, false, 'tokens'),

@@ -2269,37 +2269,36 @@ test('the Images tab shows a picture model\'s official price and badge when the 
 });
 
 test('priced calls with no checked official price: "nothing to compare", never $0', async () => {
-  for (const [lang, line] of [['zh', /比官方价省 — 暂无对照：对照在调用当时记下，从 0\.10\.0 版开始；更早的调用/], ['en', /Saved vs\. official — Nothing to compare: a comparison is recorded with each call since version 0\.10\.0; earlier calls/]]) {
+  for (const lang of ['zh', 'en']) {
     const { page } = await openUsage({ lang, answer: usageHost({ usage: { ...USAGE('7d'), vsOfficial: { calls: 0, uncounted: 4, official: 0, cost: 0, saved: 0 } } }) });
-    assert.match(page.text(), line, lang);
+    const first = tilesOf(page).children.filter(Boolean)[0];
+    assert.equal(textIn(first.children[1]), '—');
+    assert.equal(textIn(first.children[2]), lang === 'zh' ? '暂无可比调用' : 'No comparable calls');
+    assert.match(textIn(first), lang === 'zh' ? /已对比 0 \/ 4 次调用/ : /Compared 0 of 4 calls/);
+    assert.doesNotMatch(textIn(first), /\$0/);
   }
 });
 
-test('the usage totals say how much was saved against official prices, and how many calls were left out', async () => {
+test('usage shows the matched prices together and explains excluded calls in a focusable info tip', async () => {
   const official = (row) => officialCost(OFFICIAL_LIST.models[row.m], row);
   const usage = USAGE('7d', { official });
-  const [was, now] = [usage.vsOfficial.official, usage.vsOfficial.cost].map((n) => `\\$${n.toFixed(4)}`);
-  for (const [lang, line] of [
-    ['zh', new RegExp(`比官方价省 \\$0\\.0220 同样的用量按官方价是 ${was}，ModelGo 是 ${now} 按 2 次可对照的调用计；2 次暂无可用对照，未计入（对照从 0\\.10\\.0 版开始记录）`)],
-    ['en', new RegExp(`Saved vs\\. official \\$0\\.0220 The same usage at official prices: ${was}; on ModelGo: ${now} Over 2 comparable calls; 2 with no usable comparison not counted \\(comparisons are recorded since version 0\\.10\\.0\\)`)],
-  ]) {
-    const { page } = await openUsage({ lang, answer: usageHost({ usage }) });
-    assert.match(page.text(), line, lang);
-    const rows = page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''));
-    assert.equal(rows[0].props.className, 'mgo-usage-tiles six', 'the overview includes two savings figures');
-    assert.equal(rows[0].children.filter(Boolean).length, 6);
-    assert.equal(within(rows[0], (n) => n.props.role === 'tooltip').length, 0, 'what a figure leaves out is written under it, not in a tooltip');
-    const first = rows[0].children.filter(Boolean)[0];
-    assert.match(first.props.className, /\bwide\b.*\bmgo-save\b|\bmgo-save\b.*\bwide\b/, `${lang}: the saving is the first and largest total`);
-    assert.match(textOf(first), lang === 'zh' ? /^比官方价省/ : /^Saved vs\. official/);
-    assert.doesNotMatch(rows[0].children.filter(Boolean)[1].props.className, /\bwide\b/, 'only one total stands out');
-  }
-  // Nothing to compare yet: no $0, and no "same usage" line.
+  const [was, now] = [usage.vsOfficial.official, usage.vsOfficial.cost].map((n) => `$${n.toFixed(4)}`);
   for (const lang of ['zh', 'en']) {
-    const { page } = await openUsage({ lang, answer: usageHost({ usage: { ...usage, vsOfficial: { calls: 0, uncounted: 4, official: 0, cost: 0, saved: 0 } } }) });
-    const first = page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''))[0].children.filter(Boolean)[0];
-    assert.match(textOf(first), lang === 'zh' ? /比官方价省 — 暂无对照：对照在调用当时记下/ : /Saved vs\. official — Nothing to compare: a comparison is recorded with each call/, lang);
-    assert.doesNotMatch(textOf(first), /\$0|同样的用量|same usage/, lang);
+    const { page } = await openUsage({ lang, answer: usageHost({ usage }) });
+    const tiles = tilesOf(page);
+    assert.equal(tiles.props.className, 'mgo-usage-tiles six');
+    assert.equal(tiles.children.filter(Boolean).length, 6);
+    const first = tiles.children.filter(Boolean)[0];
+    assert.match(first.props.className, /\bwide\b.*\bmgo-save\b/);
+    const [label, value, note] = first.children;
+    assert.equal(textIn(value), '$0.0220');
+    assert.equal(textIn(note), lang === 'zh' ? `官方价 ${was} · ModelGo ${now} · 2 次调用` : `Official ${was} · ModelGo ${now} · 2 calls`);
+    const [info] = within(label, (n) => n.props['aria-describedby']);
+    const [tip] = within(info, (n) => n.props.role === 'tooltip');
+    assert.equal(info.props.tabIndex, 0);
+    assert.equal(info.props['aria-describedby'], tip.props.id);
+    assert.equal(info.props['aria-label'], lang === 'zh' ? '比官方价省' : 'Saved vs. official');
+    assert.match(textIn(tip), lang === 'zh' ? /已对比 2 \/ 4 次调用。2 次缺少可比价格，未计入。.*0\.10\.0/ : /Compared 2 of 4 calls. Excluded 2 .*0\.10\.0/);
   }
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage: { ...USAGE('7d'), vsOfficial: undefined } }) });
   assert.equal(page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''))[0].props.className, 'mgo-usage-tiles', 'five totals (no official comparison) keep the fitting grid');
@@ -3337,7 +3336,7 @@ test('a negative difference is never "saved": all four places say it cost more, 
   const usage = { enabled: true, currency: 'USD', file: '/x', ...summarize(recorded(saveRows, official), { now: NOW, range: 'all', currency: 'USD' }) };
   const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage }) });
   const first = page.find((n) => /^mgo-usage-tiles/.test(n.props.className ?? ''))[0].children.filter(Boolean)[0];
-  assert.match(textIn(first), /^比官方价多花 \$0\.0010 /);
+  assert.match(textIn(first), /^比官方价多花 .* \$0\.0010 /);
   assert.match(boxText(page, 'sessions'), /比官方价多花 \$0\.0010/);
   assert.doesNotMatch(page.text(), /比官方价省 [<$]/);
 });

@@ -173,7 +173,7 @@ const measureArea = (widths, dark) => {
       } : undefined;
       out.push({ case: root.dataset.case, width, charts, ...(dark ? { faint: [...new Set(boxes.map((box) => box.element))].filter((el) => !el.closest(':disabled') && contrast(el) < 3).map((el) => `${el.textContent.trim().slice(0, 40)} ${contrast(el).toFixed(2)}`) } : {}), texts: boxes.map((box) => box.label), covered: [...covered],
         cut: [...root.querySelectorAll('.mgo-ellipsis')].filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1).map((el) => `${el.textContent} ${el.clientWidth}/${el.scrollWidth}`), promo,
-        figures: [...root.querySelectorAll('.mgo-usage-tiles .mgo-big')].map((el) => parseFloat(getComputedStyle(el).fontSize)),
+        figures: [...root.querySelectorAll('.mgo-usage-tiles .mgo-big')].map((el) => parseFloat(getComputedStyle(el.querySelector('.mgo-amt') ?? el).fontSize)),
         first: colours(root.querySelector('.mgo-usage-tiles .mgo-big .mgo-amt') ?? root.querySelector('.mgo-usage-tiles .mgo-big')) });
     }
   }
