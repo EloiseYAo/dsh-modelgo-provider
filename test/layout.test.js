@@ -259,7 +259,7 @@ test('the Insight tab in a real Chrome: its lists, a session with a step opened,
   assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
   const cases = {};
   let css;
-  for (const lang of ['zh', 'en']) for (const view of ['list', 'cards', 'session', 'team', 'reading', 'off']) { const page = await insightPage(lang, view); cases[`${lang} ${view}`] = page.html; css = page.css; }
+  for (const lang of ['zh', 'en']) for (const view of ['list', 'cards', 'detail', 'session', 'execution', 'team', 'reading', 'off']) { const page = await insightPage(lang, view); cases[`${lang} ${view}`] = page.html; css = page.css; }
   const widths = [420, 700, 1040];
   // Dark: with label and card colours like those DSH gives in its dark theme.
   const night = 'body{--dsw-alias-label-primary:#f2f3f5;--dsw-alias-label-secondary:#b4b9c2;--dsw-alias-label-tertiary:#8b919c;--dsw-alias-bg-layer-1:#1b1c20;--dsw-alias-border-l2:rgba(255,255,255,.14);color:#f2f3f5}';
@@ -274,12 +274,19 @@ test('the Insight tab in a real Chrome: its lists, a session with a step opened,
       const view = area.case.split(' ')[1];
       if (view === 'off') { assert.ok(shows(/^(开启会话洞察|Turn Insight on)$/), at); continue; }
       if (view === 'team') { for (const text of [/^(Agent 网络|Agent network)$/, /^(协作任务|Shared tasks)$/, /^reviewer$/]) assert.ok(shows(text), `${at}: ${text}`); continue; }
-      assert.deepEqual([shows(/^≈ \$\d/), shows(/^≈ [\d.]+ CNY/)], [true, view !== 'session'], `${at}: the saving, by currency`);
-      assert.ok(shows(view === 'session' ? /^(上下文浏览器|Context browser)$/ : /^(技能加载|Skills loaded)$/), at);
+      if (view === 'session') { assert.ok(shows(/^(上下文浏览器|Context browser)$/), at); continue; }
+      if (view === 'execution') { assert.ok(shows(/^(文件活动|File activity)$/), at); continue; }
+      if (view === 'detail') {
+        for (const text of [/^(用量概览|Usage)$/, /^(Token 构成|Token breakdown)$/, /^(耗时分布|Time breakdown)$/, /^(分步明细|Step breakdown)$/, /^≈ \$\d/]) assert.ok(shows(text), `${at}: ${text}`);
+        assert.ok(shows(/失败或中断 \d+ 次|Failed or interrupted: \d+/), at);
+        continue;
+      }
+      assert.deepEqual([shows(/^≈ \$\d/), shows(/^≈ [\d.]+ CNY/)], [true, true], `${at}: the saving, by currency`);
+      assert.ok(shows(/^(技能加载|Skills loaded)$/), at);
       if (view === 'list' || view === 'reading') {
         assert.ok(shows(/^(次数|Count)$/) && shows(/^(最近|Recent)$/), `${at}: skill sorting controls`);
       }
-      assert.ok(shows(view === 'session' ? /^(\d+ 次请求失败或中断|Usage not counted: )/ : /失败或中断 \d+ 次|Failed or interrupted: \d+/), `${at}: calls without usage`);
+      assert.ok(shows(/失败或中断 \d+ 次|Failed or interrupted: \d+/), `${at}: calls without usage`);
       if (view === 'list' || view === 'cards') assert.ok(shows(/^(增加 ≈ \$1\.25|≈ \$1\.25 more)$/), `${at}: a session that cost more`);
       assert.equal(shows(/正在统计会话|Reading session logs/), view === 'reading', at);
     }

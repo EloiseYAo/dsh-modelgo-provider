@@ -274,8 +274,12 @@ test('one session: its sections, one call picked, text shown only once it is ope
   const { client, press, box, words, page, inside, panel } = await open('en', { services: ['connection', 'uiConversation', 'sessions', 'uiWorkspace'], workspace: { startSession() {}, openSession(id) { this.opened = id; } } });
   await press((n, text) => text === 'All');
   await press((n) => n.props.className === 'mgo-in-open');
-  for (const key of ['stats', 'parts', 'time', 'now', 'steps', 'browser', 'events', 'files', 'commands', 'saving']) assert.ok(box(key), key);
+  for (const key of ['stats', 'parts', 'time', 'saving']) assert.ok(box(key), key);
   const texts = () => client.calls.filter((c) => c.method === 'modelgo.insightText' && !c.payload.last);
+  assert.equal(texts().length, 0);
+  assert.equal(box('browser'), undefined);
+  await press((n) => n.props['data-pick'] === 'context');
+  for (const key of ['now', 'steps', 'browser']) assert.ok(box(key), key);
   // The picked call's own lines, and nothing else.
   assert.equal(texts().length, 1);
   assert.ok(texts()[0].payload.seqs.length <= 2);
@@ -285,7 +289,7 @@ test('one session: its sections, one call picked, text shown only once it is ope
   const step = inside((n) => n.props['data-step'])[0];
   assert.match(words(step), /Turn 1, step 2 of \d+/);
   assert.match(words(step), /System prompt/);
-  for (const view of ['Change', 'Turns', 'DNA mode', 'Overview', 'Full', 'Steps']) await press((n, text) => text === view);
+  for (const view of ['Change', 'Turns', 'Shares', 'Overview', 'Full', 'Steps']) await press((n, text) => text === view);
   for (const curve of ['speed', 'hit', '', 'ms']) { inside((n) => n.type === 'select' && n.props['aria-label'] === 'Curve')[0].props.onChange({ target: { value: curve } }); await page.settle(); }
   // The system prompt: what goes before and after DSH's own text, and the share each takes.
   const open_ = async (test_) => { const found = inside((n) => n.type === 'button' && n.props['aria-expanded'] !== undefined && test_(words(n))); assert.ok(found.length, String(test_)); found[0].props.onClick(); await page.settle(); };
@@ -298,6 +302,8 @@ test('one session: its sections, one call picked, text shown only once it is ope
   assert.match(words(box('browser')), /before before/);
   assert.doesNotMatch(words(box('browser')), /rule rule/);
   assert.doesNotMatch(panel(), /undefined|NaN|\[object/);
+  await press((n) => n.props['data-pick'] === 'execution');
+  for (const key of ['events', 'files', 'commands']) assert.ok(box(key), key);
   await press((_, text) => text === 'Open session');
   await press((_, text) => text === 'Back to Insight');
   assert.ok(box('sessions'));
@@ -382,13 +388,38 @@ test('the session\'s ModelGo tab has the same view, read only once it is unfolde
   }
 });
 
-const openSession = async (lang, answer, tab) => {
+const openSession = async (lang, answer, tab = 'context') => {
   const at = await open(lang, { answer });
   await at.press((n, text) => text === (lang === 'zh' ? '全部' : 'All'));
   await at.press((n) => n.props.className === 'mgo-in-open');
-  if (tab) await at.press((n) => n.props['data-pick'] === tab);
+  if (tab !== 'usage' && at.box('stats')) await at.press((n) => n.props['data-pick'] === tab);
   return at;
 };
+
+test('a single agent opens on usage with no empty team or unrelated activity', async () => {
+  const { inside, box, words, press } = await openSession('zh', (name, payload) =>
+    name === 'insightSession' ? { ...data.answer(name, payload), agents: [], parent: undefined } : undefined, 'usage');
+  assert.equal(inside((n) => n.props['data-pick'] === 'team').length, 0);
+  assert.equal(inside((n) => n.props.className === 'mgo-tile').length, 4);
+  assert.match(words(box('stats')), /Token 用量.*估算费用.*累计耗时.*模型调用次数/);
+  assert.doesNotMatch(words(box('stats')), /子 Agent/);
+  assert.equal(box('commands'), undefined);
+  assert.equal(inside((n) => n.props.className === 'mgo-in-bars').length, 2);
+  const breakdown = () => inside((n) => n.props.className === 'mgo-in-bars')[0].children;
+  const toggle = (n) => n.props.className === 'mgo-in-pick mgo-in-expand';
+  assert.equal(breakdown().length, 5);
+  const first = words(breakdown()[0]);
+  await press(toggle);
+  assert.ok(breakdown().length > 5);
+  assert.equal(words(breakdown()[0]), first);
+  await press(toggle);
+  assert.equal(breakdown().length, 5);
+  await press((n) => n.props['data-pick'] === 'execution');
+  assert.ok(box('commands'));
+  assert.equal(box('stats'), undefined);
+  await press((n) => n.props['data-pick'] === 'usage');
+  assert.ok(box('stats'));
+});
 
 test('a log not read to its end is not called empty: on a card, and where a message is opened', async () => {
   const unread = (name, payload) => (name !== 'insightText' ? undefined : payload.last ? { found: true, said: Object.fromEntries(payload.sessionIds.map((id) => [id, { more: true }])) } : { found: true, texts: {}, more: true });
@@ -399,7 +430,9 @@ test('a log not read to its end is not called empty: on a card, and where a mess
     const cards = inside((n) => n.props.className === 'mgo-in-card');
     assert.ok(cards.length && cards.every((one) => card.test(words(one))));
     await press((n) => n.props.className === 'mgo-in-card');
+    await press((n) => n.props['data-pick'] === 'context');
     assert.match(words(inside((n) => n.props['data-step'])[0]), text);
+    await press((n) => n.props['data-pick'] === 'execution');
     await press((n) => n.props['aria-expanded'] === false && inside((x) => x === n).length && box('commands') && JSON.stringify(words(box('commands'))).includes(words(n)));
     assert.match(words(box('commands')), text);
     assert.doesNotMatch(words(box('commands')), none);
@@ -436,7 +469,7 @@ test('a command cut short says so; too much text says so', async () => {
     if (name !== 'insightSession') return undefined;
     const value = data.answer(name, payload);
     return { ...value, commands: value.commands.map((c) => ({ ...c, cmdMore: 3021 })) };
-  });
+  }, 'execution');
   assert.ok(box('commands'));
   const row = inside((n) => n.type === 'button' && n.props['aria-expanded'] === false && words(box('commands')).includes(words(n)) && /T\d+ S\d+/.test(words(n)))[0];
   row.props.onClick();
@@ -496,7 +529,7 @@ test('records with a cost that are no call of a log are counted in words, over a
     for (const [n, says] of [[1, one], [1234, many]]) {
       const { box, words } = await open(lang, { answer: (name, payload) => (name === 'insight' ? { ...data.answer(name, payload), unmatched: n } : undefined) });
       assert.match(words(box('unmatched')), says);
-      const session = await openSession(lang, (name, payload) => (name === 'insightSession' ? { ...data.answer(name, payload), unmatched: n } : undefined));
+      const session = await openSession(lang, (name, payload) => (name === 'insightSession' ? { ...data.answer(name, payload), unmatched: n } : undefined), 'usage');
       assert.match(session.words(session.box('unmatched')), says);
     }
     assert.equal((await open(lang)).box('unmatched'), undefined);

@@ -74,7 +74,7 @@ export function insightData({ now = Date.now(), count = 30, seed = 4, reading = 
   };
 }
 
-/** The page with the Insight tab open, mounted without a browser: `{ css, html }` for a real one to lay out. `view`: `list`, `session`, `team`, `reading` or `off`. */
+/** The page with the Insight tab open, mounted without a browser: `{ css, html }` for a real one to lay out. `view`: `list`, `cards`, `detail`, `session` (context), `execution`, `team`, `reading` or `off`. */
 export async function insightPage(lang, view, { now = Date.now(), range = 'all' } = {}) {
   const { loadClient } = await import('./browser.js');
   const { toHtml } = await import('./render.js');
@@ -109,11 +109,14 @@ export async function insightPage(lang, view, { now = Date.now(), range = 'all' 
   const inside = () => { const found = []; const walk = (n) => { if (Array.isArray(n)) n.forEach(walk); else if (n && typeof n === 'object') { found.push(n); walk(n.children); } }; walk(page.find((n) => n.props.id === 'mgo-panel-insight')); return found; };
   if (view !== 'off') { inside().find((n) => n.props['data-pick'] === range).props.onClick(); await page.settle(); }
   if (view === 'cards') { inside().find((n) => n.props['data-view'] === 'cards').props.onClick(); await page.settle(); }
-  if (view === 'session' || view === 'team') {
+  if (['detail', 'session', 'execution', 'team'].includes(view)) {
     inside().find((n) => n.props.className === 'mgo-in-open').props.onClick();
     await page.settle();
-    if (view === 'team') inside().find((n) => n.props['data-pick'] === 'team').props.onClick();
-    else {
+    if (view !== 'detail') {
+      inside().find((n) => n.props['data-pick'] === (view === 'session' ? 'context' : view)).props.onClick();
+      await page.settle();
+    }
+    if (view === 'session') {
       inside().filter((n) => n.props.className === 'hit')[7].props.onClick();
       // Every class of the context opened in turn would be too tall: the system prompt, with its sections.
       inside().find((n) => / mgo-in-cat( |$)/.test(n.props.className ?? '')).children[0].props.onClick();

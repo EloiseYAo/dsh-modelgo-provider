@@ -205,9 +205,9 @@ window.__ModuleLoader__.load({
         onModelgo: '费用对比',
         usage: '用量趋势', usageHint: '悬停或按左右方向键查看各时段的用量与费用。', costKey: '费用（仅含已计价调用）', costKeyIn: (currency, high) => `费用 ${currency}${high ? `（最高 ${high}，独立刻度）` : '（右侧刻度）'}`, costKeyNone: '费用：暂无已计价调用',
         activity: '会话活动', daily: '每日 Token', dailySessions: '每日会话数', dayHint: '选择日期可查看当日用量和会话。', clearDay: (day) => `清除日期筛选 ${day}`,
-        parts: 'Token 构成', partsNote: '输入 Token 按各类上下文的大小分摊，输出 Token 按推理、正文和工具参数分摊。合计与服务商返回的用量一致。重复发送的上下文按调用次数累计。',
+        parts: 'Token 构成', partsNote: '输入 Token 按各类上下文的大小分摊，输出 Token 按推理、正文和工具参数分摊。总量以服务商记录为准，重复输入按次累计。',
         cats: { system: '系统提示词', tools: '工具定义', user: '用户消息', inject: '注入内容', skill: '技能注入', calls: '工具调用', think: '模型思考', reply: '模型回复', other: '未归类', assistant: '助手消息', result: '工具结果' },
-        time: '耗时分布', timeNote: '按步骤统计各阶段耗时。并行工具的重叠时段仅计算一次，等待用户响应的时间单独列出。', waited: (d) => `等待用户响应 ${d}，未计入总耗时。`, timeNames: { wait: '模型等待', think: '模型思考', text: '模型回复', args: '工具参数', tools: '工具执行', rest: '其他开销' }, times: (n) => `${n.toLocaleString()}\u00a0次`, blocks: (n) => `${n.toLocaleString()}\u00a0段`, speed: '输出速度',
+        time: '耗时分布', timeNote: '并行工具耗时去重，不含等待用户回复的时间。', waited: (d) => `等待用户回复 ${d}（未计入）`, timeNames: { wait: '模型等待', think: '模型思考', text: '生成回复', args: '工具参数', tools: '工具执行', rest: '其他开销' }, times: (n) => `${n.toLocaleString()}\u00a0次`, blocks: (n) => `${n.toLocaleString()}\u00a0段`, speed: '输出速度',
         projects: '项目分布', noProjects: '暂无项目记录。', projectSum: (n, x) => `全部时间 ${n} 个项目 · ${x}`, noProject: '未关联项目',
         skills: '技能加载', noSkills: '暂无技能加载记录。', skillSum: (n, x) => `全部时间 ${n} 个技能 · ${x} 次`, findSkill: '搜索技能', byCount: '次数', byLast: '最近',
         tools: '工具调用', noTools: '暂无工具调用记录。', toolSum: (n, x) => `全部时间 ${n} 个工具 · ${x} 次`,
@@ -219,19 +219,20 @@ window.__ModuleLoader__.load({
         search: '搜索标题、目录或最后消息', sort: '排序', sorts: { last: '最近更新', tokens: 'Token 总用量', context: '当前上下文', saved: '节省金额降序' },
         noMatch: '暂无匹配的会话。', noMatchRow: '暂无匹配的内容。', countOf: (a, b) => `${a} / ${b}`, agents: (n) => `${n} 个子 Agent`, prev: '上一页', next: '下一页', pageOf: (a, b) => `第 ${a} / ${b} 页`,
         turnsSteps: (a, b) => `${a} 轮 ${b} 步`, tokensAll: 'Token 总用量', costAll: '估算总费用', lastSaid: '最后消息',
-        back: '返回会话洞察', open: '打开会话', gone: '会话日志已不存在。', openHint: '查看会话上下文', noTitle: '未命名会话', tabs: '页面', tabContext: '上下文',
-        stats: '上下文统计', stepsWord: '步数', replies: '模型回复', io: '输入输出', team: '智能体协作', thisAgent: '当前 Agent', otherOnes: '其他',
-        now: '当前上下文', nowNote: '已用量取自最近一次调用的输入记录，各类占比按内容大小估算。', ofWindow: (w) => `/ ${w} Token`, used: '上下文已用', noItems: '没有内容。',
-        steps: '上下文时间线', stepsCut: (n) => `已省略前 ${n} 步。`, noSteps: '暂无模型请求记录。', view: '显示方式', views: { dna: 'DNA 模式', fit: '自适应', overview: '总览' }, metric: '指标曲线', metricNone: '隐藏曲线', metrics: { ms: '耗时', speed: '输出速度', hit: '缓存命中率' },
+        back: '返回会话洞察', open: '打开会话', gone: '会话日志已不存在。', openHint: '查看会话详情', noTitle: '未命名会话', tabs: '页面', tabContext: '上下文',
+        stats: '用量概览', execution: '执行记录', io: '消息与文件', team: '智能体协作', otherOnes: '其他',
+        byStep: '分步明细', agentTotal: '合计（含子 Agent）', sessionScope: '仅统计当前 Agent',
+        now: '当前上下文', nowNote: '用量取自最近一次模型输入，占比按内容长度估算。', ofWindow: (w) => `/ ${w} Token`, used: '已用', noItems: '暂无内容。',
+        steps: '上下文时间线', stepsCut: (n) => `已省略前 ${n} 步。`, noSteps: '暂无模型请求记录。', view: '显示方式', views: { dna: '占比', fit: '自适应', overview: '总览' }, metric: '指标曲线', metricNone: '隐藏曲线', metrics: { ms: '耗时', speed: '输出速度', hit: '缓存命中率' },
         per: '粒度', perStep: '步骤', perTurn: '轮次', mode: '数值', full: '全量', delta: '增量', stepAt: (turn, step) => `第 ${turn} 轮第 ${step} 步`, stepOf: (turn, step, n) => `第 ${turn} 轮第 ${step} 步（共 ${n} 步）`, turnAt: (turn) => `第 ${turn} 轮`, longest: '耗时最长', growth: '新增上下文最多',
         actual: '实际', output: '输出', cache: '缓存', took: '耗时', firstOut: '首字', input: '输入', reply: '回复', kinds: { user: '用户', text: '正文', reasoning: '思考', call: '调用工具', schema: '参数格式' },
-        browser: '上下文浏览器', request: '请求记录', current: '当前', nextRequest: '当前 · 下一次请求', compare: '对比基准', vsStep: '上一步', vsTurn: '上一轮', map: '面积图', sized: (n) => `估算合计 ≈ ${n}`, items: (n) => `${n.toLocaleString()} 项`, itemsCut: (n) => `已省略 ${n} 条较早记录。`, others: (n) => `其余 ${n} 项`, noChange: '无变化。', new1: '新增', gone1: '已移除',
-        prefix: '前缀', suffix: '后缀', sections: (n) => `由 ${n} 段拼成，每段占整个系统提示词的比例：`,
+        browser: '上下文浏览器', request: '请求记录', current: '当前', nextRequest: '下一次请求', compare: '对比基准', vsStep: '上一步', vsTurn: '上一轮', map: '面积图', sized: (n) => `合计 ≈ ${n}`, items: (n) => `${n.toLocaleString()} 项`, itemsCut: (n) => `已省略 ${n} 条较早记录。`, others: (n) => `其余 ${n} 项`, noChange: '无变化。', new1: '新增', gone1: '已移除',
+        prefix: '前缀', suffix: '后缀', sections: (n) => `共 ${n} 段，按系统提示词占比显示`,
         textNone: '没有文字内容。', textCut: (n) => `后面还有 ${n} 个字没有显示`, textUnread: '日志超出读取上限，未找到对应内容。', textOver: '内容超出读取上限，仅显示部分结果。', lastUnread: '日志超出读取上限', lastFailed: '读取失败', unopened: 'DSH 已重启，请刷新以重新加载内容。',
-        events: '上下文事件', noEvents: '没有事件。', eventNames: { inject: '上下文注入', skill: '载入技能', compaction: '压缩上下文', prune: '剪枝', plan: '计划模式', 'goal-create': '创建目标', 'goal-complete': '完成目标', todo: '更新待办', agent: '创建子 Agent', task: '团队任务', message: '团队消息', model: '切换模型', ask: '向你提问' }, eventShort: { inject: '注入', compaction: '压缩', prune: '剪枝', model: '切换模型' },
+        events: '上下文事件', noEvents: '暂无事件记录。', eventNames: { inject: '上下文注入', skill: '载入技能', compaction: '压缩上下文', prune: '剪枝', plan: '计划模式', 'goal-create': '创建目标', 'goal-complete': '完成目标', todo: '更新待办', agent: '创建子 Agent', task: '团队任务', message: '团队消息', model: '切换模型', ask: '向你提问' }, eventShort: { inject: '注入', compaction: '压缩', prune: '剪枝', model: '切换模型' },
         compacted: (n) => `摘要替换 ${n} 条消息`, planOn: '进入', planOff: '退出', todoDone: (a, b) => `完成 ${a} / ${b}`, taskNames: { pending: '待处理', in_progress: '进行中', completed: '已完成', deleted: '已删除' },
-        files: '文件活动', filesN: (n) => `${n} 个文件`, noFiles: '暂无文件读写记录。', read: '读取', write: '写入', searched: '搜索', image: '图片', findPath: '按路径过滤', fileSorts: { count: '按次数', lines: '按行数', last: '按最新', path: '按路径', name: '按文件名' }, agent: 'Agent', allAgents: '全部 Agent',
-        summary: '摘要', runsN: '运行记录', ranFor: '合计耗时', notable: '执行概况', slowest: '耗时最长', mostFailed: '失败最多', programs: '程序', newest: '最新', findCommand: '过滤命令', slow: '慢', background: '后台', command: '命令', outputOf: '输出', exit: (n) => `退出码 ${n}`, ok: '成功', failed: '失败', commandNote: '命令及输出按需读取，不另行保存。耗时达到 10 秒的命令标记为慢命令。',
+        files: '文件活动', filesN: (n) => `${n} 个文件`, noFiles: '暂无文件读写记录。', read: '读取', write: '写入', searched: '搜索', image: '图片', findPath: '搜索文件路径', fileSorts: { count: '按次数', lines: '按行数', last: '最近更新', path: '按路径', name: '按文件名' }, agent: 'Agent', allAgents: '全部 Agent',
+        summary: '摘要', runsN: '运行记录', ranFor: '合计耗时', notable: '执行概况', slowest: '耗时最长', mostFailed: '失败最多', programs: '程序', newest: '最新', findCommand: '搜索命令', slow: '慢', background: '后台', command: '命令', outputOf: '输出', exit: (n) => `退出码 ${n}`, ok: '成功', failed: '失败', commandNote: '命令及输出按需读取，不另行保存。慢命令耗时 ≥ 10 秒。',
         teamNote: '按时间查看各 Agent 的活跃时段、任务委派与消息记录。', agentsN: 'Agent', agentN: (n) => `子 Agent ${n}`, running: '运行中', work: '工作项', messages: '消息', lead: '主控', mate: '成员', sub: '子 Agent', outside: '其他会话', currentOne: '当前',
         agentsCut: (n) => `另有 ${n} 个 Agent 未显示。`, unread: (n) => `${n} 个 Agent 的日志读取失败，仅显示汇总数据。`, agentsPartial: (n) => `${n} 个 Agent 的日志超出读取上限，仅显示部分内容。`, agentsSkipped: (n) => `已达读取上限，另有 ${n} 个 Agent 仅显示汇总数据。`, agentsAndSteps: (a, b) => `${a} 个 Agent · ${b} 步`,
         teamTime: '协作时间线', teamTimeNote: '按活跃时段统计各 Agent 的上下文增量，旗标标注任务委派与反馈。', worked: (d) => `活跃 ${d}`, mineGrew: '当前 Agent 新增', othersGrew: '其他 Agent 新增', peak: (n) => `峰值 ${n}`, growKeys: '左右方向键选时间段，Esc 取消', startedOne: (name) => `委派 ${name}`, reported: (name) => `${name} 回报`,
@@ -240,7 +241,7 @@ window.__ModuleLoader__.load({
         lanes: '跨 Agent 协作', lanesNote: (a, b) => `${a} 条记录 · ${b} 条泳道`, earliest: '最早', findAgent: '搜索 Agent', noTalks: '各 Agent 之间没有消息。', talks: { delegation: '委派', relay: '消息', mailbox: '邮箱', settled: '回报' }, talkKinds: { message: '消息', settled: '回报', delegation: '委派' },
         tasksTitle: '协作任务', workN: (a, b) => `${a} / ${b} 个工作项`, findTask: '搜索工作项', noTasks: '没有协作任务。', sharedTask: '团队任务', idle: '空闲', waitsFor: (n) => `依赖 ${n} 个未完成任务`,
         inspector: '事件检查', shownOf: (a, b) => `显示 ${a} / ${b}`, showMore: (n, left) => `再显示 ${n} 条（还有 ${left} 条）`, findTalk: '搜索事件', openAgent: '查看上下文', sender: '发送方', receiver: '接收方', inLog: (name, seq) => `记录在 ${name} 的会话日志，序号 ${seq}`, settledNote: '此记录由 DSH 在子 Agent 结束运行时生成。', teamFiles: '团队文件活动',
-        sizeNote: '标有 ≈ 的 Token 用量按每 4 个字符约 1 Token 估算，其余取自服务商返回的用量。对话、命令及提示词原文按需读取，不另行保存。', partial: '日志超出读取上限，仅显示部分记录。',
+        sizeNote: '≈ 表示估算值，约 4 个字符折合 1 Token。原文按需读取，不另行保存。', partial: '日志超出读取上限，仅显示部分记录。',
         privacy: '会话日志仅在本机处理。本地保存统计数据、时间、模型与工具名称、技能名、程序名和项目路径。对话、命令及提示词原文仅在查看时读取，不另行保存。',
         clear: '清空洞察统计', clearSure: '确认清空', cancel: '取消', cleared: '统计数据已清空。原始会话日志已保留，再次打开时将重新统计。', clearFailed: (code) => `清空失败（${code}），请稍后重试。`,
         sessionOpen: '上下文洞察', sessionOff: '请在 ModelGo 的「会话洞察」中开启统计。', days: (d, h) => `${d} 天 ${h} 小时`, hours: (h, m) => `${h} 小时 ${m} 分`, minutes: (m, s) => `${m} 分 ${s} 秒`,
@@ -873,7 +874,7 @@ window.__ModuleLoader__.load({
         activity: 'Activity', daily: 'Daily tokens', dailySessions: 'Daily sessions', dayHint: 'Select a day to filter usage and sessions.', clearDay: (day) => `Stop showing only ${day}`,
         parts: 'Token breakdown', partsNote: 'Input is divided by the size of what was in the context at the time, output by thinking, text and tool arguments. The classes add up to the total the provider reported. Every call sends the whole context again, so the same content counts more than once.',
         cats: { system: 'System prompt', tools: 'Tool definitions', user: 'User messages', inject: 'Injected context', skill: 'Skill content', calls: 'Tool calls', think: 'Thinking', reply: 'Replies', other: 'Unclassified', assistant: 'Assistant messages', result: 'Tool results' },
-        time: 'Time breakdown', timeNote: 'The time from the start to the end of each step, divided into these. Tools running side by side count once. Time spent waiting for you is not included.', waited: (d) => `Another ${d} was spent waiting for you and is not included.`, timeNames: { wait: 'Waiting for the model', think: 'Thinking', text: 'Replying', args: 'Tool arguments', tools: 'Running tools', rest: 'Other' }, times: (n) => `${n.toLocaleString()}×`, blocks: (n) => `${n.toLocaleString()} ${n === 1 ? 'block' : 'blocks'}`, speed: 'Output speed',
+        time: 'Time breakdown', timeNote: 'Overlapping tool calls count once. Excludes time waiting for user input.', waited: (d) => `Another ${d} was spent waiting for you and is not included.`, timeNames: { wait: 'Waiting for the model', think: 'Thinking', text: 'Replying', args: 'Tool arguments', tools: 'Running tools', rest: 'Other' }, times: (n) => `${n.toLocaleString()}×`, blocks: (n) => `${n.toLocaleString()} ${n === 1 ? 'block' : 'blocks'}`, speed: 'Output speed',
         projects: 'Projects', noProjects: 'No projects yet.', projectSum: (n, x) => `All time: ${n} · ${x}`, noProject: 'No project folder',
         skills: 'Skills loaded', noSkills: 'No skills loaded yet.', skillSum: (n, x) => `All time: ${n} · ${x} loads`, findSkill: 'Search skills', byCount: 'Count', byLast: 'Recent',
         tools: 'Tool calls', noTools: 'No tool calls yet.', toolSum: (n, x) => `All time: ${n} · ${x} calls`,
@@ -885,13 +886,14 @@ window.__ModuleLoader__.load({
         search: 'Search title, folder or last message', sort: 'Sort', sorts: { last: 'Last updated', tokens: 'Total tokens', context: 'Current context', saved: 'Largest saving' },
         noMatch: 'No session matches.', noMatchRow: 'Nothing matches.', countOf: (a, b) => `${a} of ${b}`, agents: (n) => `${n} ${n === 1 ? 'subagent' : 'subagents'}`, prev: 'Previous page', next: 'Next page', pageOf: (a, b) => `Page ${a} of ${b}`,
         turnsSteps: (a, b) => `${a} ${a === 1 ? 'turn' : 'turns'}, ${b} ${b === 1 ? 'step' : 'steps'}`, tokensAll: 'Total tokens', costAll: 'Estimated cost', lastSaid: 'Last message',
-        back: 'Back to Insight', open: 'Open session', gone: 'The log of this session is no longer there.', openHint: 'See its context', noTitle: 'Untitled session', tabs: 'View', tabContext: 'Context',
-        stats: 'Context stats', stepsWord: 'Steps', replies: 'Replies', io: 'In and out', team: 'Fleet', thisAgent: 'This agent', otherOnes: 'Other',
-        now: 'Current context', nowNote: 'Shares are estimated from the size of each class. What is used is the last input the provider reported.', ofWindow: (w) => `/ ${w} tokens`, used: 'of context used', noItems: 'Nothing here.',
-        steps: 'Context timeline', stepsCut: (n) => `${n} earlier steps are not drawn.`, noSteps: 'Send a message, and what each model call was sent shows up here.', view: 'View', views: { dna: 'DNA mode', fit: 'Fit', overview: 'Overview' }, metric: 'Curve', metricNone: 'No curve', metrics: { ms: 'Duration', speed: 'Output speed', hit: 'Cache hit rate' },
+        back: 'Back to Insight', open: 'Open session', gone: 'The log of this session is no longer there.', openHint: 'View session details', noTitle: 'Untitled session', tabs: 'View', tabContext: 'Context',
+        stats: 'Usage', execution: 'Activity log', io: 'Messages and files', team: 'Fleet', otherOnes: 'Other',
+        byStep: 'Step breakdown', agentTotal: 'Total with subagents', sessionScope: 'Current agent only',
+        now: 'Current context', nowNote: 'Shares are estimated from the size of each class. What is used is the last input the provider reported.', ofWindow: (w) => `/ ${w} tokens`, used: 'of context used', noItems: 'No content available.',
+        steps: 'Context timeline', stepsCut: (n) => `${n} earlier steps are not drawn.`, noSteps: 'No model requests recorded.', view: 'View', views: { dna: 'Shares', fit: 'Fit', overview: 'Overview' }, metric: 'Curve', metricNone: 'No curve', metrics: { ms: 'Duration', speed: 'Output speed', hit: 'Cache hit rate' },
         per: 'Grouping', perStep: 'Steps', perTurn: 'Turns', mode: 'Amounts', full: 'Full', delta: 'Change', stepAt: (turn, step) => `Turn ${turn}, step ${step}`, stepOf: (turn, step, n) => `Turn ${turn}, step ${step} of ${n}`, turnAt: (turn) => `Turn ${turn}`, longest: 'Longest', growth: 'Most context added',
         actual: 'Actual', output: 'Output', cache: 'Cached', took: 'Took', firstOut: 'First output', input: 'Input', reply: 'Reply', kinds: { user: 'User', text: 'Text', reasoning: 'Thinking', call: 'Tool call', schema: 'Parameters' },
-        browser: 'Context browser', request: 'Request', current: 'Current', nextRequest: 'Current · next request', compare: 'Compare with', vsStep: 'vs step', vsTurn: 'vs turn', map: 'Block map', sized: (n) => `Estimated ≈ ${n}`, items: (n) => `${n.toLocaleString()} ${n === 1 ? 'item' : 'items'}`, itemsCut: (n) => `${n} older items are not listed.`, others: (n) => `${n} others`, noChange: 'No change.', new1: 'new', gone1: 'removed',
+        browser: 'Context browser', request: 'Request', current: 'Current', nextRequest: 'Next request', compare: 'Compare with', vsStep: 'vs step', vsTurn: 'vs turn', map: 'Block map', sized: (n) => `Estimated ≈ ${n}`, items: (n) => `${n.toLocaleString()} ${n === 1 ? 'item' : 'items'}`, itemsCut: (n) => `${n} older items are not listed.`, others: (n) => `${n} others`, noChange: 'No change.', new1: 'new', gone1: 'removed',
         prefix: 'Prefix', suffix: 'Suffix', sections: (n) => `Put together from ${n} ${n === 1 ? 'section' : 'sections'}. The share of the whole system prompt each takes:`,
         textNone: 'No text.', textCut: (n) => `${n} more characters not shown`, textUnread: 'The log is too large: the reading stopped before this was found.', textOver: 'Too much text: only part of it was fetched.', lastUnread: 'log too large, not read to its end', lastFailed: 'could not be read', unopened: 'DSH was restarted, so this has to be read again. Choose "Refresh".',
         events: 'Context events', noEvents: 'No events.', eventNames: { inject: 'Context injected', skill: 'Skill loaded', compaction: 'Context compacted', prune: 'Pruned', plan: 'Plan mode', 'goal-create': 'Goal set', 'goal-complete': 'Goal reached', todo: 'To-dos updated', agent: 'Subagent started', task: 'Team task', message: 'Team message', model: 'Model switched', ask: 'Asked you' }, eventShort: { inject: 'Injected', compaction: 'Compacted', prune: 'Pruned', model: 'Model' },
@@ -906,7 +908,7 @@ window.__ModuleLoader__.load({
         lanes: 'Between agents', lanesNote: (a, b) => `${a} ${a === 1 ? 'record' : 'records'} · ${b} ${b === 1 ? 'lane' : 'lanes'}`, earliest: 'Earliest', findAgent: 'Search agents', noTalks: 'The agents told each other nothing.', talks: { delegation: 'Hand-over', relay: 'Message', mailbox: 'Mailbox', settled: 'Report' }, talkKinds: { message: 'Messages', settled: 'Reports', delegation: 'Hand-overs' },
         tasksTitle: 'Shared tasks', workN: (a, b) => `${a} of ${b} work items`, findTask: 'Search work items', noTasks: 'No shared tasks.', sharedTask: 'Team task', idle: 'Idle', waitsFor: (n) => `Waits for ${n} other ${n === 1 ? 'task' : 'tasks'}`,
         inspector: 'Event inspector', shownOf: (a, b) => `${a} of ${b} shown`, showMore: (n, left) => `Show ${n} more (${left} left)`, findTalk: 'Search events', openAgent: 'See its context', sender: 'From', receiver: 'To', inLog: (name, seq) => `in the log of ${name}, no. ${seq}`, settledNote: 'Written by DSH when the subagent finished, not a message it sent itself.', teamFiles: 'Fleet file activity',
-        sizeNote: 'Token counts with ≈ are estimated from size (about 4 characters each); the others are what the provider reported. Conversation, command and prompt text is read as you look at it and is not kept.', partial: 'This log is very large and only part of it was read, so the lists below are incomplete.',
+        sizeNote: 'Estimated counts (≈) use about four characters per token. Text is read on demand and not stored.', partial: 'This log is very large and only part of it was read, so the lists below are incomplete.',
         privacy: 'DSH\'s session logs are read on this computer only; nothing is uploaded. What is kept: counts, times, the names of models, tools, skills and command programs, and project folder paths. The text of conversations, commands and prompts is read when you open it, shown, and not kept.',
         clear: 'Clear Insight figures', clearSure: 'Clear them', cancel: 'Cancel', cleared: 'Cleared. The session logs were not touched; opening this tab again works the figures out anew.', clearFailed: (code) => `Could not clear them (${code}). Try again later.`,
         sessionOpen: 'Context insight', sessionOff: 'Insight is off. Turn it on in the Insight tab of the ModelGo page.', days: (d, h) => `${d} d ${h} h`, hours: (h, m) => `${h} h ${m} min`, minutes: (m, s) => `${m} min ${s} s`,
@@ -2599,7 +2601,7 @@ window.__ModuleLoader__.load({
       }
       [data-mgo-panel] .mgo-usage-head{align-items:center}
       [data-mgo-panel] .mgo-usage-head .mgo-overview{font-size:18px;flex:1 1 auto;font-weight:600}
-      :is([data-mgo-panel],.mgo-session-view) .mgo-usage-hero .mgo-usage-tiles,[data-mgo-panel] .mgo-in-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--mgo-line);border-radius:14px;padding:18px 0;gap:14px 0}
+      :is([data-mgo-panel],.mgo-session-view) .mgo-usage-hero .mgo-usage-tiles,:is([data-mgo-panel],.mgo-session-view) .mgo-in-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--mgo-line);border-radius:14px;padding:18px 0;gap:14px 0}
       :is([data-mgo-panel],.mgo-session-view) :is(.mgo-usage-hero,.mgo-in-tiles) .mgo-tile{display:flex;flex-direction:column;gap:5px;grid-row:auto;margin:0;border:0;border-radius:0;padding:0 18px;border-right:1px solid var(--mgo-line)}
       :is([data-mgo-panel],.mgo-session-view) :is(.mgo-usage-hero,.mgo-in-tiles) .mgo-tile .mgo-big{font-size:clamp(20px,2.9cqw,28px);font-weight:600;letter-spacing:-.5px;color:var(--mgo-ink);overflow-wrap:anywhere}
       :is([data-mgo-panel],.mgo-session-view) :is(.mgo-usage-hero,.mgo-in-tiles) .mgo-tile .mgo-label{font-size:13px;color:var(--mgo-ink2);font-weight:400}
@@ -2821,12 +2823,12 @@ window.__ModuleLoader__.load({
       .mgo-page .mgo-in-search,.mgo-card .mgo-in-search{flex:1 1 140px;min-width:110px;height:28px;border-radius:8px;font:inherit;font-size:12px}
       .mgo-in-select{max-width:180px;height:28px;padding:0 6px;border:1px solid var(--mgo-line);border-radius:8px;background:var(--mgo-card);color:var(--mgo-ink);font:inherit;font-size:12px}
       .mgo-in-lines,.mgo-in-lines>span{display:block}
-      [data-mgo-panel] .mgo-in-tiles>.mgo-tile:nth-child(4n){border-right:0}
-      [data-mgo-panel] .mgo-in-tiles>.mgo-tile:nth-child(n+5){border-top:1px solid var(--mgo-line);padding-top:14px}
+      :is([data-mgo-panel],.mgo-session-view) .mgo-in-tiles>.mgo-tile:nth-child(4n){border-right:0}
+      :is([data-mgo-panel],.mgo-session-view) .mgo-in-tiles>.mgo-tile:nth-child(n+5){border-top:1px solid var(--mgo-line);padding-top:14px}
       @container mgo (max-width:740px){
-        [data-mgo-panel] .mgo-in-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
-        [data-mgo-panel] .mgo-in-tiles>.mgo-tile:nth-child(even){border-right:0}
-        [data-mgo-panel] .mgo-in-tiles>.mgo-tile:nth-child(n+3){border-top:1px solid var(--mgo-line);padding-top:12px}
+        :is([data-mgo-panel],.mgo-session-view) .mgo-in-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+        :is([data-mgo-panel],.mgo-session-view) .mgo-in-tiles>.mgo-tile:nth-child(even){border-right:0}
+        :is([data-mgo-panel],.mgo-session-view) .mgo-in-tiles>.mgo-tile:nth-child(n+3){border-top:1px solid var(--mgo-line);padding-top:12px}
       }
       .mgo-insight .mgo-stat-title{flex-wrap:wrap;row-gap:3px}
       .mgo-insight .mgo-usage-head .mgo-in-seg button{font-size:13px;padding:4px 10px}
@@ -2876,8 +2878,41 @@ window.__ModuleLoader__.load({
       .mgo-in-shares .mgo-grow{display:flex;flex-direction:column;min-width:0;font-weight:600}
       .mgo-in-shares small{text-wrap:pretty;font-weight:400;font-size:11px;color:var(--mgo-ink2)}
       .mgo-in-shares strong{font-variant-numeric:tabular-nums;font-weight:600}
-      .mgo-in-strip{margin:2px -14px -12px}
-      .mgo-in-strip svg{display:block;width:100%;height:9px;border-radius:0 0 15px 15px}
+      .mgo-in-session-head{display:flex;align-items:center;gap:10px;min-width:0}
+      .mgo-page .mgo-in-back{padding:0;width:32px;height:32px;justify-content:center}
+      .mgo-in-session-head .mgo-overview{font-size:17px;font-weight:600}
+      .mgo-in-session-head .mgo-note{margin-top:2px}
+      .mgo-in-session-nav .mgo-in-seg button{font-size:13px;padding:4px 10px}
+      .mgo-in-session .mgo-big .mgo-in-lines{font-size:17px;line-height:1.3}
+      .mgo-in-session .mgo-in-head>.mgo-in-icon{display:none}
+      .mgo-in-logline{display:flex;gap:10px;align-items:baseline;font-size:12px}
+      .mgo-in-logline>strong{flex:0 0 8em}
+      .mgo-in-logline>.mgo-row{min-width:0;gap:4px 18px;color:var(--mgo-ink2);overflow-wrap:anywhere}
+      .mgo-in-logline b{color:var(--mgo-ink);font-weight:600}
+      .mgo-in-logline+.mgo-in-logline{border-top:1px solid var(--mgo-hair);padding-top:10px}
+      .mgo-in-bars{display:grid;grid-template-columns:max-content minmax(24px,1fr) max-content 48px;column-gap:10px;font-size:13px;font-variant-numeric:tabular-nums}
+      .mgo-in-bars li{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;min-height:32px}
+      .mgo-in-bars .mgo-share{height:5px;margin:0}
+      .mgo-in-bars .mgo-share>span{min-width:2px}
+      [data-insight=time] .mgo-in-bars .mgo-share>span{background:#12b8a6}
+      .mgo-in-bars li>:nth-child(3){text-align:right;color:var(--mgo-ink2)}
+      .mgo-in-bars strong{text-align:right;font-weight:500}
+      .mgo-insight .mgo-in-head button.mgo-in-expand{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--mgo-ink2);font-weight:400}
+      .mgo-insight .mgo-in-head button.mgo-in-expand:hover{color:var(--mgo-ink)}
+      .mgo-in-band{margin-top:auto;border-top:1px solid var(--mgo-hair);padding-top:8px}
+      .mgo-in-band summary{cursor:pointer;color:var(--mgo-ink2);font-size:12px}
+      .mgo-in-band summary:hover{color:var(--mgo-ink)}
+      .mgo-in-strip{margin:8px 0}
+      .mgo-in-strip svg{display:block;width:100%;height:6px;border-radius:3px}
+      @container mgo (max-width:520px){
+        .mgo-in-session-head{gap:6px;flex-wrap:wrap}
+        .mgo-in-session-head>.mgo-grow{flex:1 1 calc(100% - 44px)}
+        .mgo-in-session-head>.mgo-grow+button{margin-left:auto}
+        .mgo-in-session-nav .mgo-in-seg button{font-size:12px;padding:4px 6px}
+        .mgo-in-logline{flex-direction:column;gap:4px}
+        .mgo-in-logline>strong{flex:auto}
+        .mgo-in-bars{column-gap:6px;font-size:12px}
+      }
       .mgo-in-scale{display:flex;justify-content:space-between;padding:0 6px 2px;font-size:10px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums}
       .mgo-insight .mgo-in-names{display:flex;flex-direction:column;gap:2px;min-width:0}
       .mgo-in-tally .mgo-in-head{min-height:28px}
@@ -2954,16 +2989,9 @@ window.__ModuleLoader__.load({
       .mgo-in-pager{display:flex;align-items:center;justify-content:center;gap:12px}
       .mgo-page .mgo-in-pick,.mgo-card .mgo-in-pick{min-width:0;padding:0;border:0;background:none;color:var(--mgo-blue-text);font:inherit;font-weight:600;cursor:pointer}
       .mgo-in-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-      .mgo-in-stats.five{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.9fr)}
       .mgo-in-stats.two{grid-template-columns:repeat(2,minmax(0,1fr))}
       .mgo-in-stat{display:flex;flex-direction:column;justify-content:center;gap:1px;min-width:0;padding:8px 11px;border-radius:10px;background:var(--mgo-soft);font-size:11px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums}
       .mgo-in-stat>b{font-size:18px;line-height:1.3;color:var(--mgo-ink);overflow-wrap:anywhere}
-      .mgo-in-kinds{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:12px}
-      .mgo-in-kinds b{color:var(--mgo-ink)}
-      .mgo-in-groups4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px}
-      .mgo-in-group{display:flex;flex-direction:column;gap:7px;min-width:0}
-      .mgo-in-group h4{display:flex;align-items:center;gap:6px;padding-bottom:5px;border-bottom:1px solid var(--mgo-hair);font-size:12px;font-variant-numeric:tabular-nums}
-      .mgo-in-group h4 b{text-align:right}
       .mgo-in-used{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;font-variant-numeric:tabular-nums}
       .mgo-in-used>b{font-size:19px}
       .mgo-in-used.small{align-items:center;font-size:12px}
@@ -3034,11 +3062,9 @@ window.__ModuleLoader__.load({
       .mgo-in-notable li>:not(.mgo-grow){flex:none}
       .mgo-in-team{flex-direction:row;flex-wrap:wrap;align-items:center;gap:14px}
       .mgo-in-team .mgo-in-stat{min-width:70px}
-      .mgo-in-team .mgo-in-stat,.mgo-in-stats.five .mgo-in-stat{background:none;flex-direction:column-reverse;padding:0 12px;border-radius:0;border-left:1px solid var(--mgo-line);font-size:12px}
-      .mgo-in-stats.five{padding:6px 0 14px;border-bottom:1px solid var(--mgo-line)}
-      .mgo-in-stats.five .mgo-in-stat:first-child{border:0;padding-left:0}
+      .mgo-in-team .mgo-in-stat{background:none;flex-direction:column-reverse;padding:0 12px;border-radius:0;border-left:1px solid var(--mgo-line);font-size:12px}
       @container mgo (max-width:620px){
-        .mgo-in-team .mgo-in-stat:nth-child(odd),.mgo-in-stats.five .mgo-in-stat:nth-child(odd){border:0;padding-left:0}
+        .mgo-in-team .mgo-in-stat:nth-child(odd){border:0;padding-left:0}
       }
       .mgo-in-grown{display:flex;flex-direction:column;gap:8px;padding-top:20px}
       .mgo-in-grown .mgo-in-marks,.mgo-in-grown>.mgo-in-scale{margin-left:122px}
@@ -3085,7 +3111,7 @@ window.__ModuleLoader__.load({
       @media (prefers-reduced-motion:reduce){.mgo-in-wait i{animation:none}.mgo-in-chev,.mgo-in-donut circle,.mgo-in-stage :is(g,button){transition:none}}
       @container mgo (max-width:960px){.mgo-insight .mgo-in-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.mgo-insight .mgo-in-pair .mgo-in-shares{gap:6px 10px}.mgo-in-ringed{gap:12px}.mgo-in-pair.wide-left{grid-template-columns:minmax(0,1fr)}}
       @container mgo (max-width:840px){.mgo-in-pair{grid-template-columns:minmax(0,1fr)}}
-      @container mgo (max-width:620px){.mgo-in-four,.mgo-insight .mgo-in-cards,.mgo-in-commands,.mgo-in-inspect,.mgo-in-groups4{grid-template-columns:minmax(0,1fr)}.mgo-in-stats.five,.mgo-in-team .mgo-in-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mgo-in-stats.five>:last-child{grid-column:1/-1}.mgo-in-ringed{grid-template-columns:minmax(0,1fr);justify-items:center}.mgo-insight .mgo-in-shares{width:100%}.mgo-in-grow{grid-template-columns:minmax(0,1fr)}.mgo-in-grown .mgo-in-marks,.mgo-in-grown>.mgo-in-scale{margin-left:0}.mgo-in-parties{grid-template-columns:minmax(0,1fr)}.mgo-in-parties>[aria-hidden=true]:not(.mgo-in-face){display:none}.mgo-in-fold>*{flex-wrap:wrap}.mgo-in-fold>*>.mgo-grow{flex:1 1 60%}.mgo-in-lanenames{width:128px}}
+      @container mgo (max-width:620px){.mgo-in-four,.mgo-insight .mgo-in-cards,.mgo-in-commands,.mgo-in-inspect{grid-template-columns:minmax(0,1fr)}.mgo-in-team .mgo-in-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mgo-in-ringed{grid-template-columns:minmax(0,1fr);justify-items:center}.mgo-insight .mgo-in-shares{width:100%}.mgo-in-grow{grid-template-columns:minmax(0,1fr)}.mgo-in-grown .mgo-in-marks,.mgo-in-grown>.mgo-in-scale{margin-left:0}.mgo-in-parties{grid-template-columns:minmax(0,1fr)}.mgo-in-parties>[aria-hidden=true]:not(.mgo-in-face){display:none}.mgo-in-fold>*{flex-wrap:wrap}.mgo-in-fold>*>.mgo-grow{flex:1 1 60%}.mgo-in-lanenames{width:128px}}
     `;
 
     const REDUCED = '(prefers-reduced-motion: reduce)';
@@ -5827,7 +5853,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-section-head' },
           h('div', { className: 'mgo-stat-title mgo-grow' }, h('h3', { className: 'mgo-box-title' }, title),
             h(InfoTip, { label: s.saveBasis, id: scoped ? 'mgo-in-basis-session' : 'mgo-in-basis' }, h('span', null, s.saveBasisText))),
-          e.calls ? h(ConsoleLink, { t, place: 'insight', className: 'mgo-btn quiet' }, s.saveGo) : null),
+          e.calls && !scoped ? h(ConsoleLink, { t, place: 'insight', className: 'mgo-btn quiet' }, s.saveGo) : null),
         e.money.length ? h('div', { className: 'mgo-in-sums' }, e.money.map((m) => h('div', { key: m.currency },
           h('div', { className: `mgo-in-sum${m.saved < 0 ? ' more' : !scoped && m.saved > 0 ? ' saving' : ''}` }, !more && !less && m.saved !== 0 ? difference(s, m) : about(Math.abs(m.saved), m.currency)),
           h('div', { className: 'mgo-note' }, `${s.saveLine(money(m.official, m.currency), money(m.modelgo, m.currency))} · ${s.saveCalls(m.calls)}`))))
@@ -5878,29 +5904,49 @@ window.__ModuleLoader__.load({
           return rect;
         })));
     };
+    /** In a session the totals are already in the summary. Compare the largest contributors first. */
+    function SessionBreakdown({ t, id, title, tip, extra, rows, note, band }) {
+      const [all, setAll] = useState(false);
+      const ranked = rows.filter((row) => row.value > 0).sort((a, b) => b.value - a.value);
+      const shares = shareView(ranked.map((row) => row.value));
+      const limit = 5;
+      const expand = ranked.length > limit ? h('button', { className: 'mgo-in-pick mgo-in-expand', type: 'button', 'aria-expanded': all, onClick: () => setAll(!all) },
+        all ? t.insight.showLess : t.insight.showAll(ranked.length), chevron(all)) : null;
+      return insightBox(id, title, { tip, note: extra, extra: expand },
+        ranked.length ? h('ul', { className: 'mgo-in-bars' }, (all ? ranked : ranked.slice(0, limit)).map((row, i) =>
+          h('li', { key: row.key },
+            h('span', null, row.name),
+            h('span', { className: 'mgo-share', 'aria-hidden': true }, h('span', { style: { width: `${shares.units[i] / 10}%` } })),
+            h('span', { title: row.text }, id === 'time' ? shortSpan(row.value) : row.text),
+            h('strong', { title: shares.exact[i] }, shares.units[i] ? shares.parts[i] : '<0.1%'))))
+          : h('p', { className: 'mgo-note' }, t.insight.none),
+        note ? h('p', { className: 'mgo-note' }, note) : null,
+        band ? h('details', { className: 'mgo-in-band' }, h('summary', null, t.insight.byStep), band,
+          h('div', { className: 'mgo-in-keys left' }, ranked.map((row) => h('span', { key: row.key }, dot(row.color), row.name)))) : null);
+    }
     /** Where tokens or time went: the ring, and each part with its amount and share. The shares shown add up to 100%. */
-    function RingCard({ t, id, icon, title, tip, extra, rows, top, sub, note, band }) {
+    function RingCard({ t, id, icon, title, tip, extra, rows, top, sub, note }) {
       const [hover, setHover] = useState(undefined);
       const shares = shareView(rows.map((row) => row.value));
       return insightBox(id, title, { icon, tip, extra: extra ? h('span', { className: 'mgo-in-extra' }, extra) : null, className: 'mgo-in-ring' },
         rows.some((row) => row.value > 0) ? h('div', { className: 'mgo-in-ringed' }, h(Donut, { segments: rows, top, sub, hover, onHover: setHover }),
           h('ul', { className: 'mgo-in-shares' }, rows.map((row, i) => h('li', { key: row.key, className: [row.value ? '' : 'none', hover && hover !== row.key ? 'dim' : ''].filter(Boolean).join(' ') || undefined, onMouseEnter: () => setHover(row.key), onMouseLeave: () => setHover(undefined) },
             dot(row.color), h('span', { className: 'mgo-grow' }, h('span', null, row.name), h('small', null, row.text)), h('strong', { title: shares.exact[i] }, row.value && !shares.units[i] ? '<0.1%' : shares.parts[i])))))
-          : h('p', { className: 'mgo-note' }, t.insight.none), note ? h('p', { className: 'mgo-note' }, note) : null, band ?? null);
+          : h('p', { className: 'mgo-note' }, t.insight.none), note ? h('p', { className: 'mgo-note' }, note) : null);
     }
-    const tokenRing = (t, data, band) => {
+    const tokenBreakdown = (t, data, session = false) => {
       const s = t.insight;
       const rows = catSums(SPENT_CATS, partsOf(data.parts)).filter((row) => row.key !== 'other' || row.value).map((row) => ({ ...row, name: s.cats[row.key], text: `≈ ${shortTokens(row.value)}` }));
-      return h(RingCard, { key: 'parts', t, id: 'parts', icon: 'tokens', title: s.parts, tip: s.partsNote, extra: `${s.hit} ${percent(data.total.hitRate)}`, rows, top: shortTokens(data.total.tokens), sub: s.tokenUse, band });
+      return h(session ? SessionBreakdown : RingCard, { key: 'parts', t, id: 'parts', icon: 'tokens', title: s.parts, tip: s.partsNote, extra: `${s.hit} ${percent(data.total.hitRate)}`, rows, top: shortTokens(data.total.tokens), sub: s.tokenUse, band: session ? tokenBand(t, data) : null });
     };
     /** Waiting for the user is no work of anyone's: it is told apart, and in no share. */
     const activeOf = (data) => data.time.rows.reduce((n, row) => n + (row.part === 'user' ? 0 : row.ms), 0);
-    const timeRing = (t, data, band) => {
+    const timeBreakdown = (t, data, session = false) => {
       const s = t.insight;
       const ms = Object.fromEntries(data.time.rows.map((row) => [row.part, row.ms]));
       const count = { wait: s.times(data.total.calls), think: s.blocks(data.total.thinks), text: s.blocks(data.total.texts), args: s.blocks(data.total.toolCalls), tools: s.times(data.total.toolCalls) };
       const rows = TIME_CATS.map(([key, color]) => ({ key, color, value: ms[key] ?? 0, name: s.timeNames[key], text: ms[key] ? [shortSpan(ms[key]), count[key]].filter(Boolean).join(' · ') : '—' }));
-      return h(RingCard, { key: 'time', t, id: 'time', icon: 'time', title: s.time, tip: s.timeNote, extra: data.total.speed ? `${s.speed} ${speedText(data.total.speed)}` : null, rows, top: shortSpan(activeOf(data)), sub: s.active, note: ms.user ? s.waited(spanText(t, ms.user)) : null, band });
+      return h(session ? SessionBreakdown : RingCard, { key: 'time', t, id: 'time', icon: 'time', title: s.time, tip: s.timeNote, extra: data.total.speed ? `${s.speed} ${speedText(data.total.speed)}` : null, rows, top: shortSpan(activeOf(data)), sub: s.active, note: ms.user ? s.waited(spanText(t, ms.user)) : null, band: session ? timeBand(t, data) : null });
     };
 
     // ------------------------------------------------------ Insight: the overview
@@ -6373,6 +6419,11 @@ window.__ModuleLoader__.load({
     }
 
     // ------------------------------------------------------ Insight: events, files, commands
+    // Leave a selected filter available even if refreshing the log clears that category.
+    const activityFilter = (label, options, kind, setKind) => {
+      const available = options.filter(([key, , count]) => key === 'all' || count > 0 || kind === key);
+      return available.length > 1 ? segment(label, available, kind, setKind) : null;
+    };
     function ContextEvents({ t, call, data }) {
       const s = t.insight;
       const [kind, setKind] = useState('all');
@@ -6385,7 +6436,7 @@ window.__ModuleLoader__.load({
         const head = [h('span', { key: 'icon', className: 'mgo-in-icon', style: { color: MARK_COLORS[e.kind] } }, inIcon(e.kind, 13)), h('span', { key: 'name', className: 'mgo-grow mgo-ellipsis', title: text(e) }, h('b', null, s.eventNames[e.kind] ?? e.kind), text(e) ? ` · ${text(e)}` : null), h('span', { key: 'at', className: 'mgo-note' }, placeText(t, e)), size(e), h('span', { key: 't', className: 'mgo-note', title: localDay(e.t) }, secondText(e.t))];
         return e.kind === 'inject' || e.kind === 'skill' ? unfold({ key: `${e.seq} ${i}`, head }, () => h(MessageText, { t, call, id: data.id, seq: e.seq })) : h('div', { key: `${e.seq} ${i}`, className: 'mgo-in-fold flat' }, h('div', null, head));
       };
-      return insightBox('events', s.events, { icon: 'events', extra: segment(s.events, [['all', t.rangeAll, data.events.length], ...['inject', 'compaction', 'prune', 'model'].map((name) => [name, s.eventShort[name], count(name)])], kind, setKind) },
+      return insightBox('events', s.events, { icon: 'events', extra: activityFilter(s.events, [['all', t.rangeAll, data.events.length], ...['inject', 'compaction', 'prune', 'model'].map((name) => [name, s.eventShort[name], count(name)])], kind, setKind) },
         rows.length ? h('div', { className: 'mgo-in-rows', tabIndex: 0, role: 'group', 'aria-label': s.events }, rows.map(row)) : h('p', { className: 'mgo-note' }, s.noEvents),
         data.dropped?.events ? h('p', { className: 'mgo-note' }, s.cut(data.dropped.events)) : null);
     }
@@ -6410,7 +6461,7 @@ window.__ModuleLoader__.load({
       const removed = files.reduce((n, f) => n + f.removed, 0);
       const lines = (f) => [f.added ? h('b', { key: 'a', className: 'mgo-in-up' }, `+${f.added}`) : null, f.removed ? h('b', { key: 'r', className: 'mgo-in-down' }, `−${f.removed}`) : null];
       return insightBox(id, title ?? s.files, { icon: 'files', note: [h('span', { key: 'n' }, s.filesN(files.length + (more > 0 ? more : 0))), ' ', ...lines({ added, removed })],
-        extra: segment(s.files, [['all', t.rangeAll, sum('all')], ['r', s.read, sum('r')], ['w', s.write, sum('w')], ['s', s.searched, sum('s')], ['image', s.image, sum('image')]], kind, setKind) },
+        extra: activityFilter(s.files, [['all', t.rangeAll, sum('all')], ['r', s.read, sum('r')], ['w', s.write, sum('w')], ['s', s.searched, sum('s')], ['image', s.image, sum('image')]], kind, setKind) },
       files.length ? h('div', { className: 'mgo-in-tools' }, agents ? h('select', { className: 'mgo-in-select', 'aria-label': s.agent, value: agent, onChange: (event) => setAgent(event.target.value) }, h('option', { value: '' }, s.allAgents), agents.map((one) => h('option', { key: one.id, value: one.id }, one.name))) : null,
         searchBox(s.findPath, query, setQuery), segment(s.sort, Object.entries(s.fileSorts), sort, setSort)) : null,
       rows.length ? h('div', { className: 'mgo-in-rows', tabIndex: 0, role: 'group', 'aria-label': title ?? s.files }, rows.map((f) => {
@@ -6443,7 +6494,7 @@ window.__ModuleLoader__.load({
       const worst = programs.filter((p) => p.failed).sort((a, b) => b.failed - a.failed)[0];
       const top = Math.max(1, ...programs.map((p) => p.calls));
       const box = (label, value, tone) => h('div', { key: label, className: 'mgo-in-stat' }, h('b', { className: tone }, value), h('span', null, label));
-      return insightBox('commands', s.commands, { icon: 'command', tip: s.commandNote, extra: segment(s.commands, [['all', t.rangeAll, n('all')], ['bad', s.failed, n('bad')], ['slow', s.slow, n('slow')], ['bg', s.background, n('bg')]], kind, setKind) },
+      return insightBox('commands', s.commands, { icon: 'command', tip: s.commandNote, extra: activityFilter(s.commands, [['all', t.rangeAll, n('all')], ['bad', s.failed, n('bad')], ['slow', s.slow, n('slow')], ['bg', s.background, n('bg')]], kind, setKind) },
         list.length ? h('div', { className: 'mgo-in-commands' },
           h('div', { className: 'mgo-in-side' }, h('h4', null, s.summary),
             h('div', { className: 'mgo-in-stats two' }, box(s.runsN, list.length.toLocaleString()), box(s.ranFor, spanText(t, list.reduce((sum, c) => sum + c.ms, 0))), box(`${s.failed} · ${percent(n('bad') / list.length)}`, n('bad').toLocaleString(), n('bad') ? 'mgo-in-down' : undefined), box(s.background, n('bg').toLocaleString())),
@@ -6690,26 +6741,47 @@ window.__ModuleLoader__.load({
     }
 
     // ------------------------------------------------------ Insight: the session page
-    /** How much of what a session has, and its team's tokens and cost. Names and counts only. */
-    const sessionStats = (t, data, onTeam) => {
+    /** Session metrics exclude descendants. Show their contribution separately when present. */
+    function sessionStats(t, data, onTeam) {
       const s = t.insight;
-      const count = (kind) => data.events.filter((event) => event.kind === kind).length;
-      const cell = (value, label) => h('div', { key: label, className: 'mgo-in-stat' }, h('b', null, value.toLocaleString()), h('span', null, label));
-      const chips = (rows) => (rows.length ? h('div', { className: 'mgo-in-keys left' }, rows.map(([name, n, color]) => h('span', { key: name }, dot(color ?? nameColor(name)), name, ' ', h('b', null, n.toLocaleString())))) : h('span', { className: 'mgo-note' }, '—'));
-      const group = (icon, label, value, body) => h('div', { key: label, className: 'mgo-in-group' }, h('h4', null, inIcon(icon, 13), h('span', { className: 'mgo-grow' }, label), h('b', null, value)), body);
-      const best = (rank) => { const rows = rank.rows.slice(0, 4).map((row) => [row.name, row.calls]); const rest = rank.calls - rows.reduce((n, [, calls]) => n + calls, 0); return rest > 0 ? [...rows, [s.otherOnes, rest, '#94a3b8']] : rows; };
+      const { total: sum, agents } = data;
+      const childCost = agents.length ? costsOf(agents.map((a) => a.cost)) : null;
+      const childTokens = agents.reduce((n, a) => n + a.tokens, 0);
+      const count = (name, n) => h('span', null, name, ' ', h('strong', null, n.toLocaleString()));
+      return h('section', { key: 'stats', className: 'mgo-in-tiles', 'data-insight': 'stats', 'aria-label': s.stats },
+        insightTile(s.tokenUse, shortTokens(sum.tokens), s.tokensSub(shortTokens(inputOf(sum)), shortTokens(sum.output))),
+        insightTile(s.cost, costLines(sum.cost), h('span', { className: 'mgo-stat-title' }, s.priced(sum.cost.priced, sum.cost.calls),
+          h(InfoTip, { label: s.saveBasis, id: 'mgo-session-cost-rule' }, s.costRule))),
+        insightTile(s.active, spanText(t, activeOf(data)), `${s.first} ${duration(sum.firstAvg)}`),
+        insightTile(s.calls, sum.calls.toLocaleString(), s.turnsSteps(sum.turns, sum.steps)),
+        h('div', { className: 'mgo-row mgo-note mgo-in-detail' },
+          count(s.tools, sum.toolCalls), count(s.commands, data.programs.calls), count(s.skills, data.skills.calls),
+          h(InsightExclusions, { t, sum, unmatched: data.unmatched })),
+        agents.length ? h('div', { className: 'mgo-row mgo-note mgo-in-detail' },
+          h('button', { type: 'button', className: 'mgo-in-pick', onClick: onTeam }, s.agents(agents.length)),
+          h('span', null, shortTokens(childTokens), ' Token · ', costText(childCost)),
+          h('span', null, s.agentTotal, ' ', h('strong', null, shortTokens(sum.tokens + childTokens), ' Token · ', costText(costsOf([sum.cost, childCost]))))) : null);
+    }
+
+    function executionStats(t, data) {
+      const s = t.insight;
       const file = (kind) => data.files.reduce((n, f) => n + f[kind], 0);
-      const io = [[s.kinds.user, data.total.asks, '#22c55e'], [s.read, file('r'), '#3b82f6'], [s.write, file('w'), '#14b8a6'], [s.searched, file('s'), '#f59e0b']].filter(([, n]) => n);
-      const subs = data.agents;
-      const both = (tokens, cost) => `${shortTokens(tokens)} / ${costText(cost)}`;
-      const spent = subs.reduce((n, one) => n + one.tokens, 0);
-      return insightBox('stats', s.stats, { icon: 'stats' },
-        h('div', { className: 'mgo-in-stats five' }, cell(data.total.turns, s.turns), cell(data.total.steps, s.stepsWord), cell(data.skills.calls, s.skills), cell(data.total.calls, s.replies),
-          h('div', { key: 'events', className: 'mgo-in-stat' }, h('span', { className: 'mgo-in-kinds' }, ['inject', 'compaction', 'prune'].map((kind) => h('span', { key: kind }, s.eventShort[kind], ' ', h('b', null, kind === 'inject' ? count(kind) : data.total[`${kind}s`])))), h('span', null, s.events))),
-        h('div', { className: 'mgo-in-groups4' }, group('io', s.io, io.reduce((n, [, x]) => n + x, 0).toLocaleString(), chips(io)), group('tool', s.tools, data.total.toolCalls.toLocaleString(), chips(best(data.tools))), group('command', s.commands, data.programs.calls.toLocaleString(), chips(best(data.programs))),
-          group('fleet', s.team, both(data.total.tokens + spent, costsOf([data.total.cost, ...subs.map((one) => one.cost)])), h('div', { className: 'mgo-in-factlist' }, h('span', { className: 'mgo-in-fact' }, h('span', null, s.thisAgent), h('b', null, both(data.total.tokens, data.total.cost))), h('span', { className: 'mgo-in-fact' }, h('span', null, s.agents(subs.length)), subs.length ? h('button', { type: 'button', className: 'mgo-in-pick', onClick: onTeam }, both(spent, costsOf(subs.map((one) => one.cost)))) : h('b', null, '—'))))),
-        data.total.cost.priced < data.total.cost.calls ? h('p', { className: 'mgo-note' }, `${s.cost}: ${s.priced(data.total.cost.priced, data.total.cost.calls)}. ${s.costRule}`) : h('p', { className: 'mgo-note' }, s.costRule));
-    };
+      const best = (rank) => {
+        const rows = rank.rows.slice(0, 4).map((r) => [r.name, r.calls]);
+        const rest = rank.calls - rows.reduce((n, [, calls]) => n + calls, 0);
+        return rest > 0 ? [...rows, [s.otherOnes, rest]] : rows;
+      };
+      const line = (name, rows) => rows.some(([, n]) => n) ? h('div', { key: name, className: 'mgo-in-logline' },
+        h('strong', null, name), h('div', { className: 'mgo-row' }, rows.filter(([, n]) => n).map(([label, n], i) =>
+          h('span', { key: i }, label, ' ', h('b', null, n.toLocaleString()))))) : null;
+      const lines = [
+        line(s.io, [[s.cats.user, data.total.asks], [s.read, file('r')], [s.write, file('w')], [s.searched, file('s')]]),
+        line(s.tools, best(data.tools)),
+        line(s.events, [[s.eventShort.inject, data.events.filter((e) => e.kind === 'inject').length],
+          [s.skills, data.skills.calls], [s.eventShort.compaction, data.total.compactions], [s.eventShort.prune, data.total.prunes]]),
+      ];
+      return lines.some(Boolean) ? h('section', { className: 'mgo-box mgo-in-log', 'aria-label': s.execution }, ...lines) : null;
+    }
     const BANDS = 240;
     /** What went to the model and came back, call after call; long sessions a few calls to a band. */
     const tokenBand = (t, data) => {
@@ -6729,36 +6801,49 @@ window.__ModuleLoader__.load({
       return strip(bands.length > BANDS * 6 ? bands.filter((_, k) => k >= bands.length - BANDS * 6) : bands, shortSpan, t.insight.time);
     };
 
-    /** One session: its context call by call, and its team, read from its log for this view only. */
-    function InsightSession({ t, call, id, onBack, embedded }) {
+    /** Open on usage from the list and on context from a conversation or the agent graph. */
+    function InsightSession({ t, call, id, onBack, embedded, initialView = 'usage' }) {
       const s = t.insight;
       const state = useLoad(call, 'insightSession', id, () => ({ sessionId: id }), true);
       const sessionOf = useSessionRows();
       const [picked, onPick] = useState(undefined);
-      const [tab, setTab] = useState('context');
+      const [tab, setTab] = useState(embedded ? 'context' : initialView);
       const [at, setAt] = useState(undefined);
       const known = sessionOf(id);
       const data = state.value;
-      if (picked) return h(InsightSession, { key: picked, t, call, id: picked, onBack: () => onPick(undefined) });
+      if (picked) return h(InsightSession, { key: picked, t, call, id: picked, initialView: 'context', onBack: () => onPick(undefined) });
       const open = hostNav.openSession();
-      const head = h('header', { key: 'head', className: 'mgo-usage-head' },
-        onBack ? h('button', { type: 'button', className: 'mgo-btn', onClick: onBack }, glyph(14, 'M10 3 5 8l5 5'), s.back) : null,
-        h('div', { className: 'mgo-grow' }, embedded ? null : h('h3', { className: 'mgo-title mgo-ellipsis' }, known?.title ?? data?.talk?.title ?? s.noTitle),
+      const title = known?.title || data?.talk?.title || s.noTitle;
+      const head = h('header', { key: 'head', className: 'mgo-in-session-head' },
+        onBack ? h('button', { type: 'button', className: 'mgo-btn mgo-in-back', title: s.back, onClick: onBack },
+          glyph(16, 'M10 3 5 8l5 5'), h('span', { className: 'mgo-vh' }, s.back)) : null,
+        h('div', { className: 'mgo-grow' }, embedded ? null : h('h3', { className: 'mgo-overview mgo-ellipsis', title }, title),
           data?.found ? h('p', { className: 'mgo-note mgo-ellipsis', title: data.cwd }, [data.cwd ? folderName(data.cwd) : null, data.model, data.last ? when(t, data.last) : null].filter(Boolean).join(' · ')) : null),
-        data?.found && (data.agents.length || data.parent) ? segment(s.tabs, [['context', s.tabContext], ['team', s.team]], tab, setTab) : null,
         h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy, onClick: () => void state.load() }, state.busy ? t.loading : t.usageRefresh),
         open && !embedded ? h('button', { type: 'button', className: 'mgo-btn', onClick: () => open(id) }, s.open) : null);
       if (!data) return h('div', { className: 'mgo-insight' }, head, state.error ? h(Pending, { t, state }) : skeleton(t, 'session'));
       if (!data.found) return h('div', { className: 'mgo-insight' }, head, h('p', { className: 'mgo-notice' }, goneText(s, data)));
-      if (tab === 'team') return h('div', { className: 'mgo-insight' }, head, h(TeamView, { t, call, id, version: state.at, onPick }));
-      return h('div', { className: 'mgo-insight' }, head,
-        data.partial ? h('p', { key: 'partial', className: 'mgo-notice warn', role: 'status' }, s.partial) : null,
-        sessionStats(t, data, () => setTab('team')), insightUnmetered(t, data.total), insightUnmatched(t, data.unmatched),
-        h('div', { key: 'rings', className: 'mgo-in-pair' }, tokenRing(t, data, tokenBand(t, data)), timeRing(t, data, timeBand(t, data))),
-        data.elsewhere.calls ? h(InsightSaving, { key: 'saving', t, data, scoped: true }) : null,
-        h('div', { key: 'context', className: 'mgo-in-pair' }, h('div', { className: 'mgo-in-stack' }, contextNow(t, data), h(ContextTimeline, { t, call, data, at, onPick: setAt })), h(ContextBrowser, { t, call, data, at, onPick: setAt })),
-        h('div', { key: 'did', className: 'mgo-in-pair' }, h(ContextEvents, { t, call, data }), h(FileActivity, { t, files: data.files, more: data.fileCount - data.files.length, cwd: data.cwd })),
-        h(CommandPanel, { key: 'commands', t, call, data }), h('p', { key: 'note', className: 'mgo-note' }, s.sizeNote));
+      const team = data.agents.length > 0 || data.parent;
+      const views = [['usage', s.stats], ['context', s.tabContext], ['execution', s.execution]];
+      if (team) views.push(['team', s.team]);
+      const view = tab === 'team' && !team ? 'usage' : tab;
+      const nav = h('div', { className: 'mgo-row mgo-in-session-nav' }, segment(s.tabs, views, view, setTab),
+        view === 'usage' && team ? h('span', { className: 'mgo-note' }, s.sessionScope) : null);
+      const body = () => {
+        if (view === 'team') return h(TeamView, { t, call, id, version: state.at, onPick });
+        if (view === 'context') return h('div', { className: 'mgo-in-stack' },
+          h('div', { className: 'mgo-in-pair' }, h('div', { className: 'mgo-in-stack' }, contextNow(t, data),
+            h(ContextTimeline, { t, call, data, at, onPick: setAt })), h(ContextBrowser, { t, call, data, at, onPick: setAt })),
+          h('p', { className: 'mgo-note' }, s.sizeNote));
+        if (view === 'execution') return h('div', { className: 'mgo-in-stack' }, executionStats(t, data),
+          h('div', { className: 'mgo-in-pair' }, h(ContextEvents, { t, call, data }), h(FileActivity, { t, files: data.files, more: data.fileCount - data.files.length, cwd: data.cwd })),
+          h(CommandPanel, { t, call, data }));
+        return h('div', { className: 'mgo-in-stack' }, sessionStats(t, data, () => setTab('team')),
+          h('div', { className: 'mgo-in-pair' }, tokenBreakdown(t, data, true), timeBreakdown(t, data, true)),
+          data.elsewhere.calls ? h(InsightSaving, { t, data, scoped: true }) : null);
+      };
+      return h('div', { className: 'mgo-insight mgo-in-session' }, head, nav,
+        data.partial ? h('p', { key: 'partial', className: 'mgo-notice warn', role: 'status' }, s.partial) : null, body());
     }
     /** Where things will be while they are read. */
     const skeleton = (t, kind) => h('div', { className: `mgo-in-wait ${kind}`, role: 'status', 'aria-label': t.loading }, h('span', { className: 'mgo-vh' }, t.loading), Array.from({ length: kind === 'session' ? 5 : 6 }, (_, k) => h('i', { key: k })));
@@ -6885,7 +6970,7 @@ window.__ModuleLoader__.load({
         h('div', { key: 'trend', className: 'mgo-usage-grid' },
           h(RangeUsage, { t, series: data.series, cost: sum.cost }),
           h(InsightWho, { t, data, filter, onFilter: setFilter })),
-        h('div', { key: 'rings', className: 'mgo-in-pair' }, tokenRing(t, data), timeRing(t, data)),
+        h('div', { key: 'rings', className: 'mgo-in-pair' }, tokenBreakdown(t, data), timeBreakdown(t, data)),
         h('p', { key: 'hint', className: 'mgo-note' }, s.rankHint),
         h('div', { key: 'tallies', className: 'mgo-in-four' }, [['project', 'project', s.projects, s.noProjects, 'projects', s.projectSum], ['skill', 'skill', s.skills, s.noSkills, 'skills', s.skillSum], ['tool', 'tool', s.tools, s.noTools, 'tools', s.toolSum], ['program', 'command', s.commands, s.noCommands, 'programs', s.programSum]].map(([kind, icon, title, empty, of, words]) => {
           const list = data.ever[of];
