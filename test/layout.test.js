@@ -206,12 +206,16 @@ test('the Insight tab in a real Chrome: its lists, a session with a step opened,
       assert.deepEqual(area.covered, [], at);
       const shows = (text) => area.texts.some((t) => text.test(t));
       const view = area.case.split(' ')[1];
-      if (view === 'off') { assert.ok(shows(/^(开启洞察|Turn Insight on)$/), at); continue; }
+      if (view === 'off') { assert.ok(shows(/^(开启会话洞察|Turn Insight on)$/), at); continue; }
       assert.deepEqual([shows(/^≈ \$\d/), shows(/^≈ [\d.]+ CNY/)], [true, view !== 'session'], `${at}: the saving, by currency`);
-      assert.ok(shows(view === 'session' ? /^(子智能体|Subagents)$/ : /^(工具排行|Top tools)$/), at);
-      assert.ok(shows(/^(没有计入用量：|Usage not counted: )/), `${at}: calls without usage`);
-      if (view === 'list') assert.ok(shows(/^(多花 ≈ \$1\.25|≈ \$1\.25 more)$/), `${at}: a session that cost more`);
-      assert.equal(shows(/正在后台读取|Reading session logs/), view === 'reading', at);
+      assert.ok(shows(view === 'session' ? /^(子智能体|Subagents)$/ : /^(工具调用排行|Top tools)$/), at);
+      assert.ok(shows(/未计入用量|^Usage not counted: /), `${at}: calls without usage`);
+      if (view === 'list') {
+        assert.ok(area.charts.full, at);
+        assert.ok(area.width > 740 ? area.charts.paired : area.charts.stacked, at);
+        assert.ok(shows(/^(增加 ≈ \$1\.25|≈ \$1\.25 more)$/), `${at}: a session that cost more`);
+      }
+      assert.equal(shows(/正在统计会话|Reading session logs/), view === 'reading', at);
     }
   }
 });

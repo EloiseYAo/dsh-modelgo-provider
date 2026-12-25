@@ -147,7 +147,7 @@ test('where the key goes cannot be told: nothing is stored or removed, and the p
 });
 
 test('the page is the top block and four tabs, opening on usage; without the plugin\'s own calls it is the top block alone', async () => {
-  for (const [lang, labels] of [['zh', ['用量统计', '洞察', '模型管理', '图像生成']], ['en', ['Usage', 'Insight', 'Models', 'Images']]]) {
+  for (const [lang, labels] of [['zh', ['用量统计', '会话洞察', '模型管理', '图像生成']], ['en', ['Usage', 'Insight', 'Models', 'Images']]]) {
     const { page } = await open({ lang, answer: host() });
     const tabs = page.find((n) => n.props.role === 'tab');
     assert.deepEqual(tabs.map(textOf), labels);
@@ -288,7 +288,7 @@ test('without a key the page opens on setting one; the top block says it is not 
   const none = async () => ({ ok: false, error: { message: 'MISSING_CREDENTIAL' } });
   const { page } = await open({ lang: 'zh', answer: host({ account: { key: { set: false } } }), discover: none });
   const tabs = page.find((n) => n.props.role === 'tab');
-  assert.deepEqual(tabs.map(textOf), ['开始使用', '用量统计', '洞察', '模型管理', '图像生成']);
+  assert.deepEqual(tabs.map(textOf), ['开始使用', '用量统计', '会话洞察', '模型管理', '图像生成']);
   assert.equal(panel(page, 'setup').props.hidden, false);
   assert.equal(within(panel(page, 'setup'), (n) => n.props.id === 'mgo-key').length, 1, 'the field is in the setup tab');
   assert.equal(page.find((n) => n.props.id === 'mgo-key').length, 1, 'and only there');

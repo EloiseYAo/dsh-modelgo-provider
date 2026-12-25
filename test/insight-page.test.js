@@ -26,10 +26,11 @@ async function open(lang = 'en', { answer, ...options } = {}) {
 }
 
 test('nothing is asked before the tab is opened; then the range\'s figures', async () => {
-  const { page, asked, before, press, panel } = await open();
+  const { page, asked, before, press, panel, inside } = await open();
+  assert.equal(inside((n, text) => n.props.className === 'mgo-note' && text.includes('All DSH sessions')).length, 1);
   assert.equal(before, 0);
   assert.equal(asked()[0].payload.range, '7d');
-  for (const title of ['Where tokens go', 'Where time goes', 'Top tools', 'Top skills', 'Top command programs', 'Sessions', 'Token trend']) assert.ok(page.text().includes(title), title);
+  for (const title of ['Token breakdown', 'Time breakdown', 'Top tools', 'Top skills', 'Top command programs', 'Sessions', 'Usage trend']) assert.ok(page.text().includes(title), title);
   await press((n, text) => text === 'All');
   assert.equal(asked().at(-1).payload.range, 'all');
   assert.doesNotMatch(panel(), /undefined|NaN|\[object/);
@@ -46,8 +47,8 @@ test('the saving: about signs, currencies apart, what has no figure is counted, 
     assert.equal(sums.length, 2);
     assert.ok(sums.some((s) => /^≈ \$\d/.test(s)) && sums.some((s) => /^≈ [\d.]+ CNY$/.test(s)), String(sums));
     for (const amount of text.match(/(\S+ )(?:\$[\d.]+|[\d.]+ CNY)/g)) assert.match(amount, /^≈ /, `${lang}: ${amount}`);
-    assert.match(text, lang === 'zh' ? /次在本地或内网运行/ : /run on this computer or a private network/);
-    assert.match(text, lang === 'zh' ? /没有调用当时的价格/ : /without a price of their time/);
+    assert.match(text, lang === 'zh' ? /本地或内网调用/ : /run on this computer or a private network/);
+    assert.match(text, lang === 'zh' ? /缺少历史价格/ : /without historical prices/);
     assert.ok(!text.includes('home-made'));
     const link = page.find((n) => n.type === 'a' && /plugin_insight/.test(n.props.href ?? ''));
     assert.equal(link.length, 1);
@@ -57,17 +58,34 @@ test('the saving: about signs, currencies apart, what has no figure is counted, 
 test('nothing to compare is said in words, never as an amount', async () => {
   const bare = (over, more) => (name, payload) => (name === 'insight' ? { ...data.answer(name, payload), elsewhere: { calls: 4, tokens: 9, compared: 0, money: [], models: [], none: { model: 4, time: 0, rule: 0, empty: 0 }, ...over }, modelgo: { calls: 0, unpriced: 0, money: [] }, ...more } : undefined);
   const saving = async (over, more) => { const { box, words } = await open('en', { answer: bare(over, more) }); return words(box('saving')); };
-  assert.match(await saving({}), /so no amount is given.*4 on models without a checked official price/);
+  assert.match(await saving({}), /No comparable calls.*4 on models without a checked official price/);
   assert.match(await saving({}, { pricing: false }), /Cost estimates are off/);
   assert.match(await saving({ calls: 0, none: {} }), /went through ModelGo/);
   assert.doesNotMatch(await saving({}), /\$|≈/);
   const dearer = await saving({ compared: 4, money: [{ currency: 'USD', calls: 4, official: 1, modelgo: 1.5, saved: -0.5 }], models: [{ id: 'gpt-5', currency: 'USD', calls: 4, official: 1, modelgo: 1.5, saved: -0.5 }], none: {} });
-  assert.match(dearer, /would cost about/);
-  assert.doesNotMatch(dearer, /save about/);
+  assert.match(dearer, /Estimated increase/);
+  assert.doesNotMatch(dearer, /Estimated savings/);
+});
+
+test('mixed currencies show the direction of each estimate under a neutral heading', async () => {
+  const { box, words } = await open('zh', { answer: (name, payload) => {
+    if (name !== 'insight') return undefined;
+    const value = data.answer(name, payload);
+    const money = [
+      { currency: 'USD', calls: 1, official: 3, modelgo: 1.5, saved: 1.5 },
+      { currency: 'CNY', calls: 1, official: 1, modelgo: 3, saved: -2 },
+    ];
+    return { ...value, elsewhere: { ...value.elsewhere, calls: 2, compared: 2, money, models: money.map((m) => ({ ...m, id: 'model' })) } };
+  } });
+  const text = words(box('saving'));
+  assert.match(text, /^费用对比/);
+  assert.match(text, /预估差额/);
+  assert.equal(text.split('节省 ≈ $1.50').length, 3);
+  assert.equal(text.split('增加 ≈ 2.00 CNY').length, 3);
 });
 
 test('a session card says what ModelGo would save, and as plainly what it would cost more', async () => {
-  for (const [lang, more, less] of [['en', /≈ \$1\.50 more/, /Saving ≈ \$2\.25/], ['zh', /多花 ≈ \$1\.50/, /省 ≈ \$2\.25/]]) {
+  for (const [lang, more, less] of [['en', /≈ \$1\.50 more/, /Saving ≈ \$2\.25/], ['zh', /增加 ≈ \$1\.50/, /节省 ≈ \$2\.25/]]) {
     const money = (saved) => [{ currency: 'USD', calls: 1, official: 5, modelgo: 5 - saved, saved }];
     const { inside, words } = await open(lang, { answer: (name, payload) => {
       if (name !== 'insight') return undefined;
@@ -87,8 +105,8 @@ test('a session card says what ModelGo would save, and as plainly what it would 
 test('usage that was not reported is said by how many calls; none, nothing is said', async () => {
   const saying = async (lang, unmetered, retries) => { const { box, words } = await open(lang, { answer: (name, payload) => { if (name !== 'insight') return undefined; const value = data.answer(name, payload); return { ...value, total: { ...value.total, unmetered, retries } }; } }); return box('unmetered') && words(box('unmetered')); };
   assert.equal(await saying('en', 2, 1), 'Usage not counted: 2 calls that reported no usage, 1 failed or interrupted attempt.');
-  assert.equal(await saying('zh', 1, 3), '没有计入用量：1 次调用没有报告用量、3 次失败或中断的尝试。');
-  assert.equal(await saying('zh', 0, 3), '没有计入用量：3 次失败或中断的尝试。');
+  assert.equal(await saying('zh', 1, 3), '1 次调用未返回用量，3 次请求失败或中断，未计入用量。');
+  assert.equal(await saying('zh', 0, 3), '3 次请求失败或中断，未计入用量。');
   assert.equal(await saying('en', 0, 0), undefined);
 });
 
@@ -130,8 +148,12 @@ test('a name in a ranking, a model, a project or a day narrows what is shown, an
   await press((n, text) => text === 'Project');
   await press((n) => n.props.className === 'mgo-in-pick');
   assert.equal(asked().at(-1).payload.filter.kind, 'project');
-  assert.equal(inside((n) => n.props.className === 'mgo-heat-week').length, 13, 'Insight only shows the selectable weeks');
-  assert.equal(inside((n) => n.props.className === 'mgo-months').length, 0);
+  const weeks = inside((n) => n.props.className === 'mgo-heat-week');
+  assert.equal(weeks.filter((n) => !n.props['aria-hidden']).length, 13, 'only the retained weeks are interactive');
+  assert.ok(weeks.length > 45);
+  assert.equal(inside((n) => n.props.className === 'mgo-months').length, 1);
+  assert.ok(inside((n) => n.props.className === 'mgo-heat-day missing').every((n) => !n.props.onClick && n.props.tabIndex == null));
+  assert.equal(inside((n) => n.props.id === 'mgo-insight-period').length, 1);
   const day = inside((n) => /mgo-heat-day.* go/.test(n.props.className ?? '')).at(-1);
   day.props.onClick();
   await page.settle();
@@ -199,9 +221,9 @@ test('clearing asks first; off reads nothing and can be turned on again; a DSH w
   await press((n, text) => text === 'Turn Insight off');
   assert.match(page.text(), /Insight is off.*Turned off\. The figures and prices kept have been deleted/);
   await press((n, text) => text === 'Turn Insight on');
-  assert.match(page.text(), /Where tokens go/);
+  assert.match(page.text(), /Token breakdown/);
   const none = await open('zh', { answer: (name) => (name === 'insight' ? { ...data.answer(name, {}), total: { sessions: 0 }, since: undefined, progress: { running: false, problem: 'UNSUPPORTED' } } : undefined) });
-  assert.match(none.page.text(), /没有提供会话日志/);
+  assert.match(none.page.text(), /不支持读取会话日志/);
 });
 
 test('the session\'s ModelGo tab has the same view, read only once it is unfolded', async () => {
@@ -211,7 +233,7 @@ test('the session\'s ModelGo tab has the same view, read only once it is unfolde
   await new Promise((done) => setTimeout(done, 20));
   const slot = [...client.slots.keys()].find((key) => key.startsWith('conversation.view#'));
   const asked = () => client.calls.filter((c) => c.method === 'modelgo.insightSession');
-  for (const [turnedOff, words] of [[false, /Context now .* How the context changed/], [true, /Insight is off\. Turn it on/]]) {
+  for (const [turnedOff, words] of [[false, /Context now .* Context history/], [true, /Insight is off\. Turn it on/]]) {
     off = turnedOff;
     const view = client.mount(slot, { sessionId: 'sess-0' });
     await view.settle();

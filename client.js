@@ -165,62 +165,62 @@ window.__ModuleLoader__.load({
       tabModels: '模型管理',
       tabImage: '图像生成',
       tabUsage: '用量统计',
-      tabInsight: '洞察',
+      tabInsight: '会话洞察',
       insight: {
-        title: '洞察', intro: '这台电脑上所有 DSH 会话的用量，不限服务商。只在本机读取和计算，不上传。',
-        reading: (done, total) => `正在后台读取会话日志：已读 ${done} / ${total} 个，先显示已读到的部分。`,
-        left: (large, failed, bad) => [large ? `${large} 个会话的日志太大，没有计入` : null, failed ? `${failed} 个会话的日志读不了，没有计入` : null, bad ? `跳过了 ${bad} 处损坏的记录` : null].filter(Boolean).join('；') + '。',
-        unsupported: '这个版本的 DSH 没有提供会话日志，洞察用不了。升级 DSH 后再打开。',
-        listFailed: '没能取到会话列表，点“刷新”再试。',
-        unavailable: '当前环境没有会话数据可读。',
-        offTitle: '洞察已关闭', offText: '关闭时不读取会话日志，也不记录对照价。', offDone: '已关闭，保存的统计和对照价已删除。', turnOn: '开启洞察', turnOff: '关闭洞察', locked: '配置文件是只读的，请改配置里的 insight.enabled。',
-        none: '这段时间没有会话。', noSessions: '还没有会话。和模型聊过之后，这里会显示每个会话用了多少 Token、花了多长时间。',
+        title: '会话概览', intro: '统计本机所有服务商的 DSH 会话。数据仅在本机处理。',
+        reading: (done, total) => `正在统计会话（${done} / ${total}），当前显示部分数据。`,
+        left: (large, failed, bad) => [large ? `${large} 个会话日志超出大小限制` : null, failed ? `${failed} 个会话日志读取失败` : null, bad ? `${bad} 条记录损坏` : null].filter(Boolean).join('，') + '，相关数据未纳入统计。',
+        unsupported: '当前 DSH 版本不支持读取会话日志，请升级后重试。',
+        listFailed: '会话列表加载失败，请刷新重试。',
+        unavailable: '当前环境无法读取会话数据。',
+        offTitle: '会话洞察已关闭', offText: '已停止读取会话日志和记录对照价格。', offDone: '已删除本地统计数据和对照价格。', turnOn: '开启会话洞察', turnOff: '关闭会话洞察', locked: '当前配置为只读。请在配置文件中修改 insight.enabled。',
+        none: '所选时段暂无数据。', noSessions: '暂无会话记录。首次调用后将显示用量和耗时。',
         tokens: 'Token', tokensSub: (i, o) => `输入 ${i} · 输出 ${o}`,
-        calls: '模型调用', callsSub: (own, other) => `ModelGo ${own} 次 · 其他服务商 ${other} 次`,
-        hit: '缓存命中', hitSub: (n) => `读自缓存 ${n}`,
-        sessions: '会话', sessionsSub: (n) => (n ? `另有 ${n} 个子智能体` : '没有用子智能体'),
-        turns: '对话轮数', turnsSub: (steps, asks) => `${steps} 步 · 你发了 ${asks} 条消息`,
-        toolRuns: '工具调用', toolRunsSub: (bad) => (bad ? `${bad} 次失败` : '没有失败'),
-        active: '工作时长', activeSub: (stopped, failed) => (stopped || failed ? `中途停止 ${stopped} 轮 · 出错 ${failed} 轮` : '各轮用时相加'),
-        first: '首字等待', firstSub: '平均每次调用',
-        unmetered: (calls, tries) => `没有计入用量：${[calls ? `${calls.toLocaleString()} 次调用没有报告用量` : null, tries ? `${tries.toLocaleString()} 次失败或中断的尝试` : null].filter(Boolean).join('、')}。`,
-        save: '换成 ModelGo 大约能省', saveMore: '换成 ModelGo 大约会多花', saveNone: '换成 ModelGo 能省多少',
-        saveLine: (a, b) => `厂商官方价 ≈ ${a}，ModelGo ≈ ${b}`, saveCalls: (n) => `${n.toLocaleString()} 次调用`,
-        saveAllOwn: '这段时间的模型调用都走了 ModelGo，没有可以比较的。', saveNoCalls: '这段时间没有其他服务商的调用。', saveNothing: '这段时间其他服务商的调用都没有可用的对照价，所以不给金额。',
-        saveGo: '用 ModelGo 试试', saveBasis: '怎么算的',
-        saveBasisText: '用每次调用的 Token 数，分别按调用当时的厂商官方价和 ModelGo 价估算，两者相减。只比较官方价核对过的模型；不同币种分开列，不相加。你在其他服务商实际付的钱可能不同。是不是走 ModelGo、是不是在本地或内网运行，按服务商的名字和 DSH 现在配置的地址判断；已经删掉或改过地址的服务商可能判断不准。',
-        saveSince: (time) => `对照价从 ${time} 开始记录，更早的调用没有当时的价格，不估算。`, saveNoPrices: '还没有记录到对照价，读到官网价格后，新的调用就能比较。', savePricingOff: '价格估算已关闭，没有对照价，所以不给金额。',
-        noFigure: { model: (n) => `${n.toLocaleString()} 次的模型没有核对过的官方价`, time: (n) => `${n.toLocaleString()} 次没有调用当时的价格`, rule: (n) => `${n.toLocaleString()} 次的计价方式无法对照`, empty: (n) => `${n.toLocaleString()} 次没有报告 Token`, local: (n) => `${n.toLocaleString()} 次在本地或内网运行` },
-        noFigureLead: '没有计入：',
-        ownCost: (amount, calls) => `同一时段 ModelGo 的 ${calls.toLocaleString()} 次调用，估算费用 ${amount}`,
-        colModel: '模型', colOfficial: '厂商官方价', colModelgo: 'ModelGo', colSaved: '省', colSavedMore: (x) => `多花 ≈ ${x}`,
-        trend: 'Token 趋势', bySide: '按服务商', byFlow: '按输入输出', own: 'ModelGo', other: '其他服务商',
-        dayHint: '点一天，只看那天的用量。',
-        parts: 'Token 花在哪', partsNote: '输入按当时上下文里各类内容的大小分摊，输出按思考、正文和工具参数分摊；各类相加等于服务商报告的总数。每次调用都会把整个上下文重新发送，所以同一段内容会算多次。',
-        partNames: { ot: '思考（输出）', ox: '回复正文（输出）', oa: '工具参数（输出）' }, colPart: '类别', colShare: '占比', total: '合计',
-        time: '时间花在哪', timeNames: { wait: '等模型首字', write: '模型输出', tools: '运行工具', user: '等你确认或回答', rest: '其他' },
-        who: '用量分布', dims: { providers: '服务商', models: '模型', projects: '项目' }, noProject: '没有项目文件夹',
-        tools: '工具排行', skills: '技能排行', programs: '命令程序排行', noTools: '没有工具调用。', noSkills: '没有载入技能。', noPrograms: '没有运行命令。',
-        runs: (n) => `${n.toLocaleString()} 次`, bad: (n) => `${n.toLocaleString()} 次失败`, avg: (d) => `平均 ${d}`, rankHint: '点名字，下面只列出用过它的会话。',
-        showAll: (n) => `显示全部 ${n} 项`, showLess: '收起', cut: (n) => `还有 ${n} 项没有列出`,
-        list: '会话', filtered: (name) => `只看用过“${name}”的会话`, filteredProject: (name) => `只看项目“${name}”`, filteredModel: (name) => `只看用过模型“${name}”的会话`, clearFilter: '看全部会话',
-        search: '搜索会话名、项目或模型', sort: '排序', sorts: { last: '最近使用', tokens: 'Token 最多', calls: '调用最多', context: '上下文最大', saved: '省得最多' }, group: '按项目分组',
-        colSession: '会话', colLast: '最近使用', colTokens: 'Token', colTurns: '轮数', colContext: '上下文', noMatch: '没有符合的会话。', countOf: (a, b) => `${a} / ${b} 个会话`, more: '再显示一些', agents: (n) => `${n} 个子智能体`,
-        back: '返回洞察', open: '打开会话', gone: '这个会话的日志已经不在了。', openHint: '查看这个会话的上下文',
-        now: '当前上下文', nowOf: (n, w, p) => `最近一次发送 ${n}，占窗口 ${w} 的 ${p}`, nowOnly: (n) => `最近一次发送 ${n}`, nowNote: '按内容大小估算，每类占多少。',
-        steps: '上下文变化', stepsNote: (n) => `每根柱子是一次模型调用，共 ${n} 次。点柱子看那一次的详情，左右方向键移动。`, stepsCut: (n) => `更早的 ${n} 次没有画出。`, noSteps: '这个会话还没有模型调用。',
-        views: { mix: '构成', delta: '比上一步', ms: '耗时', speed: '输出速度', hit: '缓存命中' }, perStep: '每步', perTurn: '每轮',
-        groups: { fixed: '系统提示与工具定义', said: '消息、技能与附加内容', results: '工具结果', past: '历史回复与思考', out: '本次输出' },
-        stepAt: (turn, step) => `第 ${turn} 轮 第 ${step} 步`, turnAt: (turn) => `第 ${turn} 轮`, stepCalls: (n) => `发起 ${n} 次工具调用`, input: '输入', output: '输出', cacheRead: '缓存读取', cacheWrite: '缓存写入', took: '耗时', firstOut: '首字', speed: '速度', compare: '比上一步', close: '收起详情',
-        events: '上下文事件', noEvents: '没有事件。', eventNames: { inject: '加入附加内容', skill: '载入技能', compaction: '压缩上下文', prune: '清理旧内容', plan: '计划模式', 'goal-create': '设定目标', 'goal-complete': '完成目标', todo: '更新待办', agent: '启动子智能体', task: '协作任务', message: '收到协作消息', model: '切换模型', ask: '向你提问' },
+        calls: '模型调用次数', callsSub: (own, other) => `ModelGo ${own} 次 · 其他 ${other} 次`,
+        hit: '缓存命中率', hitSub: (n) => `缓存读取 ${n} Token`,
+        sessions: '会话数', sessionsSub: (n) => `子智能体 ${n} 个`,
+        turns: '对话轮数', turnsSub: (steps, asks) => `${steps} 步 · 用户消息 ${asks} 条`,
+        toolRuns: '工具调用次数', toolRunsSub: (bad) => `失败 ${bad} 次`,
+        active: '累计耗时', activeSub: (stopped, failed) => `中断 ${stopped} 轮 · 失败 ${failed} 轮`,
+        first: '平均首字延迟', firstSub: '仅统计有首字记录的调用',
+        unmetered: (calls, tries) => `${[calls ? `${calls.toLocaleString()} 次调用未返回用量` : null, tries ? `${tries.toLocaleString()} 次请求失败或中断` : null].filter(Boolean).join('，')}，未计入用量。`,
+        save: '预估节省', saveMore: '预估增加', saveNone: '费用对比',
+        saveLine: (a, b) => `厂商官方价 ≈ ${a} · ModelGo ≈ ${b}`, saveCalls: (n) => `${n.toLocaleString()} 次调用`,
+        saveAllOwn: '所选时段的调用均来自 ModelGo，暂无其他服务商可供对比。', saveNoCalls: '所选时段暂无其他服务商的调用。', saveNothing: '暂无可对比的调用。',
+        saveGo: '管理 API 密钥', saveBasis: '估算说明',
+        saveBasisText: '按其他服务商的 Token 用量，分别以调用时的厂商官方价和 ModelGo 价格估算费用。仅对比已核实官方价的模型，按币种分别统计。实际费用以服务商账单为准。服务商及本地调用依据名称和 DSH 当前配置的地址识别，配置变更可能影响归类。',
+        saveSince: (time) => `对照价格自 ${time} 起记录，此前的调用不参与对比。`, saveNoPrices: '暂无历史价格。获取价格后将对比后续调用。', savePricingOff: '费用估算已关闭，暂不提供价格对比。',
+        noFigure: { model: (n) => `官方价未核实 ${n.toLocaleString()} 次`, time: (n) => `缺少历史价格 ${n.toLocaleString()} 次`, rule: (n) => `计价规则不一致 ${n.toLocaleString()} 次`, empty: (n) => `缺少 Token 用量 ${n.toLocaleString()} 次`, local: (n) => `本地或内网调用 ${n.toLocaleString()} 次` },
+        noFigureLead: '未参与对比 · ',
+        ownCost: (amount, calls) => `同期 ModelGo 调用 ${calls.toLocaleString()} 次 · 估算费用 ${amount}`,
+        colModel: '模型', colOfficial: '厂商官方价', colModelgo: 'ModelGo', colDifference: '预估差额', colSaved: '节省', colSavedMore: (x) => `增加 ≈ ${x}`,
+        trend: '用量趋势', bySide: '按服务商', byFlow: '按输入输出', own: 'ModelGo', other: '其他服务商',
+        dayHint: '选择日期可筛选当日用量。',
+        parts: 'Token 构成', partsNote: '输入 Token 按各类上下文的大小分摊，输出 Token 按推理、正文和工具参数分摊。合计与服务商返回的用量一致。重复发送的上下文按调用次数累计。',
+        partNames: { ot: '推理（输出）', ox: '回复正文（输出）', oa: '工具参数（输出）' }, colPart: '类别', colShare: '占比', total: '合计',
+        time: '耗时分布', timeNames: { wait: '首字等待', write: '模型输出', tools: '工具执行', user: '等待用户响应', rest: '其他' },
+        who: '用量分布', dims: { providers: '服务商', models: '模型', projects: '项目' }, noProject: '未关联项目',
+        tools: '工具调用排行', skills: '技能使用排行', programs: '命令执行排行', noTools: '暂无工具调用记录。', noSkills: '暂无技能加载记录。', noPrograms: '暂无命令执行记录。',
+        runs: (n) => `${n.toLocaleString()} 次`, bad: (n) => `失败 ${n.toLocaleString()} 次`, avg: (d) => `平均耗时 ${d}`, rankHint: '选择排行项可筛选相关会话。',
+        showAll: (n) => `展开全部 ${n} 项`, showLess: '收起', cut: (n) => `另有 ${n} 项未显示`,
+        list: '会话明细', filtered: (name) => `已筛选包含「${name}」的会话`, filteredProject: (name) => `项目 · ${name}`, filteredModel: (name) => `模型 · ${name}`, clearFilter: '清除筛选',
+        search: '搜索会话、项目或模型', sort: '排序', sorts: { last: '最近使用', tokens: 'Token 用量降序', calls: '调用次数降序', context: '上下文用量降序', saved: '节省金额降序' }, group: '按项目分组',
+        colSession: '会话', colLast: '最近使用', colTokens: 'Token', colTurns: '轮数', colContext: '上下文', noMatch: '暂无匹配的会话。', countOf: (a, b) => `${a} / ${b} 个会话`, more: '加载更多', agents: (n) => `${n} 个子智能体`,
+        back: '返回会话洞察', open: '打开会话', gone: '会话日志已不存在。', openHint: '查看会话上下文',
+        now: '当前上下文', nowOf: (n, w, p) => `${n} / ${w} Token · 占用 ${p}`, nowOnly: (n) => `最近一次输入 ${n} Token`, nowNote: '基于最近一次模型调用，按各类内容的大小估算占比。',
+        steps: '上下文变化', stepsNote: (n) => `共 ${n} 次调用。选择柱形查看明细，使用左右方向键切换。`, stepsCut: (n) => `较早的 ${n} 次调用未显示。`, noSteps: '本会话暂无模型调用。',
+        views: { mix: '构成', delta: '增减量', ms: '耗时', speed: '输出速度', hit: '缓存命中率' }, perStep: '按步骤', perTurn: '按轮次',
+        groups: { fixed: '系统提示与工具定义', said: '消息、技能与附加内容', results: '工具结果', past: '历史回复与推理', out: '本次输出' },
+        stepAt: (turn, step) => `第 ${turn} 轮 · 第 ${step} 步`, turnAt: (turn) => `第 ${turn} 轮`, stepCalls: (n) => `工具调用 ${n} 次`, input: '输入', output: '输出', cacheRead: '缓存读取', cacheWrite: '缓存写入', took: '耗时', firstOut: '首字延迟', speed: '输出速度', compare: '增减量', close: '收起明细',
+        events: '上下文事件', noEvents: '暂无事件记录。', eventNames: { inject: '注入附加内容', skill: '加载技能', compaction: '压缩上下文', prune: '清理历史内容', plan: '计划模式', 'goal-create': '设定目标', 'goal-complete': '完成目标', todo: '更新待办', agent: '启动子智能体', task: '协作任务', message: '收到协作消息', model: '切换模型', ask: '请求用户输入' },
         eventTokens: (n) => `约 ${n} Token`, planOn: '进入', planOff: '退出', todoDone: (a, b) => `完成 ${a} / ${b}`, taskNames: { pending: '待处理', in_progress: '进行中', completed: '已完成', deleted: '已删除' },
-        files: '文件', noFiles: '没有读写文件。', colFile: '文件', read: '读', write: '写', searched: '搜', lines: '改动行数', changed: (a, r) => `+${a} −${r}`,
-        commands: '命令', noCommands: '没有运行命令。', colProgram: '程序', colTook: '用时', colWhen: '时间', colResult: '结果', ok: '成功', failed: '失败', commandNote: '只显示程序名，不显示命令内容。完整命令在会话里看。',
-        items: '上下文里最占地方的内容', colItem: '内容', noItems: '上下文是空的。', defs: '工具定义', noDefs: '没有提供工具。', defsNote: '每次调用都会带上这些定义。用不到的工具可以在 DSH 里关掉。',
-        agentsTitle: '子智能体', colAgent: '智能体', colSteps: '步数', tasks: (t) => `协作任务 ${t.total} 个：已完成 ${t.completed}，进行中 ${t.in_progress}，待处理 ${t.pending}`, noTitle: '未命名会话', partial: '日志很大，这次只读了一部分，下面的列表不完整。',
-        privacy: '只在本机读取 DSH 的会话日志，不上传。保存的只有数量、时间，以及模型、工具、技能、命令程序的名字和项目文件夹路径；不保存对话内容、命令内容和密钥。',
-        clear: '清空洞察统计', clearSure: '确认清空', cancel: '取消', cleared: '已清空。会话日志没有动，下次打开这一页会重新统计。', clearFailed: (code) => `没能清空（${code}），稍后再试。`,
-        sessionOpen: '上下文洞察', sessionOff: '洞察已关闭，可以在 ModelGo 页面的“洞察”里开启。', days: (d, h) => `${d} 天 ${h} 小时`, hours: (h, m) => `${h} 小时 ${m} 分`, minutes: (m, s) => `${m} 分 ${s} 秒`,
+        files: '文件操作', noFiles: '暂无文件操作记录。', colFile: '文件', read: '读取', write: '写入', searched: '搜索', lines: '改动行数', changed: (a, r) => `+${a} −${r}`,
+        commands: '命令执行', noCommands: '暂无命令执行记录。', colProgram: '程序', colTook: '耗时', colWhen: '时间', colResult: '结果', ok: '成功', failed: '失败', commandNote: '仅显示程序名称。完整命令可在原会话中查看。',
+        items: '上下文占用排行', colItem: '内容', noItems: '暂无上下文数据。', defs: '工具定义', noDefs: '暂无工具定义。', defsNote: '工具定义随每次调用发送。可在 DSH 中关闭不使用的工具以减少输入用量。',
+        agentsTitle: '子智能体', colAgent: '智能体', colSteps: '步数', tasks: (t) => `协作任务 ${t.total} 个 · 已完成 ${t.completed} · 进行中 ${t.in_progress} · 待处理 ${t.pending}`, noTitle: '未命名会话', partial: '日志超出大小限制，仅显示部分数据。',
+        privacy: '会话日志仅在本机处理，不上传。保留统计数量、时间、模型与工具名称、技能与程序名称及项目路径，不保存对话内容、命令正文或密钥。',
+        clear: '清空会话洞察统计', clearSure: '确认清空', cancel: '取消', cleared: '统计数据已清空，原始会话日志已保留。下次打开时将重新统计。', clearFailed: (code) => `清空失败（${code}），请稍后重试。`,
+        sessionOpen: '上下文洞察', sessionOff: '请在 ModelGo 的「会话洞察」页重新开启此功能。', days: (d, h) => `${d} 天 ${h} 小时`, hours: (h, m) => `${h} 小时 ${m} 分`, minutes: (m, s) => `${m} 分 ${s} 秒`,
       },
       tabSetup: '开始使用',
       keyInUse: '正在用的密钥',
@@ -559,7 +559,7 @@ window.__ModuleLoader__.load({
       usageActivity: 'Token 活动',
       activityModes: (weeks) => ({ daily: '每天', weekly: '每周', cumulative: `${weeks} 周累计` }),
       activityMissing: '无可用记录',
-      activityPeriod: (weeks, from, to, annual) => `近 ${weeks} 周（${from} 至 ${to}），不随上方时间范围变化。${annual ? '浅灰表示无可用记录，' : ''}蓝色越深表示用量越高。`,
+      activityPeriod: (weeks, from, to) => `近 ${weeks} 周（${from} 至 ${to}），不随上方时间范围变化。浅灰表示无可用记录，蓝色越深表示用量越高。`,
       usageDistribution: '用量分布',
       usageVendors: '模型系列',
       usageModels: '模型',
@@ -809,7 +809,7 @@ window.__ModuleLoader__.load({
       tabUsage: 'Usage',
       tabInsight: 'Insight',
       insight: {
-        title: 'Insight', intro: 'Usage of every DSH session on this computer, whatever the provider. Read and worked out on this computer only; nothing is uploaded.',
+        title: 'Session overview', intro: 'All DSH sessions on this device, across providers. Data is processed locally.',
         reading: (done, total) => `Reading session logs in the background: ${done} of ${total}. What is read so far is shown.`,
         left: (large, failed, bad) => [large ? `${large} ${large === 1 ? 'session log is' : 'session logs are'} too large and not counted` : null, failed ? `${failed} ${failed === 1 ? 'session log' : 'session logs'} could not be read and ${failed === 1 ? 'is' : 'are'} not counted` : null, bad ? `${bad} damaged ${bad === 1 ? 'record was' : 'records were'} skipped` : null].filter(Boolean).join('; ') + '.',
         unsupported: 'This version of DSH does not offer its session logs, so there is nothing to show. Update DSH and open this tab again.',
@@ -823,25 +823,25 @@ window.__ModuleLoader__.load({
         sessions: 'Sessions', sessionsSub: (n) => (n ? `and ${n} ${n === 1 ? 'subagent' : 'subagents'}` : 'no subagents'),
         turns: 'Turns', turnsSub: (steps, asks) => `${steps} ${steps === '1' ? 'step' : 'steps'} · ${asks} ${asks === '1' ? 'message' : 'messages'} from you`,
         toolRuns: 'Tool calls', toolRunsSub: (bad) => (bad ? `${bad} failed` : 'none failed'),
-        active: 'Working time', activeSub: (stopped, failed) => (stopped || failed ? `${stopped} stopped · ${failed} failed` : 'all turns added up'),
-        first: 'First output', firstSub: 'average per call',
+        active: 'Total duration', activeSub: (stopped, failed) => (stopped || failed ? `${stopped} stopped · ${failed} failed` : 'all turns added up'),
+        first: 'Avg. first token latency', firstSub: 'Calls with timing data',
         unmetered: (calls, tries) => `Usage not counted: ${[calls ? `${calls.toLocaleString()} ${calls === 1 ? 'call' : 'calls'} that reported no usage` : null, tries ? `${tries.toLocaleString()} failed or interrupted ${tries === 1 ? 'attempt' : 'attempts'}` : null].filter(Boolean).join(', ')}.`,
-        save: 'On ModelGo you would save about', saveMore: 'On ModelGo this would cost about', saveNone: 'What ModelGo would save',
+        save: 'Estimated savings', saveMore: 'Estimated increase', saveNone: 'Cost comparison',
         saveLine: (a, b) => `Official price ≈ ${a}, ModelGo ≈ ${b}`, saveCalls: (n) => `${n.toLocaleString()} ${n === 1 ? 'call' : 'calls'}`,
-        saveAllOwn: 'Every model call in this period went through ModelGo, so there is nothing to compare.', saveNoCalls: 'No calls to other providers in this period.', saveNothing: 'No call to another provider in this period has prices to compare with, so no amount is given.',
-        saveGo: 'Try ModelGo', saveBasis: 'How this is worked out',
-        saveBasisText: 'Each call\'s tokens are priced twice, at the vendor\'s official price and at ModelGo\'s price, both as they were at the time of the call. Only models whose official price has been checked are compared. Currencies are listed apart and never added. What you actually paid the other provider may differ. Whether a call went through ModelGo, or ran on this computer or a private network, is told by the provider\'s name and the address DSH has for it now, so a provider since removed or pointed elsewhere may be told wrong.',
+        saveAllOwn: 'Every model call in this period went through ModelGo, so there is nothing to compare.', saveNoCalls: 'No calls to other providers in this period.', saveNothing: 'No comparable calls for this period.',
+        saveGo: 'Manage API keys', saveBasis: 'Estimation method',
+        saveBasisText: 'Calls to other providers are estimated using verified official and ModelGo prices at the time of each call. Currencies are reported separately. Actual charges may vary. Provider names and current DSH endpoints determine which calls are local or use ModelGo. Configuration changes may affect classification.',
         saveSince: (time) => `Prices to compare with are kept from ${time} on. Earlier calls have no price of their time and are left out.`, saveNoPrices: 'No prices to compare with yet. Once the price list has been read, new calls can be compared.', savePricingOff: 'Cost estimates are off, so there are no prices to compare with and no amount is given.',
-        noFigure: { model: (n) => `${n.toLocaleString()} on models without a checked official price`, time: (n) => `${n.toLocaleString()} without a price of their time`, rule: (n) => `${n.toLocaleString()} priced in a way that cannot be compared`, empty: (n) => `${n.toLocaleString()} that reported no tokens`, local: (n) => `${n.toLocaleString()} run on this computer or a private network` },
+        noFigure: { model: (n) => `${n.toLocaleString()} on models without a checked official price`, time: (n) => `${n.toLocaleString()} without historical prices`, rule: (n) => `${n.toLocaleString()} priced in a way that cannot be compared`, empty: (n) => `${n.toLocaleString()} that reported no tokens`, local: (n) => `${n.toLocaleString()} run on this computer or a private network` },
         noFigureLead: 'Not counted: ',
         ownCost: (amount, calls) => `${calls.toLocaleString()} ModelGo ${calls === 1 ? 'call' : 'calls'} in the same period, estimated cost ${amount}`,
-        colModel: 'Model', colOfficial: 'Official price', colModelgo: 'ModelGo', colSaved: 'Saving', colSavedMore: (x) => `≈ ${x} more`,
-        trend: 'Token trend', bySide: 'By provider', byFlow: 'In and out', own: 'ModelGo', other: 'Other providers',
+        colModel: 'Model', colOfficial: 'Official price', colModelgo: 'ModelGo', colDifference: 'Difference', colSaved: 'Saving', colSavedMore: (x) => `≈ ${x} more`,
+        trend: 'Usage trend', bySide: 'By provider', byFlow: 'In and out', own: 'ModelGo', other: 'Other providers',
         dayHint: 'Choose a day to see only that day.',
-        parts: 'Where tokens go', partsNote: 'Input is divided by the size of what was in the context at the time, output by thinking, text and tool arguments. The classes add up to the total the provider reported. Every call sends the whole context again, so the same content counts more than once.',
+        parts: 'Token breakdown', partsNote: 'Input is divided by the size of what was in the context at the time, output by thinking, text and tool arguments. The classes add up to the total the provider reported. Every call sends the whole context again, so the same content counts more than once.',
         partNames: { ot: 'Thinking (output)', ox: 'Reply text (output)', oa: 'Tool arguments (output)' }, colPart: 'Class', colShare: 'Share', total: 'Total',
-        time: 'Where time goes', timeNames: { wait: 'Waiting for first output', write: 'Model writing', tools: 'Running tools', user: 'Waiting for you', rest: 'Other' },
-        who: 'Usage by', dims: { providers: 'Provider', models: 'Model', projects: 'Project' }, noProject: 'No project folder',
+        time: 'Time breakdown', timeNames: { wait: 'First token latency', write: 'Model output', tools: 'Tool execution', user: 'User response time', rest: 'Other' },
+        who: 'Usage mix', dims: { providers: 'Provider', models: 'Model', projects: 'Project' }, noProject: 'No project folder',
         tools: 'Top tools', skills: 'Top skills', programs: 'Top command programs', noTools: 'No tool calls.', noSkills: 'No skills loaded.', noPrograms: 'No commands run.',
         runs: (n) => `${n.toLocaleString()}×`, bad: (n) => `${n.toLocaleString()} failed`, avg: (d) => `${d} on average`, rankHint: 'Choose a name to list only the sessions that used it.',
         showAll: (n) => `Show all ${n}`, showLess: 'Show less', cut: (n) => `${n} more not listed`,
@@ -850,7 +850,7 @@ window.__ModuleLoader__.load({
         colSession: 'Session', colLast: 'Last used', colTokens: 'Tokens', colTurns: 'Turns', colContext: 'Context', noMatch: 'No session matches.', countOf: (a, b) => `${a} of ${b} sessions`, more: 'Show more', agents: (n) => `${n} ${n === 1 ? 'subagent' : 'subagents'}`,
         back: 'Back to Insight', open: 'Open session', gone: 'The log of this session is no longer there.', openHint: 'See the context of this session',
         now: 'Context now', nowOf: (n, w, p) => `${n} in the last call, ${p} of the ${w} window`, nowOnly: (n) => `${n} in the last call`, nowNote: 'Shares are estimated from the size of each class.',
-        steps: 'How the context changed', stepsNote: (n) => `Each bar is one model call, ${n} in all. Choose a bar for its details; the left and right arrow keys move along.`, stepsCut: (n) => `${n} earlier calls are not drawn.`, noSteps: 'No model calls in this session yet.',
+        steps: 'Context history', stepsNote: (n) => `Each bar is one model call, ${n} in all. Choose a bar for its details; the left and right arrow keys move along.`, stepsCut: (n) => `${n} earlier calls are not drawn.`, noSteps: 'No model calls in this session yet.',
         views: { mix: 'Make-up', delta: 'Change', ms: 'Duration', speed: 'Speed', hit: 'Cache hits' }, perStep: 'By step', perTurn: 'By turn',
         groups: { fixed: 'System prompt & tool definitions', said: 'Messages, skills & added context', results: 'Tool results', past: 'Past replies & thinking', out: 'This output' },
         stepAt: (turn, step) => `Turn ${turn}, step ${step}`, turnAt: (turn) => `Turn ${turn}`, stepCalls: (n) => `${n} tool ${n === 1 ? 'call' : 'calls'} made`, input: 'Input', output: 'Output', cacheRead: 'Cache read', cacheWrite: 'Cache write', took: 'Took', firstOut: 'First output', speed: 'Speed', compare: 'Change', close: 'Hide details',
@@ -1200,7 +1200,7 @@ window.__ModuleLoader__.load({
       usageActivity: 'Token Activity',
       activityModes: (weeks) => ({ daily: 'Daily', weekly: 'Weekly', cumulative: `${weeks}-week total` }),
       activityMissing: 'No records available',
-      activityPeriod: (weeks, from, to, annual) => `Last ${weeks} weeks (${from} to ${to}), whatever the range above. ${annual ? 'Pale gray marks unavailable records. ' : ''}Darker blues indicate more tokens.`,
+      activityPeriod: (weeks, from, to) => `Last ${weeks} weeks (${from} to ${to}), whatever the range above. Pale gray marks unavailable records. Darker blues indicate more tokens.`,
       usageDistribution: 'Usage breakdown',
       usageVendors: 'Model family',
       usageModels: 'Model',
@@ -2531,10 +2531,10 @@ window.__ModuleLoader__.load({
       }
       [data-mgo-panel] .mgo-usage-head{align-items:center}
       [data-mgo-panel] .mgo-usage-head .mgo-overview{font-size:18px;flex:1 1 auto;font-weight:600}
-      :is([data-mgo-panel],.mgo-session-view) .mgo-usage-hero .mgo-usage-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--mgo-line);border-radius:14px;padding:18px 0;gap:14px 0}
-      :is([data-mgo-panel],.mgo-session-view) .mgo-usage-hero .mgo-tile{display:flex;flex-direction:column;gap:5px;grid-row:auto;margin:0;border:0;border-radius:0;padding:0 18px;border-right:1px solid var(--mgo-line)}
-      :is([data-mgo-panel],.mgo-session-view) .mgo-usage-hero .mgo-tile .mgo-big{font-size:clamp(20px,2.9cqw,28px);font-weight:600;letter-spacing:-.5px;color:var(--mgo-ink);overflow-wrap:anywhere}
-      :is([data-mgo-panel],.mgo-session-view) .mgo-usage-hero .mgo-tile .mgo-label{font-size:13px;color:var(--mgo-ink2);font-weight:400}
+      :is([data-mgo-panel],.mgo-session-view) :is(:where(.mgo-usage-hero) .mgo-usage-tiles,.mgo-in-tiles){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--mgo-line);border-radius:14px;padding:18px 0;gap:14px 0}
+      :is([data-mgo-panel],.mgo-session-view) :is(.mgo-usage-hero,.mgo-in-tiles) .mgo-tile{display:flex;flex-direction:column;gap:5px;grid-row:auto;margin:0;border:0;border-radius:0;padding:0 18px;border-right:1px solid var(--mgo-line)}
+      :is([data-mgo-panel],.mgo-session-view) :is(.mgo-usage-hero,.mgo-in-tiles) .mgo-tile .mgo-big{font-size:clamp(20px,2.9cqw,28px);font-weight:600;letter-spacing:-.5px;color:var(--mgo-ink);overflow-wrap:anywhere}
+      :is([data-mgo-panel],.mgo-session-view) :is(.mgo-usage-hero,.mgo-in-tiles) .mgo-tile .mgo-label{font-size:13px;color:var(--mgo-ink2);font-weight:400}
       :is([data-mgo-panel],.mgo-session-view) .mgo-usage-hero .mgo-tile:last-child,.mgo-session-view .mgo-usage-hero .mgo-tile:nth-child(4){border:0}
       /* With the saving: it and the cache's take two columns each, in two rows of four. */
       [data-mgo-panel] .mgo-usage-hero .mgo-usage-tiles.six>:is(:first-child,:last-child){grid-column:span 2}
@@ -2573,10 +2573,10 @@ window.__ModuleLoader__.load({
       .mgo-saving-info:is(:hover,:focus-visible){color:var(--mgo-blue-text)}
       .mgo-saving-info>.mgo-hover-tip{width:min(270px,90cqw);padding:10px 12px;font-size:12px;line-height:1.6;cursor:auto}
       [data-mgo-panel] .mgo-spark{width:30%;height:26px;flex:none;margin-inline-start:auto}
-      [data-mgo-panel] .mgo-usage-hero .mgo-big{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+      [data-mgo-panel] :is(.mgo-usage-hero,.mgo-in-tiles) .mgo-big{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
       [data-mgo-panel] .mgo-orb .mgo-logo{border:0;box-shadow:none}
       @container mgo (max-width:760px){[data-mgo-panel] .mgo-spark{display:none}}
-      [data-mgo-panel] .mgo-panel>.mgo-usage-grid:not(.even){grid-template-columns:minmax(0,1.55fr) minmax(282px,1fr);gap:16px}
+      [data-mgo-panel] :is(.mgo-panel,.mgo-insight)>.mgo-usage-grid:not(.even){grid-template-columns:minmax(0,1.55fr) minmax(282px,1fr);gap:16px}
       :is([data-mgo-panel],.mgo-session-view) .mgo-box{border-radius:14px;padding:17px 19px}
       [data-mgo-panel] .mgo-box-recent:has(>.mgo-recent-toggle){padding-bottom:6px}
       :is([data-mgo-panel],.mgo-session-view) .mgo-box-title{font-size:15px}
@@ -2612,7 +2612,7 @@ window.__ModuleLoader__.load({
       [data-mgo-panel] .mgo-table td{padding:11px 12px}
       :is([data-mgo-panel],.mgo-session-view) .mgo-details summary{padding:8px 0;font-size:15px;font-weight:600}
       @container mgo (max-width:740px){
-        [data-mgo-panel] .mgo-panel>.mgo-usage-grid:not(.even){grid-template-columns:1fr}
+        [data-mgo-panel] :is(.mgo-panel,.mgo-insight)>.mgo-usage-grid:not(.even){grid-template-columns:1fr}
         :is([data-mgo-panel],.mgo-session-view) .mgo-usage-hero .mgo-usage-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
         [data-mgo-panel] .mgo-usage-hero .mgo-usage-tiles.six>:nth-child(n+2){border-top:1px solid var(--mgo-line);padding-top:14px}
         [data-mgo-panel] .mgo-usage-hero .mgo-usage-tiles.six>:is(:first-child,:nth-child(5)),[data-mgo-panel] .mgo-usage-hero .mgo-usage-tiles:not(.six)>:nth-child(2){border-right:0}
@@ -2626,7 +2626,7 @@ window.__ModuleLoader__.load({
         [data-mgo-panel] .mgo-scene{width:min(245px,100%)}
         [data-mgo-panel] .mgo-key-display{order:3}
         .mgo-x:nth-child(even){display:none}
-        :is([data-mgo-panel],.mgo-session-view) .mgo-usage-hero .mgo-tile{padding-inline:10px}
+        :is([data-mgo-panel],.mgo-session-view) :is(.mgo-usage-hero,.mgo-in-tiles) .mgo-tile{padding-inline:10px}
       }
       .mgo-art-head .mgo-title{font-size:18px}
       .mgo-art-head .mgo-btn{margin-left:auto}
@@ -2712,22 +2712,31 @@ window.__ModuleLoader__.load({
         .mgo-art-scenes svg{width:31%}
       }
       .mgo-insight{display:flex;flex-direction:column;gap:16px;min-width:0}
-      .mgo-in-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;border:1px solid var(--mgo-line);border-radius:14px;overflow:hidden;background:var(--mgo-line)}
-      .mgo-in-tiles.eight{grid-template-columns:repeat(4,minmax(0,1fr))}
-      .mgo-in-tiles .mgo-tile{gap:3px;padding:14px 18px;background:var(--mgo-card)}
-      .mgo-in-tiles .mgo-label{font-size:13px}
-      .mgo-in-tiles .mgo-big{min-height:0;font-size:clamp(18px,2.4cqw,24px);letter-spacing:-.4px;overflow-wrap:anywhere}
+      @container mgo (width > 740px){
+        .mgo-insight .mgo-in-tiles:not(.eight){grid-template-columns:repeat(3,minmax(0,1fr))}
+        .mgo-insight .mgo-in-tiles.eight>.mgo-tile:nth-child(4n),.mgo-insight .mgo-in-tiles:not(.eight)>.mgo-tile:nth-child(3n){border-right:0}
+        .mgo-insight .mgo-in-tiles.eight>.mgo-tile:nth-child(n+5),.mgo-insight .mgo-in-tiles:not(.eight)>.mgo-tile:nth-child(n+4){border-top:1px solid var(--mgo-line);padding-top:14px}
+      }
+      @container mgo (max-width:740px){
+        .mgo-insight .mgo-in-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+        .mgo-insight .mgo-in-tiles>.mgo-tile:nth-child(even){border-right:0}
+        .mgo-insight .mgo-in-tiles>.mgo-tile:nth-child(n+3){border-top:1px solid var(--mgo-line);padding-top:14px}
+      }
       .mgo-in-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
       .mgo-in-stack{display:flex;flex-direction:column;gap:16px;min-width:0}
       .mgo-in-stack>:last-child{flex:1}
-      .mgo-in-saving{border-color:color-mix(in srgb,var(--mgo-blue) 38%,var(--mgo-line))}
+      .mgo-insight [data-insight=parts] .mgo-input-table tr>:first-child{width:35%}
+      .mgo-insight [data-insight=parts] .mgo-input-table tr>:nth-child(2){width:40%}
+      .mgo-insight .mgo-usage-head .mgo-stat-title{flex-wrap:wrap;gap:2px 10px}
+      .mgo-insight .mgo-usage-head .mgo-stat-title .mgo-overview{flex:none}
+      .mgo-in-saving .mgo-note{font-variant-numeric:tabular-nums}
       .mgo-in-sums{display:flex;flex-wrap:wrap;gap:10px 40px}
-      .mgo-in-sum{font-size:clamp(26px,3.8cqw,36px);font-weight:650;line-height:1.2;letter-spacing:-.6px;color:var(--mgo-blue-text);font-variant-numeric:tabular-nums}
+      .mgo-in-sum{font-size:clamp(20px,2.9cqw,28px);font-weight:600;line-height:1.3;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
       .mgo-in-sum.more,.mgo-in-more{color:var(--mgo-warn)}
       .mgo-in-less{color:var(--mgo-ok)}
       .mgo-in-reading .mgo-share{flex:1 1 120px;margin:0;background:color-mix(in srgb,var(--mgo-blue) 18%,transparent)}
       .mgo-in-longer{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0}
-      .mgo-in-longer>.mgo-btn,.mgo-in-box>.mgo-btn{align-self:flex-start;margin-left:-8px}
+      .mgo-in-longer>.mgo-btn,.mgo-in-box>.mgo-btn{align-self:center}
       .mgo-page .mgo-in-list{display:flex;flex-direction:column}
       .mgo-in-list>li{display:flex;align-items:center;gap:8px;min-width:0;padding:7px 0;border-top:1px solid var(--mgo-hair);font-size:13px;font-variant-numeric:tabular-nums}
       .mgo-in-list>li:first-child{border-top:0}
@@ -2741,17 +2750,29 @@ window.__ModuleLoader__.load({
       .mgo-in-rank button,.mgo-page .mgo-in-pick,.mgo-page .mgo-in-card{cursor:pointer}
       .mgo-in-rank button:hover{background:var(--mgo-hover)}
       .mgo-in-rank button[aria-pressed=true]{background:var(--mgo-blue-soft);color:var(--mgo-blue-text)}
-      .mgo-in-rank .mgo-share{margin:0;height:4px}
+      .mgo-in-rank .mgo-share{margin:0;height:5px}
+      .mgo-in-rank .mgo-note:empty{display:none}
+      .mgo-in-mix>li{padding-bottom:4px;font-variant-numeric:tabular-nums}
+      .mgo-in-mix>li+li{border-top:1px solid var(--mgo-hair);padding-top:1px}
+      .mgo-in-mix .mgo-note{padding-left:16px;overflow-wrap:anywhere}
+      .mgo-in-mix .mgo-in-pick{display:flex}
+      [data-mgo-panel] .mgo-insight .mgo-box-distribution .mgo-pill{padding-inline:7px;font-size:12px}
+      .mgo-insight .mgo-box-activity .mgo-stat-title{flex-wrap:wrap}
+      .mgo-insight .mgo-box-activity .mgo-box-title{white-space:nowrap}
+      .mgo-insight .mgo-box-activity .mgo-note{margin-left:4px}
       .mgo-in-name{display:flex;gap:8px;justify-content:space-between;min-width:0}
       .mgo-in-count{flex:none;color:var(--mgo-ink2);font-variant-numeric:tabular-nums}
       .mgo-page .mgo-in-pick{min-width:0;max-width:100%;padding:0;border:0;background:none;color:var(--mgo-ink);font:inherit;text-align:left;text-decoration:underline;text-decoration-color:var(--mgo-off);text-underline-offset:3px}
       .mgo-page .mgo-in-pick:is(:hover,[aria-pressed=true]){color:var(--mgo-blue-text)}
       .mgo-in-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
       .mgo-in-select{height:34px;padding:0 8px;border:1px solid var(--mgo-line);border-radius:10px;background:var(--mgo-card);color:var(--mgo-ink);font:inherit;font-size:13px}
-      .mgo-page .mgo-in-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+      .mgo-in-tools .mgo-input{min-width:0;flex:1 1 220px}
+      .mgo-page .mgo-in-cards{display:flex;flex-direction:column}
+      .mgo-in-cards>li+li{border-top:1px solid var(--mgo-hair)}
       .mgo-in-cards>li{min-width:0}
-      .mgo-page .mgo-in-card{display:flex;flex-direction:column;gap:4px;width:100%;height:100%;padding:12px 14px;border:1px solid var(--mgo-line);border-radius:12px;background:var(--mgo-card);color:var(--mgo-ink);font:inherit;font-size:13px;text-align:left}
-      .mgo-page .mgo-in-card:hover{border-color:var(--mgo-blue)}
+      .mgo-page .mgo-in-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 16px;align-items:center;width:100%;padding:10px 6px;border:0;border-radius:6px;background:none;color:var(--mgo-ink);font:inherit;font-size:13px;text-align:left}
+      .mgo-page .mgo-in-card:hover{background:var(--mgo-hover)}
+      .mgo-in-card>.mgo-in-facts{grid-area:1 / 2 / 3 / 3;justify-content:flex-end}
       .mgo-in-cardhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0}
       .mgo-in-cardhead strong{font-weight:600}
       .mgo-in-cardhead .mgo-note{flex:none}
@@ -2772,8 +2793,8 @@ window.__ModuleLoader__.load({
       .mgo-heat-day.on{outline:2px solid var(--mgo-blue-text);outline-offset:1px}
       .mgo-heat-day.go{cursor:pointer}
       .mgo-insight :is(button,select):focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:2px}
-      @container mgo (max-width:740px){.mgo-in-grid,.mgo-page .mgo-in-cards{grid-template-columns:minmax(0,1fr)}.mgo-in-tiles.eight{grid-template-columns:repeat(2,minmax(0,1fr))}}
-      @container mgo (max-width:510px){.mgo-in-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.mgo-in-tiles .mgo-tile{padding:12px}.mgo-page .mgo-in-list.two{grid-template-columns:minmax(0,1fr)}.mgo-in-list.two>li:nth-child(2){border-top:1px solid var(--mgo-hair)}}
+      @container mgo (max-width:740px){.mgo-in-grid,.mgo-page .mgo-in-card{grid-template-columns:minmax(0,1fr)}.mgo-in-card>.mgo-in-facts{grid-area:auto;justify-content:flex-start}}
+      @container mgo (max-width:510px){.mgo-page .mgo-in-list.two{grid-template-columns:minmax(0,1fr)}.mgo-in-list.two>li:nth-child(2){border-top:1px solid var(--mgo-hair)}}
     `;
 
     const REDUCED = '(prefers-reduced-motion: reduce)';
@@ -4731,6 +4752,7 @@ window.__ModuleLoader__.load({
         h('polyline', { points: coords, fill: 'none', stroke, strokeWidth: 1.5, vectorEffect: 'non-scaling-stroke', strokeLinejoin: 'round' }));
     }
 
+    const MIX_COLORS = ['#426ffa', '#24bba4', '#9781ee', '#efa94f', '#a7b5cd'];
     function ModelMix({ t, data, currency }) {
       const [sort, setSort] = useState('tokens');
       const options = [['tokens', t.byTokens], ['calls', t.byCalls]];
@@ -4744,16 +4766,15 @@ window.__ModuleLoader__.load({
         const sum = (key) => more.reduce((s, r) => s + r[key], 0);
         list[4] = { model: familyName(t, OTHER), other: true, calls: sum('calls'), tokens: sum('tokens'), cost: sum('cost'), unpriced: sum('unpriced') };
       }
-      const colors = ['#426ffa', '#24bba4', '#9781ee', '#efa94f', '#a7b5cd'];
       const value = (r) => field === 'cost' ? (costOf(r) === undefined ? '—' : money(r.cost, currency)) : shortTokens(r[field]);
       return h('section', { className: 'mgo-box mgo-mix' },
         h('div', { className: 'mgo-section-head' }, h('h3', { className: 'mgo-box-title mgo-grow' }, t.mix),
           h('select', { value: field, 'aria-label': t.mix, onChange: (e) => setSort(e.target.value) },
             options.map(([key, label]) => h('option', { key, value: key }, label)))),
         total ? h('div', { className: 'mgo-mix-bar', 'aria-hidden': true }, list.map((r, i) => r[field] > 0 ?
-          h('span', { key: i, style: { backgroundColor: colors[i], flexGrow: r[field] / total } }) : null)) : null,
+          h('span', { key: i, style: { backgroundColor: MIX_COLORS[i], flexGrow: r[field] / total } }) : null)) : null,
         list.length ? list.map((r, i) => h('div', { key: i, className: 'mgo-mix-row' },
-          h('i', { style: { backgroundColor: colors[i] } }),
+          h('i', { style: { backgroundColor: MIX_COLORS[i] } }),
           h(Logo, { family: r.other ? OTHER : familyOf(r.model), id: r.model, size: 23 }),
           h('span', { className: 'mgo-grow mgo-ellipsis', title: r.model }, r.model),
           h('span', null, value(r)), h('small', null, total && !(field === 'cost' && costOf(r) === undefined) ? percent(r[field] / total) : '—')))
@@ -4884,7 +4905,7 @@ window.__ModuleLoader__.load({
     }
 
     /** The kept weeks, whatever the range chosen above. With `onDay`, a day can be chosen (`day`: the one that is). */
-    function Activity({ t, days, bounds, annual = false, onDay, day, hint }) {
+    function Activity({ t, days, bounds, onDay, day, hint }) {
       const [mode, setMode] = useState('daily');
       const weeks = activityGrid(days, bounds, mode);
       const cells = weeks.flat().filter((d) => !d.blank);
@@ -4906,10 +4927,9 @@ window.__ModuleLoader__.load({
         return h('span', { key: d.day, className: `mgo-heat-day l${level(d.tokens)}${onDay && mode !== 'weekly' ? ' go' : ''}${d.day === day ? ' on' : ''}`, ...pick, 'aria-label': label, tabIndex: d === cells.at(-1) ? 0 : -1 });
       };
       const modes = t.activityModes(weeks.length);
-      // The full-width usage page has a month axis. Insight keeps 13 weeks of larger, selectable days.
-      const { months, columns, offset } = annual ? activityCalendar(bounds.max, t) : { columns: weeks.length };
-      const period = kept.length ? t.activityPeriod(weeks.length, kept[0].day, kept.at(-1).day, annual) : '';
-      const missing = annual && weeks.length ? Array.from({ length: columns - weeks.length }, (_, i) =>
+      const { months, columns, offset } = activityCalendar(bounds.max, t);
+      const periodId = onDay ? 'mgo-insight-period' : 'mgo-activity-period';
+      const missing = weeks.length ? Array.from({ length: columns - weeks.length }, (_, i) =>
         h('div', { key: i, className: 'mgo-heat-week', 'aria-hidden': true, title: t.activityMissing },
           Array.from({ length: mode === 'weekly' ? 1 : 7 }, (_, day) =>
             h('span', { key: day, className: i === 0 && day < offset && mode !== 'weekly' ? undefined : 'mgo-heat-day missing' })))) : null;
@@ -4917,15 +4937,15 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-section-head' },
           h('div', { className: 'mgo-stat-title mgo-grow' },
             h('h3', { className: 'mgo-box-title' }, t.usageActivity),
-            annual && period ? h(InfoTip, { label: t.usageActivity, id: 'mgo-activity-period' }, period) : null),
+            kept.length ? h(InfoTip, { label: t.usageActivity, id: periodId }, t.activityPeriod(weeks.length, kept[0].day, kept.at(-1).day)) : null,
+            mode !== 'weekly' && hint ? h('span', { className: 'mgo-note' }, hint) : null),
           h('div', { className: 'mgo-activity-modes', role: 'group', 'aria-label': t.usageActivity },
             Object.entries(modes).map(([id, name]) => h('button', { type: 'button', key: id, 'aria-pressed': mode === id, onClick: () => setMode(id) }, name)))),
         weeks.length ? h('div', { className: 'mgo-activity', style: { '--weeks': columns } },
-          h('div', { className: 'mgo-heat', role: 'group', 'aria-label': modes[mode], 'aria-describedby': annual ? 'mgo-activity-period' : undefined, onKeyDown: step },
+          h('div', { className: 'mgo-heat', role: 'group', 'aria-label': modes[mode], 'aria-describedby': periodId, onKeyDown: step },
             missing, weeks.map((week) => h('div', { className: 'mgo-heat-week', key: week[0].day }, week.map(cell)))),
-          annual ? h('div', { className: 'mgo-months', 'aria-hidden': true },
-            months.map(({ name, column }, i) => h('span', { key: column, style: { gridColumn: i === months.length - 1 ? -2 : column } }, name))) :
-          h('p', { className: 'mgo-note' }, period, mode !== 'weekly' && hint ? ` ${hint}` : null)) : h('p', { className: 'mgo-note' }, t.usageNone));
+          h('div', { className: 'mgo-months', 'aria-hidden': true },
+            months.map(({ name, column }, i) => h('span', { key: column, style: { gridColumn: i === months.length - 1 ? -2 : column } }, name)))) : h('p', { className: 'mgo-note' }, t.usageNone));
     }
 
     // The input classes (lib/breakdown.js INPUT_PARTS).
@@ -5304,7 +5324,7 @@ window.__ModuleLoader__.load({
                 : tile(t.usageSaved, h(Amount, { t, value: sum.saved, currency }), sum.savedUnknown ? `${t.usageSavedSub} · ${t.usageSavedSome(sum.savedUnknown)}` : t.usageSavedSub),
             ])),
           unpriced ? hitFact(t, sum) : null),
-        h(Activity, { key: 'activity', t, days: data.activity ?? [], bounds, annual: true }),
+        h(Activity, { key: 'activity', t, days: data.activity ?? [], bounds }),
         h('div', { key: 'row1', className: 'mgo-usage-grid' },
           box('chart', t.trend,
             // Nothing to chart by cost when no call has a price.
@@ -5364,9 +5384,9 @@ window.__ModuleLoader__.load({
     /** A share the Host gave in tenths of a percent, of parts that add up to 100. */
     const shareCell = (share) => h('div', { className: 'mgo-input-share' },
       h('span', { className: 'mgo-share', 'aria-hidden': true }, h('span', { style: { width: `${share}%` } })), h('span', null, `${share}%`));
-    const insightTile = (label, value, sub) => h('div', { key: label, className: 'mgo-tile' },
-      h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-big' }, value), h('div', { className: 'mgo-note' }, sub));
-    const insightBox = (key, title, { tip, extra, wide } = {}, ...body) => h('section', { key, className: `mgo-box mgo-in-box${wide ? ' wide' : ''}`, 'data-insight': key },
+    const insightTile = (label, value, sub, series, field) => h('div', { key: label, className: 'mgo-tile' },
+      h('div', { className: 'mgo-label' }, label), h('div', { className: 'mgo-big' }, value, series ? h(Spark, { field, points: series.points }) : null), h('div', { className: 'mgo-note' }, sub));
+    const insightBox = (key, title, { tip, extra, wide, className = '' } = {}, ...body) => h('section', { key, className: `mgo-box mgo-in-box${wide ? ' wide' : ''}${className ? ' ' + className : ''}`, 'data-insight': key },
       h('div', { className: 'mgo-section-head' },
         h('div', { className: 'mgo-stat-title mgo-grow' }, h('h3', { className: 'mgo-box-title' }, title), tip ? h(InfoTip, { label: title, id: `mgo-in-tip-${key}` }, tip) : null), extra), ...body);
 
@@ -5378,6 +5398,10 @@ window.__ModuleLoader__.load({
         more && (all || rows.length <= size) ? h('p', { className: 'mgo-note' }, t.insight.cut(more)) : null);
     }
 
+    function difference(s, m) {
+      return m.saved < 0 ? s.colSavedMore(money(-m.saved, m.currency)) : `${s.colSaved} ${about(m.saved, m.currency)}`;
+    }
+
     /**
      * What the calls made with other providers would have cost on ModelGo: for the checked models only, at the
      * prices of each call's own time, one currency at a time; what has no figure is counted, never given one.
@@ -5387,25 +5411,26 @@ window.__ModuleLoader__.load({
       const e = data.elsewhere;
       const none = Object.entries(e.none ?? {}).filter(([, n]) => n > 0).map(([why, n]) => s.noFigure[why](n));
       const more = e.money.length > 0 && e.money.every((m) => m.saved < 0);
-      const title = !e.money.length ? s.saveNone : more ? s.saveMore : s.save;
+      const less = e.money.length > 0 && e.money.every((m) => m.saved > 0);
+      const title = more ? s.saveMore : less ? s.save : s.saveNone;
       const own = (data.modelgo?.money ?? []).filter((m) => m.cost > 0);
       return h('section', { key: 'saving', className: 'mgo-box mgo-in-saving', 'data-insight': 'saving' },
         h('div', { className: 'mgo-section-head' },
           h('div', { className: 'mgo-stat-title mgo-grow' }, h('h3', { className: 'mgo-box-title' }, title),
             h(InfoTip, { label: s.saveBasis, id: scoped ? 'mgo-in-basis-session' : 'mgo-in-basis' }, h('span', null, s.saveBasisText))),
-          e.calls ? h(ConsoleLink, { t, place: 'insight', className: 'mgo-btn primary' }, s.saveGo) : null),
+          e.calls ? h(ConsoleLink, { t, place: 'insight', className: 'mgo-btn quiet' }, s.saveGo) : null),
         e.money.length ? h('div', { className: 'mgo-in-sums' }, e.money.map((m) => h('div', { key: m.currency },
-          h('div', { className: `mgo-in-sum${m.saved < 0 ? ' more' : ''}` }, m.saved < 0 && !more ? s.colSavedMore(money(-m.saved, m.currency)) : about(Math.abs(m.saved), m.currency)),
+          h('div', { className: `mgo-in-sum${m.saved < 0 ? ' more' : ''}` }, !more && !less && m.saved !== 0 ? difference(s, m) : about(Math.abs(m.saved), m.currency)),
           h('div', { className: 'mgo-note' }, `${s.saveLine(money(m.official, m.currency), money(m.modelgo, m.currency))} · ${s.saveCalls(m.calls)}`))))
           : h('p', { className: 'mgo-note' }, !e.calls ? (data.total.calls ? s.saveAllOwn : s.saveNoCalls) : data.pricing === false ? s.savePricingOff : s.saveNothing),
         e.models.length ? h(Longer, {
           t, rows: e.models, size: scoped ? 4 : 5, draw: (rows) => h(StatsTable, {
-            label: title, columns: [s.colModel, t.usageColCalls, s.colOfficial, s.colModelgo, s.colSaved],
+            label: title, columns: [s.colModel, t.usageColCalls, s.colOfficial, s.colModelgo, s.colDifference],
             rows: rows.map((m) => ({
               key: `${m.id} ${m.currency}`,
               name: h('span', { className: 'mgo-stat-name' }, h(Logo, { family: familyOf(m.id), id: m.id, size: 21 }), h('strong', { className: 'mgo-ellipsis', title: m.id }, m.id)),
               values: [m.calls.toLocaleString(), about(m.official, m.currency), about(m.modelgo, m.currency),
-                h('strong', { className: m.saved < 0 ? 'mgo-in-more' : 'mgo-in-less' }, m.saved < 0 ? s.colSavedMore(money(-m.saved, m.currency)) : about(m.saved, m.currency))],
+                m.saved === 0 ? about(0, m.currency) : h('strong', { className: m.saved < 0 ? 'mgo-in-more' : 'mgo-in-less' }, difference(s, m))],
             })),
           }),
         }) : null,
@@ -5438,13 +5463,13 @@ window.__ModuleLoader__.load({
     function InsightRank({ t, kind, title, empty, rank, filter, onFilter }) {
       const s = t.insight;
       const top = rank.rows[0]?.calls ?? 0;
-      return insightBox(kind, title, { extra: rank.calls ? h('span', { className: 'mgo-note' }, s.runs(rank.calls)) : null },
+      return insightBox(kind, title, { tip: onFilter && rank.rows.length ? s.rankHint : null, extra: rank.calls ? h('span', { className: 'mgo-note' }, s.runs(rank.calls)) : null },
         rank.rows.length ? h(Longer, {
           t, rows: rank.rows, size: 8, more: rank.more, draw: (rows) => h('ul', { className: 'mgo-in-rank' }, rows.map((row) => {
             const on = filter?.kind === kind && filter.name === row.name;
             const body = [h('span', { key: 'name', className: 'mgo-in-name' }, h('span', { className: 'mgo-ellipsis', title: row.name }, row.name), h('span', { className: 'mgo-in-count' }, s.runs(row.calls))),
               h('span', { key: 'bar', className: 'mgo-share', 'aria-hidden': true }, h('span', { style: { width: `${top ? (100 * row.calls) / top : 0}%` } })),
-              h('span', { key: 'more', className: 'mgo-note' }, [row.ms ? s.avg(spanText(t, row.ms / row.calls)) : null, row.failed ? s.bad(row.failed) : null].filter(Boolean).join(' · ') || ' ')];
+              h('span', { key: 'more', className: 'mgo-note' }, [row.ms ? s.avg(spanText(t, row.ms / row.calls)) : null, row.failed ? s.bad(row.failed) : null].filter(Boolean).join(' · '))];
             return h('li', { key: row.name }, onFilter ? h('button', { type: 'button', 'aria-pressed': on, onClick: () => onFilter(on ? undefined : { kind, name: row.name }) }, body) : h('div', null, body));
           })),
         }) : h('p', { className: 'mgo-note' }, empty));
@@ -5456,24 +5481,30 @@ window.__ModuleLoader__.load({
       const [by, setBy] = useState('providers');
       const dims = Object.entries(s.dims).filter(([key]) => data[key]);
       const kind = { models: 'model', projects: 'project' }[by];
-      return insightBox('who', s.who, { extra: h('div', { className: 'mgo-row', role: 'group', 'aria-label': s.who }, dims.map(([key, name]) => h('button', { key, type: 'button', className: 'mgo-pill', 'aria-pressed': by === key, onClick: () => setBy(key) }, name))) },
-        data[by].length ? h(Longer, {
-          key: by, t, rows: data[by], size: 6, draw: (rows) => h(StatsTable, {
-            label: s.who, columns: [s.dims[by], s.colShare, t.usageColCalls, s.colTokens, s.hit],
-            rows: rows.map((row) => {
-              const name = by === 'projects' ? (row.cwd ? folderName(row.cwd) : s.noProject) : by === 'models' ? row.model : row.provider;
-              const value = by === 'projects' ? row.cwd : row.model;
-              const label = h('span', { className: 'mgo-ellipsis', title: by === 'projects' ? row.cwd : by === 'models' ? `${row.model} · ${row.provider}` : name }, name);
-              return {
-                key: by === 'projects' ? row.cwd ?? '-' : `${row.provider} ${row.model ?? ''}`,
-                name: h('span', { className: 'mgo-stat-name' },
-                  by === 'models' ? h(Logo, { family: familyOf(row.model), id: row.model, size: 21 }) : by === 'projects' ? glyph(17, 'M1 4a1 1 0 0 1 1-1h4l2 2h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1Z') : null,
-                  kind && value && onFilter ? h('button', { type: 'button', className: 'mgo-in-pick', 'aria-pressed': filter?.kind === kind && filter.name === value, onClick: () => onFilter(filter?.kind === kind && filter.name === value ? undefined : { kind, name: value }) }, label) : label,
-                  row.modelgo ? h('span', { className: 'mgo-tag plain' }, s.own) : null),
-                values: [shareCell(row.share), row.calls.toLocaleString(), shortTokens(row.tokens), percent(row.hitRate)],
-              };
-            }),
-          }),
+      const rows = data[by];
+      const color = (i) => MIX_COLORS[Math.min(i, MIX_COLORS.length - 1)];
+      return insightBox('who', s.who, { className: 'mgo-mix mgo-box-distribution',
+        extra: h('div', { className: 'mgo-row', role: 'group', 'aria-label': s.who }, dims.map(([key, name]) => h('button', { key, type: 'button', className: 'mgo-pill', 'aria-pressed': by === key, onClick: () => setBy(key) }, name))) },
+        data.total.tokens ? h('div', { className: 'mgo-mix-bar', 'aria-hidden': true }, MIX_COLORS.map((backgroundColor, i) => {
+          const tokens = i === MIX_COLORS.length - 1 ? rows.slice(i).reduce((n, row) => n + row.tokens, 0) : rows[i]?.tokens;
+          return tokens ? h('span', { key: i, style: { backgroundColor, flexGrow: tokens / data.total.tokens } }) : null;
+        })) : null,
+        rows.length ? h(Longer, {
+          key: by, t, rows, size: 3, draw: (items) => h('ul', { className: 'mgo-in-mix' }, items.map((row, i) => {
+            const name = by === 'projects' ? (row.cwd ? folderName(row.cwd) : s.noProject) : by === 'models' ? row.model : row.modelgo && row.provider?.toLowerCase() === 'modelgo' ? s.own : row.provider;
+            const value = by === 'projects' ? row.cwd : row.model;
+            const label = h('span', { className: 'mgo-ellipsis', title: by === 'projects' ? row.cwd : by === 'models' ? `${row.model} · ${row.provider}` : name }, name);
+            const on = Boolean(filter && filter.kind === kind && filter.name === value);
+            return h('li', { key: by === 'projects' ? row.cwd ?? '-' : `${row.provider} ${row.model ?? ''}` },
+              h('div', { className: 'mgo-mix-row' },
+                h('i', { style: { backgroundColor: color(i) }, 'aria-hidden': true }),
+                by === 'models' ? h(Logo, { family: familyOf(row.model), id: row.model, size: 21 }) : null,
+                h('span', { className: 'mgo-grow mgo-ellipsis' }, kind && value && onFilter
+                  ? h('button', { type: 'button', className: 'mgo-in-pick', 'aria-pressed': on, onClick: () => onFilter(on ? undefined : { kind, name: value }) }, label) : label),
+                h('span', { title: row.tokens.toLocaleString() }, shortTokens(row.tokens)), h('small', null, `${row.share}%`)),
+              h('div', { className: 'mgo-note' }, [by === 'models' ? row.provider : null, row.modelgo && row.provider?.toLowerCase() !== 'modelgo' ? s.own : null,
+                t.usageCallsN(row.calls), `${s.hit} ${percent(row.hitRate)}`].filter(Boolean).join(' · ')));
+          })),
         }) : h('p', { className: 'mgo-note' }, s.none));
     }
 
@@ -5498,8 +5529,7 @@ window.__ModuleLoader__.load({
         h('span', { className: 'mgo-in-facts' },
           h('span', null, `${shortTokens(row.tokens)} ${t === ZH ? 'Token' : 'tokens'}`), h('span', null, t.usageCallsN(row.calls)), row.turns ? h('span', null, `${s.colTurns} ${row.turns}`) : null, row.agents ? h('span', null, s.agents(row.agents)) : null,
           row.lastInput ? h('span', null, `${s.colContext} ${row.contextWindow ? fraction(row.lastInput / row.contextWindow) : shortTokens(row.lastInput)}`) : null,
-          row.money.filter((m) => m.saved !== 0).map((m) => (m.saved < 0 ? h('span', { key: m.currency, className: 'mgo-in-more' }, s.colSavedMore(money(-m.saved, m.currency)))
-            : h('span', { key: m.currency, className: 'mgo-in-less' }, `${s.colSaved} ${about(m.saved, m.currency)}`))))));
+          row.money.filter((m) => m.saved !== 0).map((m) => h('span', { key: m.currency, className: m.saved < 0 ? 'mgo-in-more' : 'mgo-in-less' }, difference(s, m))))));
       const groups = new Map();
       if (grouped) for (const row of list) (groups.get(row.cwd ?? '') ?? groups.set(row.cwd ?? '', []).get(row.cwd ?? '')).push(row);
       const named = filter && { project: s.filteredProject, model: s.filteredModel }[filter.kind];
@@ -5739,12 +5769,12 @@ window.__ModuleLoader__.load({
       const left = p.large || p.failed || p.bad;
       const top = [
         h('header', { key: 'head', className: 'mgo-usage-head' },
-          h('h3', { className: 'mgo-grow mgo-overview' }, s.title),
+          h('div', { className: 'mgo-stat-title mgo-grow' }, h('h3', { className: 'mgo-overview' }, s.title),
+            h('span', { className: 'mgo-note' }, s.intro)),
           h('div', { className: 'mgo-row' },
             h('div', { className: 'mgo-row', role: 'group', 'aria-label': t.usageRange }, ranges.map(([id, name]) => h('button', { key: id, type: 'button', className: 'mgo-pill', 'aria-pressed': range === id, onClick: () => setRange(id) }, name))),
             h('button', { type: 'button', className: 'mgo-btn', disabled: state.busy && !running, onClick: again }, t.usageRefresh))),
         range === 'custom' ? h('div', { key: 'custom', className: 'mgo-row' }, field('from', t.usageFrom), h('span', { className: 'mgo-dim', 'aria-hidden': true }, '—'), field('to', t.usageTo)) : null,
-        h('p', { key: 'intro', className: 'mgo-note' }, s.intro),
         state.error ? h('p', { key: 'error', className: 'mgo-msg bad', role: 'alert' }, t.loadFailed(describe(t, state.error))) : null,
         p.problem ? h('p', { key: 'problem', className: 'mgo-notice warn', role: 'status' }, p.problem === 'UNSUPPORTED' ? s.unsupported : s.listFailed) : null,
         running ? h('div', { key: 'reading', className: 'mgo-notice info mgo-in-reading', role: 'status' }, h('span', null, s.reading(p.done, p.total)), h('span', { className: 'mgo-share', 'aria-hidden': true }, h('span', { style: { width: `${p.total ? (100 * p.done) / p.total : 0}%` } }))) : null,
@@ -5761,23 +5791,22 @@ window.__ModuleLoader__.load({
       if (!data.since && !sum.sessions) return h('div', { className: 'mgo-insight' }, top, running || p.problem || p.failed || p.large ? null : h('p', { className: 'mgo-empty', role: 'status' }, s.noSessions), foot);
       return h('div', { className: 'mgo-insight' }, top,
         h('div', { key: 'tiles', className: 'mgo-in-tiles eight' },
-          insightTile(s.tokens, shortTokens(sum.tokens), s.tokensSub(shortTokens(sum.input + sum.cacheRead + sum.cacheWrite), shortTokens(sum.output))),
-          insightTile(s.calls, sum.calls.toLocaleString(), s.callsSub(own.toLocaleString(), (sum.calls - own).toLocaleString())),
-          insightTile(s.hit, percent(sum.hitRate), s.hitSub(shortTokens(sum.cacheRead))),
+          insightTile(s.tokens, shortTokens(sum.tokens), s.tokensSub(shortTokens(sum.input + sum.cacheRead + sum.cacheWrite), shortTokens(sum.output)), data.series, 'tokens'),
+          insightTile(s.calls, sum.calls.toLocaleString(), s.callsSub(own.toLocaleString(), (sum.calls - own).toLocaleString()), data.series, 'calls'),
+          insightTile(s.hit, percent(sum.hitRate), s.hitSub(shortTokens(sum.cacheRead)), data.series, 'hitRate'),
           insightTile(s.sessions, sum.sessions.toLocaleString(), s.sessionsSub(sum.agents)),
           insightTile(s.turns, sum.turns.toLocaleString(), s.turnsSub(sum.steps.toLocaleString(), sum.asks.toLocaleString())),
           insightTile(s.toolRuns, sum.toolCalls.toLocaleString(), s.toolRunsSub(data.tools.failed)),
           insightTile(s.active, spanText(t, data.time.total), s.activeSub(sum.stopped, sum.failed)),
           insightTile(s.first, duration(sum.firstAvg), s.firstSub)),
         insightUnmetered(t, sum),
-        h(InsightSaving, { key: 'saving', t, data }),
-        h('div', { key: 'trend', className: 'mgo-in-grid' },
-          insightBox('trend', s.trend, { extra: h('div', { className: 'mgo-row', role: 'group', 'aria-label': s.trend }, pill(side, () => setSide(true), s.bySide), pill(!side, () => setSide(false), s.byFlow)) },
+        h(Activity, { key: 'activity', t, days: data.activity, bounds: data.bounds, onDay: pickDay, day, hint: s.dayHint }),
+        h('div', { key: 'trend', className: 'mgo-usage-grid' },
+          insightBox('trend', s.trend, { className: 'mgo-box-chart', extra: h('div', { className: 'mgo-row', role: 'group', 'aria-label': s.trend }, pill(side, () => setSide(true), s.bySide), pill(!side, () => setSide(false), s.byFlow)) },
             h(UsageChart, { t, series: data.series, metric: side ? 'side' : 'tokens' })),
-          h(Activity, { key: 'activity', t, days: data.activity, bounds: data.bounds, onDay: pickDay, day, hint: s.dayHint })),
+          h(InsightWho, { key: 'who', t, data, filter, onFilter: setFilter })),
+        h(InsightSaving, { key: 'saving', t, data }),
         h('div', { key: 'grid', className: 'mgo-in-grid' }, h(InsightParts, { t, data }), h('div', { className: 'mgo-in-stack' }, h(InsightTime, { t, data }), h(InsightRank, { key: 'skill', t, kind: 'skill', title: s.skills, empty: s.noSkills, rank: data.skills, filter, onFilter: setFilter }))),
-        h(InsightWho, { key: 'who', t, data, filter, onFilter: setFilter }),
-        h('p', { key: 'hint', className: 'mgo-note' }, s.rankHint),
         h('div', { key: 'ranks', className: 'mgo-in-grid' },
           h(InsightRank, { key: 'tool', t, kind: 'tool', title: s.tools, empty: s.noTools, rank: data.tools, filter, onFilter: setFilter }),
           h(InsightRank, { key: 'program', t, kind: 'program', title: s.programs, empty: s.noPrograms, rank: data.programs, filter, onFilter: setFilter })),
