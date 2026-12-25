@@ -21,7 +21,7 @@
  * Every image is written to a temporary directory first. Only when all the
  * asked-for languages rendered and encoded are the committed images replaced,
  * all or none: the files about to be overwritten are backed up first and put
- * back if any replacement fails. A failed or interrupted run (SIGINT, SIGTERM,
+ * back if any replacement fails. A failed or interrupted run (SIGINT, SIGTERM, SIGHUP, SIGQUIT,
  * Chrome or its tab going away, a DevTools command timing out) replaces
  * nothing. Chrome, the encoders and the temporary directory are cleaned up
  * however the run ends, and the last line says what was written.
@@ -33,6 +33,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { IMAGES, PICKS, RECORD, bannerPrices, digestOf, officialList, readCatalog } from './banner-prices-lib.mjs';
+import { startChrome } from './chrome.mjs';
 
 const FPS = 20;
 const LOOP = 6; // seconds; must match LOOP in banner.html
@@ -79,34 +80,26 @@ try {
 const work = mkdtempSync(join(tmpdir(), 'mg-banner-'));
 const children = new Set(); // running encoders
 let browser, ws, cancelled = null, finished = false, cleaned = false;
-let browserExited = Promise.resolve();
 
 async function cleanup() {
   if (cleaned) return;
   cleaned = true;
   try { ws?.close(); } catch {}
   for (const c of children) { try { c.kill('SIGKILL'); } catch {} }
-  if (browser?.pid && browser.exitCode == null && browser.signalCode == null) {
-    // Chrome runs in its own process group (detached), so this also ends its helper processes.
-    try { process.kill(-browser.pid, 'SIGKILL'); } catch { try { browser.kill('SIGKILL'); } catch {} }
-    await Promise.race([browserExited, sleep(3000)]);
-  }
-  rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  try { await browser?.close(); } finally { rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
 }
 process.on('exit', () => {
-  // Last resort when something exits early: no awaiting here.
+  // Last resort when something exits early: no awaiting here. chrome.mjs ends the browser the same way.
   for (const c of children) { try { c.kill('SIGKILL'); } catch {} }
-  if (browser?.pid && browser.exitCode == null) { try { process.kill(-browser.pid, 'SIGKILL'); } catch {} }
   rmSync(work, { recursive: true, force: true });
 });
-for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
+for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129], ['SIGQUIT', 131]]) {
   process.on(sig, () => {
     if (finished) return; // the images were already in place; nothing to undo
     if (cancelled) { console.error(`${sig} again: quitting now; no image was replaced`); process.exit(code); }
     cancelled = { sig, code };
-    // Stop what is running; the main flow sees its step fail, replaces nothing, cleans up and exits.
+    // Stop what is running (chrome.mjs ends the browser on the same signal); the main flow sees its step fail, replaces nothing, cleans up and exits.
     for (const c of children) { try { c.kill('SIGTERM'); } catch {} }
-    if (browser?.pid && browser.exitCode == null) { try { process.kill(-browser.pid, 'SIGTERM'); } catch {} }
     // Should the main flow not get there, do it here.
     setTimeout(async () => { console.error(`${sig}: stopped; no image was replaced`); await cleanup(); process.exit(code); }, 15_000).unref();
   });
@@ -164,13 +157,10 @@ async function main() {
     .replace('../../../icon.png', pathToFileURL(root('icon.png')).href));
 
   // One headless Chrome, one tab, driven over CDP.
-  const profile = join(work, 'profile');
-  browser = spawn(chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--remote-debugging-port=0',
-    `--user-data-dir=${profile}`, '--allow-file-access-from-files', 'about:blank'], { stdio: 'ignore', detached: true });
-  browserExited = new Promise((r) => browser.once('exit', r));
+  browser = startChrome(chrome, ['--hide-scrollbars', '--remote-debugging-port=0', '--allow-file-access-from-files', 'about:blank']);
   const died = new Promise((_, reject) => {
-    browser.on('error', (e) => reject(new Error(`could not start Chrome (${chrome}): ${e.message}`)));
-    browser.on('exit', (code, sig) => reject(new Error(`Chrome exited (${sig ?? code})`)));
+    browser.child.on('error', (e) => reject(new Error(`could not start Chrome (${chrome}): ${e.message}`)));
+    browser.child.on('exit', (code, sig) => reject(new Error(`Chrome exited (${sig ?? code})`)));
   });
   died.catch(() => {}); // raced below; never an unhandled rejection
   const alive = (p) => Promise.race([p, died]);
@@ -195,7 +185,7 @@ async function main() {
   for (let i = 0; i < 100 && !port; i++) {
     await alive(sleep(100));
     checkCancelled();
-    const f = join(profile, 'DevToolsActivePort');
+    const f = join(browser.profile, 'DevToolsActivePort');
     if (existsSync(f)) port = readFileSync(f, 'utf8').split('\n')[0];
   }
   if (!port) throw new Error('Chrome did not open a DevTools port');

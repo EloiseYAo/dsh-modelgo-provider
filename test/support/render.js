@@ -4,10 +4,10 @@
  * other. No dependency: it runs the Chrome already on the machine, headless,
  * with a home and a profile of its own.
  */
-import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { runChrome } from '../../scripts/chrome.mjs';
 
 const PLACES = {
   darwin: ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium'],
@@ -163,15 +163,14 @@ export const measureRows = (chrome, options) => run(chrome, measure, options);
 export const measurePages = (chrome, options) => run(chrome, measureArea, options);
 
 async function run(chrome, measure, { css, cases, widths, situation, dark }) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modelgo-chrome-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modelgo-page-'));
   try {
     const page = path.join(dir, 'page.html');
     fs.writeFileSync(page, `${documentOf(css, cases, situation, dark)}<script>(${measure})(${JSON.stringify(widths)})</script>`);
-    const args = ['--headless=new', `--user-data-dir=${path.join(dir, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--use-mock-keychain', '--window-size=1300,1000', '--dump-dom', `file://${page}`];
-    const html = await new Promise((done, fail) => {
-      execFile(chrome, args, { env: { ...process.env, HOME: dir }, timeout: 60_000, maxBuffer: 1 << 28 }, (error, stdout, stderr) => (/id="measured"/.test(stdout) ? done(stdout) : fail(new Error(`Chrome measured nothing: ${error?.message ?? ''}\n${stderr.slice(-2000)}`))));
-    });
-    return JSON.parse(decodeURIComponent(html.match(/<pre id="measured">([^<]*)<\/pre>/)[1]));
+    const { stdout, stderr, error } = await runChrome(chrome, ['--window-size=1300,1000', '--dump-dom', `file://${page}`]);
+    const measured = stdout.match(/<pre id="measured">([^<]*)<\/pre>/);
+    if (!measured) throw new Error(`Chrome measured nothing: ${error?.message ?? ''}\n${stderr.slice(-2000)}`);
+    return JSON.parse(decodeURIComponent(measured[1]));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
