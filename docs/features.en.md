@@ -14,7 +14,7 @@ The key is checked against the site before it is saved, so a mistyped key is ref
 
 ## Balance and limits
 
-The dashboard shows the account balance and available key quota. Open **Quota details** to view the key name, limits, budget usage and reset times. Team keys show only the available quota, key limits and shared budget status. If a call fails due to insufficient funds, the conversation offers **Top up** and **Try again** (requires DSH 0.2.2-rc.2 or later). The panel stays hidden on unsupported gateways. If the gateway requests a retry, the panel shows the last available data and its timestamp.
+Personal accounts show the balance on the dashboard. Open **Quota details** for the key name, available quota, limits, budget usage and reset times. Hover over or focus the info icon next to the quota to see how Guardrails budgets affect it. Team keys show only the available quota, key limits and shared budget status. If a call fails due to insufficient funds, the conversation offers **Top up** and **Try again** (requires DSH 0.2.2-rc.2 or later). The panel stays hidden on unsupported gateways. If the gateway requests a retry, the panel shows the last available data and its timestamp.
 
 ## Choose which models to show
 

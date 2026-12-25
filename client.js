@@ -175,6 +175,7 @@ window.__ModuleLoader__.load({
       balanceLow: '账户余额不足，请充值后重试。',
       balanceArrears: '账户已欠费，请充值结清。',
       canSpend: '密钥可用额度',
+      quotaHint: '密钥可用额度取决于账户余额、密钥限额及「安全护栏」中的剩余预算。',
       noLimit: '不限',
       noKeyLimit: '未设限额',
       tinyDebt: (v) => `欠款不足 ${v}`,
@@ -754,6 +755,7 @@ window.__ModuleLoader__.load({
       balanceLow: 'The account balance is too low. Top up to keep making calls.',
       balanceArrears: 'The account has an amount overdue. Top up to settle it.',
       canSpend: 'Available key quota',
+      quotaHint: 'The available quota depends on the account balance and any key limit. If a budget is set in Guardrails, the remaining budget also applies.',
       noLimit: 'No limit',
       noKeyLimit: 'No limit set',
       tinyDebt: (v) => `less than ${v} overdue`,
@@ -1790,6 +1792,9 @@ window.__ModuleLoader__.load({
       .mgo-funds-actions .mgo-link{background:var(--mgo-blue-soft);color:var(--mgo-blue-text)}
       .mgo-funds-detail{margin:0 16px;border-top:1px solid var(--mgo-line);font-size:12px}
       .mgo-funds-meta{justify-content:space-between;padding:10px 0;gap:4px 12px}
+      .mgo-funds-key{gap:4px 20px;min-width:0}
+      .mgo-funds-quota{display:inline-flex;align-items:center;gap:4px}
+      .mgo-funds-quota small{font-size:inherit;margin-right:2px}
       .mgo-funds-detail strong{font-weight:500;color:var(--mgo-ink)}
       .mgo-limits li{display:grid;grid-template-columns:1.2fr 1fr 1.45fr 1fr 1fr;align-items:center;gap:5px 16px;padding:10px 0;border-bottom:1px solid var(--mgo-hair)}
       .mgo-limits li>:last-child{text-align:right}
@@ -4038,6 +4043,7 @@ window.__ModuleLoader__.load({
           h('span', null, reset ? t.fundsReset(when(t, row.resetsAt)) : null));
       };
       const short = balance && balance.status !== 'ok';
+      const quota = canSpend === null ? (rows.length || short ? t.sharedUnknown : personal ? t.noLimit : t.noKeyLimit) : estimate(canSpend, currency);
       const topup = (className) => h(TopupLink, { t, href: funds.topup?.[t === ZH ? 'zh' : 'en'], className });
       // Nothing left although there is a balance: what is used up is a limit or a budget, and it is named.
       const title = balance ? t.fundsTitle : t.fundsTitleTeam;
@@ -4050,7 +4056,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-funds-box' },
           h('div', { className: 'mgo-row mgo-funds-head' },
             balance ? metric(t.balance, tiny(balance.available) ? t.tinyDebt(money(0.0001, balance.currency)) : estimate(balance.available, balance.currency)) : null,
-            metric(t.canSpend, canSpend === null ? (rows.length || short ? t.sharedUnknown : personal ? t.noLimit : t.noKeyLimit) : estimate(canSpend, currency)),
+            personal ? null : metric(t.canSpend, quota),
             personal && shared === false ? null : metric(t.sharedLabel, shared === true ? t.sharedUsed : shared === false ? t.sharedFree : t.sharedUnknown),
             h('div', { className: 'mgo-row mgo-funds-actions' },
               h('button', { type: 'button', 'aria-expanded': expanded, onClick: () => setExpanded((open) => !open) }, t.fundsDetails, glyph(13, 'M3 6l5 5 5-5')),
@@ -4058,7 +4064,11 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mgo-funds-detail', hidden: !expanded },
             rows.length ? h('ul', { className: 'mgo-limits' }, rows.map(line)) : null,
             h('div', { className: 'mgo-row mgo-funds-meta' },
-              name ? h('span', null, t.fundsName, ' ', h('strong', null, name)) : null,
+              name || personal ? h('div', { className: 'mgo-row mgo-funds-key' },
+                name ? h('span', null, t.fundsName, ' ', h('strong', null, name)) : null,
+                personal ? h('span', { className: 'mgo-funds-quota' },
+                  t.canSpend, h('strong', null, quota),
+                  h(InfoTip, { label: t.canSpend, id: 'mgo-key-quota-note' }, t.quotaHint)) : null) : null,
               h('span', null, t.fundsAsOf(asOf))))),
         stale ? h('p', { className: 'mgo-note', role: 'status' }, t.fundsStale(asOf)) : null,
         personal ? null : h('p', { className: 'mgo-note' }, t.keyNoBalance),
