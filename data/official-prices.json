@@ -1,7 +1,28 @@
 {
   "updated": "2026-12-23",
   "currency": "USD",
-  "models": {},
+  "models": {
+    "deepseek-flash": {
+      "input": 0.15,
+      "output": 0.6,
+      "cache_read": 0.003,
+      "vendor": "DeepSeek",
+      "vendor_model": "DeepSeek-V4.1-Flash-1214",
+      "source": "https://api-docs.deepseek.com/quick_start/pricing/",
+      "checked_on": "2026-12-25",
+      "peak_rule": "deepseek-cn-v1"
+    },
+    "deepseek-v4-pro": {
+      "input": 0.66,
+      "output": 1.98,
+      "cache_read": 0.022,
+      "vendor": "DeepSeek",
+      "vendor_model": "DeepSeek-V4-Pro-0813",
+      "source": "https://api-docs.deepseek.com/quick_start/pricing/",
+      "checked_on": "2026-12-25",
+      "peak_rule": "deepseek-cn-v1"
+    }
+  },
   "catalog_verified": {
     "amazon.ergo-1.0": {
       "currency": "USD",

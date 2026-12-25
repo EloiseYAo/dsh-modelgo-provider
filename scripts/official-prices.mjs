@@ -9,7 +9,7 @@
  *
  * Supplements (vendor prices above the catalog's) are not yet confirmed against
  * the vendors' own pages, so --write keeps them in scripts/official-prices-pending.json,
- * which the plugin never reads, and leaves `models` empty in the shipped list.
+ * which the plugin never reads, and preserves directly checked time-dependent vendor rates.
  * --with-supplements writes them into the shipped list, once a person has
  * confirmed each one; --pending <file> moves the pending file.
  *
@@ -152,24 +152,32 @@ async function main() {
 
   const date = opts.date ?? new Date().toISOString().slice(0, 10);
   const next = buildFile(rows, { date, overstated: kept });
-  const missing = rows.filter((r) => r.status === 'no_source').map((r) => r.id);
+  // Aggregators can report either the peak or off-peak price. Keep directly
+  // verified schedules separate from flat catalog matches and pending supplements.
+  const scheduled = Object.fromEntries(Object.entries(last?.models ?? {}).filter(([, entry]) => entry.peak_rule));
+  for (const id of Object.keys(scheduled)) {
+    delete next.catalog_verified[id];
+    delete next.models[id];
+  }
+  const missing = rows.filter((r) => r.status === 'no_source' && !Object.hasOwn(scheduled, r.id)).map((r) => r.id);
   let prev = last;
   // The guard sees the supplements wherever they were kept last time.
   let held;
   try { held = JSON.parse(fs.readFileSync(pending, 'utf8')); } catch { /* none pending */ }
   if (prev && held?.models) prev = { ...prev, models: { ...held.models, ...(prev.models ?? {}) } };
-  const problems = guard(prev, next, missing);
+  const shipped = { ...next, models: { ...next.models, ...scheduled } };
+  const problems = guard(prev, shipped, missing);
   if (problems.length) {
     console.error(`\n${problems.length} change(s) need a person to look:`);
     for (const p of problems) console.error(`  ${p.id}: ${p.kind}${p.field ? ` ${p.field} ${p.from} → ${p.to}` : ''}`);
     if (!opts.force) { console.error(`${path.relative(root, out)} left as it was; rerun with --force once checked.`); return 1; }
   }
   if (opts.withSupplements) {
-    fs.writeFileSync(out, `${JSON.stringify(next, null, 2)}\n`);
+    fs.writeFileSync(out, `${JSON.stringify(shipped, null, 2)}\n`);
     console.log(`\nwrote ${path.relative(root, out)}: ${Object.keys(next.models).length} supplement(s), ${Object.keys(next.catalog_verified).length} catalog list prices confirmed`);
     return 0;
   }
-  fs.writeFileSync(out, `${JSON.stringify({ ...next, models: {} }, null, 2)}\n`);
+  fs.writeFileSync(out, `${JSON.stringify({ ...next, models: scheduled }, null, 2)}\n`);
   fs.writeFileSync(pending, `${JSON.stringify({
     note: 'Not read by the plugin. Vendor prices above the catalog list price, checked against models.dev and LiteLLM only; confirm each on the vendor page (and with the backend) before moving it into data/official-prices.json.',
     updated: next.updated, currency: next.currency, models: next.models,

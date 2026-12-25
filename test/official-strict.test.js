@@ -38,6 +38,7 @@ test('a field the official prices file gives with the wrong type makes it broken
     ['an overstated entry that is an object', { catalog_overstated: [{ id: ID }] }],
     ['an overstated entry that is empty', { catalog_overstated: [''] }],
     ['a supplement price that is a string', { models: { [ID]: { input: 'x', output: 30 } } }],
+    ['an unknown rate schedule', { models: { [ID]: { input: 1, output: 2, peak_rule: 'unknown' } } }],
     ['models that is a list', { models: [] }],
     ['updated that is a number', { updated: 20261223 }],
   ];

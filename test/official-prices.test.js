@@ -232,6 +232,15 @@ test('the script checks offline, writes, and keeps the old file when the guard o
   const kept = run(['--write']);
   assert.equal(kept.status, 0, kept.stderr);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'out.json'), 'utf8')).catalog_overstated, ['gpt-a']);
+  const scheduled = { input: 0.15, output: 0.6, cache_read: 0.003, peak_rule: 'deepseek-cn-v1', checked_on: '2026-12-25' };
+  fs.writeFileSync(path.join(dir, 'out.json'), JSON.stringify({ ...JSON.parse(written), models: { ds: scheduled } }));
+  for (const flags of [['--write'], ['--write', '--with-supplements']]) {
+    const write = run(flags);
+    assert.equal(write.status, 0, write.stderr);
+    const out = JSON.parse(fs.readFileSync(path.join(dir, 'out.json'), 'utf8'));
+    assert.deepEqual(out.models.ds, scheduled);
+    assert.equal(out.catalog_verified.ds, undefined);
+  }
   fs.writeFileSync(path.join(dir, 'out.json'), written);
   const pendingFile = () => JSON.parse(fs.readFileSync(path.join(dir, 'pending.json'), 'utf8'));
   assert.deepEqual(Object.keys(pendingFile().models), ['gem-half'], 'it waits in the pending file');

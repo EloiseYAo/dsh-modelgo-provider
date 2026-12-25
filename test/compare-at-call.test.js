@@ -22,17 +22,18 @@ const base = () => ({
 
 /** A plugin on a fresh home whose catalog lists `state.item`, changed by the test between reads. */
 async function setup(item) {
+  const id = item.model_id;
   process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-at-call-'));
   const state = { item };
   globalThis.fetch = async (u) => {
     const url = String(u);
-    if (url.includes('/v1/models')) return Response.json({ data: [{ id: ID, public_protocols: ['openai_responses'] }] });
+    if (url.includes('/v1/models')) return Response.json({ data: [{ id, public_protocols: ['openai_responses'] }] });
     if (url.includes('site-announcements') || url.includes('include_hidden')) return Response.json({ data: { items: [] } });
     return Response.json({ data: { items: [state.item] } });
   };
   const plugin = startPlugin({ key: 'test-key-only' });
   await plugin.call('pricing');
-  const record = (usage, time = Date.now()) => plugin.adapter.host.onUsage({ provider: 'modelgo', model: ID, sessionId: 'S', time, usage });
+  const record = (usage, time = Date.now()) => plugin.adapter.host.onUsage({ provider: 'modelgo', model: id, sessionId: 'S', time, usage });
   const change = async (next) => { state.item = next; await plugin.call('pricing', { refresh: true }); };
   const session = async () => (await plugin.call('sessionUsage', { sessionId: 'S' })).value;
   const usage = async () => (await plugin.call('usage', { range: 'all' })).value;
@@ -135,4 +136,18 @@ test('the struck-out price, the discount and the saving are one set of figures: 
   assert.deepEqual(brief((await session()).vsOfficial), [1, 0, 5, 5.01, -0.01], 'and the saving says it cost more');
   delete globalThis.mockDshVersion;
   plugin.dispose();
+});
+
+test('DeepSeek records the vendor price at request start, even when recording after peak hours', async (t) => {
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-25T18:01:00+08:00'));
+  const { plugin, record, usage, session } = await setup({
+    model_id: 'deepseek-flash',
+    pricing: { currency: 'USD', input_per_1m: 0.075, output_per_1m: 0.3, cache_read_per_1m: 0.0015 },
+  });
+  t.after(() => plugin.dispose());
+  const tokens = { inputTokens: 100_000, outputTokens: 10_000, cacheReadTokens: 500_000 };
+  record(tokens, Date.parse('2026-12-25T17:59:59+08:00'));
+  record(tokens, Date.parse('2026-12-25T18:00:00+08:00'));
+  assert.deepEqual(brief((await usage()).vsOfficial), [2, 0, 0.0675, 0.0225, 0.045]);
+  assert.deepEqual(brief((await session()).vsOfficial), [2, 0, 0.0675, 0.0225, 0.045]);
 });

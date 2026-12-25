@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PRICE_GRACE_MS, PRICE_KEEP_MS, PriceHistory, comparer, modelMatcher } from '../lib/insight-price.js';
-import { parseOfficial } from '../lib/official.js';
+import { loadOfficial, parseOfficial } from '../lib/official.js';
 import { parsePrice } from '../lib/pricing.js';
 
 const HOUR = 3_600_000;
@@ -121,4 +121,13 @@ test('the history is kept on disk, shared by processes, trimmed, and survives a 
   assert.equal(fs.existsSync(a.file), false);
   assert.deepEqual(a.load(), []);
   a.clear();
+});
+
+test('a DeepSeek snapshot spans both peak and off-peak calls without freezing the rate at fetch time', () => {
+  const h = history();
+  const shipped = loadOfficial(new URL('../data/official-prices.json', import.meta.url));
+  h.note(table(T, { 'deepseek-flash': price([0.075, 0.3]) }), shipped);
+  const compare = comparer(new PriceHistory({ file: h.file }).load());
+  assert.equal(compare(row('deepseek/deepseek-flash', T)).oc, 150_000_000);
+  assert.equal(compare(row('deepseek/deepseek-flash', T + HOUR)).oc, 75_000_000);
 });

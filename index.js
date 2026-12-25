@@ -366,7 +366,7 @@ export function apply(ctx, config) {
       if (!price) return {};
       const estimate = estimateCall(price, usage, time);
       if (!Number.isFinite(estimate.cost)) return {};
-      const official = officialAtCall(price, officialOnly(officialFor(model, price, officialPrices(), { hidden: table.hidden })), usage);
+      const official = officialAtCall(price, officialOnly(officialFor(model, price, officialPrices(), { hidden: table.hidden })), usage, time);
       return { estimate, official };
     } catch (error) {
       ctx.logger.warn(`modelgo: call recorded without an estimate: ${error?.message ?? error}`);
