@@ -19,7 +19,7 @@ const pi = { providers: { modelgo: { api: 'openai-completions', models: [{ id: '
 test('importing again replaces the imported models and keeps everything maintained by hand', inDir((save) => {
   const shipped = read(path.join(root, 'data', 'model-profiles.json'));
   assert.ok(shipped.manual['deepseek-flash'], 'deepseek-flash is kept by hand');
-  assert.deepEqual(Object.keys(shipped.manual).filter((id) => id in shipped.models), ['qwen3.6-flash'], 'a model is in both only to correct single fields');
+  assert.deepEqual(Object.keys(shipped.manual).filter((id) => id in shipped.models), ['kimi-k3', 'qwen3.6-flash'], 'a model is in both only to correct single fields');
   const target = save('profiles.json', shipped);
   const { status, stdout, stderr } = run('import-pi-models.mjs', save('pi.json', pi), target);
   assert.equal(status, 0, stderr);

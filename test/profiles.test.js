@@ -135,6 +135,9 @@ test('every DeepSeek model carries the switches its multi-turn tool calls need',
   }
 });
 
+// As pi-ai reads a level map: null hides a level, and xhigh and max are offered only when named.
+const levels = ({ reasoning, thinkingLevelMap: map = {} }) => (reasoning ? LEVELS.filter((level) => map[level] !== null && (map[level] !== undefined || !['xhigh', 'max'].includes(level))) : []);
+
 // Read on 2026-12-24, each level then taken by the site:
 //   https://developers.openai.com/api/docs/models/gpt-6.3-astra.md                      low to max; "none" is refused
 //   https://platform.claude.com/docs/en/models/opus-5-6/migration-guide.md (sonnet too) low to max; thinking cannot be disabled, sampling parameters are refused
@@ -151,8 +154,6 @@ test('models added on 2026-12-24 offer the levels their vendors document, sized 
     'gpt-6.3-astra': five, 'claude-opus-5.6': five, 'claude-sonnet-5.6': five, 'step-5': five, 'minimax-m4': five,
     'glm-5.4': ['low', 'high', 'max'], 'qwen4-35b-a3b': ['off', 'low', 'high', 'xhigh'], 'amazon.ergo-1.0': [],
   };
-  // As pi-ai reads a level map: null hides a level, and xhigh and max are offered only when named.
-  const levels = ({ reasoning, thinkingLevelMap: map = {} }) => (reasoning ? LEVELS.filter((level) => map[level] !== null && (map[level] !== undefined || !['xhigh', 'max'].includes(level))) : []);
   for (const [id, expected] of Object.entries(offered)) {
     const { model, vendorDefault } = resolveModel(site, { id, contextWindow: 1000000, input: ['text', 'image'] });
     assert.deepEqual(levels(model), expected, id);
@@ -160,6 +161,33 @@ test('models added on 2026-12-24 offer the levels their vendors document, sized 
     assert.deepEqual([model.contextWindow, model.input], [1000000, ['text', 'image']], id);
     assert.deepEqual(['contextWindow', 'maxTokens', 'input'].filter((field) => field in shippedProfiles()[id]), [], id);
   }
+});
+
+// Read on 2026-12-25, not tried on the site:
+//   https://platform.kimi.ai/docs/guide/kimi-k3-2-flash-quickstart.md  always thinks; top-level reasoning_effort, low to max, default max; return assistant messages whole
+//   https://platform.kimi.ai/docs/api/models-overview.md               the K3 models before it have low, high and max only; `thinking` is not supported
+//   https://platform.kimi.ai/docs/api/messages.md                      output_config.effort: low, high or max; written for the K3 models before it, kimi-k3.2-flash is not named
+test('the Kimi K3 series offers the levels its vendor documents, by name on every protocol, and no Off', () => {
+  const three = ['low', 'high', 'max'];
+  const offered = { 'kimi-k3': three, 'kimi-k3.1-pro': three, 'kimi-k3.1-pro-highspeed': three, 'kimi-k3.2-flash': ['low', 'medium', 'high', 'xhigh', 'max'] };
+  for (const [id, expected] of Object.entries(offered)) {
+    const { model } = resolveModel(site, { id, contextWindow: 1048576, maxTokens: 131072, input: ['text', 'image', 'video'] });
+    assert.deepEqual(levels(model), expected, id);
+    for (const level of expected) assert.equal(model.thinkingLevelMap[level], level, id);
+    assert.deepEqual([model.api, model.contextWindow, model.maxTokens, model.input], ['openai-completions', 1048576, 131072, ['text', 'image']], id);
+    assert.deepEqual(model.compat, {
+      supportsDeveloperRole: false,
+      supportsReasoningEffort: true,
+      supportsStore: false,
+      maxTokensField: 'max_tokens',
+      supportsStrictMode: false,
+      thinkingFormat: 'openai',
+      requiresReasoningContentOnAssistantMessages: true,
+      deferredToolsMode: 'kimi',
+      forceAdaptiveThinking: true,
+    }, id);
+  }
+  assert.deepEqual(['contextWindow', 'maxTokens', 'input'].filter((field) => field in shippedProfiles()['kimi-k3.2-flash']), [], 'sized by the site');
 });
 
 test('a manual entry adds a model, or corrects single fields of an imported one', () => {
