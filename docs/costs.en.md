@@ -37,7 +37,7 @@ The usage DSH shows by itself counts tokens, not money (DSH's `TokenUsage` has n
   - Calls recorded before the plugin started tracking this breakdown are excluded, as are calls without input; the card says how many calls it rests on and since when. The session's ModelGo tab shows the same card for that session.
 
   <img alt="Input token breakdown: a table of each source, largest first, with its token share, estimated tokens and estimated cost; tool results lead with 60%, then tool definitions 10.5%, past reasoning 9.8%, added context 6.8%, past replies and calls 5.8%, system prompt 5.6%, skill content 1.1% and user messages 0.4%; the last row is the total; at the top right, how many calls are included and the cache hit rate" src="images/screenshot-usage-inputs-en.png" width="100%">
-- **Usage trend** shows tokens or estimated cost. **Token Activity** is a grid of the last 13 weeks (records are kept for 90 days), by day, by week or as a 13-week total; it does not follow the range above.
+- **Token Activity** uses a 12-month calendar with daily, weekly and cumulative views of the last 13 weeks. Pale gray marks dates outside the available history. The activity calendar is independent of the date filter. **Usage trend** below switches between tokens and estimated cost.
 - **Usage breakdown**, by model family and by model: calls, tokens and share of the cost.
 - **Long-context and peak pricing:** calls billed at a long-context band or in peak hours, and how much more they cost than the base price.
 - **Project** and **Session details:** sessions show their DSH title and projects the folder the session works in; a session without a title, or one since deleted, shows as “Untitled session” with its time.

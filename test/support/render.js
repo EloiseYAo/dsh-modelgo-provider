@@ -152,7 +152,15 @@ const measureArea = (widths) => {
         }
       });
       const size = (selector) => { const el = root.querySelector(selector); return el ? parseFloat(getComputedStyle(el).fontSize) : undefined; };
-      out.push({ case: root.dataset.case, width, texts: boxes.map((box) => box.label), covered: [...covered],
+      const rect = (selector) => root.querySelector(selector)?.getBoundingClientRect();
+      const activity = rect('.mgo-box-activity'), trend = rect('.mgo-box-chart'), mix = rect('.mgo-mix');
+      const aligned = (a, b) => Math.abs(a - b) < 0.5; // Fractional grid tracks can round to subpixels.
+      const charts = activity && trend && mix ? {
+        full: activity.bottom <= trend.top && aligned(activity.left, trend.left) && aligned(activity.right, mix.right),
+        paired: aligned(trend.top, mix.top) && trend.right <= mix.left,
+        stacked: trend.bottom <= mix.top && aligned(trend.width, mix.width),
+      } : undefined;
+      out.push({ case: root.dataset.case, width, charts, texts: boxes.map((box) => box.label), covered: [...covered],
         cut: [...root.querySelectorAll('.mgo-ellipsis')].filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1).map((el) => `${el.textContent} ${el.clientWidth}/${el.scrollWidth}`), lead: size('.mgo-promo li:first-child'), promo: size('.mgo-promo li:last-child'),
         figures: [...root.querySelectorAll('.mgo-usage-tiles .mgo-big')].map((el) => parseFloat(getComputedStyle(el).fontSize)),
         first: colours(root.querySelector('.mgo-usage-tiles .mgo-big .mgo-amt') ?? root.querySelector('.mgo-usage-tiles .mgo-big')) });

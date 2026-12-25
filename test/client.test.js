@@ -1220,19 +1220,25 @@ test('the usage page: totals, a chart and activity, vendors and models with logo
   assert.match(text, /usage-modelgo\.jsonl/);
 });
 
-test('Token activity shows only the weeks records are kept for, and groups the same retained days by day, Monday week or running total', async () => {
+test('Token activity spans the row above trend and model mix, grouping only retained days by day, Monday week or running total', async () => {
   const now = new Date(2027, 0, 5, 12).getTime();
   const row = (day, i) => ({ t: new Date(2027, 0, day, 10).getTime(), m: 'gpt-5', i, cr: 3, cw: 2, o: 5 });
   const usage = { enabled: true, ...summarize([row(0, 10), row(3, 30), row(4, 70), row(5, 150)], { now, range: 'today' }) };
   const { page, calls } = await openUsage({ lang: 'zh', answer: usageHost({ usage }) });
   const order = page.find((n) => /^(mgo-hero mgo-usage-hero|mgo-box mgo-box-(activity|chart))$/.test(n.props.className)).map((n) => n.props.className);
-  assert.deepEqual(order, ['mgo-hero mgo-usage-hero', 'mgo-box mgo-box-chart', 'mgo-box mgo-box-activity']);
+  assert.deepEqual(order, ['mgo-hero mgo-usage-hero', 'mgo-box mgo-box-activity', 'mgo-box mgo-box-chart']);
+  const grid = page.find((n) => n.props.className === 'mgo-usage-grid')[0];
+  assert.deepEqual(grid.children.map((n) => n.props.className), ['mgo-box mgo-box-chart', 'mgo-box mgo-mix']);
   const activity = page.find((n) => n.props.className === 'mgo-box mgo-box-activity')[0];
   const heading = within(activity, (n) => n.type === 'h3')[0];
   assert.deepEqual(heading.children, ['Token 活动']);
   assert.match(textOf(activity), /近 13 周（2026-10-12 至 2027-01-05），不随上方时间范围变化/, 'the time it covers is written out');
-  assert.equal(within(activity, (n) => n.props.className === 'mgo-heat-week').length, 13, 'no column for a time without records');
+  const columns = within(activity, (n) => n.props.className === 'mgo-heat-week');
+  assert.equal(columns.length, 50, 'Monday columns from February 2026 through January 5, 2027');
+  assert.equal(columns.filter((n) => !n.props['aria-hidden']).length, 13);
+  assert.equal(within(activity, (n) => n.props.className === 'mgo-months').map(textOf)[0], '2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月 1月');
   const cells = () => page.find((n) => /^mgo-heat-day l/.test(n.props.className)).map((n) => n.props['aria-label']);
+  assert.equal(cells().length, 86, 'no zero usage inferred from missing history');
   assert.match(cells().at(-1), /2027-01-05 · 160 Token · 1 次调用/);
   assert.ok(cells().some((s) => s.startsWith('2026-12-31 · 20 Token')));
   button(page, /^每周$/).props.onClick();
@@ -1245,6 +1251,15 @@ test('Token activity shows only the weeks records are kept for, and groups the s
   assert.match(cells().at(-1), /2027-01-05 · 300 Token · 4 次调用/);
   assert.match(cells().at(-2), /2027-01-04 · 140 Token · 3 次调用/);
   assert.equal(calls.filter((c) => c.method === 'modelgo.usage').length, 1);
+});
+
+test('Token activity distinguishes zero usage and four intensities, with equal usage in the same shade', async () => {
+  const now = new Date(2027, 0, 6, 12).getTime();
+  const rows = [1, 4, 9, 16, 16].map((i, n) => ({ t: new Date(2027, 0, n + 2, 10).getTime(), m: 'gpt-5', i, cr: 0, cw: 0, o: 0 }));
+  const usage = { enabled: true, ...summarize(rows, { now, range: 'today' }) };
+  const { page } = await openUsage({ lang: 'zh', answer: usageHost({ usage }) });
+  const cells = page.find((n) => /^mgo-heat-day l/.test(n.props.className));
+  assert.deepEqual(cells.slice(-6).map((n) => n.props.className.split(' ')[1]), ['l0', 'l1', 'l2', 'l3', 'l4', 'l4']);
 });
 
 test('the usage page in English, empty, and with estimates off', async () => {

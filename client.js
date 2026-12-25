@@ -501,7 +501,8 @@ window.__ModuleLoader__.load({
       chartDirect: '非缓存输入',
       usageActivity: 'Token 活动',
       activityModes: (weeks) => ({ daily: '每天', weekly: '每周', cumulative: `${weeks} 周累计` }),
-      activityPeriod: (weeks, from, to) => `近 ${weeks} 周（${from} 至 ${to}），不随上方时间范围变化。蓝色越明显，Token 越多。`,
+      activityMissing: '无可用记录',
+      activityPeriod: (weeks, from, to) => `近 ${weeks} 周（${from} 至 ${to}），不随上方时间范围变化。浅灰表示无可用记录，蓝色越深表示用量越高。`,
       usageDistribution: '用量分布',
       usageVendors: '模型系列',
       usageModels: '模型',
@@ -1084,7 +1085,8 @@ window.__ModuleLoader__.load({
       chartDirect: 'Uncached input',
       usageActivity: 'Token Activity',
       activityModes: (weeks) => ({ daily: 'Daily', weekly: 'Weekly', cumulative: `${weeks}-week total` }),
-      activityPeriod: (weeks, from, to) => `Last ${weeks} weeks (${from} to ${to}), whatever the range above. Stronger blues mean more tokens.`,
+      activityMissing: 'No records available',
+      activityPeriod: (weeks, from, to) => `Last ${weeks} weeks (${from} to ${to}), whatever the range above. Pale gray marks unavailable records. Darker blues indicate more tokens.`,
       usageDistribution: 'Usage breakdown',
       usageVendors: 'Model family',
       usageModels: 'Model',
@@ -1589,11 +1591,15 @@ window.__ModuleLoader__.load({
       .mgo-page .mgo-activity-modes button:hover{color:var(--mgo-blue-text)}
       .mgo-activity-modes button:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:2px;border-radius:3px}
       .mgo-activity{--gap:clamp(1px,.36cqw,4px);display:grid;gap:8px;margin-top:4px}
-      .mgo-heat{display:grid;grid-template-columns:repeat(var(--weeks),minmax(0,1fr));gap:var(--gap)}
+      .mgo-heat,.mgo-months{display:grid;grid-template-columns:repeat(var(--weeks),minmax(0,1fr));gap:var(--gap)}
       .mgo-heat{aspect-ratio:var(--weeks) / 7;width:100%}
       .mgo-heat-week{display:grid;grid-template-rows:repeat(7,minmax(0,1fr));gap:var(--gap);min-width:0}
       .mgo-heat-day{display:block;background:var(--mgo-soft);border-radius:clamp(1px,.42cqw,4px);position:relative}
       .mgo-heat-day:only-child{grid-row:1 / -1}
+      .mgo-heat-day.missing{background:color-mix(in srgb,var(--mgo-soft) 75%,var(--mgo-card))}
+      .mgo-months{font-size:12px;color:var(--mgo-ink3);white-space:nowrap}
+      .mgo-months span:last-child{justify-self:end}
+      @container mgo (max-width:600px){.mgo-months span:nth-child(odd){display:none}.mgo-activity-modes{gap:9px}}
       .mgo-heat-day.l0{background:color-mix(in srgb,var(--mgo-ink3) 9%,var(--mgo-soft))}
       .mgo-heat-day.l1{background:#cbe5ff}
       .mgo-heat-day.l2{background:#68b4ff}
@@ -2460,6 +2466,7 @@ window.__ModuleLoader__.load({
       :is([data-mgo-panel],.mgo-session-view) .mgo-box{border-radius:14px;padding:17px 19px}
       [data-mgo-panel] .mgo-box-recent:has(>.mgo-recent-toggle){padding-bottom:6px}
       :is([data-mgo-panel],.mgo-session-view) .mgo-box-title{font-size:15px}
+      .mgo-usage-grid .mgo-section-head{min-height:34px}
       .mgo-mix select{border:0;color:var(--mgo-ink2);background:transparent;font:inherit;font-size:12px;cursor:pointer}
       .mgo-mix-bar{display:flex;gap:2px;border-radius:4px;overflow:hidden;height:10px;margin:8px 0}
       .mgo-mix-row{display:flex;align-items:center;gap:8px;min-height:30px;font-size:13px}
@@ -4677,6 +4684,23 @@ window.__ModuleLoader__.load({
       return weeks;
     }
 
+    // Lay out the last twelve calendar months. UTC arithmetic preserves the Host's local date keys across DST.
+    // Only the trailing weeks contain records. Earlier cells are placeholders, never zero usage.
+    function activityCalendar(through, t) {
+      const end = new Date(through);
+      const start = new Date(end);
+      start.setUTCMonth(start.getUTCMonth() - 11, 1);
+      const offset = (start.getUTCDay() + 6) % 7;
+      const column = (date) => 1 + Math.floor(((date - start) / 86400000 + offset) / 7);
+      const format = new Intl.DateTimeFormat(t === ZH ? 'zh-CN' : 'en', { month: 'short', timeZone: 'UTC' });
+      const months = Array.from({ length: 12 }, (_, i) => {
+        const date = new Date(start);
+        date.setUTCMonth(date.getUTCMonth() + i);
+        return { name: format.format(date), column: column(date) };
+      });
+      return { months, columns: column(end), offset };
+    }
+
     /** The kept weeks, whatever the range chosen above. */
     function Activity({ t, days, bounds }) {
       const [mode, setMode] = useState('daily');
@@ -4699,15 +4723,23 @@ window.__ModuleLoader__.load({
         return h('span', { key: d.day, className: `mgo-heat-day l${level(d.tokens)}`, role: 'img', 'aria-label': label, tabIndex: d === cells.at(-1) ? 0 : -1 });
       };
       const modes = t.activityModes(weeks.length);
+      const { months, columns, offset } = activityCalendar(bounds.max, t);
+      const missing = weeks.length ? Array.from({ length: columns - weeks.length }, (_, i) =>
+        h('div', { key: i, className: 'mgo-heat-week', 'aria-hidden': true, title: t.activityMissing },
+          Array.from({ length: mode === 'weekly' ? 1 : 7 }, (_, day) =>
+            h('span', { key: day, className: i === 0 && day < offset && mode !== 'weekly' ? undefined : 'mgo-heat-day missing' })))) : null;
       return h('section', { className: 'mgo-box mgo-box-activity' },
         h('div', { className: 'mgo-section-head' },
-          h('h3', { className: 'mgo-box-title mgo-grow' }, t.usageActivity),
+          h('div', { className: 'mgo-stat-title mgo-grow' },
+            h('h3', { className: 'mgo-box-title' }, t.usageActivity),
+            kept.length ? h(InfoTip, { label: t.usageActivity, id: 'mgo-activity-period' }, t.activityPeriod(weeks.length, kept[0].day, kept.at(-1).day)) : null),
           h('div', { className: 'mgo-activity-modes', role: 'group', 'aria-label': t.usageActivity },
             Object.entries(modes).map(([id, name]) => h('button', { type: 'button', key: id, 'aria-pressed': mode === id, onClick: () => setMode(id) }, name)))),
-        weeks.length ? h('div', { className: 'mgo-activity', style: { '--weeks': weeks.length } },
-          h('div', { className: 'mgo-heat', role: 'group', 'aria-label': modes[mode], onKeyDown: step },
-            weeks.map((week) => h('div', { className: 'mgo-heat-week', key: week[0].day }, week.map(cell)))),
-          h('p', { className: 'mgo-note' }, t.activityPeriod(weeks.length, kept[0].day, kept.at(-1).day))) : h('p', { className: 'mgo-note' }, t.usageNone));
+        weeks.length ? h('div', { className: 'mgo-activity', style: { '--weeks': columns } },
+          h('div', { className: 'mgo-heat', role: 'group', 'aria-label': modes[mode], 'aria-describedby': 'mgo-activity-period', onKeyDown: step },
+            missing, weeks.map((week) => h('div', { className: 'mgo-heat-week', key: week[0].day }, week.map(cell)))),
+          h('div', { className: 'mgo-months', 'aria-hidden': true },
+            months.map(({ name, column }, i) => h('span', { key: column, style: { gridColumn: i === months.length - 1 ? -2 : column } }, name)))) : h('p', { className: 'mgo-note' }, t.usageNone));
     }
 
     // The input classes (lib/breakdown.js INPUT_PARTS).
@@ -5086,6 +5118,7 @@ window.__ModuleLoader__.load({
                 : tile(t.usageSaved, h(Amount, { t, value: sum.saved, currency }), sum.savedUnknown ? `${t.usageSavedSub} · ${t.usageSavedSome(sum.savedUnknown)}` : t.usageSavedSub),
             ])),
           unpriced ? hitFact(t, sum) : null),
+        h(Activity, { key: 'activity', t, days: data.activity ?? [], bounds }),
         h('div', { key: 'row1', className: 'mgo-usage-grid' },
           box('chart', t.trend,
             // Nothing to chart by cost when no call has a price.
@@ -5093,8 +5126,7 @@ window.__ModuleLoader__.load({
               h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': metric === 'tokens', onClick: () => setMetric('tokens') }, t.usageChartTokens),
               h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': metric === 'cost', onClick: () => setMetric('cost') }, t.usageChartCost)),
             h(UsageChart, { t, series: data.series, metric: chartMetric, currency }), chartMetric === 'cost' ? est : null),
-          h(Activity, { key: 'activity', t, days: data.activity ?? [], bounds })),
-        h(ModelMix, { key: 'mix', data, t, currency }),
+          h(ModelMix, { key: 'mix', data, t, currency })),
         box('recent', t.usageRecent, est,
           recent.length ? h('div', { className: 'mgo-table-wrap' }, h('table', { className: 'mgo-table' },
             h('thead', null, h('tr', null, [t.usageColTime, t.usageColModel, t.usageInput, t.usageCacheRead, t.usageCacheWrite, t.usageOutput, t.usageColLatency, t.usageColCost].map((name) => h('th', { key: name, scope: 'col' }, name)))),

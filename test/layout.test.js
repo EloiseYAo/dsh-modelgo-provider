@@ -110,6 +110,8 @@ test('the banner, the usage page and the self-check under it in a real Chrome: n
       const at = `${situation} ${area.case} ${area.width}px`;
       const shows = (text) => area.texts.some((t) => text.test(t));
       assert.deepEqual(area.covered, [], at);
+      assert.ok(area.charts.full, `${at}: activity spans the row above the charts`);
+      assert.ok(area.width <= 740 ? area.charts.stacked : area.charts.paired, `${at}: trend and model mix`);
       assert.ok(shows(/^(连接自检与更新|Self-check and updates)$/), `${at}: the way to the self-check is there`);
       for (const text of [/^(重新自检|Run again)$/, /^(自动更新|Update automatically)$/, /^(立即检查|Check now)$/, /HTTP 401/]) assert.equal(shows(text), !area.case.endsWith('folded'), `${at}: ${text}`);
       // The two places that say what is saved: the banner's first point, and the first figure of the usage page.
