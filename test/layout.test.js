@@ -10,6 +10,7 @@ import { discountFor } from '../lib/official.js';
 import { parsePrice, ratesFor } from '../lib/pricing.js';
 import { summarize } from '../lib/usage.js';
 import { loadClient } from './support/browser.js';
+import { insightPage } from './support/insight-data.js';
 import { chromePath, measurePages, measureRows, toHtml } from './support/render.js';
 
 const WIDTHS = [420, 560, 659, 660, 661, 700, 760, 761, 800, 860, 900, 901, 920, 940, 980, 1040, 1100];
@@ -189,5 +190,29 @@ test('the peak-hour line above the message box in a real Chrome: the models it o
     const at = `${situation} ${area.case} ${area.width}px`;
     assert.deepEqual([area.covered, area.cut], [[], []], at);
     for (const text of [/^glm-5\.3-flash$/, /^(切换并设为默认|Switch & set default)$/, /^(模型能力可能有所差异。|Model capabilities may differ\.)$/]) assert.ok(area.texts.some((t) => text.test(t)), `${at}: ${text}`);
+  }
+});
+
+test('the Insight tab in a real Chrome: its lists, a session with a step opened, while logs are read, and off; nothing covers anything', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
+  const cases = {};
+  let css;
+  for (const lang of ['zh', 'en']) for (const view of ['list', 'session', 'reading', 'off']) { const page = await insightPage(lang, view); cases[`${lang} ${view}`] = page.html; css = page.css; }
+  const widths = [420, 700, 1040];
+  for (const situation of ['rest', 'touch']) {
+    const areas = await measurePages(chrome, { css, cases, widths, situation });
+    assert.equal(areas.length, Object.keys(cases).length * widths.length);
+    for (const area of areas) {
+      const at = `${situation} ${area.case} ${area.width}px`;
+      assert.deepEqual(area.covered, [], at);
+      const shows = (text) => area.texts.some((t) => text.test(t));
+      const view = area.case.split(' ')[1];
+      if (view === 'off') { assert.ok(shows(/^(开启洞察|Turn Insight on)$/), at); continue; }
+      assert.deepEqual([shows(/^≈ \$\d/), shows(/^≈ [\d.]+ CNY/)], [true, view !== 'session'], `${at}: the saving, by currency`);
+      assert.ok(shows(view === 'session' ? /^(子智能体|Subagents)$/ : /^(工具排行|Top tools)$/), at);
+      assert.ok(shows(/^(没有计入用量：|Usage not counted: )/), `${at}: calls without usage`);
+      if (view === 'list') assert.ok(shows(/^(多花 ≈ \$1\.25|≈ \$1\.25 more)$/), `${at}: a session that cost more`);
+      assert.equal(shows(/正在后台读取|Reading session logs/), view === 'reading', at);
+    }
   }
 });

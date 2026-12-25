@@ -78,6 +78,7 @@ export MODELGO_API_KEY=mgk_...
 | 🤖 **Use ModelGo models in DSH** | Adds a ModelGo group to the model picker, with the chat models your key may use. |
 | 🔌 **See whether the key works** | The top of the **ModelGo** page always shows the key in use and the connection. |
 | 💰 **Balance and quota** | See the account balance, what this key can still spend, and its budgets. |
+| 🔎 **See where tokens and time go** | The **Insight** tab adds up every DSH session on this computer, whatever the provider, and estimates what ModelGo would save. Read on this computer only, never uploaded. |
 | 📋 **Keep the picker short** | Switch models on or off, search and rename them on the **Models** tab; changes apply at once. |
 | 🎯 **Decide which model to use** | **Pick by use** recommends up to three models each for coding, everyday questions, long documents and more. |
 | 🧮 **Know roughly what you spend** | Each answer shows its estimated cost, and the **Usage** tab adds it up by day, model and project. |

@@ -146,12 +146,12 @@ test('where the key goes cannot be told: nothing is stored or removed, and the p
   }
 });
 
-test('the page is the top block and three tabs, opening on usage; without the plugin\'s own calls it is the top block alone', async () => {
-  for (const [lang, labels] of [['zh', ['用量统计', '模型管理', '图像生成']], ['en', ['Usage', 'Models', 'Images']]]) {
+test('the page is the top block and four tabs, opening on usage; without the plugin\'s own calls it is the top block alone', async () => {
+  for (const [lang, labels] of [['zh', ['用量统计', '洞察', '模型管理', '图像生成']], ['en', ['Usage', 'Insight', 'Models', 'Images']]]) {
     const { page } = await open({ lang, answer: host() });
     const tabs = page.find((n) => n.props.role === 'tab');
     assert.deepEqual(tabs.map(textOf), labels);
-    assert.deepEqual(tabs.map((n) => n.props.tabIndex), [0, -1, -1]);
+    assert.deepEqual(tabs.map((n) => n.props.tabIndex), [0, -1, -1, -1]);
     assert.equal(panel(page, 'cost'), undefined, 'prices live on the Models tab now');
     assert.equal(panel(page, 'usage').props.hidden, false, lang);
     assert.equal(button(page, /^(价格表|Price list)$/), undefined, 'no price-list button');
@@ -167,6 +167,8 @@ test('tabs follow the arrow keys', async () => {
   const { page } = await open({ answer: host() });
   const selected = () => textOf(page.find((n) => n.props['aria-selected'] === true)[0]);
   const press = async (key) => { page.find((n) => n.props.role === 'tablist')[0].props.onKeyDown({ key, preventDefault() {} }); await page.settle(); };
+  await press('ArrowRight');
+  assert.equal(selected(), 'Insight');
   await press('ArrowRight');
   assert.equal(selected(), 'Models');
   await press('ArrowRight');
@@ -286,7 +288,7 @@ test('without a key the page opens on setting one; the top block says it is not 
   const none = async () => ({ ok: false, error: { message: 'MISSING_CREDENTIAL' } });
   const { page } = await open({ lang: 'zh', answer: host({ account: { key: { set: false } } }), discover: none });
   const tabs = page.find((n) => n.props.role === 'tab');
-  assert.deepEqual(tabs.map(textOf), ['开始使用', '用量统计', '模型管理', '图像生成']);
+  assert.deepEqual(tabs.map(textOf), ['开始使用', '用量统计', '洞察', '模型管理', '图像生成']);
   assert.equal(panel(page, 'setup').props.hidden, false);
   assert.equal(within(panel(page, 'setup'), (n) => n.props.id === 'mgo-key').length, 1, 'the field is in the setup tab');
   assert.equal(page.find((n) => n.props.id === 'mgo-key').length, 1, 'and only there');
@@ -1144,7 +1146,7 @@ test('the sidebar entry is "ModelGo" and opens the whole page on usage', async (
     const { slots, page } = await openUsage({ lang, answer: usageHost() });
     assert.equal(slots.get(ENTRY).options.label(), 'ModelGo');
     assert.doesNotMatch(page.text(), /ModelGo 用量|ModelGo usage/, 'the tab is the title');
-    assert.equal(page.find((n) => n.props.role === 'tab').length, 3, lang);
+    assert.equal(page.find((n) => n.props.role === 'tab').length, 4, lang);
     assert.equal(page.find((n) => n.props['aria-selected'] === true)[0].props.id, 'mgo-tab-usage');
     assert.equal(page.find((n) => n.props.className === 'mgo-hero').length, 1, 'the top block is there');
   }

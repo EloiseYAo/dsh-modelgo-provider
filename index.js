@@ -30,6 +30,10 @@ import { clientHeaders } from './lib/client-id.js';
 import { Catalog, DEFAULT_TTL_MS, isChatModel } from './lib/catalog.js';
 import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
 import { GEMINI_IMAGE, generateImages, imageProtocol, imageRequest, mayBeImageModel, saveImages } from './lib/images.js';
+import { providerAddresses, providerKinds } from './lib/insight-provider.js';
+import { InsightStore } from './lib/insight-store.js';
+import { PriceHistory } from './lib/insight-price.js';
+import { sessionInsight, summarizeInsight } from './lib/insight-summary.js';
 import { KeyInfo } from './lib/key-info.js';
 import { Refusals } from './lib/refusal.js';
 import { SeenModels } from './lib/new-models.js';
@@ -54,6 +58,8 @@ const REGISTRIES = ['https://registry.npmjs.org', 'https://registry.npmmirror.co
 const RECENT_USE_MS = 30 * 24 * 60 * 60 * 1000;
 /** A finished call's record waits this long at most for the first price read, retries included. */
 const PRICE_WAIT_MS = 15 * 1000;
+/** How often the price catalog is looked at for the Insight page's price history; it is read again only once it is due (lib/pricing.js PRICES_TTL_MS). */
+const PRICE_LOOK_MS = 60 * 60 * 1000;
 const OFFICIAL_PRICES = new URL('./data/official-prices.json', import.meta.url);
 const RECOMMENDATIONS = new URL('./data/recommendations.json', import.meta.url);
 
@@ -122,6 +128,9 @@ export const Config = z.object({
   newModelNotice: z.object({
     enabled: z.boolean().default(true).description('Beside the plugin\'s sidebar entry, count the models ModelGo has launched since you last opened the Models tab. The "New" tags and filter stay either way. Read from the site\'s public catalog; needs cost estimates on.'),
   }).description('New-model count in the sidebar.'),
+  insight: z.object({
+    enabled: z.boolean().default(true).description('The Insight tab: read this computer\'s session logs, once you open the tab, to show where tokens and time go across every provider. Read and worked out on this computer only; counts and names are kept, never message text. From then on the public price catalog is read again from time to time, to compare with. Off, nothing is read and what was kept is deleted.'),
+  }).description('Insight across all sessions.'),
   autoUpdate: z.object({
     enabled: z.boolean().default(DEFAULT_AUTO).description(`Install a new version of this plugin by itself, through DSH's plugin manager, once nothing is running: no ModelGo call for ${QUIET_MS / 60_000} minutes and no session busy. Off, the plugin page only offers the update.`),
   }).description('Plugin updates.'),
@@ -210,7 +219,10 @@ export function apply(ctx, config) {
     cacheDir: dataDir,
     headers: () => publicHeaders(),
     onError: (siteId, error) => reportError(`${siteId} prices`, error),
-    onUpdate: (siteId) => onPrices(siteId).catch((error) => ctx.logger.warn(error)),
+    onUpdate: (siteId) => {
+      keepPrices(siteId);
+      return onPrices(siteId).catch((error) => ctx.logger.warn(error));
+    },
   });
   /** The price table for a site as held now (never waits), or undefined when estimates are off or not read yet. */
   const pricingConfig = () => ({ enabled: current().pricing?.enabled !== false, catalogURL: current().pricing?.catalogURL || undefined });
@@ -264,6 +276,63 @@ export function apply(ctx, config) {
     }
     return { known: ids !== undefined, unlisted, kept, earlier: storedEarlier(site.id) };
   };
+  // The checked models' prices over time, so a call made elsewhere can be compared at the prices of its own time (lib/insight-price.js).
+  const insightOn = () => current().insight?.enabled !== false;
+  const priceHistory = new PriceHistory({ file: path.join(dataDir, 'insight-prices.json'), onError: (error) => ctx.logger.warn(`modelgo: price history: ${error?.code ?? 'FAILED'}`) });
+  const keepPrices = (siteId) => {
+    const site = sites().find((s) => s.id === siteId);
+    if (!site || !insightOn()) return;
+    try { priceHistory.note(pricesFor(site), officialPrices()); } catch (error) { ctx.logger.warn(`modelgo: price history: ${error?.message ?? error}`); }
+  };
+  // Every session on this computer, whatever its provider: read from DSH's own logs once the Insight tab asks (lib/insight-store.js).
+  const ownRoutes = () => sites().map((site) => site.id);
+  /** Whose calls a provider's are, by its name and the address it is configured with now (lib/insight-provider.js). */
+  const kindsNow = () => providerKinds({ own: ownRoutes(), gateways: sites().map((site) => site.baseURL), addresses: providerAddresses(ctx.llm, ctx.get('settings')) });
+  const insight = new InsightStore({
+    dir: path.join(dataDir, 'insight'),
+    on: insightOn,
+    persistence: () => { try { return ctx.get('sessionPersistence'); } catch { return undefined; } },
+    readings: () => priceHistory.load(),
+    own: ownRoutes(),
+    onError: (error) => reportError('insight', error),
+  });
+  // Prices are looked at from time to time only once the tab has been opened: someone who never does has no request more than without it.
+  // Until then the history gets what is read anyway (`keepPrices`).
+  let priceTimer;
+  const stopPrices = () => { clearInterval(priceTimer); priceTimer = undefined; };
+  const watchPrices = () => {
+    if (priceTimer) return;
+    // Turned off from another window or in the configuration since: no more.
+    priceTimer = setInterval(() => { if (insightOn() && insight.opened()) lookAtPrices(); else stopPrices(); }, PRICE_LOOK_MS);
+    priceTimer.unref?.();
+  };
+  const lookAtPrices = () => { for (const site of sites()) pricesFor(site); };
+  /** The user is looking at Insight: read the logs, and see to the prices. */
+  const openInsight = async (options) => {
+    await insight.refresh(options);
+    if (priceTimer || !insightOn() || !insight.opened()) return;
+    watchPrices();
+    lookAtPrices();
+  };
+  /** Turned off: everything it kept goes, the prices too. */
+  const insightOff = async () => {
+    stopPrices();
+    const cleared = insight.clear({ off: true });
+    try { priceHistory.clear(); } finally { await cleared; }
+  };
+  // Switched off in the configuration while DSH runs: what was kept goes, as when the page's button does it, and a reading under way stops.
+  // Off from the start deletes nothing: the files are shared by every profile, and another one may have Insight on.
+  let insightWas = insightOn();
+  const obeyInsight = async () => {
+    const was = insightWas;
+    insightWas = insightOn();
+    if (was && !insightWas) await insightOff().catch((error) => ctx.logger.warn(`modelgo: insight: ${error?.code ?? 'FAILED'}`));
+  };
+  ctx.effect(() => {
+    if (insightOn() && insight.opened()) watchPrices();
+    return () => { stopPrices(); insight.close(); };
+  });
+
   /** One model's price in a table, or none when the table cannot give it. */
   const priceIn = (table, model) => {
     try { return table?.prices[model]; } catch { return undefined; }
@@ -542,6 +611,7 @@ export function apply(ctx, config) {
     catalog.invalidate();
     try { ensureRegistration(); } catch (error) { ctx.logger.error(error); }
     syncImageTool();
+    void obeyInsight();
     if (shownPickers !== (shownPickers = pickers())) {
       for (const site of sites()) { try { ctx.emit('llm/models-updated', site.id); } catch (error) { ctx.logger.warn(error); } }
     }
@@ -759,6 +829,24 @@ export function apply(ctx, config) {
         try { await usageLog.clear(); } finally { for (const { id } of sites()) await onPrices(id).catch((error) => ctx.logger.warn(error)); }
       },
       file: usageLog.file,
+    },
+    insight: {
+      enabled: insightOn,
+      summary: async ({ range, from, to, filter, force, poll }) => {
+        await openInsight({ force, poll });
+        recordWaiting();
+        // Before the sessions are taken: they and `progress` must be of the same moment, or the last one read in between is missing from an answer that says it is complete.
+        const usage = await usageLog.rows();
+        return { ...summarizeInsight(insight.sessions(), { range, from, to, filter, kindOf: kindsNow(), usage }), progress: insight.progress(), ...(insight.halted ? { cleared: true } : {}), pricesSince: priceHistory.load()[0]?.from, pricing: pricingConfig().enabled };
+      },
+      session: async (id) => {
+        await openInsight();
+        const read = await insight.session(id);
+        return read && sessionInsight(id, insight.sessions(), read, { kindOf: kindsNow() });
+      },
+      clear: () => insight.clear(),
+      off: insightOff,
+      obey: obeyInsight,
     },
     settings: () => ctx.get('settings'),
     settingsNs,

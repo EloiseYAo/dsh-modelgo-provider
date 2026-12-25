@@ -11,6 +11,7 @@ test('the console links go to the console itself: the overview, the API keys pag
   assert.equal(consoleLink(site, 'heroKey', 'en'), `https://console.modelgo.ai/api-keys?lang=en&${TAGS}&utm_content=plugin_get_key&${CAMPAIGN}`);
   assert.equal(consoleLink(site, 'setupKey', 'zh'), `https://console.modelgo.ai/api-keys?lang=zh&${TAGS}&utm_content=plugin_setup_key&${CAMPAIGN}`);
   assert.equal(consoleLink(site, 'settingsKey', 'zh'), `https://console.modelgo.ai/api-keys?lang=zh&${TAGS}&utm_content=plugin_settings_key&${CAMPAIGN}`);
+  assert.equal(consoleLink(site, 'insight', 'zh'), `https://console.modelgo.ai/api-keys?lang=zh&${TAGS}&utm_content=plugin_insight&${CAMPAIGN}`);
   assert.equal(consoleLink(site, 'billing', 'en'), `https://console.modelgo.ai/billing?lang=en&${TAGS}&utm_content=plugin_billing&${CAMPAIGN}`);
   assert.equal(consoleLink(site, 'topup', 'zh'), `https://console.modelgo.ai/billing?lang=zh&${TAGS}&utm_content=plugin_topup&${CAMPAIGN}`);
   assert.equal(consoleLink(site, 'topupFailed', 'en'), `https://console.modelgo.ai/billing?lang=en&${TAGS}&utm_content=plugin_topup_failed&${CAMPAIGN}`);
@@ -23,7 +24,7 @@ test('every placement, in both languages, for the page to draw', () => {
   const all = consoleLinks(site);
   assert.deepEqual(Object.keys(all), ['zh', 'en']);
   for (const lang of ['zh', 'en']) {
-    assert.deepEqual(Object.keys(all[lang]), ['console', 'heroKey', 'setupKey', 'settingsKey', 'billing', 'topup', 'topupFailed']);
+    assert.deepEqual(Object.keys(all[lang]), ['console', 'heroKey', 'setupKey', 'settingsKey', 'insight', 'billing', 'topup', 'topupFailed']);
     for (const url of Object.values(all[lang])) {
       const parsed = new URL(url);
       assert.equal(parsed.origin, 'https://console.modelgo.ai');
@@ -33,7 +34,7 @@ test('every placement, in both languages, for the page to draw', () => {
     }
   }
   // Each place says where the click came from.
-  assert.equal(new Set(Object.values(all.zh).map((url) => new URL(url).searchParams.get('utm_content'))).size, 7);
+  assert.equal(new Set(Object.values(all.zh).map((url) => new URL(url).searchParams.get('utm_content'))).size, 8);
 });
 
 test('topping up goes to the console of the gateway in use; a gateway that is neither has no such link; the other links stay', () => {

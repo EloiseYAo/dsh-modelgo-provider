@@ -15,6 +15,7 @@
  *   a hidden model      → still answers a conversation that uses it
  *   image tool on       → the tool is offered, runs, and saves the picture
  *   list prices         → read from the mock catalog without the key, kept on disk
+ *   session logs        → the Insight reader, inside the host and from the files, agrees with the usage records
  *
  * This proves what unit tests cannot: the plugin loads inside the host, the
  * route registers, each request leaves on the protocol the site advertises for
@@ -30,6 +31,7 @@ import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { summarizeInsight } from '../lib/insight-summary.js';
 import { MOCK_KEY, startMockGateway } from './mock-gateway.mjs';
 import { pack } from './pack.mjs';
 
@@ -141,6 +143,47 @@ try {
   const off = await task('image tool off', 'draw a sunset');
   assert.ok(off.calls.every((s) => !s.tools.includes(IMAGE_TOOL) && s.route === '/v1/chat/completions'), 'switched off again, the tool must be gone');
   console.log('ok: switched off again, the tool is gone');
+
+  // The Insight tab's reader inside the real host, over the logs this DSH wrote: through the host's storage service as this version offers it.
+  const found = path.join(root, 'insight.json');
+  const probe = path.join(root, 'probe.mjs');
+  await writeFile(probe, `
+import { writeFile } from 'node:fs/promises';
+import { InsightStore } from ${JSON.stringify(new URL('../lib/insight-store.js', import.meta.url).href)};
+export const name = 'insight-probe';
+export const inject = ['sessionPersistence'];
+export async function apply(ctx) {
+  const errors = [];
+  const read = async (persistence, dir) => {
+    const store = new InsightStore({ dir, persistence: () => persistence, onError: (error) => errors.push(String(error?.stack ?? error)) });
+    await store.refresh(); await store.settled(); store.close();
+    return { sessions: store.sessions(), progress: store.progress(), files: [...store.listed.values()].filter((s) => s.file).length };
+  };
+  const service = ctx.sessionPersistence;
+  // The same storage with its files unnamed, as DSH 0.2.1 lists it: read through the host.
+  const unnamed = { list: async () => (await service.list()).map(({ location, ...snap }) => snap), open: (...args) => service.open(...args) };
+  const out = { given: await read(service, ${JSON.stringify(path.join(root, 'insight-a'))}), host: await read(unnamed, ${JSON.stringify(path.join(root, 'insight-b'))}), errors };
+  await writeFile(${JSON.stringify(found)}, JSON.stringify(out));
+}
+`);
+  await writeFile(patchFile, `${await readFile(patchFile, 'utf8')}- insert:\n    - id: insight-probe\n      name: ${JSON.stringify(probe)}\n`);
+  const rows = (await readFile(path.join(env.DSH_HOME, 'plugin-data', 'dsh-modelgo-provider', 'usage-modelgo.jsonl'), 'utf8')).split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
+  await task('insight', 'Reply with the single word ping.');
+  const insight = JSON.parse(await readFile(found, 'utf8'));
+  assert.deepEqual(insight.errors, []);
+  // Of the calls a session made itself: a helper's (its title) is not in its log.
+  const own = rows.filter((row) => !row.p);
+  const tokens = (list) => list.reduce((sum, row) => sum + row.i + row.o + row.cr + row.cw, 0);
+  for (const [way, { sessions, progress }] of Object.entries({ given: insight.given, host: insight.host })) {
+    const ids = new Set(own.map((row) => row.s));
+    const read = summarizeInsight(sessions.filter(({ id }) => ids.has(id)), { range: 'all' });
+    assert.equal(progress.failed + progress.large + progress.bad, 0, `${way}: ${JSON.stringify(progress)}`);
+    assert.equal(read.total.calls, own.length, `${way}: calls`);
+    assert.equal(read.total.tokens, tokens(own), `${way}: tokens`);
+    assert.equal(read.parts.reduce((sum, part) => sum + part.tokens, 0), read.total.tokens, `${way}: parts`);
+  }
+  assert.doesNotMatch(JSON.stringify(insight), /pong|sunset|single word|mgk_/, 'the Insight summary holds conversation text or the key');
+  console.log(`ok: ${insight.given.sessions.length} session logs read inside the host (${insight.given.files} from their files, the rest through the host), same calls and tokens as the usage record`);
 } finally {
   mock.close();
   if (!process.env.KEEP_SMOKE_DIR) await rm(root, { recursive: true, force: true });
