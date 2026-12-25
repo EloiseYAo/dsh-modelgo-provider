@@ -303,6 +303,8 @@ window.__ModuleLoader__.load({
       byUseOver: (n) => `输入超过 ${n} 后加价`,
       byUsePeak: (rate) => (rate ? `高峰时段价格 ×${rate}` : '高峰时段加价'),
       vision: '图片输入',
+      rename: '改名',
+      renameFor: (id) => `${id} 的显示名称`,
       modelIO: (text, image) => `输入：${image ? (text ? '文本、图片' : '图片') : '文本'} · 输出：文本`,
       context: (n) => `上下文 ${n}`,
       newModels: '新模型默认显示设置',
@@ -522,6 +524,8 @@ window.__ModuleLoader__.load({
       usageNoSession: '非会话调用',
       usageUntitled: '未命名会话',
       usageRecent: '最近调用',
+      usageRecentMore: (n) => `展开剩余 ${n} 条`,
+      usageRecentLess: '收起',
       usageColTime: '时间',
       usageColModel: '模型',
       usageColCost: '估算',
@@ -882,6 +886,8 @@ window.__ModuleLoader__.load({
       byUseOver: (n) => `costs more above ${n} input tokens`,
       byUsePeak: (rate) => (rate ? `prices ×${rate} at peak hours` : 'costs more at peak hours'),
       vision: 'Image input',
+      rename: 'Rename',
+      renameFor: (id) => `Display name for ${id}`,
       modelIO: (text, image) => `Input: ${image ? (text ? 'text and images' : 'images') : 'text'} · Output: text`,
       context: (n) => `${n} context`,
       newModels: 'Default visibility for new models',
@@ -1101,6 +1107,8 @@ window.__ModuleLoader__.load({
       usageNoSession: 'Outside a session',
       usageUntitled: 'Untitled session',
       usageRecent: 'Latest calls',
+      usageRecentMore: (n) => `Show ${n} more ${n === 1 ? 'call' : 'calls'}`,
+      usageRecentLess: 'Show less',
       usageColTime: 'Time',
       usageColModel: 'Model',
       usageColCost: 'Estimate',
@@ -1680,6 +1688,9 @@ window.__ModuleLoader__.load({
       .mgo-right{flex:none;min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
       .mgo-ellipsis{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .mgo-path{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;color:var(--mgo-ink3)}
+      .mgo-box-recent .mgo-recent-toggle{align-self:center;display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border:0;background:none;color:var(--mgo-ink2);font:inherit;font-size:12px;cursor:pointer}
+      .mgo-box-recent .mgo-recent-toggle:hover{color:var(--mgo-ink)}
+      .mgo-recent-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
       .mgo-table-wrap{border:1px solid var(--mgo-line);border-radius:12px;overflow:auto}
       .mgo-table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
       .mgo-table th{padding:8px 12px;border-bottom:1px solid var(--mgo-line);font-weight:500;color:var(--mgo-ink2);text-align:right;white-space:nowrap}
@@ -1739,7 +1750,6 @@ window.__ModuleLoader__.load({
       .mgo-setup{display:flex;flex-direction:column;gap:10px;padding:18px 20px;border-color:var(--mgo-line);background:var(--mgo-card)}
       .mgo-page .mgo-steps{display:flex;flex-direction:column;gap:4px;padding-left:20px;list-style:decimal;color:var(--mgo-ink2)}
       .mgo-page .mgo-promo ul{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:12px;line-height:1.5;color:var(--mgo-ink2)}
-      .mgo-promo li:first-child{color:var(--mgo-blue-text)}
       .mgo-promo li::before{content:"";flex:none;width:4px;height:4px;border-radius:50%;background:var(--mgo-ink3)}
       .mgo-promo li{display:flex;align-items:center;gap:6px}
       .mgo-page .mgo-fresh-go{height:24px;padding:0 7px;color:var(--mgo-blue-text)}
@@ -1793,9 +1803,7 @@ window.__ModuleLoader__.load({
       .mgo-funds-actions .mgo-link{background:var(--mgo-blue-soft);color:var(--mgo-blue-text)}
       .mgo-funds-detail{margin:0 16px;border-top:1px solid var(--mgo-line);font-size:12px}
       .mgo-funds-meta{justify-content:space-between;padding:10px 0;gap:4px 12px}
-      .mgo-funds-key{gap:4px 20px;min-width:0}
       .mgo-funds-quota{display:inline-flex;align-items:center;gap:4px}
-      .mgo-funds-quota small{font-size:inherit;margin-right:2px}
       .mgo-funds-detail strong{font-weight:500;color:var(--mgo-ink)}
       .mgo-limits li{display:grid;grid-template-columns:1.2fr 1fr 1.45fr 1fr 1fr;align-items:center;gap:5px 16px;padding:10px 0;border-bottom:1px solid var(--mgo-hair)}
       .mgo-limits li>:last-child{text-align:right}
@@ -2113,8 +2121,13 @@ window.__ModuleLoader__.load({
       body[data-ds-dark-theme] .mgo-disc.lite.clear{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.08))}
       .mgo-disc.lite.band::before{animation:none;display:none}
       .mgo-facts .mgo-disc small{font-size:10px}
+      .mgo-item-main .mgo-rename{display:inline-flex;flex:none;align-items:center;justify-content:center;width:24px;height:24px;padding:0;margin:0 -4px;border:0;border-radius:5px;background:none;color:var(--mgo-ink3);cursor:pointer}
+      .mgo-rename:is(:hover,:focus-visible){background:var(--mgo-blue-soft);color:var(--mgo-blue-text)}
+      .mgo-rename:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:1px}
+      body [data-mgo-panel] .mgo-item-main .mgo-input{min-width:0;height:28px;padding:0 8px}
       body [data-mgo-panel] .mgo-item-main .mgo-go{flex:none;height:26px;min-height:26px;padding:0 9px;font-size:12px}
       @media (hover:hover){
+        .mgo-item:not(:hover) .mgo-rename:not(:focus-visible),
         .mgo-item:not(:hover) .mgo-go:not(:focus-visible){opacity:0;pointer-events:none}
       }
       /* A long list holds one row per model: a backdrop blur per row (button, tile) makes Chrome drop
@@ -2145,8 +2158,9 @@ window.__ModuleLoader__.load({
       .mgo-pick .mgo-disc small{display:inline;font-size:10px;font-weight:600;color:inherit}
       /* Keep the usual desktop row at the panel's default width. A long peak price can wrap. */
       @container mgo (max-width:900px){
-        .mgo-facts{grid-template-columns:68px 142px 78px 38px 40px;gap:8px}
-        .mgo-item-main{gap:7px}
+        .mgo-facts{grid-template-columns:68px 142px 78px 38px 40px;gap:7px}
+        .mgo-item-main{gap:6px}
+        .mgo-item-main .mgo-name{gap:8px}
       }
       /* Too narrow for the columns beside a readable name: the name on its own line, the facts under it, no context. */
       @container mgo (max-width:820px){
@@ -2444,6 +2458,7 @@ window.__ModuleLoader__.load({
       @container mgo (max-width:760px){[data-mgo-panel] .mgo-spark{display:none}}
       [data-mgo-panel] .mgo-panel>.mgo-usage-grid:not(.even){grid-template-columns:minmax(0,1.55fr) minmax(282px,1fr);gap:16px}
       :is([data-mgo-panel],.mgo-session-view) .mgo-box{border-radius:14px;padding:17px 19px}
+      [data-mgo-panel] .mgo-box-recent:has(>.mgo-recent-toggle){padding-bottom:6px}
       :is([data-mgo-panel],.mgo-session-view) .mgo-box-title{font-size:15px}
       .mgo-mix select{border:0;color:var(--mgo-ink2);background:transparent;font:inherit;font-size:12px;cursor:pointer}
       .mgo-mix-bar{display:flex;gap:2px;border-radius:4px;overflow:hidden;height:10px;margin:8px 0}
@@ -3037,18 +3052,20 @@ window.__ModuleLoader__.load({
     // -------------------------------------------------------- models in the picker
     const draftOf = (from) => ({
       shown: new Set(from.models.filter((m) => m.shown).map((m) => m.id)),
+      names: Object.fromEntries(from.models.filter((m) => m.name).map((m) => [m.id, m.name])),
       showNew: from.showNew,
       reset: false,
     });
     /** What a save says: only what was changed here since the last one, never the list as drawn (lib/panel.js saveModels). */
-    const noChanges = () => ({ reset: false, changes: {}, showNew: undefined });
+    const noChanges = () => ({ reset: false, changes: {}, names: {}, showNew: undefined });
     /** Notes in `changed` how `next` differs from `was`. */
     const noteChanges = (changed, was, next) => {
       for (const id of new Set([...was.shown, ...next.shown])) if (was.shown.has(id) !== next.shown.has(id)) changed.changes[id] = next.shown.has(id);
+      for (const id of new Set([...Object.keys(was.names), ...Object.keys(next.names)])) if ((was.names[id] ?? '') !== (next.names[id] ?? '')) changed.names[id] = next.names[id] ?? '';
       if (was.showNew !== next.showNew) changed.showNew = next.showNew;
     };
-    const saveOf = ({ reset, changes, showNew }) => ({
-      ...(reset ? { reset } : {}), ...(Object.keys(changes).length ? { changes } : {}), ...(showNew === undefined ? {} : { showNew }),
+    const saveOf = ({ reset, changes, names, showNew }) => ({
+      ...(reset ? { reset } : {}), ...(Object.keys(changes).length ? { changes } : {}), ...(Object.keys(names).length ? { names } : {}), ...(showNew === undefined ? {} : { showNew }),
     });
     /** Whether a model is left out of the ordinary list: only the marketplace keeps it off, and it was not turned on here. */
     const isAside = (m, shown) => m.heldBack === true && !shown.has(m.id);
@@ -3098,8 +3115,8 @@ window.__ModuleLoader__.load({
         // The site may list other models by now; a change on its way is never replaced.
         refresh: () => state.refresh(held),
         locked: !data?.writable,
-        /** `change` is the fields to change, or makes them from the choice as it stands. */
-        edit: (change) => {
+        /** `change` is the fields to change, or makes them from the choice as it stands. `local` waits for `commit`. */
+        edit: (change, local = false) => {
           const was = ref.intent;
           ref.intent = { ...was, reset: false, ...(typeof change === 'function' ? change(was) : change) };
           // "Restore defaults" drops what was changed before it; what is changed after it goes on top.
@@ -3107,8 +3124,9 @@ window.__ModuleLoader__.load({
           setDraft(ref.intent);
           setMessage(undefined);
           ref.wanted += 1;
-          void store();
+          if (!local) void store();
         },
+        commit: () => (held() ? store() : ref.queue),
       };
     }
 
@@ -3212,10 +3230,17 @@ window.__ModuleLoader__.load({
 
     function ModelRow({ t, m, family, models, prices, start, onStart, isNew, focused = false }) {
       const { draft, edit, locked } = models;
+      const [renaming, setRenaming] = useState(undefined);
       const [open, setOpen] = useState(false);
+      const back = useRef(null);
+      const was = useRef(false);
+      // Leaving the name field by keyboard puts the focus back where it came from.
+      useEffect(() => { if (was.current === 'key' && renaming === undefined) back.current?.focus(); was.current = false; }, [renaming]);
       const shown = draft.shown.has(m.id);
-      const label = m.defaultName;
+      const label = draft.names[m.id] || m.defaultName;
       const toggle = (event) => { const on = event.target.checked; edit((d) => { const next = new Set(d.shown); if (on) next.add(m.id); else next.delete(m.id); return { shown: next }; }); };
+      // Typing stays on screen; leaving the field stores the name.
+      const rename = (value) => edit((d) => ({ names: { ...d.names, [m.id]: value } }), true);
       const switchId = `mgo-show-${m.id}`;
       const facts = priceFacts(prices, m.id, m.price);
       const { price, peakNow } = facts;
@@ -3225,13 +3250,38 @@ window.__ModuleLoader__.load({
       const detailsId = `mgo-rules-${m.id}`;
       return h('li', { id: `mgo-model-${m.id}`, tabIndex: focused ? -1 : undefined, className: `mgo-item${shown ? '' : ' off'}${focused ? ' mgo-focus' : ''}` },
         h('div', { className: 'mgo-item-main' },
-          h('label', { className: 'mgo-name', htmlFor: switchId, title: label }, h(Logo, { family, id: m.id, size: 24 }), h('span', null, label)),
-          label === m.id ? null : h('span', { className: 'mgo-id', title: m.id }, m.id),
-          isNew ? h('span', { className: 'mgo-tag mgo-tag-new', title: t.freshTagHint }, t.freshTag) : null,
-          m.recommended ? h('span', { className: 'mgo-tag', title: t.recommendedHint }, t.recommended) : null,
-          rules.length ? h('button', { type: 'button', className: 'mgo-tag plain mgo-tag-btn', 'aria-expanded': open, 'aria-controls': open ? detailsId : undefined, title: t.priceTieredHint, onClick: () => setOpen(!open) },
-            t.priceTiered, glyph(10, open ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4')) : null,
-          start ? h('button', { type: 'button', className: 'mgo-btn mgo-go', 'aria-label': t.startWithLabel(m.id), onClick: () => onStart(m.id) }, t.startWith) : null),
+          renaming === undefined
+            ? [
+              h('label', { key: 'name', className: 'mgo-name', htmlFor: switchId, title: label }, h(Logo, { family, id: m.id, size: 24 }), h('span', null, label)),
+              label === m.id ? null : h('span', { key: 'id', className: 'mgo-id', title: m.id }, m.id),
+              isNew ? h('span', { key: 'new', className: 'mgo-tag mgo-tag-new', title: t.freshTagHint }, t.freshTag) : null,
+              m.recommended ? h('span', { key: 'tag', className: 'mgo-tag', title: t.recommendedHint }, t.recommended) : null,
+              rules.length ? h('button', { key: 'rules', type: 'button', className: 'mgo-tag plain mgo-tag-btn', 'aria-expanded': open, 'aria-controls': open ? detailsId : undefined, title: t.priceTieredHint, onClick: () => setOpen(!open) },
+                t.priceTiered, glyph(10, open ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4')) : null,
+              h('button', { key: 'rename', ref: back, type: 'button', className: 'mgo-rename', disabled: locked, title: t.rename, 'aria-label': `${t.rename}: ${m.id}`, onClick: () => setRenaming(draft.names[m.id] ?? '') },
+                glyph(14, 'M10.5 3.5l2 2M2.5 13.5l3-.6 8-8a1.4 1.4 0 0 0-2-2l-8 8z')),
+              start ? h('button', { key: 'start', type: 'button', className: 'mgo-btn mgo-go', 'aria-label': t.startWithLabel(m.id), onClick: () => onStart(m.id) }, t.startWith) : null,
+            ]
+            : [
+              h(Logo, { key: 'logo', family, id: m.id, size: 24 }),
+              h('input', {
+                key: 'input', className: 'mgo-input mgo-text', autoFocus: true, maxLength: 80, readOnly: locked, 'aria-label': t.renameFor(m.id),
+                placeholder: m.defaultName, value: draft.names[m.id] ?? '',
+                onChange: (event) => rename(event.target.value),
+                onBlur: () => { void models.commit(); setRenaming(undefined); },
+                onKeyDown: (event) => {
+                  // Enter that confirms an input-method candidate is not the end of the edit.
+                  if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
+                  // Otherwise the same key press would land on the button that gets the focus.
+                  event.preventDefault();
+                  if (event.key === 'Escape') { event.stopPropagation(); rename(renaming); }
+                  void models.commit();
+                  was.current = 'key';
+                  setRenaming(undefined);
+                },
+              }),
+              label === m.id ? null : h('span', { key: 'id', className: 'mgo-id' }, m.id),
+            ]),
         h('span', { className: 'mgo-facts' },
           h(ModelIO, { t, model: m }),
           h(PriceCell, { t, facts }),
@@ -3511,7 +3561,7 @@ window.__ModuleLoader__.load({
       // Models off only because the marketplace does not show them have their own filter; every other view goes without them.
       const usual = data.models.filter((m) => !isAside(m, draft.shown));
       const anyUnlisted = data.models.some((m) => m.unlisted);
-      const matches = (m) => words.every((w) => `${m.id} ${m.defaultName} ${familyOf(m.id).names.join(' ')}`.toLowerCase().includes(w));
+      const matches = (m) => words.every((w) => `${m.id} ${draft.names[m.id] || m.defaultName} ${familyOf(m.id).names.join(' ')}`.toLowerCase().includes(w));
       const found = (filter === 'unlisted' ? data.models : usual).filter((m) => passes(m) && matches(m));
       const elsewhere = filter === 'all' && (words.length || !usual.length) ? data.models.filter((m) => isAside(m, draft.shown) && matches(m)).length : 0;
       const groups = [...FAMILIES, OTHER].map((family) => {
@@ -3580,7 +3630,7 @@ window.__ModuleLoader__.load({
           bulk(t.tickAll, () => tick(() => true)),
           bulk(t.tickNone, () => tick(() => false)),
           data.models.some((m) => m.recommended) ? bulk(t.tickRecommended, () => tick((m) => m.recommended), { disabled: locked || !found.some((m) => m.recommended), title: t.recommendedHint }) : null,
-          data.untouched ? null : bulk(t.reset, () => edit({ shown: new Set(data.models.filter((m) => m.byDefault !== false).map((m) => m.id)), showNew: true, reset: !data.untouched }), { disabled: locked })),
+          data.untouched ? null : bulk(t.reset, () => edit({ shown: new Set(data.models.filter((m) => m.byDefault !== false).map((m) => m.id)), names: {}, showNew: true, reset: !data.untouched }), { disabled: locked })),
         message ? h('p', { key: 'failed', className: 'mgo-notice bad mgo-save-failed', role: 'alert' }, message.text) : null,
         draft.shown.size || !usual.length ? null : h('p', { key: 'none-shown', className: 'mgo-notice warn', role: 'status' }, t.allHidden),
         imagesLine,
@@ -4029,7 +4079,9 @@ window.__ModuleLoader__.load({
       const [expanded, setExpanded] = useState(false);
       const estimate = (n, unit) => [h('small', { key: 'approx' }, '≈'), money(n, unit)];
       const rows = [...(limit ? [{ ...limit, name: t.limitKey }] : []), ...budgets.map((row) => ({ ...row, name: t.budgetNames[row.scope] ?? t.budgetOther }))];
-      const metric = (label, value) => h('div', { className: 'mgo-row mgo-funds-value' }, h('span', null, label), h('strong', null, value));
+      const metric = (label, value, info) => h('div', { className: 'mgo-row mgo-funds-value' },
+        h('span', null, label),
+        info ? h('span', { className: 'mgo-funds-quota' }, h('strong', null, value), info) : h('strong', null, value));
       const label = (row) => `${row.name}${t === ZH ? '（' : ' ('}${t.period(row.period, row.every)}${t === ZH ? '）' : ')'}`;
       const line = (row, i) => {
         const over = Math.max(-row.remaining, row.spent - row.amount);
@@ -4057,7 +4109,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-funds-box' },
           h('div', { className: 'mgo-row mgo-funds-head' },
             balance ? metric(t.balance, tiny(balance.available) ? t.tinyDebt(money(0.0001, balance.currency)) : estimate(balance.available, balance.currency)) : null,
-            personal ? null : metric(t.canSpend, quota),
+            metric(t.canSpend, quota, personal ? h(InfoTip, { label: t.canSpend, id: 'mgo-key-quota-note' }, t.quotaHint) : null),
             personal && shared === false ? null : metric(t.sharedLabel, shared === true ? t.sharedUsed : shared === false ? t.sharedFree : t.sharedUnknown),
             h('div', { className: 'mgo-row mgo-funds-actions' },
               h('button', { type: 'button', 'aria-expanded': expanded, onClick: () => setExpanded((open) => !open) }, t.fundsDetails, glyph(13, 'M3 6l5 5 5-5')),
@@ -4065,11 +4117,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'mgo-funds-detail', hidden: !expanded },
             rows.length ? h('ul', { className: 'mgo-limits' }, rows.map(line)) : null,
             h('div', { className: 'mgo-row mgo-funds-meta' },
-              name || personal ? h('div', { className: 'mgo-row mgo-funds-key' },
-                name ? h('span', null, t.fundsName, ' ', h('strong', null, name)) : null,
-                personal ? h('span', { className: 'mgo-funds-quota' },
-                  t.canSpend, h('strong', null, quota),
-                  h(InfoTip, { label: t.canSpend, id: 'mgo-key-quota-note' }, t.quotaHint)) : null) : null,
+              name ? h('span', null, t.fundsName, ' ', h('strong', null, name)) : null,
               h('span', null, t.fundsAsOf(asOf))))),
         stale ? h('p', { className: 'mgo-note', role: 'status' }, t.fundsStale(asOf)) : null,
         personal ? null : h('p', { className: 'mgo-note' }, t.keyNoBalance),
@@ -4836,7 +4884,9 @@ window.__ModuleLoader__.load({
           })) : null);
     }
 
+    const RECENT_PREVIEW = 15;
     function UsageBoard({ t, call, newSession, onCleared, onModels, connected }) {
+      const [recentExpanded, setRecentExpanded] = useState(false);
       const [range, setRange] = useState('7d');
       const [groupBy, setGroupBy] = useState('family');
       const [span, setSpan] = useState({ from: localDay(daysBack(6)), to: localDay(Date.now()) });
@@ -4849,6 +4899,7 @@ window.__ModuleLoader__.load({
       const [clearFailed, setClearFailed] = useState(undefined);
       const turn = useRef(0);
       const sessionOf = useSessionRows();
+      useEffect(() => { setRecentExpanded(false); }, [range, span.from, span.to]);
       useEffect(() => {
         if (!call) return undefined;
         const mine = turn.current += 1;
@@ -4982,6 +5033,8 @@ window.__ModuleLoader__.load({
         // Calls without a price have no extra to show: none priced is "—", some priced say how many were left out.
         h('div', { className: 'mgo-right' }, r.calls && r.unpriced !== r.calls ? h(Amount, { t, value: r.extra, currency }) : '—',
           r.calls ? h('div', { className: 'mgo-note' }, r.unpriced === r.calls ? t.usageExtraNone(r.unpriced) : r.unpriced ? `${t.usageExtra} · ${t.usageUnpricedShort(r.unpriced)}` : t.usageExtra) : null));
+      const recent = recentExpanded ? data.recent : data.recent.slice(0, RECENT_PREVIEW);
+      const remaining = data.recent.length - RECENT_PREVIEW;
       const sessionsShown = data.bySession.slice(0, 8);
       const sessionBox = box('sessions', t.usageSessions,
         h('span', { className: 'mgo-note' }, [data.sessionCount > sessionsShown.length ? t.usageSessionsOf(sessionsShown.length, data.sessionCount) : null, t.usageSessionsScope].filter(Boolean).join(' · ')),
@@ -5043,9 +5096,9 @@ window.__ModuleLoader__.load({
           h(Activity, { key: 'activity', t, days: data.activity ?? [], bounds })),
         h(ModelMix, { key: 'mix', data, t, currency }),
         box('recent', t.usageRecent, est,
-          data.recent.length ? h('div', { className: 'mgo-table-wrap' }, h('table', { className: 'mgo-table' },
+          recent.length ? h('div', { className: 'mgo-table-wrap' }, h('table', { className: 'mgo-table' },
             h('thead', null, h('tr', null, [t.usageColTime, t.usageColModel, t.usageInput, t.usageCacheRead, t.usageCacheWrite, t.usageOutput, t.usageColLatency, t.usageColCost].map((name) => h('th', { key: name, scope: 'col' }, name)))),
-            h('tbody', null, data.recent.map((row, i) => h('tr', { key: `${row.time}-${i}` },
+            h('tbody', { id: 'mgo-recent-calls' }, recent.map((row, i) => h('tr', { key: `${row.time}-${i}` },
               h('td', null, when(t, row.time)),
               h('td', null, h('span', { className: 'mgo-cell-model' }, h(Logo, { family: familyOf(row.model), id: row.model, size: 18 }), h('span', null, row.model), tags(row))),
               h('td', null, row.input.toLocaleString()),
@@ -5053,7 +5106,11 @@ window.__ModuleLoader__.load({
               h('td', null, row.cacheWrite.toLocaleString()),
               h('td', null, row.output.toLocaleString()),
               h('td', null, latency(row)),
-              h('td', null, row.cost === undefined ? h('span', { className: 'mgo-dim' }, t.costNoPrice) : h(Amount, { t, value: row.cost, currency }))))))) : nothing),
+              h('td', null, row.cost === undefined ? h('span', { className: 'mgo-dim' }, t.costNoPrice) : h(Amount, { t, value: row.cost, currency }))))))) : nothing,
+          remaining > 0 ? h('button', {
+            type: 'button', className: 'mgo-link mgo-recent-toggle', 'aria-controls': 'mgo-recent-calls', 'aria-expanded': recentExpanded,
+            onClick: () => setRecentExpanded((open) => !open),
+          }, recentExpanded ? t.usageRecentLess : t.usageRecentMore(remaining), glyph(13, 'M3 6l5 5 5-5')) : null),
         note,
         h('details', { key: 'detail', className: 'mgo-details' }, h('summary', null, t.moreStats),
           h('div', { className: 'mgo-stack' },

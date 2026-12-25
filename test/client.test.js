@@ -34,10 +34,11 @@ const keeper = (list, { gate, fail, more = {} } = {}) => {
     try {
       if (gate) await gate();
       if (fail?.(payload)) return { ok: false, error: { message: 'disk is full' } };
-      if (payload.reset) { for (const m of stored.models) m.shown = true; stored.showNew = true; stored.untouched = true; }
-      const { changes = {}, showNew } = payload;
+      if (payload.reset) { for (const m of stored.models) Object.assign(m, { shown: true, name: '' }); stored.showNew = true; stored.untouched = true; }
+      const { changes = {}, names = {}, showNew } = payload;
       for (const m of stored.models) {
         if (Object.hasOwn(changes, m.id)) m.shown = changes[m.id];
+        if (Object.hasOwn(names, m.id)) m.name = names[m.id].trim();
       }
       if (showNew !== undefined) stored.showNew = showNew;
       if (Object.keys(payload).some((key) => key !== 'reset')) stored.untouched = false;
@@ -639,17 +640,21 @@ test('while prices are read again after a good reading, the block stays', async 
   assert.ok(useBlock(page));
 });
 
-test('model management uses the original name even when an old host returns an alias', async () => {
-  const host = keeper([model('claude-a', { name: 'LegacyAlias' })]);
+test('a name is stored when the field is left, not on every key', async () => {
+  const host = keeper([model('a'), model('b')]);
   const { page } = await open({ lang: 'zh', answer: host.answer });
-  assert.ok(rowOf(page, 'claude-a'));
-  assert.doesNotMatch(textOf(panel(page, 'models')), /LegacyAlias/);
-  assert.equal(page.find((n) => n.props['aria-label'] === '改名: claude-a').length, 0);
-  const search = page.find((n) => n.type === 'input' && n.props.type === 'search')[0];
-  search.props.onChange({ target: { value: 'LegacyAlias' } });
+  page.find((n) => n.props['aria-label'] === '改名: a')[0].props.onClick();
   await page.settle();
-  assert.equal(switchFor(page, 'claude-a'), undefined);
+  const field = () => page.find((n) => n.props['aria-label'] === 'a 的显示名称')[0];
+  for (const value of ['M', 'Mi', 'Mine ']) { field().props.onChange({ target: { value } }); await page.settle(); }
   assert.equal(host.writes.length, 0);
+  field().props.onKeyDown({ key: 'Enter', nativeEvent: {}, preventDefault() {} });
+  await page.settle();
+  assert.deepEqual(host.writes, [{ names: { a: 'Mine ' } }]);
+  assert.equal(host.stored.models[0].name, 'Mine');
+  const main = page.find((n) => n.props.id === 'mgo-model-a')[0].children[0];
+  const items = main.children.filter(Boolean).map((n) => n.props.className);
+  assert.deepEqual(items.slice(0, 2), ['mgo-name', 'mgo-id'], 'no hidden action between the alias and model ID');
 });
 
 test('quick changes in a row are stored one write at a time, and none is lost', async () => {
@@ -693,7 +698,7 @@ test('a write that fails puts the switches back and says why, in one line', asyn
 });
 
 test('restoring defaults is stored at once like any other change', async () => {
-  const host = keeper([model('a'), model('b', { shown: false })]);
+  const host = keeper([model('a', { name: 'Mine' }), model('b', { shown: false })]);
   host.stored.showNew = false;
   host.stored.untouched = false;
   const { page } = await open({ lang: 'zh', answer: host.answer });
@@ -799,15 +804,23 @@ test('a key that does not work: the top block leads to the self-check, opened on
   assert.equal(page.find((n) => n.props.id === 'mgo-check-body')[0].props.hidden, false);
 });
 
-test('models a self-check finds show up at once without name editing controls', async () => {
-  const list = ['a', 'b'];
-  const answer = async (name) => host({ diagnose: { checks: [], text: 'report' }, models: { models: list.map((id) => model(id)), showNew: true, untouched: true, pinned: 0, writable: true } })(name);
-  const { page } = await open({ answer });
-  assert.equal(page.find((n) => /^Rename:/.test(n.props['aria-label'] ?? '')).length, 0);
-  list.push('c');
-  button(page, /^Run self-check$/).props.onClick();
-  await page.settle();
-  assert.equal(page.find((n) => /^mgo-show-/.test(n.props.id ?? '')).length, 3);
+test('models a self-check finds show up at once, but never over a name being typed', async () => {
+  for (const editing of [false, true]) {
+    const list = ['a', 'b'];
+    const answer = async (name) => host({ diagnose: { checks: [], text: 'report' }, models: { models: list.map((id) => model(id)), showNew: true, untouched: true, pinned: 0, writable: true } })(name);
+    const { page } = await open({ answer });
+    if (editing) {
+      page.find((n) => n.props['aria-label'] === 'Rename: a')[0].props.onClick();
+      await page.settle();
+      page.find((n) => n.props['aria-label'] === 'Display name for a')[0].props.onChange({ target: { value: 'Half' } });
+      await page.settle();
+    }
+    list.push('c');
+    button(page, /^Run self-check$/).props.onClick();
+    await page.settle();
+    assert.equal(page.find((n) => /^mgo-show-/.test(n.props.id ?? '')).length, editing ? 2 : 3);
+    if (editing) assert.equal(page.find((n) => n.props['aria-label'] === 'Display name for a')[0].props.value, 'Half');
+  }
 });
 
 test('the tool view shows the picture, the failure, or that it is being drawn', async () => {
@@ -1496,6 +1509,35 @@ test('a custom range: two dates inside retention, the reason said, every section
   assert.deepEqual(asked().at(-1), { range: 'custom', from: dayText(NOW - 3 * DAY), to: dayText(NOW - 3 * DAY) }, 'an end before the start moves both');
 });
 
+test('latest calls show 15 by default, expand in place, and reset on a range change', async () => {
+  for (const [lang, count, more, less] of [['zh', 30, '展开剩余 15 条', '收起'], ['en', 16, 'Show 1 more call', 'Show less'], ['zh', 15], ['en', 5]]) {
+    const rows = Array.from({ length: count }, (_, i) => ({ ...usageRows[0], t: NOW - (count - i) * 1000, i: i + 1 }));
+    const usage = { enabled: true, currency: 'USD', ...summarize(rows, { now: NOW, range: '7d' }) };
+    const { page, calls } = await openUsage({ lang, answer: usageHost({ usage }) });
+    const toggle = () => page.find((n) => n.props['aria-controls'] === 'mgo-recent-calls')[0];
+    const inputs = () => within(page.find((n) => n.props.id === 'mgo-recent-calls')[0], (n) => n.type === 'tr').map((row) => textOf(row.children[2]));
+    const expected = usage.recent.map((r) => String(r.input));
+    assert.deepEqual(inputs(), expected.slice(0, 15));
+    if (!more) {
+      assert.equal(toggle(), undefined);
+      continue;
+    }
+    assert.equal(textOf(toggle()), more);
+    for (const expanded of [true, false, true]) {
+      toggle().props.onClick();
+      await page.settle();
+      assert.equal(toggle().props['aria-expanded'], expanded);
+      assert.equal(textOf(toggle()), expanded ? less : more);
+      assert.deepEqual(inputs(), expanded ? expected : expected.slice(0, 15));
+    }
+    assert.equal(calls.filter((c) => c.method === 'modelgo.usage').length, 1);
+    button(page, /^(今天|Today)$/).props.onClick();
+    await page.settle();
+    assert.equal(toggle().props['aria-expanded'], false);
+    assert.deepEqual(inputs(), expected.slice(0, 15));
+  }
+});
+
 test('the timing section: latency, duration, speed, failures, per model, and a time column', async () => {
   for (const [lang, words] of [
     ['zh', [/调用性能 耗时包含本机与 ModelGo 之间的网络传输时间/, /平均首字延迟 1\.14 s/, /首字延迟 P50 420 ms · P95 1\.85 s/, /平均总耗时 12\.6 s/, /输出速度/, /失败率 33%/, /1 次失败/, /模型性能/, /首字延迟 P95/, /1 次调用缺少耗时记录，未纳入性能统计/, /已统计 3 \/ 4 次调用/]],
@@ -2064,7 +2106,11 @@ test('"New chat" shows only with the host\'s New Session and model choice; it op
   const client = await openModels({ lang: 'zh', answer: pricedHost(WITH_OFFICIAL), session: { selectModel: async (request) => { picked.push(request); return { ok: true }; } }, workspace: { startSession: (...args) => started.push(args) } });
   const main = within(rowOf(client.page, 'gpt-5'), (n) => n.props.className === 'mgo-item-main')[0];
   const go = within(main, (n) => n.type === 'button' && /mgo-go/.test(n.props.className))[0];
-  assert.equal(within(main, (n) => /mgo-rename/.test(n.props.className)).length, 0);
+  const pencil = within(main, (n) => n.props.className === 'mgo-rename')[0];
+  assert.equal(pencil.props['aria-label'], '改名: gpt-5');
+  assert.equal(textOf(pencil), '');
+  assert.equal(within(pencil, (n) => n.type === 'svg').length, 1);
+  assert.equal(main.children.indexOf(pencil) + 1, main.children.indexOf(go));
   assert.equal(textOf(go), '开始会话');
   assert.equal(go.props['aria-label'], '开始会话，使用 gpt-5');
   go.props.onClick();

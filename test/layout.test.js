@@ -24,6 +24,7 @@ const MODELS = [
   ['deepseek-v4-pro', 0.6402, 1.9206, [0.66, 1.98], peak()],
   ['deepseek-v4.1-flash', 0.0672, 0.2687, null, peak(), { unlisted: true }],
   ['deepseek-calm', 0.25, 1, [0.5, 2], []],
+  ['deepseek-custom', 0.25, 1, null, [], { name: 'My model' }],
   ['deepseek-very-long-model-name-instruct-2026-12-24-preview-thinking', 12.3456, 123.4567, [24.6912, 246.9134], peak('2.25')],
 ];
 const RECOMMENDED = ['deepseek-flash', 'deepseek-v4-pro'];

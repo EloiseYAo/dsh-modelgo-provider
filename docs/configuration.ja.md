@@ -24,7 +24,7 @@
 | `sites.modelgo.displayName` | `ModelGo` | ピッカーでのグループ名 |
 | `sites.modelgo.headers` | なし | 追加の HTTP ヘッダー |
 | `sites.modelgo.models` | `[]` | 空ならサイトにあるすべてのチャットモデルを、一覧があればそのモデルだけを提供 |
-| `sites.modelgo.picker` | すべて表示 | そのうちピッカーに表示するモデル。プラグインページが書き込みます |
+| `sites.modelgo.picker` | すべて表示 | そのうちピッカーに表示するモデルと表示名。プラグインページが書き込みます |
 | `imageTool.enabled` | `false` | 画像ツールを提供する。画像 1 枚ごとに課金されます |
 | `imageTool.model` | なし | 画像モデル。未指定ならツールを提供しません |
 | `pricing.enabled` | `true` | ModelGo の公開価格を読み取り、呼び出しごとの費用を推定して使用量を記録する（オフにすると使用量を記録せず、セッションの ModelGo タブも表示しません） |

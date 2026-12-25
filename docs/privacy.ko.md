@@ -20,4 +20,4 @@
   - `plugin-data/dsh-modelgo-provider/usage-modelgo.jsonl`과 보관 파일 `usage-modelgo.*.jsonl`, 모드 `600`: 사용량 기록(시각, 세션 ID, 모델, 토큰 수, 예상 비용과 통화, 비교할 수 있으면 공식 가격 기준 비용, 소요 시간과 실패 분류, 입력 분류별 추정 토큰 수. 대화, 오류 원문, 키는 없음). 전체가 90일을 넘기거나 최신 50,000건에서 벗어난 보관 파일은 삭제하며, 대시보드에서 지울 수 있습니다.
   - `plugin-data/dsh-modelgo-provider/images/`: 이미지 도구로 만든 이미지. 각 파일의 모드는 `600`이며 직접 삭제할 때까지 보관합니다.
   - `plugin-data/dsh-modelgo-provider/updates-<profile>.json`: 프로필마다 하나씩 있는 업데이트 기록(프로필을 알 수 없으면 `updates-_unknown.json`). 마지막 확인 시각, 업데이트할 수 있는 버전, 지난 업데이트의 결과, 실패 시 DSH가 알려 준 이유를 담으며 사용자에 관한 정보는 없습니다. 그 옆에 잠시 `updates-<profile>.<id>.receipt.json`이 생길 수 있습니다. DSH가 중지한 이전 버전의 ModelGo가 남긴, 업데이트 한 건에 대한 DSH의 응답이며 읽고 나면 삭제합니다.
-  - 프로필의 `cordis.patch.yml`: 플러그인 페이지에서 고른 내용(표시할 모델, 이미지 도구, 피크 요금 알림). 키는 들어가지 않습니다.
+  - 프로필의 `cordis.patch.yml`: 플러그인 페이지에서 고른 내용(표시할 모델, 이름, 이미지 도구, 피크 요금 알림). 키는 들어가지 않습니다.

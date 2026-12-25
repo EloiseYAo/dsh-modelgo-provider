@@ -47,13 +47,13 @@ test('a personal key: its name, the balance, what it can spend, its limit and bu
   assert.match(en.page.text(), /Account balance ≈ \$88\.10/);
 });
 
-test('personal quota stays in details even when it matches the balance, with a focusable guardrail explanation', async () => {
+test('personal quota stays in the header even when it matches the balance, with a focusable guardrail explanation', async () => {
   for (const [lang, quota, hint] of [['zh', '密钥可用额度', '安全护栏'], ['en', 'Available key quota', 'Guardrails']]) {
     const value = personal({ limit: null, budgets: [], can_spend: '88.10' });
     const { page } = await open(ok(shown(value)), { lang });
     const hasQuota = (part) => page.find((n, text) => n.props.className === part && text.includes(quota)).length;
-    assert.equal(hasQuota('mgo-row mgo-funds-head'), 0);
-    assert.equal(hasQuota('mgo-funds-detail'), 1);
+    assert.equal(hasQuota('mgo-row mgo-funds-head'), 1);
+    assert.equal(hasQuota('mgo-funds-detail'), 0);
     const [info] = page.find((n) => n.props['aria-label'] === quota && n.props.role === 'img');
     assert.equal(info.props.tabIndex, 0);
     assert.equal(page.find((n, text) => n.props.role === 'tooltip' && n.props.id === info.props['aria-describedby'] && text.includes(hint)).length, 1);
