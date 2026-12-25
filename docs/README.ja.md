@@ -78,7 +78,7 @@ export MODELGO_API_KEY=mgk_...
 | 🤖 **DSH で ModelGo のモデルを使う** | モデルピッカーに ModelGo グループを追加し、お使いのキーで利用できるチャットモデルを表示します。 |
 | 🔌 **キーが使えるか確認する** | **ModelGo** ページの上部に、使用中のキーと接続状態を常に表示します。 |
 | 💰 **残高と利用枠** | アカウント残高、このキーであと使える金額、予算の内訳を確認できます。 |
-| 📋 **ピッカーをすっきりさせる** | **Models** タブでオン・オフの切り替え、検索、名前の変更ができ、すぐに反映されます。 |
+| 📋 **ピッカーをすっきりさせる** | **Models** タブでオン・オフの切り替え、検索ができ、すぐに反映されます。 |
 | 🎯 **どのモデルを使うか決める** | **Pick by use** が、コーディング、日常の質問、長文などの用途ごとに最大 3 つのモデルをすすめます。 |
 | 🧮 **おおよその費用を知る** | 回答ごとに推定費用を表示し、**Usage** タブで日、モデル、プロジェクト別に集計します。 |
 | ⏰ **ピーク時の割増を避ける** | 会話のモデルがピーク時間帯に入ると知らせ、その時点でより安いモデルを示します。 |
@@ -93,7 +93,7 @@ export MODELGO_API_KEY=mgk_...
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
   <img alt="ModelGo ページの Models タブ。上部に接続状態、伏せ字のキー、Replace key、Console。価格の出典、通貨、価格のあるモデル数、読み取り時刻を示す行。Pick by use には Coding 向けの 3 モデルがあり、それぞれにスコア、タスクあたりの費用、価格、Show in list、New chat。その下に検索欄、フィルター、By discount。開いた Claude グループの各行に、モデル名、Image input、ModelGo 価格、New chat、スイッチ。割引のある行には取り消し線付きの公式価格と割引バッジも表示" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
-<br><sub>ベンダーごとにまとまったモデル。表示するモデルを選び、名前も変更できます</sub>
+<br><sub>ベンダーごとにまとまったモデル。表示するモデルを選べます</sub>
 </td>
 <td width="50%" align="center">
 <img alt="ModelGo ページの Usage タブ（過去 7 日間）。先頭の最も大きな数値は公式価格に対する節約額。続いて推定費用、トークン、呼び出し回数、キャッシュヒット、キャッシュによる節約額。その下に使用量の推移、13 週間の Token Activity のマス目、モデル別の内訳" src="images/screenshot-usage-en.png" width="100%">

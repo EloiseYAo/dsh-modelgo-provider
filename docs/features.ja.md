@@ -18,7 +18,7 @@
 
 ## 表示するモデルを選ぶ
 
-**Plugins → ModelGo** の **Models** タブでは、モデルがベンダーごとにまとまっています。1 つずつ、またはグループ単位でオン・オフを切り替えられ、検索、Recommended / Image input / Discounted での絞り込み（非表示のモデルは **More filters** にあります）、割引率順の並べ替え、表示名の変更、おすすめだけを残す操作もできます。変更は **Restore defaults** も含めてすぐに反映・保存されます。サイトに後から追加されたモデルは、自動で表示するか、オンにするまで待つかを選べます。
+**Plugins → ModelGo** の **Models** タブでは、モデルがベンダーごとにまとまっています。1 つずつ、またはグループ単位でオン・オフを切り替えられ、検索、Recommended / Image input / Discounted での絞り込み（非表示のモデルは **More filters** にあります）、割引率順の並べ替え、おすすめだけを残す操作もできます。変更は **Restore defaults** も含めてすぐに反映・保存されます。サイトに後から追加されたモデルは、自動で表示するか、オンにするまで待つかを選べます。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">

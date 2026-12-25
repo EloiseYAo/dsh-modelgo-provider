@@ -43,17 +43,18 @@ export const toHtml = (node) => {
 const inSituation = (css, situation) => {
   const swap = (text, from, to) => { if (!text.includes(from)) throw new Error(`client.js has no "${from}" any more; test/support/render.js relies on it`); return text.replaceAll(from, to); };
   const touch = situation === 'touch';
-  const media = swap(swap(css, '@media (hover:none)', touch ? '@media all' : '@media not all'), '@media (hover:hover)', touch ? '@media not all' : '@media all');
-  return situation === 'hover' ? swap(media, '.mgo-item:hover', '.mgo-item') : media;
+  const media = swap(css, '@media (hover:hover)', touch ? '@media not all' : '@media all');
+  return situation === 'hover' ? swap(media, '.mgo-item:not(:hover)', '.mgo-item:not(*)') : media;
 };
 
 /** Runs in Chrome: every model row at every width, what covers what and what is cut off. */
-const measure = (widths) => {
+const measure = (widths, situation) => {
   const out = [];
   for (const root of document.querySelectorAll('[data-case]')) {
     for (const width of widths) {
       root.style.width = `${width}px`;
       for (const row of root.querySelectorAll('.mgo-item')) {
+        if (situation === 'keyboard') row.querySelector('.mgo-go').focus({ preventScroll: true });
         const name = row.querySelector('.mgo-name');
         const edge = row.getBoundingClientRect();
         const boxes = [];
@@ -86,9 +87,7 @@ const measure = (widths) => {
           }
         });
         const label = name.lastElementChild;
-        const [was, now] = ['.mgo-was', '.mgo-now'].map((part) => row.querySelector(part)?.getBoundingClientRect());
-        // The struck-out price reads before the price in force: above it, or to its left on the same line.
-        const struck = Boolean(was?.width) && (was.bottom <= now.top + 1 || was.right <= now.left);
+        const struck = Boolean(row.querySelector('.mgo-pcell .mgo-was'));
         const go = row.querySelector('.mgo-go');
         const goBox = go?.getBoundingClientRect();
         const reachable = Boolean(goBox?.width) && shows(go) && getComputedStyle(go).pointerEvents !== 'none' && goBox.right <= edge.right + 1;
@@ -148,7 +147,7 @@ const measureArea = (widths) => {
       });
       const size = (selector) => { const el = root.querySelector(selector); return el ? parseFloat(getComputedStyle(el).fontSize) : undefined; };
       out.push({ case: root.dataset.case, width, texts: boxes.map((box) => box.label), covered: [...covered],
-        cut: [...root.querySelectorAll('.mgo-ellipsis')].filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1).map((el) => `${el.textContent} ${el.clientWidth}/${el.scrollWidth}`), lead: size('.mgo-promo-lead'), promo: size('.mgo-promo li:not(.mgo-promo-lead)'),
+        cut: [...root.querySelectorAll('.mgo-ellipsis')].filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1).map((el) => `${el.textContent} ${el.clientWidth}/${el.scrollWidth}`), lead: size('.mgo-promo li:first-child'), promo: size('.mgo-promo li:last-child'),
         figures: [...root.querySelectorAll('.mgo-usage-tiles .mgo-big')].map((el) => parseFloat(getComputedStyle(el).fontSize)),
         first: colours(root.querySelector('.mgo-usage-tiles .mgo-big .mgo-amt') ?? root.querySelector('.mgo-usage-tiles .mgo-big')) });
     }
@@ -166,7 +165,7 @@ async function run(chrome, measure, { css, cases, widths, situation, dark }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'modelgo-chrome-'));
   try {
     const page = path.join(dir, 'page.html');
-    fs.writeFileSync(page, `${documentOf(css, cases, situation, dark)}<script>(${measure})(${JSON.stringify(widths)})</script>`);
+    fs.writeFileSync(page, `${documentOf(css, cases, situation, dark)}<script>(${measure})(${JSON.stringify(widths)}, ${JSON.stringify(situation)})</script>`);
     const args = ['--headless=new', `--user-data-dir=${path.join(dir, 'profile')}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-extensions', '--disable-background-networking', '--disable-component-update', '--use-mock-keychain', '--window-size=1300,1000', '--dump-dom', `file://${page}`];
     const html = await new Promise((done, fail) => {
       execFile(chrome, args, { env: { ...process.env, HOME: dir }, timeout: 60_000, maxBuffer: 1 << 28 }, (error, stdout, stderr) => (/id="measured"/.test(stdout) ? done(stdout) : fail(new Error(`Chrome measured nothing: ${error?.message ?? ''}\n${stderr.slice(-2000)}`))));

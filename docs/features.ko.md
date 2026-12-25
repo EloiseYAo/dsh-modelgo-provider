@@ -18,7 +18,7 @@
 
 ## 표시할 모델 고르기
 
-**Plugins → ModelGo**의 **Models** 탭에서는 모델이 공급사별로 묶여 있습니다. 하나씩 또는 그룹 단위로 켜고 끄고, 검색하고, Recommended / Image input / Discounted로 필터링하고(숨긴 모델은 **More filters**에 있음), 할인율순으로 정렬하고, 표시 이름을 바꾸거나, 추천 모델만 남길 수 있습니다. **Restore defaults**를 포함한 모든 변경은 즉시 적용되고 저장됩니다. 사이트에 나중에 추가된 모델은 자동으로 표시하거나, 직접 켤 때까지 숨겨 둘 수 있습니다.
+**Plugins → ModelGo**의 **Models** 탭에서는 모델이 공급사별로 묶여 있습니다. 하나씩 또는 그룹 단위로 켜고 끄고, 검색하고, Recommended / Image input / Discounted로 필터링하고(숨긴 모델은 **More filters**에 있음), 할인율순으로 정렬하고, 추천 모델만 남길 수 있습니다. **Restore defaults**를 포함한 모든 변경은 즉시 적용되고 저장됩니다. 사이트에 나중에 추가된 모델은 자동으로 표시하거나, 직접 켤 때까지 숨겨 둘 수 있습니다.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">

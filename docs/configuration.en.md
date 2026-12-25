@@ -24,7 +24,7 @@ Everything is optional. Override the plugin row in your profile's `cordis.patch.
 | `sites.modelgo.displayName` | `ModelGo` | Group heading in the picker |
 | `sites.modelgo.headers` | none | Extra HTTP headers |
 | `sites.modelgo.models` | `[]` | Empty serves every chat model the site lists; a list serves exactly those |
-| `sites.modelgo.picker` | show all | Which of those models the picker shows, and their names; written by the plugin page |
+| `sites.modelgo.picker` | show all | Which of those models the picker shows; written by the plugin page |
 | `imageTool.enabled` | `false` | Offer the image tool; every image is charged |
 | `imageTool.model` | none | Image model; without one the tool is not offered |
 | `pricing.enabled` | `true` | Read ModelGo's published prices, estimate what each call costs and record usage (off records no usage and hides the session's ModelGo tab) |

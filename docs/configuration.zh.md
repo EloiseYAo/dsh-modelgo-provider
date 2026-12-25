@@ -24,7 +24,7 @@
 | `sites.modelgo.displayName` | `ModelGo` | 选择器里的分组标题 |
 | `sites.modelgo.headers` | 无 | 额外的 HTTP 头 |
 | `sites.modelgo.models` | `[]` | 为空时提供站点列出的全部对话模型；非空时只提供列出的模型 |
-| `sites.modelgo.picker` | 显示全部 | 选择器里显示其中哪些模型，以及显示名称；由插件页写入 |
+| `sites.modelgo.picker` | 显示全部 | 选择器里显示其中哪些模型；由插件页写入 |
 | `imageTool.enabled` | `false` | 是否提供生图工具，每张图都会扣费 |
 | `imageTool.model` | 无 | 生图模型；不填则不提供工具 |
 | `pricing.enabled` | `true` | 是否读取官网价格、估算每次调用的费用并记录用量（关闭后用量统计页签不记录，会话顶部的 ModelGo 页签不显示） |

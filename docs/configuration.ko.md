@@ -24,7 +24,7 @@
 | `sites.modelgo.displayName` | `ModelGo` | 선택기의 그룹 제목 |
 | `sites.modelgo.headers` | 없음 | 추가 HTTP 헤더 |
 | `sites.modelgo.models` | `[]` | 비어 있으면 사이트에 있는 모든 채팅 모델을, 목록이 있으면 그 모델만 제공 |
-| `sites.modelgo.picker` | 모두 표시 | 그중 선택기에 표시할 모델과 표시 이름. 플러그인 페이지가 기록합니다 |
+| `sites.modelgo.picker` | 모두 표시 | 그중 선택기에 표시할 모델. 플러그인 페이지가 기록합니다 |
 | `imageTool.enabled` | `false` | 이미지 도구 제공. 이미지마다 요금이 부과됩니다 |
 | `imageTool.model` | 없음 | 이미지 모델. 지정하지 않으면 도구를 제공하지 않습니다 |
 | `pricing.enabled` | `true` | ModelGo 공개 가격을 읽어 호출마다 비용을 추정하고 사용량을 기록(끄면 사용량을 기록하지 않고 세션의 ModelGo 탭도 숨김) |

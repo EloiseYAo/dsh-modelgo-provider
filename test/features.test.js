@@ -53,9 +53,11 @@ test('with nothing stored the picker shows every chat model under its id, as bef
   }
 }));
 
-test('hiding and renaming change the picker only', withMock({ models: ['a', 'b', 'c'] }, async (mock) => {
+test('the picker honors visibility and ignores legacy aliases', withMock({ models: ['a', 'b', 'c'] }, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, { picker: { hidden: ['b'], names: { c: 'My C' } } }) });
-  assert.deepEqual(await pickerOf(plugin), ['a|a', 'c|My C']);
+  assert.deepEqual(await pickerOf(plugin), ['a|a', 'c|c']);
+  const models = (await plugin.call('models')).value.models;
+  assert.ok(models.every((m) => m.defaultName === m.id && !Object.hasOwn(m, 'name')));
   const { resolved } = await plugin.adapter.bind('modelgo');
   assert.deepEqual(resolved.items.map((r) => `${r.model.id}|${r.model.name}`), ['a|a', 'b|b', 'c|c'], 'a hidden model is still served where it is in use');
 }));
@@ -69,9 +71,10 @@ test('a model the site adds later is shown, or waits, as the user chose', () => 
 
 test('choices for a model that is not listed right now are kept', () => {
   const before = normalizePicker({ hidden: ['gone', 'b'], names: { gone: 'Old', a: 'A' } });
-  assert.deepEqual(editPicker(before, { changes: { b: true, gone: true }, names: { a: '' } }, ['a', 'b']), { showNew: true, hidden: ['gone'], shown: [], names: { gone: 'Old' }, turnedOn: ['b'] }, 'which models are unlisted is not known here, so a model turned on is remembered');
+  assert.deepEqual(editPicker(before, { changes: { b: true, gone: true } }, ['a', 'b']), { showNew: true, hidden: ['gone'], shown: [], names: { gone: 'Old', a: 'A' }, turnedOn: ['b'] }, 'which models are unlisted is not known here, so a model turned on is remembered');
   assert.equal(isDefaultPicker(normalizePicker()), true);
   assert.equal(isDefaultPicker(before), false);
+  assert.equal(isDefaultPicker(normalizePicker({ names: { a: 'Old' }, turnedOn: [] })), true);
 });
 
 test('the models list in the config file still decides what is served; the page only narrows it', withMock({ models: ['a', 'b', 'c'] }, async (mock) => {
@@ -91,19 +94,19 @@ test('model rows describe the inputs resolved for the chat picker, including ove
   const models = [{ id: 'a' }, { id: 'b' }, { id: 'c', input: ['image'] }];
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, { models }) });
   const { value } = await plugin.call('models');
-  assert.deepEqual(value.models.map((m) => [m.id, m.image]), [['a', false], ['b', true], ['c', true]]);
+  assert.deepEqual(value.models.map((m) => [m.id, m.text, m.image]), [['a', true, false], ['b', true, true], ['c', false, true]]);
 }));
 
 test('saving stores the choice, reset removes it, and the picker is told', withMock({ models: ['a', 'b'] }, async (mock) => {
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock) });
-  assert.equal((await plugin.call('saveModels', { changes: { a: false }, names: { b: '  Bee ' } })).ok, true);
-  assert.deepEqual(plugin.writes[0], { ns: 'modelgo', ops: [{ op: 'set', path: ['sites', 'modelgo', 'picker'], value: { showNew: true, hidden: ['a'], shown: [], names: { b: 'Bee' }, turnedOn: [] } }] });
+  assert.equal((await plugin.call('saveModels', { changes: { a: false } })).ok, true);
+  assert.deepEqual(plugin.writes[0], { ns: 'modelgo', ops: [{ op: 'set', path: ['sites', 'modelgo', 'picker'], value: { showNew: true, hidden: ['a'], shown: [], turnedOn: [] } }] });
   plugin.configure(at(mock, { picker: plugin.writes[0].ops[0].value }));
   assert.ok(plugin.emitted.some(([event]) => event === 'llm/models-updated'));
-  assert.deepEqual(await pickerOf(plugin), ['b|Bee']);
+  assert.deepEqual(await pickerOf(plugin), ['b|b']);
   await plugin.call('saveModels', { reset: true });
   assert.deepEqual(plugin.writes[1].ops, [{ op: 'unset', path: ['sites', 'modelgo', 'picker'] }]);
-  for (const bad of [{}, { shown: ['b'], names: {}, showNew: true }, { changes: { a: 'no' } }, { changes: ['a'] }, { names: { a: 1 } }, { showNew: 'x' }]) assert.equal((await plugin.call('saveModels', bad)).ok, false, JSON.stringify(bad));
+  for (const bad of [{}, { shown: ['b'], names: {}, showNew: true }, { changes: { a: 'no' } }, { changes: ['a'] }, { names: { a: 'Alias' } }, { showNew: 'x' }]) assert.equal((await plugin.call('saveModels', bad)).ok, false, JSON.stringify(bad));
   assert.equal(plugin.writes.length, 2, 'a whole list, as 0.10.0 pages send it, is refused: it cannot say what was changed');
 }));
 
@@ -956,10 +959,10 @@ test('the picker shows "New" beside a model the Models tab calls new, on DSH 0.2
   plugin.emitted.length = 0;
   assert.equal((await plugin.call('dismissNew', { ids: ['claude-sonnet-5'] })).ok, true);
   assert.ok(plugin.emitted.some(([name, site]) => name === 'llm/models-updated' && site === 'modelgo'));
-  // A model hidden in the picker is still left out; renamed, it keeps its badge.
-  const renamed = startPlugin({ key: MOCK_KEY, config: at(mock, { picker: { hidden: ['claude-sonnet-5'], names: { 'gpt-5': 'Five' } } }) });
-  await renamed.call('pricing');
-  assert.deepEqual((await renamed.adapter.listModels('modelgo')).map((m) => [m.id, m.name, m.badge?.text.en]), [['gpt-5', 'Five', 'New · 50% off']]);
+  // Legacy aliases never replace model names or interfere with badges.
+  const legacy = startPlugin({ key: MOCK_KEY, config: at(mock, { picker: { hidden: ['claude-sonnet-5'], names: { 'gpt-5': 'Five' } } }) });
+  await legacy.call('pricing');
+  assert.deepEqual((await legacy.adapter.listModels('modelgo')).map((m) => [m.id, m.name, m.badge?.text.en]), [['gpt-5', 'gpt-5', 'New · 50% off']]);
 }));
 
 // ------------------------------------------------------------ public reads, the banner's way in, unloading

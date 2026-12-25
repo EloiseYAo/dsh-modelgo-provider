@@ -34,11 +34,10 @@ const keeper = (list, { gate, fail, more = {} } = {}) => {
     try {
       if (gate) await gate();
       if (fail?.(payload)) return { ok: false, error: { message: 'disk is full' } };
-      if (payload.reset) { for (const m of stored.models) Object.assign(m, { shown: true, name: '' }); stored.showNew = true; stored.untouched = true; }
-      const { changes = {}, names = {}, showNew } = payload;
+      if (payload.reset) { for (const m of stored.models) m.shown = true; stored.showNew = true; stored.untouched = true; }
+      const { changes = {}, showNew } = payload;
       for (const m of stored.models) {
         if (Object.hasOwn(changes, m.id)) m.shown = changes[m.id];
-        if (Object.hasOwn(names, m.id)) m.name = names[m.id].trim();
       }
       if (showNew !== undefined) stored.showNew = showNew;
       if (Object.keys(payload).some((key) => key !== 'reset')) stored.untouched = false;
@@ -307,13 +306,12 @@ test('the four points stay visible under the logo even when dismissed in an olde
   const banner = () => page.find((n) => n.props.className === 'mgo-promo')[0];
   assert.ok(banner(), 'shown despite the old "closed" record');
   const said = within(banner(), (n) => n.type === 'li').map((n) => n.children.join(''));
-  assert.deepEqual(said, ['最高省 70%（相对厂商官方价）', '一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%'], 'the saving first');
+  assert.deepEqual(said, ['账单最高省 70%', '一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%'], 'the saving first');
   assert.doesNotMatch(page.text(), /专属折扣/);
-  assert.doesNotMatch(textOf(banner()), /ModelGo 的优势/);
-  assert.match(within(banner(), (n) => n.type === 'li')[0].props.className, /mgo-promo-lead/, 'the saving stands out');
+  assert.doesNotMatch(textOf(banner()), /ModelGo 的优势|相对厂商官方价/);
   assert.equal(within(banner(), (n) => n.type === 'button').length, 0, 'no close button');
   const en = await open({ lang: 'en', answer: host() });
-  assert.match(en.page.text(), /Save up to 70% \(vs\. vendors' official prices\) 100\+ models with one key OpenAI, Anthropic, Gemini & more APIs 99\.5% SLA/);
+  assert.match(en.page.text(), /Save up to 70% on your bill 100\+ models with one key OpenAI, Anthropic, Gemini & more APIs 99\.5% SLA/);
 });
 
 test('vendor marks at the top sit on the same tile, each in its own colour', async () => {
@@ -349,7 +347,7 @@ test('every model has a mark, and one nobody here knows is still listed', async 
   const ids = ['claude-opus-5.5', 'gpt-6.2-sol', 'gemini-3.7-flash', 'deepseek-v4-pro', 'qwen4-max', 'glm-5.3', 'kimi-k3.1-pro', 'grok-4.7', 'doubao-seed-2.1-pro', 'MiniMax-M3', 'minimax-m3', 'mimo-v2-6-pro', 'step-5-preview', 'amazon.ergo-1.0', 'jev-1.14.0', 'jevon-1', 'mystery-2'];
   const { page } = await open({ lang: 'zh', answer: host({ models: { models: ids.map((id) => model(id, { image: true })), showNew: true, untouched: true, pinned: 0, writable: true } }) });
   // A filter unfolds every series it finds.
-  button(page, /^可看图$/).props.onClick();
+  button(page, /^图片输入$/).props.onClick();
   await page.settle();
   for (const id of ids) {
     const [row] = page.find((n) => /^mgo-item/.test(n.props.className ?? '') && within(n, (x) => x.props.id === `mgo-show-${id}`).length);
@@ -373,7 +371,7 @@ test('a series is switched as a whole, and only what the filter shows', async ()
   await page.settle();
   assert.match(page.text(), /Claude 显示 0 \/ 2/);
   assert.deepEqual(host.writes, [{ changes: { 'claude-a': false, 'claude-b': false } }], 'stored at once');
-  button(page, /^可看图$/).props.onClick();
+  button(page, /^图片输入$/).props.onClick();
   await page.settle();
   all().props.onChange();
   await page.settle();
@@ -383,8 +381,8 @@ test('a series is switched as a whole, and only what the filter shows', async ()
   assert.equal(all().props.checked, false);
 });
 
-test('the image card says only on or off; the price is one grey line under the switch; both start off', async () => {
-  for (const [lang, fee, short] of [['zh', '费用按各模型自己的计价方式算（按张或按 token），单价见 ModelGo 官网的模型价格', '生图'], ['en', 'Each model charges its own way (per image or per token). Rates are on the ModelGo website\'s model prices.', 'Images']]) {
+test('the image card says only on or off; the switch describes pricing on demand; both start off', async () => {
+  for (const [lang, fee, short] of [['zh', '按张或按 Token 计费，具体单价见 ModelGo 官网。', '生图'], ['en', 'Pricing varies by model and is per image or per token. See ModelGo for rates.', 'Images']]) {
     const { page, calls } = await open({ lang, answer: host() });
     const switches = () => page.find((n) => n.props.role === 'switch' && /^mgo-image/.test(n.props['aria-describedby'] ?? ''));
     assert.equal(switches().length, 2);
@@ -393,7 +391,8 @@ test('the image card says only on or off; the price is one grey line under the s
       assert.equal(page.find((n) => n.props.id === switches()[i].props['aria-describedby'])[0].children.join(''), said);
     }
     const [line] = page.find((n) => n.props.id === 'mgo-image-fee');
-    assert.equal(line.props.className, 'mgo-note', 'a grey line, not a warning');
+    assert.equal(line.props.className, 'mgo-vh');
+    assert.equal(switches()[1].props.title, fee);
     assert.equal(page.find((n) => /mgo-notice warn/.test(n.props.className ?? '') && /charged|扣费|费用/.test(n.children.join(''))).length, 0);
     assert.doesNotMatch(page.text(), /每张都扣费|each one is charged/);
     switches()[0].props.onChange({ target: { checked: true } });
@@ -406,7 +405,7 @@ test('the image card says only on or off; the price is one grey line under the s
 
 test('the sample prompts have their own line by the cards, and none where there are no cards', async () => {
   const image = { available: true, enabled: false, model: '', dir: '/images', models: ['gpt-image-2'], unread: 0 };
-  for (const [lang, hint, charged] of [['zh', '点击卡片查看示例提示词，任意生图模型均可使用。', /计价方式/], ['en', 'Select a card to preview a prompt. Try it with any image model.', /charges its own way/]]) {
+  for (const [lang, hint, charged] of [['zh', '点击卡片查看示例提示词，任意生图模型均可使用。', /按张或按 Token 计费/], ['en', 'Select a card to preview a prompt. Try it with any image model.', /per image or per token/]]) {
     for (const [value, cards] of [[image, true], [{ ...image, models: [] }, false], [{ ...image, models: [], problem: { code: 'MISSING_CREDENTIAL', message: 'no key' } }, false]]) {
       const { page } = await open({ lang, answer: host({ image: value }) });
       const tab = panel(page, 'image');
@@ -562,19 +561,18 @@ test('pick by use: absent when nothing passes, and a model this page does not li
   assert.equal(useBlock(newer.page), undefined);
 });
 
-test('pick by use: "New chat" only where the host can start one; "Show in list" finds the row', async () => {
+test('pick by use: each card only offers to start a chat when the host supports it', async () => {
   const answer = () => keeper([model('gpt-x'), model('b'), model('c')], { more: { pricing: usePrices(BY_USE) } }).answer;
   const old = await open({ lang: 'zh', answer: answer() });
-  assert.equal(within(useBlock(old.page), (n) => /primary/.test(n.props.className ?? '')).length, 0);
+  const actions = (page) => within(useBlock(page), (n) => n.props.className === 'mgo-use-item')
+    .map((card) => within(card, (n) => n.type === 'button'));
+  assert.deepEqual(actions(old.page).map((buttons) => buttons.length), [0, 0]);
   const started = [];
   const { page } = await open({ lang: 'zh', answer: answer(), session: { selectModel: async () => ({ ok: true }) }, workspace: { startSession: () => started.push(1) } });
-  within(useBlock(page), (n) => /primary/.test(n.props.className ?? ''))[0].props.onClick();
+  const cards = actions(page);
+  assert.deepEqual(cards.map((buttons) => buttons.map(textOf)), [['开始会话'], ['开始会话']]);
+  cards[0][0].props.onClick();
   assert.equal(started.length, 1);
-  within(useBlock(page), (n) => n.props['aria-label'] === '在列表里看 gpt-x')[0].props.onClick();
-  await page.settle();
-  assert.equal(page.find((n) => n.props.type === 'search')[0].props.value, 'gpt-x');
-  assert.match(page.find((n) => n.props.id === 'mgo-model-gpt-x')[0].props.className, /mgo-focus/);
-  assert.ok(useBlock(page), 'still there to pick another');
 });
 
 test('"Recommended only" keeps the models of the uses shown, and nothing is switched before it is pressed', async () => {
@@ -641,18 +639,17 @@ test('while prices are read again after a good reading, the block stays', async 
   assert.ok(useBlock(page));
 });
 
-test('a name is stored when the field is left, not on every key', async () => {
-  const host = keeper([model('a'), model('b')]);
+test('model management uses the original name even when an old host returns an alias', async () => {
+  const host = keeper([model('claude-a', { name: 'LegacyAlias' })]);
   const { page } = await open({ lang: 'zh', answer: host.answer });
-  page.find((n) => n.props['aria-label'] === '改名: a')[0].props.onClick();
+  assert.ok(rowOf(page, 'claude-a'));
+  assert.doesNotMatch(textOf(panel(page, 'models')), /LegacyAlias/);
+  assert.equal(page.find((n) => n.props['aria-label'] === '改名: claude-a').length, 0);
+  const search = page.find((n) => n.type === 'input' && n.props.type === 'search')[0];
+  search.props.onChange({ target: { value: 'LegacyAlias' } });
   await page.settle();
-  const field = () => page.find((n) => n.props['aria-label'] === 'a 的显示名称')[0];
-  for (const value of ['M', 'Mi', 'Mine ']) { field().props.onChange({ target: { value } }); await page.settle(); }
+  assert.equal(switchFor(page, 'claude-a'), undefined);
   assert.equal(host.writes.length, 0);
-  field().props.onKeyDown({ key: 'Enter', nativeEvent: {}, preventDefault() {} });
-  await page.settle();
-  assert.deepEqual(host.writes, [{ names: { a: 'Mine ' } }]);
-  assert.equal(host.stored.models[0].name, 'Mine');
 });
 
 test('quick changes in a row are stored one write at a time, and none is lost', async () => {
@@ -696,7 +693,7 @@ test('a write that fails puts the switches back and says why, in one line', asyn
 });
 
 test('restoring defaults is stored at once like any other change', async () => {
-  const host = keeper([model('a', { name: 'Mine' }), model('b', { shown: false })]);
+  const host = keeper([model('a'), model('b', { shown: false })]);
   host.stored.showNew = false;
   host.stored.untouched = false;
   const { page } = await open({ lang: 'zh', answer: host.answer });
@@ -802,23 +799,15 @@ test('a key that does not work: the top block leads to the self-check, opened on
   assert.equal(page.find((n) => n.props.id === 'mgo-check-body')[0].props.hidden, false);
 });
 
-test('models a self-check finds show up at once, but never over a name being typed', async () => {
-  for (const editing of [false, true]) {
-    const list = ['a', 'b'];
-    const answer = async (name) => host({ diagnose: { checks: [], text: 'report' }, models: { models: list.map((id) => model(id)), showNew: true, untouched: true, pinned: 0, writable: true } })(name);
-    const { page } = await open({ answer });
-    if (editing) {
-      page.find((n) => n.props['aria-label'] === 'Rename: a')[0].props.onClick();
-      await page.settle();
-      page.find((n) => n.props['aria-label'] === 'Display name for a')[0].props.onChange({ target: { value: 'Half' } });
-      await page.settle();
-    }
-    list.push('c');
-    button(page, /^Run self-check$/).props.onClick();
-    await page.settle();
-    assert.equal(page.find((n) => /^mgo-show-/.test(n.props.id ?? '')).length, editing ? 2 : 3);
-    if (editing) assert.equal(page.find((n) => n.props['aria-label'] === 'Display name for a')[0].props.value, 'Half');
-  }
+test('models a self-check finds show up at once without name editing controls', async () => {
+  const list = ['a', 'b'];
+  const answer = async (name) => host({ diagnose: { checks: [], text: 'report' }, models: { models: list.map((id) => model(id)), showNew: true, untouched: true, pinned: 0, writable: true } })(name);
+  const { page } = await open({ answer });
+  assert.equal(page.find((n) => /^Rename:/.test(n.props['aria-label'] ?? '')).length, 0);
+  list.push('c');
+  button(page, /^Run self-check$/).props.onClick();
+  await page.settle();
+  assert.equal(page.find((n) => /^mgo-show-/.test(n.props.id ?? '')).length, 3);
 });
 
 test('the tool view shows the picture, the failure, or that it is being drawn', async () => {
@@ -879,12 +868,21 @@ const openModels = async (options) => {
 const rowOf = (page, id) => page.find((n) => /^mgo-item\b/.test(n.props.className ?? '') && n.type === 'li' && within(n, (m) => m.props.className === 'mgo-name' && m.props.title === id).length)[0];
 const textOf = (node) => (Array.isArray(node) ? node.map(textOf).join(' ') : node && typeof node === 'object' ? textOf(node.children) : typeof node === 'string' || typeof node === 'number' ? String(node) : '').replace(/\s+/g, ' ').trim();
 
-test('a model that takes images says so in words on its row, on touch screens too', async () => {
-  const list = [model('gpt-a'), model('gpt-b', { image: true })];
+test('chat rows show the supported inputs, an arrow and text output with a localized tooltip', async () => {
+  const list = [model('gpt-a', { text: true }), model('gpt-b', { image: true }), model('gpt-c', { text: false, image: true })];
   for (const lang of LANGS) {
     const { page } = await openModels({ lang, answer: keeper(list).answer });
-    const said = list.map((m) => textOf(within(rowOf(page, m.id), (n) => n.props.className === 'mgo-vis')[0]));
-    assert.deepEqual(said, ['', lang === 'zh' ? '可看图' : 'Image input']);
+    const labels = lang === 'zh' ? ['文本', '文本、图片', '图片'] : ['text', 'text and images', 'images'];
+    for (const [i, m] of list.entries()) {
+      const row = rowOf(page, m.id);
+      const io = within(row, (n) => n.props.className === 'mgo-vis')[0];
+      const label = lang === 'zh' ? `输入：${labels[i]} · 输出：文本` : `Input: ${labels[i]} · Output: text`;
+      assert.equal(io.props['aria-label'], label);
+      assert.equal(io.props.tabIndex, 0);
+      assert.equal(textOf(within(io, (n) => n.props.role === 'tooltip')[0]), label);
+      assert.equal(within(io, (n) => n.type === 'svg').length, i === 1 ? 4 : 3);
+      assert.doesNotMatch(textOf(row), /可看图|图片输入|Image input/);
+    }
   }
 });
 
@@ -2007,20 +2005,15 @@ test('the peak chip never runs over the column before the price: it wraps above 
   assert.match(now, /display:flex/);
   assert.match(now, /flex-wrap:wrap/);
   // Chip and price together take up to 176 px ("peak ×2 $0.6402 / $1.9206").
-  // With and without the New chat button (.go), which is a column of its own.
-  for (const row of ['.mgo-facts', '.mgo-facts.go']) {
-    const rule = source.slice(source.indexOf(`\n      ${row}{`)).match(/grid-template-columns:\d+px (\d+)px/);
-    assert.ok(Number(rule[1]) >= 176, `${row}: at the usual width they share a line`);
-  }
+  const rule = source.match(/\.mgo-facts\{[^}]*grid-template-columns:\d+px (\d+)px/);
+  assert.ok(Number(rule[1]) >= 176);
 });
 
-test('the facts of a model row go under its name up to 900 px, where the columns would cut the name off, and not on a desktop page (#40)', () => {
+test('the facts of a model row go under its name up to 820 px, where the columns would cut the name off, and not on a desktop page (#40)', () => {
   const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
   const [, block] = source.split('/* Too narrow for the columns beside a readable name');
-  assert.equal(block.match(/@container mgo \(max-width:(\d+)px\)/)[1], '900');
-  assert.match(block.split('/* discount badges')[0], /\.mgo-facts,\.mgo-facts\.go\{display:flex/);
-  // A touch screen always shows Rename: just above that width the price column gives the name its room back.
-  assert.match(source, /@media \(hover:none\)\{@container mgo \(max-width:980px\)\{\s*\.mgo-facts\{grid-template-columns:76px 150px [^}]*\}\s*\.mgo-facts\.go\{grid-template-columns:76px 150px /);
+  assert.equal(block.match(/@container mgo \(max-width:(\d+)px\)/)[1], '820');
+  assert.match(block.split('/* discount badges')[0], /\.mgo-facts\{display:flex/);
 });
 
 test('Chinese model promotions use marketplace shorthand in both recommendations and rows', async () => {
@@ -2069,7 +2062,9 @@ test('"New chat" shows only with the host\'s New Session and model choice; it op
   const started = [];
   const picked = [];
   const client = await openModels({ lang: 'zh', answer: pricedHost(WITH_OFFICIAL), session: { selectModel: async (request) => { picked.push(request); return { ok: true }; } }, workspace: { startSession: (...args) => started.push(args) } });
-  const go = within(rowOf(client.page, 'gpt-5'), (n) => n.type === 'button' && /mgo-go/.test(n.props.className))[0];
+  const main = within(rowOf(client.page, 'gpt-5'), (n) => n.props.className === 'mgo-item-main')[0];
+  const go = within(main, (n) => n.type === 'button' && /mgo-go/.test(n.props.className))[0];
+  assert.equal(within(main, (n) => /mgo-rename/.test(n.props.className)).length, 0);
   assert.equal(textOf(go), '开始会话');
   assert.equal(go.props['aria-label'], '开始会话，使用 gpt-5');
   go.props.onClick();
@@ -2453,12 +2448,8 @@ test('the Images tab strikes out a per-image model\'s catalog price before the p
   for (const [lang, line, badge] of [['zh', /\$0\.0111\s+\/ 张/, '限时62折 · 标价'], ['en', /\$0\.0111 per image/, undefined]]) {
     const { page } = await open({ lang, answer: host({ pricing, image: { available: true, enabled: false, model: '', dir: '/images', models: ['doubao-seedream-5.0-flash'], unread: 0 } }) });
     const card = within(panel(page, 'image'), (n) => n.props.className === 'mgo-pick')[0];
-    assert.match(textOf(card), line, `${lang}: current price per image`);
-    // Read without hovering: in the price column itself, not only in the badge's tooltip.
-    const [column] = within(card, (n) => n.props.className === 'mgo-art-price');
-    const [was] = within(column, (n) => n.props.className === 'mgo-was');
-    assert.equal(textOf(was), '$0.0179', `${lang}: struck out beside the price`);
-    assert.match(was.props.title, lang === 'zh' ? /^标价/ : /^List price/);
+    assert.match(textOf(card), line, `${lang}: current price per image with the original in the tooltip`);
+    assert.equal(textOf(within(card, (n) => n.props.className === 'mgo-was')[0]), '$0.0179');
     const mark = within(card, (n) => /mgo-disc /.test(n.props.className ?? ''))[0];
     assert.ok(mark, `${lang}: the badge`);
     if (badge) assert.equal(mark.props['aria-label'], badge);
