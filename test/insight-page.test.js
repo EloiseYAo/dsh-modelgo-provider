@@ -35,6 +35,37 @@ test('nothing is asked before the tab is opened; then the range\'s figures', asy
   assert.doesNotMatch(panel(), /undefined|NaN|\[object/);
 });
 
+test('session overview precedes activity, trends and the comparison, with selectable provider and model views', async () => {
+  const { inside, panel, press, asked, words, box, page } = await open('zh');
+  const headings = ['会话概览', '涵盖所有服务商', '会话活动', '用量趋势', '用量分布', '预估节省'];
+  const positions = headings.map((text) => panel().indexOf(text));
+  assert.ok(positions.every((p, i) => p >= 0 && (!i || p > positions[i - 1])), positions.join());
+  assert.equal(inside((n) => n.props.className === 'mgo-tile').length, 8);
+  assert.match(words(box('usage')), /其他服务商/);
+  await press((n) => n.props['data-pick'] === 'tokens');
+  assert.match(words(box('usage')), /输入.*输出/);
+  await press((n) => n.props['data-pick'] === 'models');
+  const model = inside((n) => n.props.className === 'mgo-in-pick')[0];
+  const name = words(model);
+  model.props.onClick();
+  await page.settle();
+  assert.deepEqual(asked().at(-1).payload.filter, { kind: 'model', name });
+  assert.ok(words(box('sessions')).includes(`模型 · ${name}`));
+});
+
+test('daily session counts remain selectable and weekly token totals do not select a single day', async () => {
+  const { inside, press, asked } = await open('zh');
+  const days = () => inside((n) => n.type === 'button' && /mgo-heat-day/.test(n.props.className ?? ''));
+  await press((_, text) => text === '每周');
+  assert.equal(days().length, 0);
+  await press((_, text) => text === '每日会话数');
+  const active = days().find((n) => /[1-9]\d* 个会话/.test(n.props['aria-label']));
+  assert.ok(active && !active.props.className.includes('l0'));
+  const date = active.props['aria-label'].slice(0, 10);
+  await press((n) => n === active);
+  assert.deepEqual(asked().at(-1).payload, { range: 'custom', from: date, to: date });
+});
+
 test('the saving: about signs, currencies apart, what has no figure is counted, and a way to ModelGo', async () => {
   for (const lang of ['en', 'zh']) {
     const { page, press, box, words } = await open(lang);
@@ -46,8 +77,8 @@ test('the saving: about signs, currencies apart, what has no figure is counted, 
     assert.equal(sums.length, 2);
     assert.ok(sums.some((s) => /^≈ \$\d/.test(s)) && sums.some((s) => /^≈ [\d.]+ CNY$/.test(s)), String(sums));
     for (const amount of text.match(/(\S+ )(?:\$[\d.]+|[\d.]+ CNY)/g)) assert.match(amount, /^≈ /, `${lang}: ${amount}`);
-    assert.match(text, lang === 'zh' ? /次在本地或内网运行/ : /run on this computer or a private network/);
-    assert.match(text, lang === 'zh' ? /没有调用当时的价格/ : /without a price of their time/);
+    assert.match(text, lang === 'zh' ? /本地或内网调用/ : /run on this computer or a private network/);
+    assert.match(text, lang === 'zh' ? /缺少历史价格/ : /without historical prices/);
     assert.ok(!text.includes('home-made'));
     const link = page.find((n) => n.type === 'a' && /plugin_insight/.test(n.props.href ?? ''));
     assert.equal(link.length, 1);
@@ -57,17 +88,17 @@ test('the saving: about signs, currencies apart, what has no figure is counted, 
 test('nothing to compare is said in words, never as an amount', async () => {
   const bare = (over, more) => (name, payload) => (name === 'insight' ? { ...data.answer(name, payload), elsewhere: { calls: 4, tokens: 9, compared: 0, money: [], models: [], none: { model: 4, time: 0, rule: 0, empty: 0 }, ...over }, modelgo: { calls: 0, unpriced: 0, money: [] }, ...more } : undefined);
   const saving = async (over, more) => { const { box, words } = await open('en', { answer: bare(over, more) }); return words(box('saving')); };
-  assert.match(await saving({}), /so no amount is given.*4 on models without a checked official price/);
+  assert.match(await saving({}), /No comparable calls for this period.*4 on models without a checked official price/);
   assert.match(await saving({}, { pricing: false }), /Cost estimates are off/);
   assert.match(await saving({ calls: 0, none: {} }), /went through ModelGo/);
   assert.doesNotMatch(await saving({}), /\$|≈/);
   const dearer = await saving({ compared: 4, money: [{ currency: 'USD', calls: 4, official: 1, modelgo: 1.5, saved: -0.5 }], models: [{ id: 'gpt-5', currency: 'USD', calls: 4, official: 1, modelgo: 1.5, saved: -0.5 }], none: {} });
-  assert.match(dearer, /would cost about/);
-  assert.doesNotMatch(dearer, /save about/);
+  assert.match(dearer, /Estimated increase/);
+  assert.doesNotMatch(dearer, /Estimated savings/);
 });
 
 test('a session card says what ModelGo would save, and as plainly what it would cost more', async () => {
-  for (const [lang, more, less] of [['en', /≈ \$1\.50 more/, /Saving ≈ \$2\.25/], ['zh', /多花 ≈ \$1\.50/, /省 ≈ \$2\.25/]]) {
+  for (const [lang, more, less] of [['en', /≈ \$1\.50 more/, /Saving ≈ \$2\.25/], ['zh', /增加 ≈ \$1\.50/, /节省 ≈ \$2\.25/]]) {
     const money = (saved) => [{ currency: 'USD', calls: 1, official: 5, modelgo: 5 - saved, saved }];
     const { inside, words } = await open(lang, { answer: (name, payload) => {
       if (name !== 'insight') return undefined;
@@ -83,11 +114,26 @@ test('a session card says what ModelGo would save, and as plainly what it would 
   }
 });
 
+test('the overview keeps exclusion counts inline, details in the tip and lifetime totals next to titles', async () => {
+  const { inside, words, box } = await open('zh', { answer: (name, payload) => {
+    if (name !== 'insight') return undefined;
+    const value = data.answer(name, payload);
+    return { ...value, total: { ...value.total, unmetered: 2, retries: 8 }, unmatched: 1 };
+  } });
+  const row = inside((n) => n.props.className === 'mgo-row mgo-in-exclusions')[0];
+  assert.equal(words(row.children[0]), '未返回用量 2 次 · 失败或中断 8 次 · 未匹配计费记录 1 条');
+  assert.match(words(inside((n) => n.props.id === 'mgo-in-exclusions')[0]), /未计入用量.*仅计入「用量统计」/);
+  for (const kind of ['project', 'skill', 'tool', 'program']) {
+    const title = box(kind).children.flat()[0].children.flat().find((n) => n?.props?.className === 'mgo-stat-title mgo-grow');
+    assert.match(words(title), /全部时间/);
+  }
+});
+
 test('usage that was not reported is said by how many calls; none, nothing is said', async () => {
   const saying = async (lang, unmetered, retries) => { const { box, words } = await open(lang, { answer: (name, payload) => { if (name !== 'insight') return undefined; const value = data.answer(name, payload); return { ...value, total: { ...value.total, unmetered, retries } }; } }); return box('unmetered') && words(box('unmetered')); };
   assert.equal(await saying('en', 2, 1), 'Usage not counted: 2 calls that reported no usage, 1 failed or interrupted attempt.');
-  assert.equal(await saying('zh', 1, 3), '没有计入用量：1 次调用没有报告用量、3 次失败或中断的尝试。');
-  assert.equal(await saying('zh', 0, 3), '没有计入用量：3 次失败或中断的尝试。');
+  assert.equal(await saying('zh', 1, 3), '1 次调用未返回用量，3 次请求失败或中断，未计入用量。');
+  assert.equal(await saying('zh', 0, 3), '3 次请求失败或中断，未计入用量。');
   assert.equal(await saying('en', 0, 0), undefined);
 });
 
@@ -129,7 +175,8 @@ test('a name in a ranking, a model, a project or a day narrows what is shown, an
   await press((n) => n.props['aria-pressed'] !== undefined && /^storefront ×/.test(words(n)));
   assert.deepEqual(asked().at(-1).payload.filter, { kind: 'project', name: '/Users/me/dev/storefront' });
   assert.match(words(box('sessions')), /Only project "storefront"/);
-  assert.deepEqual(['mgo-in-week', 'mgo-heat-week'].map((name) => inside((n) => n.props.className === name).length), [8, 0], 'the map of Insight is its own: 8 weeks, not the 13 of the Usage tab');
+  assert.equal(inside((n) => n.props.className === 'mgo-heat-week' && !n.props['aria-hidden']).length, 13);
+  assert.equal(inside((n) => n.props.className === 'mgo-months')[0].children.flat().length, 12);
   const day = inside((n) => n.type === 'button' && /mgo-heat-day/.test(n.props.className ?? '')).at(-1);
   day.props.onClick();
   await page.settle();
@@ -214,7 +261,7 @@ test('a team: who started whom, how each grew, what they told each other, their 
 
 test('the cost of the chart: a bar only where a call has a price, each currency on its own', async () => {
   const at = (series) => (name, payload) => { if (name !== 'insight') return undefined; const value = data.answer(name, payload); return { ...value, total: { ...value.total, cost: { calls: 9, priced: series.length, money: ['USD', 'CNY'].map((currency) => ({ currency, cost: series.flat().filter((m) => m.currency === currency).reduce((n, m) => n + m.cost, 0) })).filter((m) => m.cost) } }, series: { unit: 'day', points: value.series.points.map((p, k) => ({ ...p, cost: { calls: p.calls, priced: 0, money: series[k] ?? [] } })) } }; };
-  const bars = async (series) => { const { inside, box, words } = await open('en', { answer: at(series) }); return [inside((n) => n.props['data-cost']).map((n) => n.props['data-cost']), words(box('usage'))]; };
+  const bars = async (series) => { const { inside, box, words, press } = await open('en', { answer: at(series) }); await press((n) => n.props['data-pick'] === 'cost'); return [inside((n) => n.props['data-cost']).map((n) => n.props['data-cost']), words(box('usage'))]; };
   const [none, said] = await bars([]);
   assert.deepEqual(none, []);
   assert.match(said, /Cost: no call with a price/);
@@ -250,7 +297,7 @@ test('clearing asks first; off reads nothing and can be turned on again; a DSH w
   await press((n, text) => text === 'Turn Insight on');
   assert.match(page.text(), /Token breakdown/);
   const none = await open('zh', { answer: (name) => (name === 'insight' ? { ...data.answer(name, {}), total: { sessions: 0 }, since: undefined, progress: { running: false, problem: 'UNSUPPORTED' } } : undefined) });
-  assert.match(none.page.text(), /没有提供会话日志/);
+  assert.match(none.page.text(), /不支持读取会话日志/);
 });
 
 test('the session\'s ModelGo tab has the same view, read only once it is unfolded', async () => {
@@ -285,7 +332,7 @@ const openSession = async (lang, answer, tab) => {
 
 test('a log not read to its end is not called empty: on a card, and where a message is opened', async () => {
   const unread = (name, payload) => (name !== 'insightText' ? undefined : payload.last ? { found: true, said: Object.fromEntries(payload.sessionIds.map((id) => [id, { more: true }])) } : { found: true, texts: {}, more: true });
-  for (const [lang, card, text, none] of [['en', /log too large, not read to its end/, /reading stopped before this was found/, /No text\./], ['zh', /日志太大，没读完/, /日志太大，没读完，没找到这段内容/, /没有文字内容/]]) {
+  for (const [lang, card, text, none] of [['en', /log too large, not read to its end/, /reading stopped before this was found/, /No text\./], ['zh', /日志超出读取上限/, /日志超出读取上限，未找到对应内容/, /没有文字内容/]]) {
     const { press, inside, words, box } = await open(lang, { answer: unread });
     await press((n, text_) => text_ === (lang === 'zh' ? '全部' : 'All'));
     const cards = inside((n) => n.props.className === 'mgo-in-card');
@@ -337,7 +384,7 @@ test('a command cut short says so; too much text says so', async () => {
 });
 
 test('a long message leaves no room for the answer: that is said, not left blank', async () => {
-  for (const [lang, says] of [['en', /Too much text: only part of it was fetched/], ['zh', /内容太多，这次只取了一部分/]]) {
+  for (const [lang, says] of [['en', /Too much text: only part of it was fetched/], ['zh', /内容超出读取上限，仅显示部分结果/]]) {
     // The answer was reached with nothing left of what one request may hold.
     const answer = (blank) => (name, payload) => {
       if (name !== 'insightText' || payload.last) return undefined;
@@ -352,7 +399,7 @@ test('a long message leaves no room for the answer: that is said, not left blank
 });
 
 test('cards whose last words could not be read say so instead of waiting for ever, and are asked for again with a refresh', async () => {
-  for (const [lang, all, refresh, says] of [['en', 'All', 'Refresh', /could not be read/], ['zh', '全部', '刷新', /没读到/]]) {
+  for (const [lang, all, refresh, says] of [['en', 'All', 'Refresh', /could not be read/], ['zh', '全部', '刷新', /读取失败/]]) {
     for (const [what, none] of [['none reached', () => ({ found: true, said: {}, more: true })], ['each failed', ({ sessionIds }) => ({ found: true, said: Object.fromEntries(sessionIds.map((id) => [id, { failed: true }])) })], ['restarted', () => ({ found: false, unopened: true })]]) {
       let well = false, n = 0;
       const { press, inside, words } = await open(lang, { answer: (name, payload) => { if (name !== 'insightText' || !payload.last) return undefined; n += 1; return well ? data.answer(name, payload) : none(payload); } });
@@ -368,7 +415,7 @@ test('cards whose last words could not be read say so instead of waiting for eve
 });
 
 test('DSH restarted under an open session: its text and team say to refresh, and are there once that is done', async () => {
-  for (const [lang, refresh, says, gone] of [['en', 'Refresh', /DSH was restarted, so this has to be read again/, /no longer there/], ['zh', '刷新', /DSH 重新启动过，这里的内容要重新读取/, /已经不在了/]]) {
+  for (const [lang, refresh, says, gone] of [['en', 'Refresh', /DSH was restarted, so this has to be read again/, /no longer there/], ['zh', '刷新', /DSH 已重启，请刷新以重新加载内容/, /已不存在/]]) {
     for (const [name, tab] of [['insightText'], ['insightTeam', 'team']]) {
       let opened = false;
       const at = await openSession(lang, (asked, payload) => (asked === name && !payload.last && !opened ? { found: false, unopened: true } : undefined), tab);
@@ -382,7 +429,7 @@ test('DSH restarted under an open session: its text and team say to refresh, and
 });
 
 test('records with a cost that are no call of a log are counted in words, over all and in one session', async () => {
-  for (const [lang, one, many] of [['en', /1 more ModelGo usage record has a cost but matches no call .* is not in the estimated cost\. The Usage tab has it\./, /1,234 more ModelGo usage records have a cost but match no call .* are not in the estimated cost/], ['zh', /另有 1 条 ModelGo 用量记录有费用，但对不上会话日志里的调用/, /另有 1,234 条 ModelGo 用量记录有费用/]]) {
+  for (const [lang, one, many] of [['en', /1 more ModelGo usage record has a cost but matches no call .* is not in the estimated cost\. The Usage tab has it\./, /1,234 more ModelGo usage records have a cost but match no call .* are not in the estimated cost/], ['zh', /1 条 ModelGo 计费记录未匹配到会话调用/, /1,234 条 ModelGo 计费记录未匹配到会话调用/]]) {
     for (const [n, says] of [[1, one], [1234, many]]) {
       const { box, words } = await open(lang, { answer: (name, payload) => (name === 'insight' ? { ...data.answer(name, payload), unmatched: n } : undefined) });
       assert.match(words(box('unmatched')), says);
@@ -452,7 +499,7 @@ test('a team: a long list of events a part at a time; what was not read is said'
   await page.settle();
   assert.equal(rows(), 200);
   assert.match(panel(), /1 more agent is listed with totals only/);
-  assert.match((await openSession('zh', bigTeam(3, { partial: true }), 'team')).panel(), /1 个 Agent 的日志太大，没读完，内容不完整/);
+  assert.match((await openSession('zh', bigTeam(3, { partial: true }), 'team')).panel(), /1 个 Agent 的日志超出读取上限，仅显示部分内容/);
 });
 
 test('a team, running agents only: the one that started a running agent stays, faded, and no line says otherwise', async () => {

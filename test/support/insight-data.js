@@ -80,7 +80,17 @@ export async function insightPage(lang, view, { now = Date.now(), range = 'all' 
   const { toHtml } = await import('./render.js');
   const data = insightData({ now, lang, reading: view === 'reading' });
   // One session in the list was dearer on ModelGo (peak hours), so the card's words for it are laid out too.
-  const insight = (name, payload) => { const value = data.answer(name, payload); if (value.sessions?.[1]) value.sessions[1].money = [{ currency: 'USD', calls: 9, official: 12.4, modelgo: 13.65, saved: -1.25 }]; return value; };
+  const insight = (name, payload) => {
+    const value = data.answer(name, payload);
+    if (value.sessions?.[1]) value.sessions[1].money = [{ currency: 'USD', calls: 9, official: 12.4, modelgo: 13.65, saved: -1.25 }];
+    // Exercise the skill sort in the header, with and without a separate search field.
+    if (value.ever?.skills && (view === 'list' || view === 'reading')) {
+      const names = ['dsh-doc', 'dsh-plugin-upgrade', 'genui', 'official-plugins', 'browser-verify', 'modelgo-inspect', 'review', 'tests', 'build'];
+      const rows = names.slice(0, view === 'list' ? 6 : 9).map((name, i) => ({ name, calls: i === 0 ? 3 : i < 4 ? 2 : 1, last: now - i * 60000 }));
+      value.ever.skills = { rows, count: rows.length, calls: rows.reduce((sum, row) => sum + row.calls, 0) };
+    }
+    return value;
+  };
   const answers = {
     models: { models: ['claude-opus-5.5', 'gpt-6.2-sol'].map((id) => ({ id, defaultName: id, name: '', shown: true })), showNew: true, untouched: true, pinned: 0, writable: true },
     image: { available: true, enabled: false, model: '', dir: '/images', models: [], unread: 0 },

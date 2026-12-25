@@ -147,7 +147,7 @@ test('where the key goes cannot be told: nothing is stored or removed, and the p
 });
 
 test('the page is the top block and four tabs, opening on usage; without the plugin\'s own calls it is the top block alone', async () => {
-  for (const [lang, labels] of [['zh', ['用量统计', '洞察', '模型管理', '图像生成']], ['en', ['Usage', 'Insight', 'Models', 'Images']]]) {
+  for (const [lang, labels] of [['zh', ['用量统计', '会话洞察', '模型管理', '图像生成']], ['en', ['Usage', 'Insight', 'Models', 'Images']]]) {
     const { page } = await open({ lang, answer: host() });
     const tabs = page.find((n) => n.props.role === 'tab');
     assert.deepEqual(tabs.map(textOf), labels);
@@ -288,7 +288,7 @@ test('without a key the page opens on setting one; the top block says it is not 
   const none = async () => ({ ok: false, error: { message: 'MISSING_CREDENTIAL' } });
   const { page } = await open({ lang: 'zh', answer: host({ account: { key: { set: false } } }), discover: none });
   const tabs = page.find((n) => n.props.role === 'tab');
-  assert.deepEqual(tabs.map(textOf), ['开始使用', '用量统计', '洞察', '模型管理', '图像生成']);
+  assert.deepEqual(tabs.map(textOf), ['开始使用', '用量统计', '会话洞察', '模型管理', '图像生成']);
   assert.equal(panel(page, 'setup').props.hidden, false);
   assert.equal(within(panel(page, 'setup'), (n) => n.props.id === 'mgo-key').length, 1, 'the field is in the setup tab');
   assert.equal(page.find((n) => n.props.id === 'mgo-key').length, 1, 'and only there');
@@ -312,7 +312,7 @@ test('the four points stay visible under the logo even when dismissed in an olde
   assert.deepEqual(said, ['最高省 70%（相对厂商官方价）', '一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%'], 'the saving first');
   assert.doesNotMatch(page.text(), /专属折扣/);
   assert.doesNotMatch(textOf(banner()), /ModelGo 的优势|账单最高省/);
-  assert.match(within(banner(), (n) => n.type === 'li')[0].props.className, /mgo-promo-lead/, 'the saving stands out');
+  assert.ok(page.find((n) => n.props.className === 'mgo-hero')[0].children.includes(banner()), 'the four points belong to the header');
   assert.equal(within(banner(), (n) => n.type === 'button').length, 0, 'no close button');
   const en = await open({ lang: 'en', answer: host() });
   assert.match(en.page.text(), /Save up to 70% \(vs\. vendors' official prices\) 100\+ models with one key OpenAI, Anthropic, Gemini & more APIs 99\.5% SLA/);
@@ -1235,13 +1235,17 @@ test('Token activity spans the row above trend and model mix, grouping only reta
   const heading = within(activity, (n) => n.type === 'h3')[0];
   assert.deepEqual(heading.children, ['Token 活动']);
   assert.match(textOf(activity), /近 13 周（2026-10-12 至 2027-01-05），不随上方时间范围变化/, 'the time it covers is written out');
-  assert.equal(within(activity, (n) => n.props.className === 'mgo-heat-week').length, 13, 'no column for a time without records');
+  const columns = within(activity, (n) => n.props.className === 'mgo-heat-week');
+  assert.equal(columns.length, 50, 'Monday columns from February 2026 through January 5, 2027');
+  assert.equal(columns.filter((n) => !n.props['aria-hidden']).length, 13);
+  assert.equal(within(activity, (n) => n.props.className === 'mgo-months').map(textOf)[0], '2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月 1月');
   const cells = () => page.find((n) => /^mgo-heat-day l/.test(n.props.className)).map((n) => n.props['aria-label']);
   assert.equal(cells().length, 86, 'no zero usage inferred from missing history');
   assert.match(cells().at(-1), /2027-01-05 · 160 Token · 1 次调用/);
   assert.ok(cells().some((s) => s.startsWith('2026-12-31 · 20 Token')));
   button(page, /^每周$/).props.onClick();
   await page.settle();
+  assert.equal(cells().length, 13, 'weekly totals exclude the unavailable months');
   assert.match(cells().at(-2), /2026-12-28 – 2027-01-03 · 60 Token · 2 次调用/);
   assert.match(cells().at(-1), /2027-01-04 – 2027-01-05 · 240 Token · 2 次调用/);
   assert.equal(button(page, /^累计总量$/), undefined, 'not a total of all time');
@@ -1261,7 +1265,7 @@ test('Token activity distinguishes zero usage and four intensities, with equal u
   assert.deepEqual(cells.slice(-6).map((n) => n.props.className.split(' ')[1]), ['l0', 'l1', 'l2', 'l3', 'l4', 'l4']);
 });
 
-test('the note under Token activity holds in both themes: more use is the lighter blue in the dark one, so it does not call it darker', async () => {
+test('the Token activity tooltip holds in both themes: more use is the lighter blue in the dark one, so it does not call it darker', async () => {
   const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
   const light = (theme, n) => { const [, hex] = source.match(new RegExp(`\\n      ${theme}\\.mgo-heat-day\\.l${n}\\{background:#([0-9a-f]{6})\\}`)); return parseInt(hex.slice(0, 2), 16) * 0.2126 + parseInt(hex.slice(2, 4), 16) * 0.7152 + parseInt(hex.slice(4), 16) * 0.0722; };
   assert.ok(light('', 4) < light('', 1));
@@ -2078,10 +2082,10 @@ test('the peak chip never runs over the column before the price: it wraps above 
   assert.ok(Number(rule[1]) >= 176);
 });
 
-test('the facts of a model row go under its name up to 900 px, where the columns would cut the name off, and not on a desktop page (#40)', () => {
+test('the facts of a model row go under its name up to 820 px, where the columns would cut the name off, and not on a desktop page (#40)', () => {
   const source = fs.readFileSync(new URL('../client.js', import.meta.url), 'utf8');
   const [, block] = source.split('/* Too narrow for the columns beside a readable name');
-  assert.equal(block.match(/@container mgo \(max-width:(\d+)px\)/)[1], '900');
+  assert.equal(block.match(/@container mgo \(max-width:(\d+)px\)/)[1], '820');
   assert.match(block.split('/* discount badges')[0], /\.mgo-facts\{display:flex/);
 });
 

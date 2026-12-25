@@ -14,8 +14,8 @@ import { insightPage } from './support/insight-data.js';
 import { chromePath, measureKeys, measurePages, measurePicks, measureRows, measureTips, toHtml } from './support/render.js';
 
 const WIDTHS = [420, 560, 659, 660, 661, 700, 760, 761, 800, 820, 821, 830, 860, 880, 895, 900, 901, 920, 940, 980, 981, 1040, 1100];
-/** Up to here the facts go under the name, and Rename and New chat always show; a desktop settings page (from about 908 px) keeps the columns. */
-const STACKED = 900;
+/** Up to here the facts go under the name, and Rename and New chat always show; a desktop settings page keeps the columns. */
+const STACKED = 820;
 const PEAK = Date.UTC(2026, 11, 24, 9, 40); // Thursday 17:40 in Shanghai
 const CALM = Date.UTC(2026, 11, 24, 11, 0);
 const peak = (rate = '2') => [['09:00', '12:00'], ['14:00', '18:00']].map(([start_time, end_time]) => ({ dimension: 'peak_time', label: `${start_time}–${end_time}`, start_time, end_time, timezone: 'Asia/Shanghai', mode: 'multiplier', rate, input_per_1m: '1', output_per_1m: '1' }));
@@ -65,7 +65,7 @@ const mounted = async (lang, time) => {
 const chrome = chromePath();
 const skip = !chrome && !process.env.CI ? 'no Chrome on this machine (set CHROME_PATH to use another one)' : false;
 for (const situation of ['rest', 'hover', 'touch']) {
-  test(`model rows in a real Chrome, ${situation}: nothing covers anything, recommended names show in full, columns above 900 px (#40)`, { skip }, async () => {
+  test(`model rows in a real Chrome, ${situation}: nothing covers anything, recommended names show in full, columns above 820 px (#40)`, { skip }, async () => {
     assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
     const pages = { 'zh peak': await mounted('zh', PEAK), 'en peak': await mounted('en', PEAK), 'zh calm': await mounted('zh', CALM), 'en calm': await mounted('en', CALM) };
     const rows = await measureRows(chrome, { css: pages['en peak'].css, cases: Object.fromEntries(Object.entries(pages).map(([name, { html }]) => [name, html])), widths: WIDTHS, situation });
@@ -94,7 +94,7 @@ for (const situation of ['rest', 'hover', 'touch']) {
 test('model rows from the keyboard in a real Chrome: Tab stops at Rename and New chat of every row, both show then, and no row changes its height', { skip }, async () => {
   assert.ok(chrome, 'CI has a Chrome; without one the keyboard goes unchecked');
   const { css, html } = await mounted('en', PEAK);
-  const widths = [420, 1100];
+  const widths = [420, 895, 1100];
   for (const [i, stops] of (await Promise.all(widths.map((width) => measureKeys(chrome, { css, html, width })))).entries()) {
     const width = widths[i];
     for (const stop of ['mgo-rename', 'mgo-go']) assert.equal(stops.filter((at) => at.stop === stop).length, MODELS.length, `${width}px: ${stop} in every row`);
@@ -138,11 +138,11 @@ const usagePage = async (lang, { folded = false, dearer = false } = {}) => {
   return { css: styles.map((element) => element.textContent ?? '').join('\n'), html: toHtml(page.find((n) => n.props['data-mgo-panel'])[0].children) };
 };
 
-test('the banner, the usage page and the self-check under it in a real Chrome: nothing covers anything, and savings stand out', { skip }, async () => {
+test('the banner, the usage page and the self-check under it in a real Chrome: the header is compact and the usage saving stands out', { skip }, async () => {
   assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
   const pages = {};
   for (const lang of ['zh', 'en']) for (const [name, options] of [['open', {}], ['folded', { folded: true }], ['dearer', { dearer: true }]]) pages[`${lang} ${name}`] = await usagePage(lang, options);
-  const widths = [420, 700, 1040];
+  const widths = [420, 700, 895, 1040];
   const cases = Object.fromEntries(Object.entries(pages).map(([name, { html }]) => [name, html]));
   for (const situation of ['rest', 'touch']) {
     const areas = await measurePages(chrome, { css: pages['zh open'].css, cases, widths, situation });
@@ -151,12 +151,14 @@ test('the banner, the usage page and the self-check under it in a real Chrome: n
       const at = `${situation} ${area.case} ${area.width}px`;
       const shows = (text) => area.texts.some((t) => text.test(t));
       assert.deepEqual(area.covered, [], at);
+      assert.ok(area.charts.square, `${at}: daily activity uses square cells`);
       assert.ok(area.charts.full, `${at}: activity spans the row above the charts`);
       assert.ok(area.width <= 740 ? area.charts.stacked : area.charts.paired, `${at}: trend and model mix`);
       assert.ok(shows(/^(连接自检与更新|Self-check and updates)$/), `${at}: the way to the self-check is there`);
       for (const text of [/^(重新自检|Run again)$/, /^(自动更新|Update automatically)$/, /^(立即检查|Check now)$/, /HTTP 401/]) assert.equal(shows(text), !area.case.endsWith('folded'), `${at}: ${text}`);
-      // The two places that say what is saved: the banner's first point, and the first figure of the usage page.
-      assert.ok(area.lead > area.promo * 1.2, `${at}: ${area.lead} against ${area.promo}`);
+      assert.equal(area.promo.length, 4, at);
+      assert.equal(area.promo[0].fontSize, '12px', at);
+      for (const point of area.promo) assert.deepEqual(point, area.promo[0], at);
       assert.ok(area.figures.length === 6 && area.figures.slice(1).every((size) => size < area.figures[0]), `${at}: ${area.figures}`);
     }
   }
@@ -270,13 +272,16 @@ test('the Insight tab in a real Chrome: its lists, a session with a step opened,
       if (dark) assert.deepEqual(area.faint, [], at);
       const shows = (text) => area.texts.some((t) => text.test(t));
       const view = area.case.split(' ')[1];
-      if (view === 'off') { assert.ok(shows(/^(开启洞察|Turn Insight on)$/), at); continue; }
+      if (view === 'off') { assert.ok(shows(/^(开启会话洞察|Turn Insight on)$/), at); continue; }
       if (view === 'team') { for (const text of [/^(Agent 网络|Agent network)$/, /^(协作任务|Shared tasks)$/, /^reviewer$/]) assert.ok(shows(text), `${at}: ${text}`); continue; }
       assert.deepEqual([shows(/^≈ \$\d/), shows(/^≈ [\d.]+ CNY/)], [true, view !== 'session'], `${at}: the saving, by currency`);
       assert.ok(shows(view === 'session' ? /^(上下文浏览器|Context browser)$/ : /^(技能加载|Skills loaded)$/), at);
-      assert.ok(shows(/^(没有计入用量：|Usage not counted: )/), `${at}: calls without usage`);
-      if (view === 'list') assert.ok(shows(/^(多花 ≈ \$1\.25|≈ \$1\.25 more)$/), `${at}: a session that cost more`);
-      assert.equal(shows(/正在后台读取|Reading session logs/), view === 'reading', at);
+      if (view === 'list' || view === 'reading') {
+        assert.ok(shows(/^(次数|Count)$/) && shows(/^(最近|Recent)$/), `${at}: skill sorting controls`);
+      }
+      assert.ok(shows(view === 'session' ? /^(\d+ 次请求失败或中断|Usage not counted: )/ : /失败或中断 \d+ 次|Failed or interrupted: \d+/), `${at}: calls without usage`);
+      if (view === 'list') assert.ok(shows(/^(增加 ≈ \$1\.25|≈ \$1\.25 more)$/), `${at}: a session that cost more`);
+      assert.equal(shows(/正在统计会话|Reading session logs/), view === 'reading', at);
     }
   }
 });

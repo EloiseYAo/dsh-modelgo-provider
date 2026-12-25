@@ -157,17 +157,22 @@ const measureArea = (widths, dark) => {
           if (x > 1 && y > 3) covered.add(`${a.label} × ${b.label}`);
         }
       });
-      const size = (selector) => { const el = root.querySelector(selector); return el ? parseFloat(getComputedStyle(el).fontSize) : undefined; };
+      const promo = [...root.querySelectorAll('.mgo-promo li')].map((item) => {
+        const { fontSize, fontWeight, color } = getComputedStyle(item);
+        return { fontSize, fontWeight, color };
+      });
       const rect = (selector) => root.querySelector(selector)?.getBoundingClientRect();
       const activity = rect('.mgo-box-activity'), trend = rect('.mgo-box-chart'), mix = rect('.mgo-mix');
       const aligned = (a, b) => Math.abs(a - b) < 0.5; // Fractional grid tracks can round to subpixels.
+      const day = rect('.mgo-heat .mgo-heat-day[tabindex]');
       const charts = activity && trend && mix ? {
+        square: day && day.width > 0 && Math.abs(day.width - day.height) < 1,
         full: activity.bottom <= trend.top && aligned(activity.left, trend.left) && aligned(activity.right, mix.right),
         paired: aligned(trend.top, mix.top) && trend.right <= mix.left,
         stacked: trend.bottom <= mix.top && aligned(trend.width, mix.width),
       } : undefined;
       out.push({ case: root.dataset.case, width, charts, ...(dark ? { faint: [...new Set(boxes.map((box) => box.element))].filter((el) => !el.closest(':disabled') && contrast(el) < 3).map((el) => `${el.textContent.trim().slice(0, 40)} ${contrast(el).toFixed(2)}`) } : {}), texts: boxes.map((box) => box.label), covered: [...covered],
-        cut: [...root.querySelectorAll('.mgo-ellipsis')].filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1).map((el) => `${el.textContent} ${el.clientWidth}/${el.scrollWidth}`), lead: size('.mgo-promo-lead'), promo: size('.mgo-promo li:not(.mgo-promo-lead)'),
+        cut: [...root.querySelectorAll('.mgo-ellipsis')].filter((el) => el.checkVisibility() && el.scrollWidth > el.clientWidth + 1).map((el) => `${el.textContent} ${el.clientWidth}/${el.scrollWidth}`), promo,
         figures: [...root.querySelectorAll('.mgo-usage-tiles .mgo-big')].map((el) => parseFloat(getComputedStyle(el).fontSize)),
         first: colours(root.querySelector('.mgo-usage-tiles .mgo-big .mgo-amt') ?? root.querySelector('.mgo-usage-tiles .mgo-big')) });
     }
