@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Fold, brief } from '../lib/insight-fold.js';
 import { comparer } from '../lib/insight-price.js';
 import { providerKinds } from '../lib/insight-provider.js';
-import { POINTS_MAX, RANK_MAX, sessionInsight, shares, summarizeInsight } from '../lib/insight-summary.js';
+import { POINTS_MAX, RANK_MAX, sessionInsight, shares, summarizeInsight, teamMember, topOf } from '../lib/insight-summary.js';
 import { compareUnits } from '../lib/usage.js';
 import { Log, random, randomLog } from './support/session-log.js';
 
@@ -13,6 +13,8 @@ const HALF = 'anthropic/claude-opus-5.5';
 const model = (currency, input, output) => ({ p: { currency, input, output, cacheRead: input / 10, cacheWrite: input }, o: { currency, input: input * 2.5, output: output * 1.7, cacheRead: input / 4, official: true, from: 'catalog' } });
 const readings = [{ from: 0, to: NOW, models: { 'claude-opus-5.5': model('USD', 2.03, 10.7), 'deepseek-v4.1-pro': model('CNY', 1.37, 4.11) } }];
 const session = (log, detail) => { const f = new Fold({ compare: comparer(readings), detail, now: NOW }); f.take(log.head); for (const event of log.events) f.take(event); return { id: log.id, sum: JSON.parse(JSON.stringify(brief(f))), lists: detail && f.lists() }; };
+/** One reply of ModelGo's in the log, and the record of it: `c` undefined, one without an estimate. */
+const paid = (log, c, { cur = 'USD', usage = { inputTokens: 100, outputTokens: 20 } } = {}) => { const row = { t: log.time, s: log.id, m: log.route.model, i: usage.inputTokens, o: usage.outputTokens, cr: 0, cw: 0, ...(c === undefined ? {} : { c, cur }) }; log.reply({ usage }); return row; };
 const add = (list, by) => list.reduce((n, row) => n + by(row), 0);
 const units = (n) => Math.round(n * 1e8);
 
@@ -32,7 +34,7 @@ test('random sessions: tokens, calls, time and money add up however they are spl
     const rnd = random(seed * 31);
     const logs = Array.from({ length: 1 + rnd.int(9) }, (_, k) => randomLog(rnd, `s${k}`, { cwd: rnd.pick(['/a', '/b', undefined]), ...(k && rnd.next() < 0.4 ? { origin: 'subagent', parentSession: `s${rnd.int(k + 1)}` } : {}) }));
     const sessions = logs.map(({ log }) => session(log));
-    const usage = Array.from({ length: rnd.int(30) }, () => ({ t: NOW - rnd.int(9 * 86_400_000), m: 'gpt-5', i: 1, o: 1, cr: 0, cw: 0, ...(rnd.next() < 0.8 ? { c: rnd.next() / 7, cur: rnd.pick(['USD', 'CNY']) } : {}) }));
+    const usage = Array.from({ length: rnd.int(30) }, () => ({ s: rnd.pick(['gone', ...sessions.map(({ id }) => id)]), t: NOW - rnd.int(9 * 86_400_000), m: 'gpt-5', i: 1, o: 1, cr: 0, cw: 0, ...(rnd.next() < 0.8 ? { c: rnd.next() / 7, cur: rnd.pick(['USD', 'CNY']) } : {}) }));
     for (const options of [{ range: 'today' }, { range: '7d' }, { range: '30d' }, { range: 'all' }, { range: 'custom', from: '2026-12-21', to: '2026-12-22' }, { range: 'custom', from: '2026-12-21', to: '2026-12-21' }]) {
       const s = summarizeInsight(sessions, { now: NOW, usage, ...options });
       const at = `seed ${seed} ${JSON.stringify(options)}`;
@@ -57,7 +59,15 @@ test('random sessions: tokens, calls, time and money add up however they are spl
           for (const key of ['calls', 'official', 'modelgo', 'saved']) assert.equal(add(mine, (r) => (key === 'calls' ? r.calls : units(r[key]))), key === 'calls' ? m.calls : units(m[key]), `${at} ${key}`);
         }
       }
-      for (const m of s.modelgo.money) assert.ok(Number.isFinite(m.cost));
+      // Cost: ModelGo's own as recorded, the others at the official price; the same by point of the chart, currencies apart.
+      const sums = (list) => { const by = {}; for (const { currency, cost } of list.flatMap((c) => c.money)) by[currency] = (by[currency] ?? 0) + units(cost); return by; };
+      const expected = {};
+      for (const m of e.money) expected[m.currency] = units(m.official);
+      for (const m of s.modelgo.money) expected[m.currency] = (expected[m.currency] ?? 0) + units(m.cost);
+      assert.deepEqual(sums([total.cost]), Object.fromEntries(total.cost.money.map((m) => [m.currency, expected[m.currency]])), at);
+      assert.deepEqual(Object.keys(expected).sort(), total.cost.money.map((m) => m.currency).sort(), at);
+      assert.deepEqual(sums(s.series.points.map((p) => p.cost)), sums([total.cost]), at);
+      assert.equal(add(s.series.points, (p) => p.cost.calls), total.calls, at);
     }
     // Everything ever, against what went into the logs.
     const all = summarizeInsight(sessions, { now: NOW, range: 'all' });
@@ -71,8 +81,10 @@ test('random sessions: tokens, calls, time and money add up however they are spl
 test('money: what ModelGo\'s own calls cost comes from the usage record, by currency; the others are compared one by one', () => {
   const log = new Log('m', { at: NOW - 3_600_000 });
   log.use('openrouter', HALF).begin().reply({ usage: { inputTokens: 1e6, outputTokens: 0 } }).reply({ usage: { inputTokens: 0, outputTokens: 0 } });
-  log.use('ds', 'deepseek-v4.1-pro').reply({ usage: { inputTokens: 1e6, outputTokens: 1e6 } }).use('x', 'homemade-1').reply().use('modelgo', 'gpt-5').reply().end();
-  const usage = [{ t: NOW - 60_000, c: 0.1, cur: 'USD' }, { t: NOW - 60_000, c: 0.2, cur: 'USD' }, { t: NOW - 60_000, c: 3, cur: 'CNY' }, { t: NOW - 60_000 }, { t: NOW - 40 * 86_400_000, c: 9, cur: 'USD' }];
+  log.use('ds', 'deepseek-v4.1-pro').reply({ usage: { inputTokens: 1e6, outputTokens: 1e6 } }).use('x', 'homemade-1').reply().use('modelgo', 'gpt-5');
+  const usage = [paid(log, 0.1), paid(log, 0.2), paid(log, 3, { cur: 'CNY' }), paid(log)];
+  usage.unshift({ ...usage[0], t: NOW - 40 * 86_400_000, c: 9 });
+  log.end();
   const s = summarizeInsight([session(log)], { now: NOW, range: 'today', usage });
   assert.deepEqual(s.modelgo, { calls: 4, unpriced: 1, money: [{ currency: 'CNY', cost: 3 }, { currency: 'USD', cost: compareUnits(0.3) / 1e8 }] });
   assert.deepEqual(s.elsewhere.none, { model: 1, time: 0, rule: 0, empty: 1, local: 0 });
@@ -185,4 +197,67 @@ test('years of sessions: the chart stays a few hundred points and still adds up'
   const odd = session((() => { const log = new Log('o', { at: NOW - 60_000 }); log.begin().reply().end(); return log; })());
   odd.sum.hours[JSON.stringify([-1e14, 'p', 'm'])] = structuredClone(Object.values(odd.sum.hours)[0]);
   assert.ok(summarizeInsight([odd], { now: NOW, range: 'all' }).series.points.length <= POINTS_MAX);
+});
+
+test('a call with no checked price has no cost, whoever answered it: local, unknown, or not noted at the time', () => {
+  const log = new Log('c', { at: NOW - 3_600_000 });
+  const usage = { inputTokens: 1e6, outputTokens: 0 };
+  for (const [provider, id] of [['ollama', HALF], ['someone', 'homemade-1'], ['openrouter', HALF]]) log.use(provider, id).begin().reply({ usage }).end();
+  const kindOf = providerKinds({ addresses: { ollama: 'http://localhost:11434/v1' } });
+  log.use('modelgo', 'gpt-5').begin();
+  const rows = [paid(log, 0.25)];
+  log.end();
+  const { total, sessions, series } = summarizeInsight([session(log)], { now: NOW, range: 'today', kindOf, usage: rows });
+  for (const cost of [total.cost, sessions[0].cost]) assert.deepEqual(cost, { calls: 4, priced: 2, money: [{ currency: 'USD', cost: 5.325 }] });
+  assert.equal(add(series.points.flatMap((p) => p.cost.money), (m) => m.cost), 5.325);
+  const early = new Log('e', { at: NOW - 3_600_000 });
+  early.use('openrouter', HALF).begin().reply({ usage }).end();
+  const f = new Fold({ compare: comparer([]), now: NOW });
+  f.take(early.head); for (const event of early.events) f.take(event);
+  assert.deepEqual(summarizeInsight([{ id: 'e', sum: brief(f) }], { now: NOW }).total.cost, { calls: 1, priced: 0, money: [] });
+});
+
+test('a cost is only put on a call that is counted: not on a session that is gone, a title, or more records than calls; nor at a point of the chart', () => {
+  const at = NOW - 3_600_000;
+  const log = new Log('here', { at });
+  log.use('modelgo', 'gpt-5').begin().reply().reply().end();
+  const row = (more) => ({ t: at + 700, s: 'here', m: 'gpt-5', i: 100, o: 20, cr: 0, cw: 0, c: 1, cur: 'USD', ...more });
+  const look = (usage, options) => {
+    const s = summarizeInsight([session(log)], { now: NOW, range: 'today', usage, ...options });
+    for (const cost of [s.total.cost, s.sessions[0].cost, ...s.series.points.map((p) => p.cost)]) assert.ok(cost.priced <= cost.calls, JSON.stringify(cost));
+    assert.equal(add(s.series.points.flatMap((p) => p.cost.money), (m) => m.cost), add(s.total.cost.money, (m) => m.cost));
+    assert.deepEqual([s.modelgo.calls - s.modelgo.unpriced, s.modelgo.money], [s.total.cost.priced, s.total.cost.money]);
+    return [s.total.cost.calls, s.total.cost.priced, s.total.cost.money[0]?.cost ?? 0, s.unmatched ?? 0];
+  };
+  assert.deepEqual(look([row()]), [2, 1, 1, 0]);
+  assert.deepEqual(look([row(), ...Array(4).fill(row({ s: 'gone' })), row({ s: undefined })]), [2, 1, 1, 0], 'a session whose log is gone, or none');
+  assert.deepEqual(look([row({ p: 'session-title' }), row({ p: 'compaction' })]), [2, 0, 0, 2], 'neither is an answer in the log');
+  assert.deepEqual(look(Array.from({ length: 9 }, () => row())), [2, 2, 2, 7], 'more records than calls');
+  assert.deepEqual(look([row({ t: at - 7_200_000 })]), [2, 0, 0, 1], 'no call at that time');
+  assert.deepEqual(look([row({ t: at + 3_600_000 })]), [2, 0, 0, 1], 'nor an hour later');
+  for (const other of [{ m: 'gpt-5-mini' }, { i: 101 }, { o: 19 }, { cr: 1 }, { cw: 1 }]) assert.deepEqual(look([row(other)]), [2, 0, 0, 1], JSON.stringify(other));
+});
+
+test('projects, skills, tools and programs are counted over everything, whatever the range', () => {
+  const old = new Log('old', { at: NOW - 200 * 86_400_000, cwd: '/a' });
+  old.begin().reply({ tools: [['bash', { command: 'git log' }], ['skill', { name: 'tdd' }]] }).end();
+  const { total, ever, tools } = summarizeInsight([session(old)], { now: NOW, range: 'today' });
+  assert.deepEqual([total.tokens, tools.rows.length], [0, 0]);
+  assert.deepEqual(['projects', 'skills', 'tools', 'programs'].map((kind) => ever[kind].rows.map((row) => row.name)), [['/a'], ['tdd'], ['bash', 'skill'], ['git']]);
+  assert.deepEqual([ever.projects.tokens, ever.tools.calls], [120, 2]);
+});
+
+test('a team: found from any of its agents; how each grew adds up; at work only while something happens', () => {
+  const root = new Log('root', { at: NOW - 60_000 });
+  root.begin('do it').reply({ usage: { inputTokens: 100, outputTokens: 1 } }).reply({ usage: { inputTokens: 50, cacheReadTokens: 250, outputTokens: 1 } });
+  root.add('subagent/catalog', { childId: 'kid', mode: 'continuable', name: 'helper', label: 'Help' });
+  const kid = new Log('kid', { at: NOW - 50_000, origin: 'subagent', parentSession: 'root' });
+  kid.begin('Look at a.js').reply({ text: 'Looked.' }).end();
+  const list = [session(root, true), session(kid, true)];
+  assert.deepEqual(['root', 'kid', 'none'].map((id) => topOf(id, list)), ['root', 'root', 'none']);
+  const [top, one] = list.map((read) => teamMember(read, NOW));
+  assert.deepEqual(top.grown.map((row) => row[1]), [100, 200]);
+  assert.deepEqual([top.busy, one.busy, teamMember(list[0], NOW + 11 * 60_000).busy], [true, false, false]);
+  assert.deepEqual(top.talk.started.map((row) => [row.to, row.name, row.label]), [['kid', 'helper', 'Help']]);
+  assert.deepEqual([one.talk.prompt.text, one.talk.reply.text], ['Look at a.js', 'Looked.']);
 });

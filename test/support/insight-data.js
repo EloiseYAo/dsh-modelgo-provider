@@ -1,7 +1,8 @@
 /** A few weeks of made-up sessions, as the Insight tab gets them from the Host: read by the real fold from logs built here. */
 import { Fold, brief } from '../../lib/insight-fold.js';
 import { comparer } from '../../lib/insight-price.js';
-import { sessionInsight, summarizeInsight } from '../../lib/insight-summary.js';
+import { TextReader } from '../../lib/insight-text.js';
+import { sessionInsight, summarizeInsight, teamMember, topOf } from '../../lib/insight-summary.js';
 import { Log, random } from './session-log.js';
 
 const model = (currency, input, output, off) => ({ p: { currency, input: input * off, output: output * off, cacheRead: input * off / 10, cacheWrite: input * off * 1.25 }, o: { currency, input, output, cacheRead: input / 10, cacheWrite: input * 1.25, official: true, from: 'catalog' } });
@@ -20,13 +21,14 @@ export function insightData({ now = Date.now(), count = 30, seed = 4, reading = 
   const compare = comparer(readings);
   const usage = [];
   const read = new Map();
+  const events = new Map();
   for (let k = 0; k < count; k += 1) {
     const sub = k % 7 === 6;
     const log = new Log(`sess-${k}`, { at: now - 3_600_000 - Math.floor(k * k * 0.055 * 86_400_000), cwd: PROJECTS[rnd.int(4)], ...(sub ? { origin: 'subagent', parentSession: `sess-${k - 6}`, delegationDepth: 1 } : {}) });
     const route = ROUTES[k % ROUTES.length];
     log.use(...route, ['bash', 'read', 'edit', 'web_search', 'mcp__browser__take_a_screenshot_of_the_whole_page'].map((name, i) => ({ name, description: 'd'.repeat(900 - 150 * i) })));
     log.add('request/context', { contextWindow: 200_000 });
-    log.add('system/message', { message: { role: 'system', id: 's', content: [{ type: 'text', text: 'rule '.repeat(2400) }] } }, { surfaceOp: 'append' });
+    log.add('system/message', { message: { role: 'system', id: 's', content: [{ type: 'text', text: 'before '.repeat(600) }, { type: 'text', text: 'rule '.repeat(1500) }, { type: 'text', text: 'after '.repeat(300) }], source: { kind: 'system-prompt', sections: [['deployment:persona-prefix', 0], ['harness:rules', 1], ['deployment:persona-suffix', 2]].map(([name, contentIndex], order) => ({ name, order, state: 'active', contentIndex })) } } }, { surfaceOp: 'append' });
     let context = 9000;
     for (let turn = 2 + rnd.int(5); turn > 0; turn -= 1) {
       log.begin('please look at this '.repeat(8 + rnd.int(60)));
@@ -35,18 +37,20 @@ export function insightData({ now = Date.now(), count = 30, seed = 4, reading = 
         const tools = step === 1 ? [] : Array.from({ length: 1 + rnd.int(2) }, () => { const [name, args] = rnd.pick(TOOLS); return [name, args, 200 + rnd.int(9000), 'line of output '.repeat(50 + rnd.int(900)), { isError: rnd.next() < 0.08 }]; });
         const fresh = 800 + rnd.int(6000);
         const output = 150 + rnd.int(2600);
+        const sent = log.time;
         log.reply({ usage: { inputTokens: fresh, outputTokens: output, cacheReadTokens: context, reasoningTokens: Math.floor(output / 3) }, thinking: 'hmm '.repeat(200), text: 'I looked at it. '.repeat(20), wait: 600 + rnd.int(2500), write: 2000 + rnd.int(20_000), tools });
-        if (route[0] === 'modelgo') usage.push({ t: log.time, m: route[1], s: log.id, i: fresh, o: output, cr: context, cw: 0, c: (fresh * 2 + context * 0.2 + output * 10) / 1e6, cur: 'USD' });
+        if (route[0] === 'modelgo') usage.push({ t: sent, m: route[1], s: log.id, i: fresh, o: output, cr: context, cw: 0, c: (fresh * 2 + context * 0.2 + output * 10) / 1e6, cur: 'USD' });
         context += fresh + output;
       }
       if (rnd.next() < 0.3) log.add('todo/write', { todos: [{ status: 'completed' }, { status: 'pending' }] });
       log.end(rnd.next() < 0.1 ? 'aborted' : 'completed');
       log.time += rnd.int(400_000);
     }
-    if (k === 0) { log.add('subagent/catalog', { name: 'reviewer' }); log.add('team/task', { task: { id: 't1', status: 'completed' } }); log.add('team/task', { task: { id: 't2', status: 'in_progress' } }); log.add('plan/mode', { active: true }); log.add('assistant/attempt', { turn: 1, step: 1, stream: [] }); }
+    if (k === 0) { log.add('subagent/catalog', { childId: 'sess-6', childCreatedAt: log.time, mode: 'continuable', name: 'reviewer', label: 'Look over the change' }); log.add('user/message', { role: 'user', id: 'm1', source: { kind: 'subagent-settled', senderSessionId: 'sess-6' }, content: [{ type: 'text', text: 'Looked at 3 files, nothing left to fix.' }] }, { surfaceOp: 'append' }); log.add('team/task', { task: { id: 't1', status: 'completed', subject: 'Check the coupon change' } }); log.add('team/task', { task: { id: 't2', status: 'in_progress' } }); log.add('plan/mode', { active: true }); log.add('assistant/attempt', { turn: 1, step: 1, stream: [] }); }
     const fold = new Fold({ compare, detail: true });
     fold.take(log.head);
     for (const event of log.events) fold.take(event);
+    events.set(log.id, log.events);
     read.set(log.id, { sum: brief(fold), lists: fold.lists() });
   }
   const sessions = [...read].map(([id, { sum }]) => ({ id, sum }));
@@ -56,13 +60,21 @@ export function insightData({ now = Date.now(), count = 30, seed = 4, reading = 
     titles: Object.fromEntries(sessions.filter((_, k) => k % 5 !== 4).map(({ id }, k) => [id, TITLES[lang][k % TITLES[lang].length]])),
     answer(name, payload = {}) {
       if (name === 'insight') return { available: true, enabled: true, writable: true, ...summarizeInsight(sessions, { now, usage, ...payload }), progress, pricesSince: readings[0].from, pricing: true };
+      const reader = (id, want) => { const texts = new TextReader(want); for (const event of events.get(id) ?? []) texts.take(event); return texts.answer(false).texts; };
+      if (name === 'insightText') return payload.last ? { found: true, said: Object.fromEntries(payload.sessionIds.map((id) => [id, reader(id, payload)])) } : { found: true, texts: reader(payload.sessionId, payload) };
+      if (name === 'insightTeam') {
+        const top = topOf(payload.sessionId, sessions);
+        const { agents, ...root } = sessionInsight(top, sessions, read.get(top), { now, usage });
+        const total = { tokens: root.total.tokens, calls: root.total.calls, steps: root.total.steps, toolCalls: root.total.toolCalls, ms: root.time.total, cost: root.total.cost };
+        return { found: true, top, left: 0, members: [{ id: top, depth: 0, cwd: root.cwd, ...total, ...teamMember(read.get(top), now) }, ...agents.map((one) => ({ ...one, ...teamMember(read.get(one.id), now) }))] };
+      }
       const one = read.get(payload.sessionId);
-      return one ? { found: true, ...sessionInsight(payload.sessionId, sessions, one, { now }) } : { found: false };
+      return one ? { found: true, ...sessionInsight(payload.sessionId, sessions, one, { now, usage }) } : { found: false };
     },
   };
 }
 
-/** The page with the Insight tab open, mounted without a browser: `{ css, html }` for a real one to lay out. `view`: `list`, `session`, `reading` or `off`. */
+/** The page with the Insight tab open, mounted without a browser: `{ css, html }` for a real one to lay out. `view`: `list`, `session`, `team`, `reading` or `off`. */
 export async function insightPage(lang, view, { now = Date.now(), range = 'all' } = {}) {
   const { loadClient } = await import('./browser.js');
   const { toHtml } = await import('./render.js');
@@ -85,11 +97,18 @@ export async function insightPage(lang, view, { now = Date.now(), range = 'all' 
   page.find((n) => n.props.id === 'mgo-tab-insight')[0].props.onClick();
   await page.settle();
   const inside = () => { const found = []; const walk = (n) => { if (Array.isArray(n)) n.forEach(walk); else if (n && typeof n === 'object') { found.push(n); walk(n.children); } }; walk(page.find((n) => n.props.id === 'mgo-panel-insight')); return found; };
-  if (view !== 'off') { inside().filter((n) => n.props.className === 'mgo-pill')[['today', '7d', '30d', 'all'].indexOf(range)].props.onClick(); await page.settle(); }
-  if (view === 'session') {
+  if (view !== 'off') { inside().find((n) => n.props['data-pick'] === range).props.onClick(); await page.settle(); }
+  if (view === 'session' || view === 'team') {
     inside().find((n) => n.props.className === 'mgo-in-card').props.onClick();
     await page.settle();
-    inside().filter((n) => n.props.className === 'hit')[7].props.onClick();
+    if (view === 'team') inside().find((n) => n.props['data-pick'] === 'team').props.onClick();
+    else {
+      inside().filter((n) => n.props.className === 'hit')[7].props.onClick();
+      // Every class of the context opened in turn would be too tall: the system prompt, with its sections.
+      inside().find((n) => / mgo-in-cat( |$)/.test(n.props.className ?? '')).children[0].props.onClick();
+      inside().find((n) => n.props.className === 'mgo-in-mapgo').props.onClick();
+    }
+    await page.settle();
     await page.settle();
   }
   return { css: styles.map((element) => element.textContent ?? '').join('\n'), html: toHtml(page.find((n) => n.props['data-mgo-panel'])[0].children) };

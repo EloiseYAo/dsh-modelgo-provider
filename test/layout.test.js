@@ -257,19 +257,23 @@ test('the Insight tab in a real Chrome: its lists, a session with a step opened,
   assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
   const cases = {};
   let css;
-  for (const lang of ['zh', 'en']) for (const view of ['list', 'session', 'reading', 'off']) { const page = await insightPage(lang, view); cases[`${lang} ${view}`] = page.html; css = page.css; }
+  for (const lang of ['zh', 'en']) for (const view of ['list', 'session', 'team', 'reading', 'off']) { const page = await insightPage(lang, view); cases[`${lang} ${view}`] = page.html; css = page.css; }
   const widths = [420, 700, 1040];
-  for (const situation of ['rest', 'touch']) {
-    const areas = await measurePages(chrome, { css, cases, widths, situation });
+  // Dark: with label and card colours like those DSH gives in its dark theme.
+  const night = 'body{--dsw-alias-label-primary:#f2f3f5;--dsw-alias-label-secondary:#b4b9c2;--dsw-alias-label-tertiary:#8b919c;--dsw-alias-bg-layer-1:#1b1c20;--dsw-alias-border-l2:rgba(255,255,255,.14);color:#f2f3f5}';
+  for (const [situation, dark] of [['rest', false], ['touch', false], ['rest', true]]) {
+    const areas = await measurePages(chrome, { css: dark ? `${css}${night}` : css, cases, widths, situation, dark });
     assert.equal(areas.length, Object.keys(cases).length * widths.length);
     for (const area of areas) {
-      const at = `${situation} ${area.case} ${area.width}px`;
+      const at = `${situation}${dark ? ' dark' : ''} ${area.case} ${area.width}px`;
       assert.deepEqual(area.covered, [], at);
+      if (dark) assert.deepEqual(area.faint, [], at);
       const shows = (text) => area.texts.some((t) => text.test(t));
       const view = area.case.split(' ')[1];
       if (view === 'off') { assert.ok(shows(/^(开启洞察|Turn Insight on)$/), at); continue; }
+      if (view === 'team') { for (const text of [/^(Agent 网络|Agent network)$/, /^(协作任务|Shared tasks)$/, /^reviewer$/]) assert.ok(shows(text), `${at}: ${text}`); continue; }
       assert.deepEqual([shows(/^≈ \$\d/), shows(/^≈ [\d.]+ CNY/)], [true, view !== 'session'], `${at}: the saving, by currency`);
-      assert.ok(shows(view === 'session' ? /^(子智能体|Subagents)$/ : /^(工具排行|Top tools)$/), at);
+      assert.ok(shows(view === 'session' ? /^(上下文浏览器|Context browser)$/ : /^(技能加载|Skills loaded)$/), at);
       assert.ok(shows(/^(没有计入用量：|Usage not counted: )/), `${at}: calls without usage`);
       if (view === 'list') assert.ok(shows(/^(多花 ≈ \$1\.25|≈ \$1\.25 more)$/), `${at}: a session that cost more`);
       assert.equal(shows(/正在后台读取|Reading session logs/), view === 'reading', at);

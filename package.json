@@ -33,7 +33,8 @@
     "cordis.patch.yml",
     "README.md",
     "LICENSE",
-    "LICENSE-lobe-icons"
+    "LICENSE-lobe-icons",
+    "LICENSE-dsh-context"
   ],
   "scripts": {
     "test": "node scripts/test.mjs",

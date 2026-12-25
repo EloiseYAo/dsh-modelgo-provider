@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { looksLikeProgram, programOf } from '../lib/insight-program.js';
-import { Fold, TIME_PARTS, brief, spread } from '../lib/insight-fold.js';
+import { DETAIL_MAX, Fold, TIME_PARTS, brief, spread } from '../lib/insight-fold.js';
+import { TEXT_MAX, TextReader } from '../lib/insight-text.js';
 import { dayOf } from '../lib/usage.js';
 import { Log, random, randomLog } from './support/session-log.js';
 
@@ -92,7 +93,7 @@ test('a turn: tokens by class, tools, skills, programs, failures and time', () =
   const f = fold(log);
   const day = dayIn(f);
   assert.equal(day.turns, 1); assert.equal(day.steps, 2); assert.equal(day.asks, 1);
-  assert.deepEqual({ ...day.time }, { wait: 500, write: 700, tools: 1000, user: 0, rest: 0 });
+  assert.deepEqual({ ...day.time }, { wait: 500, think: 0, text: 700, args: 0, tools: 1000, user: 0, rest: 0 });
   assert.deepEqual(day.tools.bash, { n: 1, bad: 1, ms: 1000, last: T0 + 1000 });
   assert.equal(day.tools.read.bad, 0);
   assert.deepEqual(Object.keys(day.programs), ['npm']);
@@ -105,6 +106,24 @@ test('a turn: tokens by class, tools, skills, programs, failures and time', () =
   assert.deepEqual(JSON.parse(Object.keys(f.s.hours)[0]).slice(1), ['deepseek', 'deepseek-v4.1-pro']);
 });
 
+test('time between two steps is nobody\'s; writing is told apart by what was written', () => {
+  const log = new Log('gap', { at: T0 });
+  log.begin('go');
+  for (let k = 0; k < 2; k += 1) {
+    const at = { turn: 1, step: k + 1 };
+    log.add('step/start', at, { after: k * 60_000 });
+    const from = log.time + 100;
+    const run = (type, index, time0) => ({ type, time0, index, dt: [], texts: [''] });
+    log.add('assistant/message', { ...at, message: { role: 'assistant', id: 'a', source: { kind: 'model', provider: 'x', model: 'y' }, content: [] }, stream: [run('reasoning-chunks', 0, from), run('text-chunks', 1, from + 1000), run('tool-call-chunks', 2, from + 3000)], usage: { inputTokens: 1, outputTokens: 1 } }, { after: 3600, surfaceOp: 'append' });
+    log.add('step/end', at);
+  }
+  log.end();
+  const f = fold(log, { detail: true });
+  assert.deepEqual({ ...dayIn(f).time }, { wait: 200, think: 2000, text: 4000, args: 1000, tools: 0, user: 0, rest: 0 });
+  assert.deepEqual(f.lists().steps.map((step) => ({ ...step.write })), [{ think: 1000, text: 2000, args: 500 }, { think: 1000, text: 2000, args: 500 }]);
+  assert.deepEqual([dayIn(f).thinks, dayIn(f).texts], [2, 2]);
+});
+
 test('time: tools side by side count once; an approval and a question are the user\'s; a crash closes the turn where it stopped', () => {
   const log = new Log('t', { at: T0 });
   log.begin('go');
@@ -112,7 +131,7 @@ test('time: tools side by side count once; an approval and a question are the us
   log.end();
   const f = fold(log);
   // 600 ms of the two tools fall inside the 2 s the question was open: they are the user's time, and counted once.
-  assert.deepEqual({ ...dayIn(f).time }, { wait: 100, write: 0, tools: 0, user: 2000, rest: 0 });
+  assert.deepEqual({ ...dayIn(f).time }, { wait: 100, think: 0, text: 0, args: 0, tools: 0, user: 2000, rest: 0 });
 
   const asked = new Log('a', { at: T0 });
   asked.begin('go');
@@ -125,7 +144,7 @@ test('time: tools side by side count once; an approval and a question are the us
   asked.add('step/end', { turn: 1, step: 1 });
   asked.add('turn/end', { turn: 1, reason: { kind: 'interrupted' } }, { after: 86_400_000 });
   const g = fold(asked);
-  assert.deepEqual({ ...dayIn(g).time }, { wait: 500, write: 0, tools: 100, user: 5000, rest: 0 });
+  assert.deepEqual({ ...dayIn(g).time }, { wait: 500, think: 0, text: 0, args: 0, tools: 100, user: 5000, rest: 0 });
 });
 
 test('a fork counts only what is its own; the parent\'s part fills the context', () => {
@@ -160,7 +179,21 @@ test('compaction and pruning take the replaced messages out of the context; writ
   assert.equal(f.lists().events.find((e) => e.kind === 'compaction').tokens, 1000);
 });
 
-test('nothing of the conversation is in what is kept: only names, counts, times and ids', () => {
+test('ModelGo\'s own calls are noted one by one, from when each began to its answer; no other\'s, and none of a parent\'s', () => {
+  const log = new Log('child', { at: T0, isSeeded: true, parentSession: 'p' });
+  log.use('modelgo', 'gpt-5').begin().reply().end();
+  log.add('session/end-seed', { inherited: true });
+  assert.deepEqual(brief(fold(log)).calls, []);
+  const at = log.time;
+  log.begin().reply({ usage: { inputTokens: 7, outputTokens: 5, cacheReadTokens: 3, cacheWriteTokens: 2 } }).reply({ usage: null });
+  log.use('deepseek', 'deepseek-v4.1-pro').reply().use('modelgo', 'gpt-5').end();
+  const from = log.time;
+  log.add('compaction/start', { compactionId: 'k', turn: null });
+  log.add('compaction/summary', { compactionId: 'k', summary: [], shadowedTokenCount: 1, provider: 'modelgo', model: 'gpt-5', usage: { inputTokens: 9, outputTokens: 1 } }, { after: 4000 });
+  assert.deepEqual(brief(fold(log)).calls, [['gpt-5', at, at + 500, 7, 5, 3, 2], ['gpt-5', from, from + 4000, 9, 1, 0, 0, 1]]);
+});
+
+test('nothing of the conversation is in what is kept, whether or not the lists for the page are made', () => {
   const secret = 'S3CRET-数据';
   const log = new Log('p', { at: T0 });
   log.begin(`${secret} question`);
@@ -175,9 +208,13 @@ test('nothing of the conversation is in what is kept: only names, counts, times 
   log.end();
   const f = fold(log, { detail: true });
   assert.doesNotMatch(JSON.stringify([f.state(), brief(f)]), /S3CRET/);
-  // The page's lists name files (their paths only); no list holds a command line, a result or a message.
-  const { files, ...lists } = f.lists();
+  assert.deepEqual(JSON.parse(JSON.stringify([f.state(), brief(f)])), JSON.parse(JSON.stringify([fold(log).state(), brief(fold(log))])), 'the lists leave no trace in what is kept');
+  // For the page: files by path, commands as they were run, tasks and what agents were told. No result, thinking or prompt section text.
+  const { files, commands, talk, events, ...lists } = f.lists();
   assert.doesNotMatch(JSON.stringify(lists), /S3CRET/);
+  assert.equal(commands[0].cmd, `PASS=${secret} deploy ${secret}`);
+  assert.equal(talk.tasks[0].subject, secret);
+  assert.deepEqual(events.filter((e) => JSON.stringify(e).includes('S3CRET')).map((e) => e.kind), ['task', 'agent']);
   assert.deepEqual(files.map(({ path: file, w, added, removed }) => [file, w, added, removed]), [[`/x/${secret}.txt`, 1, 1, 0]]);
 });
 
@@ -192,7 +229,7 @@ test('events that are unknown, misshapen or named like object internals do no ha
   assert.equal(again.s.days[dayOf(T0)].tools.constructor.n, 1);
 });
 
-test('random logs: the classes add up to the tokens, the phases to the turns, and reading in pieces gives the same', () => {
+test('random logs: the classes add up to the tokens, the phases to the steps, and reading in pieces gives the same', () => {
   for (let seed = 1; seed <= 150; seed += 1) {
     const rnd = random(seed);
     const { log, truth } = randomLog(rnd, `r${seed}`);
@@ -237,8 +274,69 @@ test('the lists of one session: steps, files, commands, context, each capped wit
   const file = lists.files.find((f) => f.path === '/a.js');
   assert.deepEqual([file.r, file.w, file.added, file.removed], [1, 1, 2, 1]);
   assert.deepEqual(lists.files.map((f) => f.path).sort(), ['/a.js', '/n.js', '/src']);
-  assert.equal(lists.items.length, 300);
-  assert.ok(lists.itemCount > 300);
+  assert.deepEqual([lists.nodes.length, lists.nodes.some((node) => node.gone !== undefined)], [1 + 521 + 524, false]);
+  assert.deepEqual(lists.headers.map((one) => [one.count, one.tools.map((tool) => [tool.at, tool.name])]), [[2, [[0, 'bash'], [1, 'read']]], [0, []]]);
+  assert.deepEqual(file.ops.map((op) => [op.k, op.tool, op.added, op.removed]), [['w', 'edit', 2, 1], ['r', 'read', undefined, undefined]]);
   assert.ok(lists.events.some((e) => e.kind === 'model' && e.from === 'm1' && e.name === 'm2'));
   for (const step of lists.steps) assert.equal(total(step.parts), step.input + step.output + step.cacheRead + step.cacheWrite);
+});
+
+test('the system prompt is listed with its sections, and what left the context with when it did', () => {
+  const log = new Log('sys', { at: T0 });
+  const source = { kind: 'system-prompt', sections: [{ name: 'deployment:persona-prefix', state: 'active', contentIndex: 0 }, { name: 'harness:rules', state: 'active', contentIndex: 1 }, { name: 'deployment:persona-suffix', state: 'active', contentIndex: 2 }] };
+  log.add('system/message', { message: { role: 'system', id: 's', source, content: [400, 1200, 40].map((n) => ({ type: 'text', text: 'w'.repeat(n) })) } }, { surfaceOp: 'append' });
+  log.begin('one').reply().end();
+  const said = log.events.find((e) => e.type === 'user/message');
+  log.say('short', { kind: 'compact-checkpoint' }, { op: 'replace', startSeq: said.seq, endSeq: said.seq });
+  const { nodes } = fold(log, { detail: true }).lists();
+  assert.deepEqual(nodes[0].sections.map((one) => [one.name, one.block]), [['deployment:persona-prefix', 0], ['harness:rules', 1], ['deployment:persona-suffix', 2]]);
+  const [prefix, rules, suffix] = nodes[0].sections.map((one) => one.tokens);
+  assert.ok(prefix > suffix && rules > prefix * 2);
+  assert.equal(nodes.find((node) => node.seq === said.seq).gone, log.events.at(-1).seq);
+});
+
+test('a session is at work while a turn is open', () => {
+  const log = new Log('busy', { at: T0 });
+  log.begin('x').reply();
+  assert.equal(brief(fold(log)).busy, true);
+  log.end();
+  assert.equal(brief(fold(log)).busy, false);
+});
+
+test('a clock set back in the middle of a reply: no time is below nothing', () => {
+  const log = new Log('back', { at: T0 });
+  log.begin('go').add('step/start', { turn: 1, step: 1 });
+  log.add('assistant/message', { turn: 1, step: 1, message: { role: 'assistant', id: 'a', source: { kind: 'model', provider: 'x', model: 'y' }, content: [] }, stream: [], usage: { inputTokens: 1, outputTokens: 1 } }, { after: -60_000, surfaceOp: 'append' });
+  log.add('step/end', { turn: 1, step: 1 });
+  log.end();
+  const f = fold(log, { detail: true });
+  assert.deepEqual(f.lists().steps.map((step) => step.ms), [0]);
+  assert.ok(Object.values(f.s.days).every((day) => Object.values(day.time).every((ms) => ms >= 0)), JSON.stringify(f.s.days));
+});
+
+test('a command cut short says how much of it is left out', () => {
+  const log = new Log('long', { at: T0 });
+  log.begin().reply({ tools: [['bash', { command: `${'x'.repeat(DETAIL_MAX.text)}; rm -rf TAIL` }], ['bash', { command: 'ls' }], ['bash', { command: ['ls'] }]] }).end();
+  const [long, short, odd] = fold(log, { detail: true }).lists().commands.sort((a, b) => (b.cmd?.length ?? 0) - (a.cmd?.length ?? 0));
+  assert.deepEqual([long.cmd.length, long.cmdMore, short.cmd, short.cmdMore, odd.cmdMore], [DETAIL_MAX.text, '; rm -rf TAIL'.length, 'ls', undefined, undefined]);
+});
+
+test('text: a message of any made-up kind opens; one answer holds so much, and says what it left out', () => {
+  for (const kind of ['constructor', '__proto__', 'toString', 5, null, {}]) {
+    const log = new Log('odd', { at: T0 });
+    log.begin('WORDS', { kind }).reply().end();
+    assert.doesNotThrow(() => structuredClone(fold(log, { detail: true }).lists()), String(kind));
+  }
+  const want = Array.from({ length: 20 }, (_, seq) => seq);
+  const reader = new TextReader({ seqs: want });
+  for (const seq of want) reader.take({ type: 'user/message', seq, data: { content: Array.from({ length: 60 }, () => ({ type: 'text', text: 'x'.repeat(150_000) })) } });
+  const { texts, over, more } = reader.answer(false);
+  const blocks = Object.values(texts).flatMap((one) => one.blocks);
+  assert.deepEqual([blocks.reduce((n, b) => n + b.text.length, 0), over, more], [TEXT_MAX.answer, true, false]);
+  assert.ok(blocks.every((b) => b.text.length + b.more === 150_000));
+  const one = new TextReader({ seqs: [1, 2] });
+  one.take({ type: 'user/message', seq: 1, data: { content: 'x'.repeat(150_000) } });
+  assert.deepEqual([one.answer(true).more, one.answer(true).over], [true, undefined]);
+  one.take({ type: 'user/message', seq: 2, data: { content: 'y' } });
+  assert.equal(one.answer(true).more, false);
 });

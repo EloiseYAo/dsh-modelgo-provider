@@ -176,14 +176,16 @@ export async function apply(ctx) {
   const tokens = (list) => list.reduce((sum, row) => sum + row.i + row.o + row.cr + row.cw, 0);
   for (const [way, { sessions, progress }] of Object.entries({ given: insight.given, host: insight.host })) {
     const ids = new Set(own.map((row) => row.s));
-    const read = summarizeInsight(sessions.filter(({ id }) => ids.has(id)), { range: 'all' });
+    const read = summarizeInsight(sessions.filter(({ id }) => ids.has(id)), { range: 'all', usage: rows.map((row) => ({ ...row, c: 1, cur: 'USD' })) });
     assert.equal(progress.failed + progress.large + progress.bad, 0, `${way}: ${JSON.stringify(progress)}`);
     assert.equal(read.total.calls, own.length, `${way}: calls`);
     assert.equal(read.total.tokens, tokens(own), `${way}: tokens`);
     assert.equal(read.parts.reduce((sum, part) => sum + part.tokens, 0), read.total.tokens, `${way}: parts`);
+    // Every call finds its own record (lib/insight-cost.js): this DSH writes down the tokens and times that takes.
+    assert.deepEqual([read.modelgo.unpriced, read.unmatched ?? 0], [0, rows.filter((row) => row.p && ids.has(row.s)).length], `${way}: a call without its record`);
   }
   assert.doesNotMatch(JSON.stringify(insight), /pong|sunset|single word|mgk_/, 'the Insight summary holds conversation text or the key');
-  console.log(`ok: ${insight.given.sessions.length} session logs read inside the host (${insight.given.files} from their files, the rest through the host), same calls and tokens as the usage record`);
+  console.log(`ok: ${insight.given.sessions.length} session logs read inside the host (${insight.given.files} from their files, the rest through the host), same calls and tokens as the usage record, each call with its own record`);
 } finally {
   mock.close();
   if (!process.env.KEEP_SMOKE_DIR) await rm(root, { recursive: true, force: true });

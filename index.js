@@ -31,9 +31,9 @@ import { Catalog, DEFAULT_TTL_MS, isChatModel } from './lib/catalog.js';
 import { IMAGE_TOOL, explainImageError, imageTool } from './lib/image-tool.js';
 import { GEMINI_IMAGE, generateImages, imageProtocol, imageRequest, mayBeImageModel, saveImages } from './lib/images.js';
 import { providerAddresses, providerKinds } from './lib/insight-provider.js';
-import { InsightStore } from './lib/insight-store.js';
+import { InsightStore, LISTS_MS } from './lib/insight-store.js';
 import { PriceHistory } from './lib/insight-price.js';
-import { sessionInsight, summarizeInsight } from './lib/insight-summary.js';
+import { TEAM_CHARS, TEAM_MAX, TEAM_MS, sessionInsight, summarizeInsight, teamMember, topOf } from './lib/insight-summary.js';
 import { KeyInfo } from './lib/key-info.js';
 import { Refusals } from './lib/refusal.js';
 import { SeenModels } from './lib/new-models.js';
@@ -839,11 +839,41 @@ export function apply(ctx, config) {
         const usage = await usageLog.rows();
         return { ...summarizeInsight(insight.sessions(), { range, from, to, filter, kindOf: kindsNow(), usage }), progress: insight.progress(), ...(insight.halted ? { cleared: true } : {}), pricesSince: priceHistory.load()[0]?.from, pricing: pricingConfig().enabled };
       },
-      session: async (id) => {
+      // The user opened a session: that is a look at Insight. Its team and its words are asked for from there and look at nothing new,
+      // so none of them starts the reading again after a clear.
+      session: async (id, { signal } = {}) => {
         await openInsight();
-        const read = await insight.session(id);
-        return read && sessionInsight(id, insight.sessions(), read, { kindOf: kindsNow() });
+        return insight.whole(async () => {
+          const read = await insight.session(id, { signal });
+          return read && sessionInsight(id, insight.sessions(), read, { kindOf: kindsNow(), usage: await usageLog.rows() });
+        }, { signal });
       },
+      // The words of a session, read from its log for this one answer and never written down (lib/insight-text.js).
+      texts: (id, want, { signal } = {}) => insight.whole(() => insight.texts(id, want, { signal }), { signal }),
+      lastSaid: (ids, { signal } = {}) => insight.whole(() => insight.lastSaid(ids, { signal }), { signal }),
+      // Read until the time is up or the answer is large enough; the agents left then have their totals only (`skipped`).
+      team: (id, { signal } = {}) => insight.whole(async () => {
+        const until = performance.now() + TEAM_MS;
+        const sessions = insight.sessions();
+        const top = topOf(id, sessions);
+        const first = await insight.session(top, { signal });
+        if (!first) return undefined;
+        const { agents, ...root } = sessionInsight(top, sessions, first, { kindOf: kindsNow(), usage: await usageLog.rows() });
+        const members = [{ id: top, depth: 0, tokens: root.total.tokens, calls: root.total.calls, steps: root.total.steps, toolCalls: root.total.toolCalls, ms: root.time.total, cost: root.total.cost, cwd: root.cwd, ...teamMember(first) }];
+        let size = JSON.stringify(members).length;
+        let more = false;
+        for (const agent of agents.slice(0, TEAM_MAX - 1)) {
+          const rest = until - performance.now();
+          if (more || rest <= 0) { more = true; members.push({ ...agent, skipped: true }); continue; }
+          let read;
+          try { read = await insight.session(agent.id, { signal, ms: Math.min(rest, LISTS_MS) }); } catch (error) { if (signal?.aborted || error?.code === 'STOPPED') throw error; }
+          const member = read ? { ...agent, ...teamMember(read) } : { ...agent, unread: true };
+          size += JSON.stringify(member).length;
+          if (size > TEAM_CHARS) more = true;
+          members.push(more ? { ...agent, skipped: true } : member);
+        }
+        return { ...(more ? { more } : {}), top, members, left: Math.max(0, agents.length - (TEAM_MAX - 1)) };
+      }, { signal }),
       clear: () => insight.clear(),
       off: insightOff,
       obey: obeyInsight,

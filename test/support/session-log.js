@@ -100,25 +100,25 @@ export function storage(root, { version = '0.3.0' } = {}) {
 /** A small seeded generator, so a random case that fails can be run again. */
 export const random = (seed) => { let s = seed >>> 0; const next = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 2 ** 32; }; return { next, int: (n) => Math.floor(next() * n), pick: (list) => list[Math.floor(next() * list.length)] }; };
 
-/** A log of random turns; with it, what was put in, counted apart from the fold. */
+/** A log of random turns; with it, what was put in, counted apart from the fold (`wall`: how long its steps took). */
 export function randomLog(rnd, id, options = {}) {
   const log = new Log(id, { at: new Date(2026, 11, 20, 10, 15).getTime() + rnd.int(3 * 86_400_000), ...options });
   const truth = { calls: 0, tokens: 0, input: 0, tools: 0, wall: 0, turns: 0 };
   for (let turn = 1 + rnd.int(6); turn > 0; turn -= 1) {
     if (rnd.next() < 0.5) log.use(...rnd.pick([['modelgo', 'gpt-5'], ['deepseek', 'deepseek-v4.1-pro'], ['openrouter', 'anthropic/claude-opus-5.5'], ['elsewhere', 'homemade-1']]), [{ name: 'bash', description: 'd'.repeat(rnd.int(900)) }]);
     log.begin('w'.repeat(rnd.int(3000)), rnd.pick([{ kind: 'user' }, { kind: 'user' }, { kind: 'skill-invocation', name: 'tdd' }, { kind: 'time-context' }]));
-    const start = log.time;
     truth.turns += 1;
     for (let step = 1 + rnd.int(4); step > 0; step -= 1) {
       const usage = rnd.next() < 0.1 ? null : { inputTokens: rnd.int(5000), outputTokens: rnd.int(900), cacheReadTokens: rnd.int(2) * rnd.int(90_000), cacheWriteTokens: rnd.int(2) * rnd.int(400), reasoningTokens: rnd.int(2) * rnd.int(1200) };
       const tools = Array.from({ length: rnd.int(4) }, () => [rnd.pick(['bash', 'read', 'ask_user_question', 'mcp__x__y', 'skill']), { command: 'git log', file_path: '/f', name: 'tdd' }, rnd.int(4000), 'r'.repeat(rnd.int(2000)), { isError: rnd.next() < 0.2 }]);
+      const start = log.time;
       log.reply({ usage, wait: rnd.int(3000), write: rnd.int(9000), thinking: rnd.next() < 0.5 ? 'hm '.repeat(rnd.int(200)) : undefined, text: rnd.next() < 0.7 ? 'answer '.repeat(rnd.int(100)) : '', tools });
+      truth.wall += log.time - start;
       truth.tools += tools.length;
       if (usage) { truth.calls += 1; truth.input += usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens; truth.tokens += usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens + usage.outputTokens; }
       log.time += rnd.int(500);
     }
     log.end(rnd.pick(['completed', 'aborted', 'error', 'max-tokens']));
-    truth.wall += log.time - start;
     log.time += rnd.int(7_200_000);
   }
   return { log, truth };
