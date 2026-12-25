@@ -23,7 +23,7 @@
 命令行：
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.13.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.14.0
 ```
 
 其他 profile 把 `web` 换成 `tui` 或 `headless`。
@@ -44,14 +44,14 @@ dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.13.0
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-key-zh-dark.png">
-  <img alt="左侧栏 ModelGo 页面的「开始使用」页签：密钥未设置；横幅第一条是最高省 70%（相对厂商官方价），其后是一个 Key 用 100+ 模型、兼容 OpenAI · Anthropic · Gemini 等协议、SLA 99.5%；页签依次是开始使用、用量统计、模型管理、图像生成；下面是「连接 ModelGo」的三步说明、API 密钥输入框和「验证并保存」按钮" src="docs/images/screenshot-key-zh-light.png" width="100%">
+  <img alt="左侧栏 ModelGo 页面的「开始使用」页签：密钥未设置；横幅第一条是最高省 70%（相对厂商官方价），其后是一个 Key 用 100+ 模型、兼容 OpenAI · Anthropic · Gemini 等协议、SLA 99.5%；页签依次是开始使用、用量统计、洞察、模型管理、图像生成；下面是「连接 ModelGo」的三步说明、API 密钥输入框和「验证并保存」按钮" src="docs/images/screenshot-key-zh-light.png" width="100%">
 </picture>
 <br><sub>② 在这里粘贴 Key，点「验证并保存」（图为粘贴 Key 之前的界面）</sub>
 </td>
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-picker-zh-dark.png">
-  <img alt="DSH 的模型选择器已打开，ModelGo 分组下列出可用的模型" src="docs/images/screenshot-picker-zh-light.png" width="100%">
+  <img alt="DSH 的模型选择器已打开，ModelGo 分组下列出可用的模型，每个模型前面是厂商 logo" src="docs/images/screenshot-picker-zh-light.png" width="100%">
 </picture>
 <br><sub>③ 在模型选择器里选 ModelGo 的模型（列表以你的 Key 为准）</sub>
 </td>
@@ -67,7 +67,7 @@ export MODELGO_API_KEY=mgk_...
 ```
 
 > [!NOTE]
-> 从旧版本升级到 0.13.0 后，看一眼模型菜单的**推理等级**：
+> 从 0.13.0 之前的版本升级后，看一眼模型菜单的**推理等级**：
 > - 显示 Default 而你不想让模型思考：选一次 Off。
 > - 仍显示 Off 而你想让模型思考：改选 Default。
 

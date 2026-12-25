@@ -23,7 +23,7 @@
 명령줄:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.13.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.14.0
 ```
 
 다른 프로필에서는 `--profile tui` 또는 `--profile headless`를 사용하세요.
@@ -44,14 +44,14 @@ DSH 0.2.1-rc.1 이상, 0.5.0 미만이 필요합니다(0.5.0과 그 사전 출�
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-key-en-dark.png">
-  <img alt="왼쪽 사이드바 ModelGo 페이지의 Get started 탭. 키는 설정되지 않음(Not set). 배너의 첫 항목은 최대 70% 절약(공급사 공식 가격 대비)이고, 이어서 키 하나로 100+ 모델, OpenAI·Anthropic·Gemini 등의 API, SLA 99.5%. 탭은 Get started, Usage, Models, Images. Connect ModelGo 아래에 세 단계, API key 입력란, Verify and save 버튼" src="images/screenshot-key-en-light.png" width="100%">
+  <img alt="왼쪽 사이드바 ModelGo 페이지의 Get started 탭. 키는 설정되지 않음(Not set). 배너의 첫 항목은 최대 70% 절약(공급사 공식 가격 대비)이고, 이어서 키 하나로 100+ 모델, OpenAI·Anthropic·Gemini 등의 API, SLA 99.5%. 탭은 Get started, Usage, Insight, Models, Images. Connect ModelGo 아래에 세 단계, API key 입력란, Verify and save 버튼" src="images/screenshot-key-en-light.png" width="100%">
 </picture>
 <br><sub>② 여기에 키를 붙여넣고 Verify and save 클릭(키를 붙여넣기 전 화면)</sub>
 </td>
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-picker-en-dark.png">
-  <img alt="열린 상태의 DSH 모델 선택기. ModelGo 그룹 아래에 사용할 수 있는 모델이 나열됨" src="images/screenshot-picker-en-light.png" width="100%">
+  <img alt="열린 상태의 DSH 모델 선택기. ModelGo 그룹 아래에 사용할 수 있는 모델이 공급사 로고와 함께 나열됨" src="images/screenshot-picker-en-light.png" width="100%">
 </picture>
 <br><sub>③ 모델 선택기에서 ModelGo 모델 선택(목록은 키에 따라 다름)</sub>
 </td>
@@ -67,7 +67,7 @@ export MODELGO_API_KEY=mgk_...
 ```
 
 > [!NOTE]
-> 이전 버전에서 0.13.0으로 업데이트한 뒤에는 모델 메뉴의 **추론 수준**을 확인하세요.
+> 이전 버전(0.13.0 미만)에서 업데이트한 뒤에는 모델 메뉴의 **추론 수준**을 확인하세요.
 > - Default로 표시되는데 사고를 원하지 않으면: Off를 한 번 고르세요.
 > - 여전히 Off로 표시되는데 사고를 원하면: Default를 고르세요.
 
@@ -81,7 +81,7 @@ export MODELGO_API_KEY=mgk_...
 | 🔎 **토큰과 시간이 어디에 쓰이는지 보기** | **Insight** 탭이 제공업체와 관계없이 이 컴퓨터의 모든 DSH 세션을 집계하고, ModelGo로 바꾸면 얼마나 아낄 수 있는지 추정합니다. 이 컴퓨터에서만 읽고 업로드하지 않습니다. |
 | 📋 **선택기를 간결하게 유지하기** | **Models** 탭에서 모델을 켜고 끄고, 검색하고, 이름을 바꿀 수 있으며 바로 적용됩니다. |
 | 🎯 **어떤 모델을 쓸지 정하기** | **Pick by use**가 코딩, 일상 질문, 긴 문서 등 용도마다 최대 세 개의 모델을 추천합니다. |
-| 🧮 **대략적인 비용 알기** | 답변마다 예상 비용을 표시하고, **Usage** 탭에서 날짜, 모델, 프로젝트별로 집계합니다. |
+| 🧮 **대략적인 비용 알기** | 답변마다 추정 비용을 표시하고, **Usage** 탭에서 날짜, 모델, 프로젝트별로 집계합니다. |
 | ⏰ **피크 시간대 할증 피하기** | 대화 모델이 피크 시간대에 들어가면 알려 주고, 지금 더 저렴한 모델을 보여 줍니다. |
 | 🎨 **대화에서 이미지 생성하기** | **Images** 탭에서 켠 뒤 대화에서 그림을 요청하면 됩니다. 기본값은 꺼짐이며, **이미지마다 요금이 부과됩니다**. |
 | 🩺 **모델이 작동하지 않는 이유 찾기** | **Usage** 탭 맨 아래의 **Self-check and updates**가 네트워크, 키, 모델을 차례로 점검하고 다음에 할 일을 알려 줍니다. |
@@ -97,7 +97,7 @@ export MODELGO_API_KEY=mgk_...
 <br><sub>공급사별로 묶인 모델: 표시할 모델을 고르고 이름도 바꿀 수 있습니다</sub>
 </td>
 <td width="50%" align="center">
-<img alt="ModelGo 페이지의 Usage 탭(최근 7일). 맨 앞의 가장 큰 수치는 공식 가격 대비 절약액. 이어서 예상 비용, 토큰, 호출 수, 캐시 적중, 캐시로 절약한 금액. 그 아래에 13주간의 Token Activity 격자, 이어서 사용량 추이와 모델별 비중" src="images/screenshot-usage-en.png" width="100%">
+<img alt="ModelGo 페이지의 Usage 탭(최근 7일). 맨 앞의 가장 큰 수치는 공식 가격 대비 절약액. 이어서 추정 비용, 토큰, 호출 수, 캐시 적중, 캐시로 절약한 금액. 그 아래에 13주간의 Token Activity 격자, 이어서 사용량 추이와 모델별 비중" src="images/screenshot-usage-en.png" width="100%">
 <br><sub>Usage 탭: 얼마를 어디에 썼는지</sub>
 </td>
 </tr>

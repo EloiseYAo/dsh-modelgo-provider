@@ -23,7 +23,7 @@
 コマンドライン：
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.13.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.14.0
 ```
 
 ほかのプロファイルでは `--profile tui` または `--profile headless` を指定します。
@@ -44,14 +44,14 @@ DSH 0.2.1-rc.1 以降、0.5.0 未満が必要です（0.5.0 とそのプレリ�
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-key-en-dark.png">
-  <img alt="左サイドバーの ModelGo ページの Get started タブ。キーは未設定（Not set）。バナーの先頭は最大 70% 節約（ベンダー公式価格比）、続いて 1 つのキーで 100+ モデル、OpenAI・Anthropic・Gemini などの API、SLA 99.5%。タブは Get started、Usage、Models、Images。Connect ModelGo の下に 3 つの手順、API key 入力欄、Verify and save ボタン" src="images/screenshot-key-en-light.png" width="100%">
+  <img alt="左サイドバーの ModelGo ページの Get started タブ。キーは未設定（Not set）。バナーの先頭は最大 70% 節約（ベンダー公式価格比）、続いて 1 つのキーで 100+ モデル、OpenAI・Anthropic・Gemini などの API、SLA 99.5%。タブは Get started、Usage、Insight、Models、Images。Connect ModelGo の下に 3 つの手順、API key 入力欄、Verify and save ボタン" src="images/screenshot-key-en-light.png" width="100%">
 </picture>
 <br><sub>② ここにキーを貼り付け、Verify and save をクリック（キーを貼り付ける前の画面）</sub>
 </td>
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-picker-en-dark.png">
-  <img alt="開いた状態の DSH モデルピッカー。ModelGo グループに利用できるモデルが並ぶ" src="images/screenshot-picker-en-light.png" width="100%">
+  <img alt="開いた状態の DSH モデルピッカー。ModelGo グループに、ベンダーのロゴ付きで利用できるモデルが並ぶ" src="images/screenshot-picker-en-light.png" width="100%">
 </picture>
 <br><sub>③ モデルピッカーで ModelGo のモデルを選択（一覧はキーによって異なります）</sub>
 </td>
@@ -67,7 +67,7 @@ export MODELGO_API_KEY=mgk_...
 ```
 
 > [!NOTE]
-> 以前のバージョンから 0.13.0 に更新したら、モデルメニューの**推論レベル**を確認してください。
+> 以前のバージョン（0.13.0 より前）から更新したら、モデルメニューの**推論レベル**を確認してください。
 > - Default と表示されていて、思考させたくない場合：Off を一度選びます。
 > - Off のままで、思考させたい場合：Default を選びます。
 

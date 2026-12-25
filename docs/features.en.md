@@ -42,6 +42,16 @@ The **Insight** tab adds up every DSH session on this computer, whatever the pro
 - **One session:** the context timeline draws what each call was sent, with a curve of duration, output speed or cache hits over it. The context browser lists everything a call was sent, compares it with the one before, and opens each item's text; for the system prompt it also gives the share of each section, prefix and suffix included. Below are context events, file activity and commands. The session's **ModelGo** tab has the same under **Context insight**.
 - **Fleet:** when a session used subagents, see who started whom, when each was at work, what they told each other, their tasks, and the files each one touched.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-insight-en-dark.png">
+  <img alt="The overview of the Insight tab (last 30 days, sample data): at the top, On ModelGo you would save about lists three models with their calls, official price, ModelGo price and the difference, and says which calls are not counted; then six figures for sessions, tokens, estimated cost, cache hits, tool calls and active time; below, tokens and cost by day, the activity chart, and rings for the token and time breakdown" src="images/screenshot-insight-en-light.png" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-insight-session-en-dark.png">
+  <img alt="One session in Insight (sample data): the token and time breakdowns, each with a ring and a band in order of time; on the left the current context, 42% used, and the context timeline with turn 4, step 3 chosen, giving that call's usage, duration and last message; on the right the context browser lists what the call was sent, with the system prompt opened into prefix, rules and suffix and the share of each" src="images/screenshot-insight-session-en-light.png" width="100%">
+</picture>
+
 The shares of each class are estimated from the size of the content; the totals are the token counts the provider reported. For what is read and kept, see [Network and privacy](privacy.en.md#what-insight-reads-and-keeps).
 
 ## Self-check

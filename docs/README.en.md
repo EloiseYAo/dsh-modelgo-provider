@@ -23,7 +23,7 @@ Desktop app: **Plugins → Add plugin**, enter `@model-go/dsh-modelgo-provider`.
 Command line:
 
 ```sh
-dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.13.0
+dsh plugin --profile web add @model-go/dsh-modelgo-provider@0.14.0
 ```
 
 Use `--profile tui` or `--profile headless` for those profiles.
@@ -44,14 +44,14 @@ Requires DSH 0.2.1-rc.1 or later and below 0.5.0, but not 0.5.0 or its prereleas
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-key-en-dark.png">
-  <img alt="The Get started tab of the ModelGo page in the left sidebar, with the key not set; the banner leads with save up to 70% (vs. vendors' official prices), then 100+ models with one key, OpenAI, Anthropic, Gemini & more APIs and 99.5% SLA; the tabs Get started, Usage, Models and Images; under Connect ModelGo, three steps, the API key field and the Verify and save button" src="images/screenshot-key-en-light.png" width="100%">
+  <img alt="The Get started tab of the ModelGo page in the left sidebar, with the key not set; the banner leads with save up to 70% (vs. vendors' official prices), then 100+ models with one key, OpenAI, Anthropic, Gemini & more APIs and 99.5% SLA; the tabs Get started, Usage, Insight, Models and Images; under Connect ModelGo, three steps, the API key field and the Verify and save button" src="images/screenshot-key-en-light.png" width="100%">
 </picture>
 <br><sub>② Paste the key here, then Verify and save (shown before a key is pasted)</sub>
 </td>
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-picker-en-dark.png">
-  <img alt="The DSH model picker, open, with the available models listed under the ModelGo group" src="images/screenshot-picker-en-light.png" width="100%">
+  <img alt="The DSH model picker, open, with the available models listed under the ModelGo group, each with its vendor's logo" src="images/screenshot-picker-en-light.png" width="100%">
 </picture>
 <br><sub>③ Pick a ModelGo model in the picker (the list depends on your key)</sub>
 </td>
@@ -67,7 +67,7 @@ export MODELGO_API_KEY=mgk_...
 ```
 
 > [!NOTE]
-> After updating to 0.13.0 from an earlier version, look at the **reasoning level** in the model menu:
+> After updating from a version before 0.13.0, look at the **reasoning level** in the model menu:
 > - It says Default and you do not want the model to think: choose Off once.
 > - It still says Off and you want the model to think: choose Default.
 
