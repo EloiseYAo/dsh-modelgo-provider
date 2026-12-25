@@ -10,6 +10,10 @@
  * SIGINT, SIGTERM, SIGHUP or SIGQUIT before that. Any other end leaves it
  * running: SIGKILL, SIGABRT (node out of memory too), SIGUSR2, a crash of node.
  * On Windows only Chrome's main process is ended.
+ *
+ * All of that takes a few milliseconds, and never more than about 3 seconds: a
+ * Chrome that is still there by then is reported (`close()` and `runChrome()`
+ * throw, an ending process writes a line to stderr), not waited for.
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -25,24 +29,59 @@ const CHROME_FLAGS = Object.freeze([
 ]);
 
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'];
-/** Every Chrome not closed yet: `{ kill, remove }`. */
+/** How long ending one or several Chromes and removing their folders may take, in ms. */
+const LIMIT = 3000;
+/** Every Chrome not closed yet: `{ kill, remove, reported }`. */
 const open = new Set();
 const stopAll = () => {
+  const until = performance.now() + LIMIT; // one for all of them
   for (const { kill } of open) kill();
-  for (const { remove } of open) try { remove(); } catch { /* nothing more to do here; the system clears its temporary folder */ }
+  for (const entry of open) {
+    if (entry.reported) continue; // a signal, then the exit it led to
+    try { entry.remove(until); } catch (error) {
+      entry.reported = true;
+      // At once: an exiting process writes nothing later.
+      try { fs.writeSync(2, `${error.message}\n`); } catch { /* nobody to tell */ }
+    }
+  }
 };
 const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+/** Whether a process of this group may still do anything. One that ended, but that its parent has not asked about yet, may not. */
+const groupRuns = (group) => {
+  // Everywhere but on Linux a group of ended processes only cannot be signalled.
+  try { process.kill(-group, 0); } catch { return false; }
+  if (process.platform !== 'linux') return true;
+  let pids;
+  try { pids = fs.readdirSync('/proc'); } catch { return true; } // cannot tell
+  return pids.some((pid) => {
+    if (!/^\d+$/.test(pid)) return false;
+    let stat;
+    try { stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); } catch { return false; } // gone meanwhile
+    // After the name, in brackets: state, parent, group, ... and as the 18th the number of threads. The first thread may end (Z) before the others.
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    return Number(fields[2]) === group && (!/[ZX]/.test(fields[0]) || Number(fields[17]) > 1);
+  });
+};
 /**
- * Remove a folder a Chrome just killed may still write to for a moment: again until it stays away, for up to 3 seconds.
+ * Wait until a killed group has really ended: a kill returns before that, and on a busy machine long before.
  * Without the event loop, which an exiting process no longer has.
  */
-const removeFolder = (dir) => {
-  for (const until = performance.now() + 3000; ;) {
+const groupEnded = (group, until) => {
+  for (; groupRuns(group); pause(5)) if (performance.now() > until) return false;
+  return true;
+};
+/**
+ * Remove a folder, again as long as that fails (whatever the error: on Windows a file still in use has several) or the
+ * folder is back a moment later. At least one try, also past the time. Not left to `maxRetries` of `rmSync`: it knows a few errors
+ * only, and from Node 24 on it hardly waits.
+ */
+const removeFolder = (dir, until) => {
+  for (; ;) {
     let failed;
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch (error) { failed = error; }
-    pause(25);
-    if (!fs.existsSync(dir)) return;
-    if (performance.now() > until) throw failed ?? new Error(`${dir} keeps coming back`);
+    pause(50);
+    if (!failed && !fs.existsSync(dir)) return;
+    if (performance.now() > until) throw new Error(`Chrome's folder ${dir} is still there: ${failed?.message ?? 'something keeps writing to it'}`, { cause: failed });
   }
 };
 const onSignal = (signal) => {
@@ -64,14 +103,24 @@ const watch = (on) => {
  */
 export function startChrome(chrome, args, { stdio = 'ignore' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mgo-chrome-'));
-  const remove = () => removeFolder(dir);
   const profile = path.join(dir, 'profile');
   // A process group of its own (not on Windows), so that its helper processes can be ended with it.
   const grouped = process.platform !== 'win32';
   let child;
+  /**
+   * Once Chrome's group has ended, as anything in it may write the folder back. What Chrome starts outside its group cannot be
+   * waited for (on Linux its crash reporter, which keeps its reports in this home and ends by itself after Chrome): hence the second look in removeFolder.
+   */
+  const remove = (until, mainEnded = true) => {
+    const ended = !child?.pid || (grouped ? groupEnded(child.pid, until) : mainEnded);
+    let failed;
+    try { removeFolder(dir, until); } catch (error) { failed = error; }
+    if (!ended) throw new Error(`Chrome (process ${grouped ? 'group ' : ''}${child.pid}) is still running after it was killed; its folder ${dir} may stay or come back`, { cause: failed });
+    if (failed) throw failed;
+  };
   try {
     child = spawn(chrome, [...CHROME_FLAGS, `--user-data-dir=${profile}`, ...args], { env: { ...process.env, HOME: dir }, stdio, detached: grouped });
-  } catch (error) { remove(); throw error; }
+  } catch (error) { remove(performance.now() + LIMIT); throw error; }
   const gone = new Promise((done) => { child.once('exit', done); child.once('error', done); });
   const kill = () => {
     if (!child.pid) return; // it never started
@@ -82,9 +131,14 @@ export function startChrome(chrome, args, { stdio = 'ignore' } = {}) {
   open.add(entry);
   let closing;
   const close = () => (closing ??= (async () => {
+    const until = performance.now() + LIMIT;
     kill();
-    await gone;
-    try { remove(); } finally { open.delete(entry); if (!open.size) watch(false); }
+    let timer;
+    const mainEnded = await Promise.race([gone.then(() => true), new Promise((done) => { timer = setTimeout(done, LIMIT, false); })]);
+    clearTimeout(timer);
+    // One that will not end must not keep this process from ending either.
+    if (!mainEnded) { child.unref(); for (const stream of child.stdio) stream?.destroy(); }
+    try { remove(until, mainEnded); } finally { open.delete(entry); if (!open.size) watch(false); }
   })());
   return { child, profile, close };
 }
