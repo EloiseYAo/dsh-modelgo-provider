@@ -259,7 +259,7 @@ test('the Insight tab in a real Chrome: its lists, a session with a step opened,
   assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
   const cases = {};
   let css;
-  for (const lang of ['zh', 'en']) for (const view of ['list', 'session', 'team', 'reading', 'off']) { const page = await insightPage(lang, view); cases[`${lang} ${view}`] = page.html; css = page.css; }
+  for (const lang of ['zh', 'en']) for (const view of ['list', 'cards', 'session', 'team', 'reading', 'off']) { const page = await insightPage(lang, view); cases[`${lang} ${view}`] = page.html; css = page.css; }
   const widths = [420, 700, 1040];
   // Dark: with label and card colours like those DSH gives in its dark theme.
   const night = 'body{--dsw-alias-label-primary:#f2f3f5;--dsw-alias-label-secondary:#b4b9c2;--dsw-alias-label-tertiary:#8b919c;--dsw-alias-bg-layer-1:#1b1c20;--dsw-alias-border-l2:rgba(255,255,255,.14);color:#f2f3f5}';
@@ -280,7 +280,7 @@ test('the Insight tab in a real Chrome: its lists, a session with a step opened,
         assert.ok(shows(/^(次数|Count)$/) && shows(/^(最近|Recent)$/), `${at}: skill sorting controls`);
       }
       assert.ok(shows(view === 'session' ? /^(\d+ 次请求失败或中断|Usage not counted: )/ : /失败或中断 \d+ 次|Failed or interrupted: \d+/), `${at}: calls without usage`);
-      if (view === 'list') assert.ok(shows(/^(增加 ≈ \$1\.25|≈ \$1\.25 more)$/), `${at}: a session that cost more`);
+      if (view === 'list' || view === 'cards') assert.ok(shows(/^(增加 ≈ \$1\.25|≈ \$1\.25 more)$/), `${at}: a session that cost more`);
       assert.equal(shows(/正在统计会话|Reading session logs/), view === 'reading', at);
     }
   }

@@ -108,8 +108,9 @@ export async function insightPage(lang, view, { now = Date.now(), range = 'all' 
   await page.settle();
   const inside = () => { const found = []; const walk = (n) => { if (Array.isArray(n)) n.forEach(walk); else if (n && typeof n === 'object') { found.push(n); walk(n.children); } }; walk(page.find((n) => n.props.id === 'mgo-panel-insight')); return found; };
   if (view !== 'off') { inside().find((n) => n.props['data-pick'] === range).props.onClick(); await page.settle(); }
+  if (view === 'cards') { inside().find((n) => n.props['data-view'] === 'cards').props.onClick(); await page.settle(); }
   if (view === 'session' || view === 'team') {
-    inside().find((n) => n.props.className === 'mgo-in-card').props.onClick();
+    inside().find((n) => n.props.className === 'mgo-in-open').props.onClick();
     await page.settle();
     if (view === 'team') inside().find((n) => n.props['data-pick'] === 'team').props.onClick();
     else {

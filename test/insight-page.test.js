@@ -123,11 +123,12 @@ test('nothing to compare is said in words, never as an amount', async () => {
 test('a session card says what ModelGo would save, and as plainly what it would cost more', async () => {
   for (const [lang, more, less] of [['en', /≈ \$1\.50 more/, /Saving ≈ \$2\.25/], ['zh', /增加 ≈ \$1\.50/, /节省 ≈ \$2\.25/]]) {
     const money = (saved) => [{ currency: 'USD', calls: 1, official: 5, modelgo: 5 - saved, saved }];
-    const { inside, words } = await open(lang, { answer: (name, payload) => {
+    const { inside, words, press } = await open(lang, { answer: (name, payload) => {
       if (name !== 'insight') return undefined;
       const value = data.answer(name, payload);
       return { ...value, sessions: value.sessions.slice(0, 3).map((row, k) => ({ ...row, money: [money(-1.5), money(2.25), money(0)][k] })) };
     } });
+    await press((n) => n.props['data-view'] === 'cards');
     const cards = inside((n) => n.props.className === 'mgo-in-card').map(words);
     assert.equal(cards.length, 3);
     assert.equal(cards.filter((text) => more.test(text)).length, 1, String(cards));
@@ -209,9 +210,45 @@ test('a name in a ranking, a model, a project or a day narrows what is shown, an
   assert.equal(asked().at(-1).payload.range, '30d');
 });
 
+test('sessions start compact and switching views keeps the current page, sort and search', async () => {
+  const { press, inside, words, page } = await open('zh');
+  const titles = () => inside((n) => n.props.className === 'mgo-in-open' || n.props.className === 'mgo-in-cardtitle').map(words);
+  const switchTo = async (key) => {
+    await press((n) => n.props['data-view'] === key);
+    assert.deepEqual(inside((n) => n.props['data-view'] && n.props['aria-pressed']).map((n) => n.props['data-view']), [key]);
+  };
+  assert.equal(inside((n) => n.props.className === 'mgo-in-card').length, 0);
+  assert.equal(inside((n) => n.props.className === 'mgo-in-open').length, 12);
+  assert.match(words(inside((n) => n.props.className === 'mgo-in-list')[0]), /会话 最近更新 Token 估算费用 预估差额/);
+  await press((_, text) => text === '全部');
+  await press((_, text) => text === 'Token 总用量');
+  await press((n) => n.props['aria-label'] === '下一页');
+  const second = titles();
+  await switchTo('cards');
+  assert.deepEqual(titles(), second);
+  inside((n) => n.props.type === 'search').at(-1).props.onChange({ target: { value: 'flaky' } });
+  await page.settle();
+  const matches = titles();
+  assert.ok(matches.length && matches.every((title) => title.includes('flaky')));
+  await switchTo('list');
+  assert.deepEqual(titles(), matches);
+});
+
+test('missing update times stay unknown in both session views', async () => {
+  const { press, box, words } = await open('en', { answer: (name, payload) => {
+    if (name !== 'insight') return undefined;
+    const value = data.answer(name, payload);
+    return { ...value, sessions: [{ ...value.sessions[0], last: 0 }] };
+  } });
+  assert.doesNotMatch(words(box('sessions')), /1970|days ago/);
+  await press((n) => n.props['data-view'] === 'cards');
+  assert.doesNotMatch(words(box('sessions')), /1970|days ago/);
+});
+
 test('sessions: a page of cards at a time, searched, sorted, narrowed to a project; each says what was last asked in it', async () => {
   const { client, press, words, page, inside } = await open('en');
   await press((n, text) => text === 'All');
+  await press((n) => n.props['data-view'] === 'cards');
   const cards = () => inside((n) => n.props.className === 'mgo-in-card');
   const find = async (value) => { inside((n) => n.props.type === 'search').at(-1).props.onChange({ target: { value } }); await page.settle(); };
   assert.equal(cards().length, 12);
@@ -236,7 +273,7 @@ test('sessions: a page of cards at a time, searched, sorted, narrowed to a proje
 test('one session: its sections, one call picked, text shown only once it is opened', async () => {
   const { client, press, box, words, page, inside, panel } = await open('en', { services: ['connection', 'uiConversation', 'sessions', 'uiWorkspace'], workspace: { startSession() {}, openSession(id) { this.opened = id; } } });
   await press((n, text) => text === 'All');
-  await press((n) => n.props.className === 'mgo-in-card');
+  await press((n) => n.props.className === 'mgo-in-open');
   for (const key of ['stats', 'parts', 'time', 'now', 'steps', 'browser', 'events', 'files', 'commands', 'saving']) assert.ok(box(key), key);
   const texts = () => client.calls.filter((c) => c.method === 'modelgo.insightText' && !c.payload.last);
   // The picked call's own lines, and nothing else.
@@ -270,7 +307,7 @@ test('a team: who started whom, how each grew, what they told each other, their 
   for (const [lang, all, team, words_] of [['en', 'All', 'Fleet', [/Lead/, /reviewer/, /Hand-over/, /Report/, /Looked at 3 files, nothing left to fix\./, /Check the coupon change/]], ['zh', '全部', '智能体协作', [/reviewer/, /Looked at 3 files/]]]) {
     const { press, box, words, inside, panel, page } = await open(lang);
     await press((n, text) => text === all);
-    await press((n) => n.props.className === 'mgo-in-card');
+    await press((n) => n.props.className === 'mgo-in-open');
     await press((n) => n.props['data-pick'] === 'team');
     for (const key of ['team', 'growth', 'spent', 'graph', 'lanes', 'tasks', 'talks', 'team-files']) assert.ok(box(key), `${lang} ${key}`);
     for (const word of words_) assert.match(panel(), word);
@@ -348,7 +385,7 @@ test('the session\'s ModelGo tab has the same view, read only once it is unfolde
 const openSession = async (lang, answer, tab) => {
   const at = await open(lang, { answer });
   await at.press((n, text) => text === (lang === 'zh' ? '全部' : 'All'));
-  await at.press((n) => n.props.className === 'mgo-in-card');
+  await at.press((n) => n.props.className === 'mgo-in-open');
   if (tab) await at.press((n) => n.props['data-pick'] === tab);
   return at;
 };
@@ -358,6 +395,7 @@ test('a log not read to its end is not called empty: on a card, and where a mess
   for (const [lang, card, text, none] of [['en', /log too large, not read to its end/, /reading stopped before this was found/, /No text\./], ['zh', /日志超出读取上限/, /日志超出读取上限，未找到对应内容/, /没有文字内容/]]) {
     const { press, inside, words, box } = await open(lang, { answer: unread });
     await press((n, text_) => text_ === (lang === 'zh' ? '全部' : 'All'));
+    await press((n) => n.props['data-view'] === 'cards');
     const cards = inside((n) => n.props.className === 'mgo-in-card');
     assert.ok(cards.length && cards.every((one) => card.test(words(one))));
     await press((n) => n.props.className === 'mgo-in-card');
@@ -377,6 +415,7 @@ test('cards the time did not reach are asked for again; one that was read and no
     return { found: true, more: payload.sessionIds.length > 2, said: { [first]: { more: true }, ...(second ? { [second]: { last: `words of ${second}` } } : {}) } };
   } });
   await press((n, text) => text === 'All');
+  await press((n) => n.props['data-view'] === 'cards');
   const last = asked.slice(asked.findLastIndex((ids) => ids.length === 12));
   assert.deepEqual(last.map((ids) => ids.length), [12, 10, 8, 6, 4, 2]);
   assert.equal(inside((n) => n.props.className === 'mgo-in-card').filter((one) => /words of|not read to its end/.test(words(one))).length, 12);
@@ -427,6 +466,7 @@ test('cards whose last words could not be read say so instead of waiting for eve
       let well = false, n = 0;
       const { press, inside, words } = await open(lang, { answer: (name, payload) => { if (name !== 'insightText' || !payload.last) return undefined; n += 1; return well ? data.answer(name, payload) : none(payload); } });
       await press((node, text) => text === all);
+      await press((node) => node.props['data-view'] === 'cards');
       const said = () => inside((node) => node.props.className === 'mgo-in-said').map(words);
       assert.ok(said().length && said().every((one) => says.test(one) && !one.includes('…')), `${what}: ${said()[0]}`);
       assert.ok(n < 8, `${what}: asked ${n} times`);
@@ -572,7 +612,7 @@ test('left behind: what is still being read for a view that was closed is called
   await page.settle();
   const press = async (test_) => { page.find((n, text) => n.type === 'button' && test_(n, text))[0].props.onClick(); await page.settle(); };
   await press((n) => n.props.id === 'mgo-tab-insight');
-  await press((n) => n.props.className === 'mgo-in-card');
+  await press((n) => n.props.className === 'mgo-in-open');
   const [, signal] = signals.findLast(([name]) => name === 'insightSession');
   assert.equal(signal.aborted, false);
   await press((n, text) => text === 'Back to Insight');

@@ -214,6 +214,7 @@ window.__ModuleLoader__.load({
         commands: '命令执行', noCommands: '暂无命令执行记录。', programSum: (n, x) => `全部时间 ${n} 个程序 · ${x} 次`, lastUsed: (time) => `最近一次 ${time}`,
         bad: (n) => `${n.toLocaleString()} 次失败`, rankHint: '以下四项涵盖全部时间，选择条目可筛选相关会话。',
         showAll: (n) => `显示全部 ${n} 项`, showLess: '收起', cut: (n) => `还有 ${n.toLocaleString()} 项没有列出`,
+        sessionView: '会话视图', listView: '列表视图', cardView: '卡片视图',
         list: '会话明细', filtered: (name) => `筛选条件 · ${name}`, filteredProject: (name) => `项目 · ${name}`, filteredModel: (name) => `模型 · ${name}`, clearFilter: '清除筛选',
         search: '搜索标题、目录或最后消息', sort: '排序', sorts: { last: '最近更新', tokens: 'Token 总用量', context: '当前上下文', saved: '节省金额降序' },
         noMatch: '暂无匹配的会话。', noMatchRow: '暂无匹配的内容。', countOf: (a, b) => `${a} / ${b}`, agents: (n) => `${n} 个子 Agent`, prev: '上一页', next: '下一页', pageOf: (a, b) => `第 ${a} / ${b} 页`,
@@ -879,6 +880,7 @@ window.__ModuleLoader__.load({
         commands: 'Commands', noCommands: 'No commands run.', programSum: (n, x) => `All time: ${n} · ${x} runs`, lastUsed: (time) => `last ${time}`,
         bad: (n) => `${n.toLocaleString()} failed`, rankHint: 'These four count all time. Choose a name to list only the sessions that used it.',
         showAll: (n) => `Show all ${n}`, showLess: 'Show less', cut: (n) => `${n.toLocaleString()} more not listed`,
+        sessionView: 'Session view', listView: 'List view', cardView: 'Card view',
         list: 'Sessions', filtered: (name) => `Only sessions that used "${name}"`, filteredProject: (name) => `Only project "${name}"`, filteredModel: (name) => `Model · ${name}`, clearFilter: 'Show all sessions',
         search: 'Search title, folder or last message', sort: 'Sort', sorts: { last: 'Last updated', tokens: 'Total tokens', context: 'Current context', saved: 'Largest saving' },
         noMatch: 'No session matches.', noMatchRow: 'Nothing matches.', countOf: (a, b) => `${a} of ${b}`, agents: (n) => `${n} ${n === 1 ? 'subagent' : 'subagents'}`, prev: 'Previous page', next: 'Next page', pageOf: (a, b) => `Page ${a} of ${b}`,
@@ -2894,6 +2896,40 @@ window.__ModuleLoader__.load({
       .mgo-in-line>span{display:block;height:100%;opacity:.65}
       .mgo-in-empty{margin:auto!important;text-align:center}
       .mgo-in-sessions{display:flex;flex-direction:column;gap:10px;min-width:0}
+      .mgo-in-sessions .mgo-in-tools{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto}
+      .mgo-in-sessions .mgo-in-tools .mgo-in-search{width:100%;min-width:0}
+      .mgo-in-sessions .mgo-in-views{flex-wrap:nowrap;justify-self:end}
+      .mgo-page .mgo-in-views button{display:grid;place-items:center;padding:4px 8px}
+      .mgo-in-list{background:var(--mgo-card);border:1px solid var(--mgo-line);border-radius:12px;overflow:hidden}
+      .mgo-in-list .mgo-stats-table tr{position:relative}
+      .mgo-in-list .mgo-stats-table tbody tr:focus-within{outline:2px solid var(--mgo-blue);outline-offset:-2px}
+      .mgo-page .mgo-in-open{width:100%;padding:0;background:none;border:0;color:inherit;font:inherit;font-weight:500;text-align:left;cursor:pointer}
+      .mgo-in-open::after{content:"";position:absolute;inset:0}
+      .mgo-in-list .mgo-stats-table tbody tr:is(:hover,:focus-within) .mgo-in-open{color:var(--mgo-blue-text)}
+      .mgo-in-list td:nth-child(2){color:var(--mgo-ink2)}
+      .mgo-in-list td:last-child>span{display:block}
+      @container mgo (width > 720px){
+        .mgo-in-list .mgo-stats-table th:first-child{padding-left:14px;width:36%}
+        .mgo-in-list .mgo-stats-table tr>:last-child{padding-right:14px}
+        .mgo-in-list .mgo-stats-table tbody tr>:is(th,td){padding-block:10px}
+      }
+      @container mgo (max-width:820px){
+        .mgo-in-sessions .mgo-in-tools{grid-template-columns:auto minmax(0,1fr) auto}
+        .mgo-in-sessions .mgo-in-seg:not(.mgo-in-views){grid-area:2/1/3/-1;justify-self:start}
+      }
+      @container mgo (max-width:720px){
+        .mgo-in-list .mgo-stats-table tbody tr{grid-template-columns:1fr 1.2fr 1.5fr;padding:10px 12px;align-items:start}
+        .mgo-in-list .mgo-stats-table tbody tr:first-child{border-top:0}
+        .mgo-in-list .mgo-stats-table tbody th:first-child{grid-column:1/3}
+        .mgo-in-list .mgo-stats-table td:nth-child(2){text-align:right;font-size:12px}
+        .mgo-in-list .mgo-stats-table td:nth-child(2)::before{display:none}
+      }
+      @container mgo (max-width:500px){
+        .mgo-in-sessions .mgo-in-tools{grid-template-columns:1fr auto}
+        .mgo-in-sessions .mgo-in-search{grid-area:2/1/3/-1}
+        .mgo-in-sessions .mgo-in-seg:not(.mgo-in-views){grid-row:3}
+        .mgo-in-sessions .mgo-in-seg button{padding-inline:6px}
+      }
       .mgo-in-badge{padding:1px 8px;border-radius:99px;background:var(--mgo-soft);color:var(--mgo-ink2);font-size:12px;font-weight:400}
       .mgo-in-chips{display:flex;flex-wrap:wrap;gap:6px}
       .mgo-page .mgo-in-chip{padding:3px 10px;border:1px solid var(--mgo-line);border-radius:9px;background:var(--mgo-card);color:var(--mgo-ink2);font:inherit;font-size:12px;cursor:pointer}
@@ -6009,8 +6045,8 @@ window.__ModuleLoader__.load({
     }
     const cardMoney = (t, row) => row.money.filter((m) => m.saved !== 0).map((m) => (m.saved < 0 ? h('span', { key: m.currency, className: 'mgo-in-more' }, t.insight.colSavedMore(money(-m.saved, m.currency)))
       : h('span', { key: m.currency, className: 'mgo-in-less' }, `${t.insight.colSaved} ${about(m.saved, m.currency)}`)));
-    /** The sessions of the range, a card each: searched, sorted and paged here, filtered by the Host. */
-    function InsightSessions({ t, call, data, filter, onFilter, onPick }) {
+    /** Both views share the same filtered, sorted page. */
+    function InsightSessions({ t, call, data, filter, onFilter, onPick, view, onView }) {
       const s = t.insight;
       const sessionOf = useSessionRows();
       const [query, setQuery] = useState('');
@@ -6031,14 +6067,29 @@ window.__ModuleLoader__.load({
       const all = mine.filter((row) => !words || [row.title ?? saidOf(row.id)?.title ?? '', row.cwd ?? '', saidOf(row.id)?.text ?? '', ...row.models].some((text) => text.toLowerCase().includes(words)));
       const { now, pages, list } = onPage(all);
       const turnPage = (to) => setPage(Math.max(0, Math.min(pages - 1, to)));
+      const viewButton = (key, label, icon) => h('button', { type: 'button', title: label, 'aria-label': label, 'data-view': key, 'aria-pressed': view === key, onClick: () => onView(key) }, glyph(16, icon));
+      const titleOf = (row) => row.title || saidOf(row.id)?.title || s.noTitle;
+      const updated = (row) => row.last > 0 ? agoText(t, row.last) : '—';
+      const compact = (row) => {
+        const title = titleOf(row);
+        const gain = cardMoney(t, row);
+        return {
+          key: row.id,
+          name: h('button', { type: 'button', className: 'mgo-in-open', title, onClick: () => onPick(row.id) }, h('span', { className: 'mgo-ellipsis' }, title)),
+          values: [
+            h('span', { title: row.last > 0 ? when(t, row.last) : undefined }, updated(row)),
+            shortTokens(row.tokens), costLines(row.cost), gain.length ? gain : '—',
+          ],
+        };
+      };
       const card = (row) => {
         const cats = catSums(NOW_CATS, row.context);
         const said = saidOf(row.id);
-        const title = row.title ?? said?.title ?? s.noTitle;
+        const title = titleOf(row);
         const fact = (label, ...value) => h('span', { key: label, className: 'mgo-in-fact' }, h('span', null, label), h('b', null, ...value));
         const gain = cardMoney(t, row);
         return h('li', { key: row.id }, h('button', { type: 'button', className: 'mgo-in-card', title: s.openHint, onClick: () => onPick(row.id) },
-          h('span', { className: 'mgo-in-cardhead' }, h('strong', { className: 'mgo-in-cardtitle', title }, title), h('span', { className: 'mgo-in-when' }, h('span', null, agoText(t, row.last)), h('span', null, localDay(row.last)))),
+          h('span', { className: 'mgo-in-cardhead' }, h('strong', { className: 'mgo-in-cardtitle', title }, title), h('span', { className: 'mgo-in-when' }, h('span', null, updated(row)), row.last > 0 ? h('span', null, localDay(row.last)) : null)),
           h('span', { className: 'mgo-in-tags' }, h('span', { className: 'mgo-tag plain mgo-ellipsis', title: row.cwd }, row.folder), row.agents ? h('span', { className: 'mgo-tag plain' }, s.agents(row.agents)) : null),
           h('span', { className: 'mgo-in-cardbody' }, h(Donut, { size: 72, segments: cats, top: row.lastInput ? shortTokens(row.lastInput) : '—', sub: row.lastInput && row.contextWindow ? fraction(row.lastInput / row.contextWindow) : undefined }),
             h('span', { className: 'mgo-in-factlist' }, fact(s.turns, s.turnsSteps(row.turns, row.steps)), fact(s.tokensAll, shortTokens(row.tokens)), fact(s.costAll, costLines(row.cost)), gain.length ? h('span', { key: 'gain', className: 'mgo-in-fact' }, h('span', null, s.onModelgo), h('b', null, gain)) : null)),
@@ -6050,9 +6101,16 @@ window.__ModuleLoader__.load({
         filter ? h('div', { className: 'mgo-notice info', role: 'status' }, h('span', { className: 'mgo-grow' }, filterLabel),
           h('button', { type: 'button', className: 'mgo-btn quiet', onClick: () => onFilter(undefined) }, s.clearFilter)) : null,
         h('div', { className: 'mgo-in-tools' }, h('h3', { className: 'mgo-box-title' }, s.list, ' ', h('span', { className: 'mgo-in-badge' }, all.length === data.sessionCount ? all.length : s.countOf(all.length, data.sessionCount))),
-          searchBox(s.search, query, (value) => { setQuery(value); setPage(0); }), segment(s.sort, Object.entries(s.sorts), sort, (key) => { setSort(key); setPage(0); })),
+          searchBox(s.search, query, (value) => { setQuery(value); setPage(0); }), segment(s.sort, Object.entries(s.sorts), sort, (key) => { setSort(key); setPage(0); }),
+          h('div', { className: 'mgo-in-seg mgo-in-views', role: 'group', 'aria-label': s.sessionView },
+            viewButton('list', s.listView, 'M2 3h.5M5.5 3H14M2 8h.5M5.5 8H14M2 13h.5M5.5 13H14'),
+            viewButton('cards', s.cardView, 'M2 2h4.5v4.5H2zM9.5 2H14v4.5H9.5zM2 9.5h4.5V14H2zM9.5 9.5H14V14H9.5z'))),
         projects.size > 1 ? h('div', { className: 'mgo-in-chips', role: 'group', 'aria-label': s.projects }, [[undefined, { name: t.rangeAll, n: every.length }], ...[...projects].sort((a, b) => b[1].n - a[1].n)].map(([key, one]) => h('button', { key: key ?? '*', type: 'button', className: 'mgo-in-chip', title: key, 'aria-pressed': at === key, onClick: () => { setProject(key); setPage(0); } }, one.name, h('span', { className: 'mgo-in-n' }, ` ${one.n}`)))) : null,
-        list.length ? h('ul', { className: 'mgo-in-cards' }, list.map(card)) : h('p', { className: 'mgo-empty', role: 'status' }, data.sessionCount ? s.noMatch : s.none),
+        !list.length ? h('p', { className: 'mgo-empty', role: 'status' }, data.sessionCount ? s.noMatch : s.none)
+          : view === 'cards' ? h('ul', { className: 'mgo-in-cards' }, list.map(card))
+            : h('div', { className: 'mgo-in-list' }, h(StatsTable, {
+              label: s.list, columns: [t.usageSessionsN, s.sorts.last, t.usageTokens, t.usageCost, s.colDifference], rows: list.map(compact),
+            })),
         data.sessionCount > every.length ? h('p', { className: 'mgo-note' }, s.cut(data.sessionCount - every.length)) : null,
         pages > 1 ? h('nav', { className: 'mgo-in-pager', 'aria-label': s.list }, h('button', { type: 'button', className: 'mgo-btn', 'aria-label': s.prev, disabled: !now, onClick: () => turnPage(now - 1) }, '‹'), h('span', { className: 'mgo-note' }, s.pageOf(now + 1, pages)),
           h('button', { type: 'button', className: 'mgo-btn', 'aria-label': s.next, disabled: now >= pages - 1, onClick: () => turnPage(now + 1) }, '›')) : null);
@@ -6728,6 +6786,7 @@ window.__ModuleLoader__.load({
       const [version, setVersion] = useState(0);
       const [state, setState] = useState({ busy: true });
       const [picked, setPicked] = useState(undefined);
+      const [sessionView, setSessionView] = useState('list');
       const [confirming, setConfirming] = useState(false);
       const [told, setTold] = useState(undefined);
       const turn = useRef(0);
@@ -6832,7 +6891,7 @@ window.__ModuleLoader__.load({
           const list = data.ever[of];
           return h(Tally, { key: kind, t, kind, icon, title, empty, list, sum: words(list.count.toLocaleString(), kind === 'project' ? shortTokens(list.tokens) : list.calls.toLocaleString()), filter, onFilter: setFilter });
         })),
-        h(InsightSessions, { key: 'sessions', t, call, data, filter, onFilter: setFilter, onPick: setPicked }),
+        h(InsightSessions, { key: 'sessions', t, call, data, filter, onFilter: setFilter, onPick: setPicked, view: sessionView, onView: setSessionView }),
         foot);
     }
 
