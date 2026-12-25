@@ -1996,6 +1996,8 @@ test('a model row without a discount keeps the usual price in its peak window, m
   assert.doesNotMatch(textOf(rowOf(page, 'gpt-5')), /高峰/, 'other rows unchanged');
 });
 
+const discountTip = (row) => within(row, (n) => n.props.role === 'tooltip' && n.props.className.includes('mgo-rate-tip'))[0];
+
 const NO_PEAK_DEMO_OFFICIAL = { ...WITH_OFFICIAL, official: { ...WITH_OFFICIAL.official, models: Object.fromEntries(Object.entries(WITH_OFFICIAL.official.models).filter(([id]) => id !== 'peak-demo')) } };
 const PEAK_DEMO_NOW = { 'peak-demo': { input: 1, output: 4, cacheRead: 0.02, rate: 2 } };
 const PEAK_RULE_ZH = '工作日 09:00–12:00、14:00–18:00 高峰 ×2（北京时间）';
@@ -2004,7 +2006,7 @@ const PEAK_RULE_EN = 'Peak hours weekdays 09:00–12:00, 14:00–18:00: ×2 (Bei
 test('a discounted model in its peak window keeps the usual price, the comparison price and the badge, and says what it costs now', async () => {
   const { page } = await openModels({ lang: 'zh', answer: pricedHost({ ...WITH_OFFICIAL, peakNow: PEAK_DEMO_NOW }) });
   const row = rowOf(page, 'peak-demo');
-  assert.ok(within(row, (n) => n.props.className === 'mgo-was').length, 'the official price stays in the tooltip');
+  assert.ok(discountTip(row), 'the official price stays in the tooltip');
   assert.ok(within(row, (n) => /mgo-disc /.test(n.props.className ?? '')).length, 'the badge stays');
   assert.match(textOf(within(row, (n) => n.props.className === 'mgo-now')[0]), /^高峰 ×2 \$0\.5 \/ \$2$/, 'the usual price stays the main price, marked as peak now');
   assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-peak-now')[0]), '现在是高峰时段：$1 / $4');
@@ -2020,7 +2022,7 @@ test('a discounted model outside its peak window shows the discount and its peak
     const { page } = await openModels({ lang, answer: pricedHost(WITH_OFFICIAL) });
     const row = rowOf(page, 'peak-demo');
     assert.ok(within(row, (n) => /mgo-disc /.test(n.props.className ?? '')).length);
-    assert.ok(within(row, (n) => n.props.className === 'mgo-was').length);
+    assert.ok(discountTip(row));
     assert.equal(within(row, (n) => /mgo-peak-now|mgo-peak-chip/.test(n.props.className ?? '')).length, 0, 'nothing about now');
     assert.equal(textOf(within(row, (n) => n.props.className === 'mgo-item-sub')[0]), rule);
     assert.equal(within(rowOf(page, 'gpt-5'), (n) => n.props.className === 'mgo-item-sub').length, 0, 'no line for a model without peak hours');
@@ -2089,7 +2091,7 @@ test('the facts of a model row go under its name up to 820 px, where the columns
   assert.match(block.split('/* discount badges')[0], /\.mgo-facts\{display:flex/);
 });
 
-test('Chinese model promotions use marketplace shorthand in both recommendations and rows', async () => {
+test('recommendations keep a short badge beside the price and only the comparison price in its tooltip', async () => {
   const pricing = usePrices(BY_USE);
   const original = { input: 2, output: 10 };
   const price = pricing.prices['gpt-x'];
@@ -2097,10 +2099,30 @@ test('Chinese model promotions use marketplace shorthand in both recommendations
   pricing.official.models['gpt-x'] = { ...original, from: 'catalog', discount: discountFor(price, original) };
   const state = keeper([model('gpt-x'), model('b'), model('c')], { more: { pricing } });
   const { page } = await openModels({ lang: 'zh', answer: state.answer });
-  for (const container of [useBlock(page), rowOf(page, 'gpt-x')]) {
+  const pair = within(useBlock(page), (n) => n.props.className === 'mgo-use-price')[0];
+  assert.equal(textOf(within(pair, (n) => n.props.className === 'mgo-now')[0]), '$1.64 / $8.2');
+  for (const [container, badge] of [[pair, '82折'], [rowOf(page, 'gpt-x'), '限时82折']]) {
     const rate = within(container, (n) => n.props.className === 'mgo-rate')[0];
-    assert.equal(textOf(within(rate, (n) => /mgo-disc /.test(n.props.className))[0]), '限时82折');
+    assert.equal(textOf(within(rate, (n) => /mgo-disc /.test(n.props.className))[0]), badge);
+    const tip = textOf(within(rate, (n) => n.props.role === 'tooltip')[0]);
+    assert.equal(tip, '标价 $2 / $10');
     assert.doesNotMatch(textOf(rate), /省|%/);
+  }
+});
+
+test('recommended unit and official prices show up to four decimal places', async () => {
+  const pricing = usePrices(BY_USE);
+  const price = Object.assign(pricing.prices['gpt-x'], { input: 0.73134, output: 2.92539 });
+  const original = { input: 0.74911, output: 2.99631 };
+  pricing.official.models['gpt-x'] = { ...original, from: 'catalog', official: true, discount: { ...discountFor(price, original), official: true } };
+  for (const [lang, label] of [['zh', '官方价'], ['en', 'Official price']]) {
+    const state = keeper([model('gpt-x'), model('b'), model('c')], { more: { pricing } });
+    const { page } = await openModels({ lang, answer: state.answer });
+    const pair = within(useBlock(page), (n) => n.props.className === 'mgo-use-price')[0];
+    assert.equal(textOf(within(pair, (n) => n.props.className === 'mgo-now')[0]), '$0.7313 / $2.9254');
+    for (const container of [pair, rowOf(page, 'gpt-x')]) {
+      assert.equal(textOf(discountTip(container)), label + ' $0.7491 / $2.9963');
+    }
   }
 });
 
@@ -2112,18 +2134,17 @@ test('a model row: comparison in the discount tooltip, ModelGo price, a badge in
   const rate = within(rowOf(page, 'gpt-5'), (n) => n.props.className === 'mgo-rate')[0];
   assert.equal(rate.props.tabIndex, 0);
   assert.match(rate.props['aria-label'], /限时5折 · 官方价/);
-  assert.match(said(within(rate, (n) => n.props.role === 'tooltip')[0]), /限时5折 · 官方价.*\$2.5 \/ \$20/);
-  assert.equal(textOf(within(rowOf(page, 'gpt-5'), (n) => n.props.className === 'mgo-was')[0]), '$2.5 / $20');
+  assert.equal(textOf(discountTip(rate)), '官方价 $2.5 / $20');
   assert.doesNotMatch(textOf(badge('long-context-demo')), /限时/, 'a vendor comparison alone is not a promotion');
   assert.match(badge('long-context-demo').props.className, /\bteal\b/);
   assert.match(badge('peak-demo').props.className, /\bband\b/);
   assert.equal(badge('claude-sonnet-5'), undefined, 'no list entry and no promotion: no badge');
-  assert.equal(within(rowOf(page, 'claude-sonnet-5'), (n) => n.props.className === 'mgo-was').length, 0, 'and no comparison price');
+  assert.equal(discountTip(rowOf(page, 'claude-sonnet-5')), undefined, 'and no comparison price');
   assert.match(page.text(), /厂商官方价核对日期 2026-12-21/);
   assert.doesNotMatch(page.text(), /专属折扣/);
   const en = await openModels({ lang: 'en', answer: pricedHost(WITH_OFFICIAL) });
   assert.match(textOf(rowOf(en.page, 'gpt-5')), /50% off/);
-  assert.match(within(rowOf(en.page, 'gpt-5'), (n) => n.props.className === 'mgo-was')[0].props.title, /official price · source: https:\/\/example\.invalid\/a/);
+  assert.equal(textOf(discountTip(rowOf(en.page, 'gpt-5'))), 'Official price $2.5 / $20');
 });
 
 test('"New chat" shows only with the host\'s New Session and model choice; it opens a conversation and sets the model there', async () => {
@@ -2199,7 +2220,7 @@ test('a comparison price is called the official price only when it was checked; 
   } } };
   for (const lang of ['zh', 'en']) {
     const { page } = await openModels({ lang, answer: pricedHost(pricing) });
-    const was = (id) => within(rowOf(page, id), (n) => n.props.className === 'mgo-was')[0].props.title;
+    const was = (id) => textOf(discountTip(rowOf(page, id)));
     const badge = (id) => within(rowOf(page, id), (n) => /mgo-disc /.test(n.props.className ?? ''))[0];
     // What a reader hovers (the whole tooltip) and what a screen reader says (the badge's label), not the short badge alone.
     const tips = (id) => within(rowOf(page, id), (n) => n.props.className === 'mgo-rate').flatMap((n) => [n.props['aria-label'], textOf(within(n, (m) => m.props.role === 'tooltip')[0])]);

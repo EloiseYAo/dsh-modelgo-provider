@@ -32,7 +32,7 @@ const MODELS = [
 ];
 const RECOMMENDED = ['claude-opus-5.5', 'deepseek-flash', 'deepseek-v4-pro'];
 
-const mounted = async (lang, time) => {
+const mounted = async (lang, time, recommended = RECOMMENDED) => {
   const [prices, official, peakNow] = [{}, {}, {}];
   const models = MODELS.map(([id, input, output, was, rules, more, tiers]) => {
     const read = parsePrice({ id, model_id: id, name: id, display_name: id, pricing: { input_per_1m: String(input), output_per_1m: String(output), cache_read_per_1m: String(input / 50), currency: 'USD', mode: 'token', per_call_price: '0' }, pricing_rules: rules });
@@ -43,7 +43,7 @@ const mounted = async (lang, time) => {
     if (now.peak) peakNow[id] = { input: now.input, output: now.output, cacheRead: now.cacheRead, rate: price.peaks[0].rate };
     return { id, defaultName: id, name: '', shown: true, image: true, contextWindow: 200000, price, ...more };
   });
-  const byUse = { checked: '2026-12-23', scenes: [{ id: 'code', models: RECOMMENDED.map((id, i) => ({ id, position: i ? 'value' : 'best', figures: { score: 70 - i, cost: 1.2 + i, topScore: 70, topCost: 3 }, facts: [{ context: 200000 }, { peak: 2 }] })) }] };
+  const byUse = { checked: '2026-12-23', scenes: [{ id: 'code', models: recommended.map((id, i) => ({ id, position: i ? 'value' : 'best', figures: { score: 70 - i, cost: 1.2 + i, topScore: 70, topCost: 3 }, facts: [{ context: 200000 }, { peak: 2 }] })) }] };
   const answers = {
     models: { models, showNew: true, untouched: true, pinned: 0, writable: true },
     image: { available: true, enabled: false, model: '', dir: '/images', models: [], unread: 0 },
@@ -91,6 +91,21 @@ for (const situation of ['rest', 'hover', 'touch']) {
   });
 }
 
+test('a long discounted price and the chat action share one row, aligned with undiscounted cards', { skip }, async () => {
+  const cards = ['deepseek-calm', 'deepseek-custom', 'deepseek-flash'];
+  for (const lang of ['zh', 'en']) {
+    const { css, html } = await mounted(lang, CALM, cards);
+    const peak = await mounted(lang, PEAK, cards);
+    const pages = await measurePages(chrome, { css, cases: { calm: html, peak: peak.html }, widths: [420, 541, 760, 761, 820, 821, 884, 885, 895, 1040], situation: 'rest' });
+    for (const { width, recommendations, case: mode } of pages) {
+      const at = `${lang} ${width}px ${mode}`;
+      assert.equal(recommendations.length, 3, at);
+      assert.ok(recommendations.every((row) => row.inline), at);
+      if (width > 760) assert.equal(new Set(recommendations.map((row) => row.top)).size, 1, at);
+    }
+  }
+});
+
 test('model rows from the keyboard in a real Chrome: Tab stops at Rename and New chat of every row, both show then, and no row changes its height', { skip }, async () => {
   assert.ok(chrome, 'CI has a Chrome; without one the keyboard goes unchecked');
   const { css, html } = await mounted('en', PEAK);
@@ -105,7 +120,7 @@ test('model rows from the keyboard in a real Chrome: Tab stops at Rename and New
 test('the notes of a model row in a real Chrome: what its icons mean and what a discount is off from show when pointed at, reached with Tab and tapped', { skip }, async () => {
   assert.ok(chrome, 'CI has a Chrome; without one the notes go unchecked');
   const { css, html } = await mounted('zh', CALM);
-  for (const [selector, count, text] of [['.mgo-item .mgo-vis', MODELS.length, /^输入：文本、图片 · 输出：文本$/], ['.mgo-item .mgo-rate', MODELS.filter(([, , , was]) => was).length, /标价：ModelGo 价格目录里的折前价$/]]) {
+  for (const [selector, count, text] of [['.mgo-item .mgo-vis', MODELS.length, /^输入：文本、图片 · 输出：文本$/], ['.mgo-item .mgo-rate', MODELS.filter(([, , , was]) => was).length, /^标价 \$[\d.]+ \/ \$[\d.]+$/]]) {
     const widths = [420, 1100];
     for (const [i, tips] of (await Promise.all(widths.map((width) => measureTips(chrome, { css, html, width, selector })))).entries()) {
       const width = widths[i];
