@@ -42,6 +42,16 @@
 - **세션 하나:** 컨텍스트 타임라인은 호출마다 무엇을 보냈는지 그리고, 소요 시간, 출력 속도, 캐시 적중 곡선을 겹쳐 볼 수 있습니다. 컨텍스트 브라우저는 한 호출에서 보낸 모든 내용을 나열하고 이전 호출과 비교하며 본문을 열어 볼 수 있습니다. 시스템 프롬프트는 접두부와 접미부를 포함한 각 부분의 비율도 보여 줍니다. 그 아래에 컨텍스트 이벤트, 파일 활동, 명령이 있습니다. 세션의 **ModelGo** 탭에 있는 **Context insight**에서도 같은 내용을 볼 수 있습니다.
 - **Fleet(에이전트 편성):** 하위 에이전트를 쓴 세션에서는 누가 누구를 시작했는지, 각각 언제 일했는지, 서로 무엇을 전했는지, 작업, 각자 다룬 파일을 볼 수 있습니다.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-insight-en-dark.png">
+  <img alt="Insight 탭의 개요(최근 30일, 샘플 데이터). 맨 위 On ModelGo you would save about에 세 모델의 호출 수, 공식 가격, ModelGo 가격, 차액과 집계에서 빠진 호출을 표시. 이어서 세션, 토큰, 추정 비용, 캐시 적중, 도구 호출, 활동 시간의 여섯 가지 수치. 그 아래에 날짜별 토큰과 비용, 활동 차트, 토큰과 시간 구성의 고리 차트" src="images/screenshot-insight-en-light.png" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-insight-session-en-dark.png">
+  <img alt="Insight의 세션 하나(샘플 데이터). 토큰과 시간의 구성을 각각 고리 차트와 시간순 띠로 표시. 왼쪽은 현재 컨텍스트(42% 사용)와 컨텍스트 타임라인으로, 턴 4의 스텝 3을 골라 그 호출의 사용량, 소요 시간, 마지막 메시지를 표시. 오른쪽 컨텍스트 브라우저는 보낸 내용을 종류별로 나열하고, 시스템 프롬프트를 접두부, 규칙, 접미부로 펼쳐 비율을 보여 줌" src="images/screenshot-insight-session-en-light.png" width="100%">
+</picture>
+
 종류별 비율은 내용의 크기로 추정한 값이고, 합계는 제공업체가 보고한 토큰 수입니다. 읽고 저장하는 내용은 [네트워크와 개인정보 보호](privacy.ko.md#insight가-읽고-저장하는-내용)를 참고하세요.
 
 ## 자체 점검
