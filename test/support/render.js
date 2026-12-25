@@ -44,6 +44,8 @@ const inSituation = (css, situation) => {
   const swap = (text, from, to) => { if (!text.includes(from)) throw new Error(`client.js has no "${from}" any more; test/support/render.js relies on it`); return text.replaceAll(from, to); };
   const touch = situation === 'touch';
   const media = swap(css, '@media (hover:hover)', touch ? '@media not all' : '@media all');
+  // A background headless window can focus a button without matching :focus-visible.
+  if (situation === 'keyboard') return swap(media, '.mgo-go:not(:focus-visible)', '.mgo-go:not(:focus-visible,[data-keyboard-focus])');
   return situation === 'hover' ? swap(media, '.mgo-item:not(:hover)', '.mgo-item:not(*)') : media;
 };
 
@@ -54,7 +56,11 @@ const measure = (widths, situation) => {
     for (const width of widths) {
       root.style.width = `${width}px`;
       for (const row of root.querySelectorAll('.mgo-item')) {
-        if (situation === 'keyboard') row.querySelector('.mgo-go').focus({ preventScroll: true });
+        if (situation === 'keyboard') {
+          const button = row.querySelector('.mgo-go');
+          button.focus({ preventScroll: true });
+          button.toggleAttribute('data-keyboard-focus', !document.hasFocus() && document.activeElement === button);
+        }
         const name = row.querySelector('.mgo-name');
         const edge = row.getBoundingClientRect();
         const boxes = [];
