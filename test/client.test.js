@@ -306,12 +306,12 @@ test('the four points stay visible under the logo even when dismissed in an olde
   const banner = () => page.find((n) => n.props.className === 'mgo-promo')[0];
   assert.ok(banner(), 'shown despite the old "closed" record');
   const said = within(banner(), (n) => n.type === 'li').map((n) => n.children.join(''));
-  assert.deepEqual(said, ['账单最高省 70%', '一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%'], 'the saving first');
+  assert.deepEqual(said, ['最高省 70%（相对厂商官方价）', '一个 Key 用 100+ 模型', '兼容 OpenAI · Anthropic · Gemini 等协议', 'SLA 99.5%'], 'the saving first');
   assert.doesNotMatch(page.text(), /专属折扣/);
-  assert.doesNotMatch(textOf(banner()), /ModelGo 的优势|相对厂商官方价/);
+  assert.doesNotMatch(textOf(banner()), /ModelGo 的优势|账单最高省/);
   assert.equal(within(banner(), (n) => n.type === 'button').length, 0, 'no close button');
   const en = await open({ lang: 'en', answer: host() });
-  assert.match(en.page.text(), /Save up to 70% on your bill 100\+ models with one key OpenAI, Anthropic, Gemini & more APIs 99\.5% SLA/);
+  assert.match(en.page.text(), /Save up to 70% \(vs\. vendors' official prices\) 100\+ models with one key OpenAI, Anthropic, Gemini & more APIs 99\.5% SLA/);
 });
 
 test('vendor marks at the top sit on the same tile, each in its own colour', async () => {
