@@ -57,9 +57,10 @@ function isolateDshHome() {
 /**
  * @param options.config - the plugin's configuration, as stored.
  * @param options.key - the key the credential service holds.
+ * @param options.llm - further methods of DSH's model service.
  * @param options.services - which optional services exist: `tools`, `connection`, `settings`.
  */
-export function startPlugin({ config = {}, key, services = ['tools', 'connection', 'settings'], extra = {} } = {}) {
+export function startPlugin({ config = {}, key, services = ['tools', 'connection', 'settings'], extra = {}, llm = {} } = {}) {
   isolateDshHome();
   let stored = config;
   const listeners = new Map();
@@ -89,6 +90,7 @@ export function startPlugin({ config = {}, key, services = ['tools', 'connection
       registerAdapter: (_routes, value) => { adapter = value; return Object.assign(() => {}, { replace() {} }); },
       registerConfigurableProviders: () => Object.assign(() => {}, { replace() {} }),
       registerModelDiscovery: (_ns, run) => { discover = run; return () => {}; },
+      ...llm,
     },
     get: (name) => available[name],
     effect: (run) => { const undo = run(); if (typeof undo === 'function') disposers.push(undo); },

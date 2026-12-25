@@ -29,6 +29,7 @@ Everything is optional. Override the plugin row in your profile's `cordis.patch.
 | `imageTool.model` | none | Image model; without one the tool is not offered |
 | `pricing.enabled` | `true` | Read ModelGo's published prices, estimate what each call costs and record usage (off records no usage and hides the session's ModelGo tab) |
 | `peakHint.enabled` | `true` | Show the peak-hour hint above the message box (also off while `pricing.enabled` is off) |
+| `insight.enabled` | `true` | The **Insight** tab: read this computer's session logs once the tab is opened; off, none is read (see [Network and privacy](privacy.en.md#what-insight-reads-and-keeps)) |
 | `autoUpdate.enabled` | `false` | Update the plugin by itself while idle (see [Automatic updates](updates.en.md), including the two things to know first); off, a new version is announced on the plugin page with **Update** |
 | `newModelNotice.enabled` | `true` | Count newly launched models beside ModelGo in the sidebar until the Models tab is opened; the "New" tags and filter stay either way (also off while `pricing.enabled` is off) |
 | `pricing.catalogURL` | by site | Price catalog address; empty picks the one matching the site address |

@@ -29,6 +29,7 @@
 | `imageTool.model` | 없음 | 이미지 모델. 지정하지 않으면 도구를 제공하지 않습니다 |
 | `pricing.enabled` | `true` | ModelGo 공개 가격을 읽어 호출마다 비용을 추정하고 사용량을 기록(끄면 사용량을 기록하지 않고 세션의 ModelGo 탭도 숨김) |
 | `peakHint.enabled` | `true` | 메시지 입력창 위에 피크 시간대 안내 표시(`pricing.enabled`가 꺼져 있을 때도 표시하지 않음) |
+| `insight.enabled` | `true` | **Insight** 탭. 탭을 열면 이 컴퓨터의 세션 로그를 읽어 집계. 꺼져 있으면 읽지 않음([네트워크와 개인정보 보호](privacy.ko.md#insight가-읽고-저장하는-내용) 참고) |
 | `autoUpdate.enabled` | `false` | 유휴 상태일 때 플러그인을 자동으로 업데이트(먼저 알아 둘 두 가지를 포함해 [자동 업데이트](updates.ko.md) 참고). 꺼져 있으면 새 버전을 플러그인 페이지에서 **Update**와 함께 안내합니다 |
 | `newModelNotice.enabled` | `true` | Models 탭을 열 때까지 사이드바의 ModelGo 옆에 새 모델 개수 표시. "New" 태그와 필터는 어느 쪽이든 유지됩니다(`pricing.enabled`가 꺼져 있을 때도 표시하지 않음) |
 | `pricing.catalogURL` | 사이트별 | 가격 카탈로그 주소. 비어 있으면 사이트 주소에 맞는 것을 고릅니다 |
