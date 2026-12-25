@@ -190,15 +190,15 @@ window.__ModuleLoader__.load({
         active: '累计耗时', activeSub: (stopped, failed) => `中断 ${stopped} 轮 · 失败 ${failed} 轮`,
         first: '平均首字延迟', firstSub: '仅统计有首字记录的调用',
         unmetered: (calls, tries) => `${[calls ? `${calls.toLocaleString()} 次调用未返回用量` : null, tries ? `${tries.toLocaleString()} 次请求失败或中断` : null].filter(Boolean).join('，')}，未计入用量。`,
-        save: '预估节省', saveMore: '预估增加', saveNone: '费用对比',
+        save: '改用 ModelGo 预计节省', saveMore: '改用 ModelGo 预计增加的费用', saveNone: 'ModelGo 费用对比',
         saveLine: (a, b) => `厂商官方价 ≈ ${a} · ModelGo ≈ ${b}`, saveCalls: (n) => `${n.toLocaleString()} 次调用`,
         saveAllOwn: '所选时段的调用均来自 ModelGo，暂无其他服务商可供对比。', saveNoCalls: '所选时段暂无其他服务商的调用。', saveNothing: '暂无可对比的调用。',
         saveGo: '管理 API 密钥', saveBasis: '估算说明',
         saveBasisText: '按其他服务商的 Token 用量，分别以调用时的厂商官方价和 ModelGo 价格估算费用。仅对比已核实官方价的模型，按币种分别统计。实际费用以服务商账单为准。服务商及本地调用依据名称和 DSH 当前配置的地址识别，配置变更可能影响归类。',
         saveSince: (time) => `对照价格自 ${time} 起记录，此前的调用不参与对比。`, saveNoPrices: '暂无历史价格。获取价格后将对比后续调用。', savePricingOff: '费用估算已关闭，暂不提供价格对比。',
         noFigure: { model: (n) => `官方价未核实 ${n.toLocaleString()} 次`, time: (n) => `缺少历史价格 ${n.toLocaleString()} 次`, rule: (n) => `计价规则不一致 ${n.toLocaleString()} 次`, empty: (n) => `缺少 Token 用量 ${n.toLocaleString()} 次`, local: (n) => `本地或内网调用 ${n.toLocaleString()} 次` },
-        noFigureLead: '未参与对比 · ',
-        ownCost: (amount, calls) => `同期 ModelGo 调用 ${calls.toLocaleString()} 次 · 估算费用 ${amount}`,
+        excludedCalls: (n) => `${n.toLocaleString()} 次未参与对比`,
+        ownCost: (amount, calls) => `同期 ModelGo · 已计价 ${calls.toLocaleString()} 次 · ${amount}`,
         colModel: '模型', colOfficial: '厂商官方价', colModelgo: 'ModelGo', colDifference: '预估差额', colSaved: '节省', colSavedMore: (x) => `增加 ≈ ${x}`,
         bySide: '按服务商', byFlow: '按输入输出', own: 'ModelGo', other: '其他服务商',
         who: '用量分布', dims: { providers: '服务商', models: '模型', projects: '项目' },
@@ -855,15 +855,15 @@ window.__ModuleLoader__.load({
         active: 'Total duration', activeSub: (stopped, failed) => (stopped || failed ? `${stopped} stopped · ${failed} failed` : 'all turns added up'),
         first: 'Avg. first token latency', firstSub: 'Calls with timing data',
         unmetered: (calls, tries) => `Usage not counted: ${[calls ? `${calls.toLocaleString()} ${calls === 1 ? 'call' : 'calls'} that reported no usage` : null, tries ? `${tries.toLocaleString()} failed or interrupted ${tries === 1 ? 'attempt' : 'attempts'}` : null].filter(Boolean).join(', ')}.`,
-        save: 'Estimated savings', saveMore: 'Estimated increase', saveNone: 'Cost comparison',
+        save: 'Estimated savings with ModelGo', saveMore: 'Estimated increase with ModelGo', saveNone: 'ModelGo cost comparison',
         saveLine: (a, b) => `Official price ≈ ${a}, ModelGo ≈ ${b}`, saveCalls: (n) => `${n.toLocaleString()} ${n === 1 ? 'call' : 'calls'}`,
         saveAllOwn: 'Every model call in this period went through ModelGo, so there is nothing to compare.', saveNoCalls: 'No calls to other providers in this period.', saveNothing: 'No comparable calls for this period.',
         saveGo: 'Manage API keys', saveBasis: 'Estimation method',
         saveBasisText: 'Calls to other providers are estimated using verified official and ModelGo prices at the time of each call. Currencies are reported separately. Actual charges may vary. Provider names and current DSH endpoints determine which calls are local or use ModelGo. Configuration changes may affect classification.',
         saveSince: (time) => `Prices to compare with are kept from ${time} on. Earlier calls have no price of their time and are left out.`, saveNoPrices: 'No prices to compare with yet. Once the price list has been read, new calls can be compared.', savePricingOff: 'Cost estimates are off, so there are no prices to compare with and no amount is given.',
         noFigure: { model: (n) => `${n.toLocaleString()} on models without a checked official price`, time: (n) => `${n.toLocaleString()} without historical prices`, rule: (n) => `${n.toLocaleString()} priced in a way that cannot be compared`, empty: (n) => `${n.toLocaleString()} that reported no tokens`, local: (n) => `${n.toLocaleString()} run on this computer or a private network` },
-        noFigureLead: 'Not counted: ',
-        ownCost: (amount, calls) => `${calls.toLocaleString()} ModelGo ${calls === 1 ? 'call' : 'calls'} in the same period, estimated cost ${amount}`,
+        excludedCalls: (n) => `${n.toLocaleString()} ${n === 1 ? 'call' : 'calls'} excluded`,
+        ownCost: (amount, calls) => `ModelGo · ${calls.toLocaleString()} priced ${calls === 1 ? 'call' : 'calls'} · ${amount}`,
         colModel: 'Model', colOfficial: 'Official price', colModelgo: 'ModelGo', colDifference: 'Difference', colSaved: 'Saving', colSavedMore: (x) => `≈ ${x} more`,
         bySide: 'By provider', byFlow: 'In and out', own: 'ModelGo', other: 'Other providers',
         who: 'Usage mix', dims: { providers: 'Provider', models: 'Model', projects: 'Project' },
@@ -2801,7 +2801,10 @@ window.__ModuleLoader__.load({
       .mgo-in-down,.mgo-in-stat b.mgo-in-down{color:var(--mgo-bad)}
       .mgo-in-sum.more,.mgo-in-more{color:var(--mgo-warn)}
       .mgo-in-less{color:var(--mgo-ok)}
-      .mgo-in-sums{display:flex;flex-wrap:wrap;gap:10px 40px}
+      .mgo-in-compare-foot{justify-content:space-between;gap:4px 16px;padding-top:9px;border-top:1px solid var(--mgo-hair);font-variant-numeric:tabular-nums}
+      .mgo-in-sums{display:flex;flex-wrap:wrap;gap:14px 40px}
+      .mgo-in-sums>div{min-width:0;overflow-wrap:anywhere}
+      .mgo-in-sum.saving{font-size:clamp(30px,4.2cqw,40px);font-weight:650;line-height:1.2;letter-spacing:-.8px;color:var(--mgo-blue-text);margin-bottom:4px}
       .mgo-in-sum{font-size:24px;font-weight:600;line-height:1.3;letter-spacing:-.4px;color:var(--mgo-ink);font-variant-numeric:tabular-nums}
       .mgo-in-reading .mgo-share{flex:1 1 120px;margin:0;background:color-mix(in srgb,var(--mgo-blue) 18%,transparent)}
       .mgo-in-longer{display:flex;flex-direction:column;gap:8px;min-width:0}
@@ -5777,18 +5780,20 @@ window.__ModuleLoader__.load({
     function InsightSaving({ t, data, scoped }) {
       const s = t.insight;
       const e = data.elsewhere;
-      const none = Object.entries(e.none ?? {}).filter(([, n]) => n > 0).map(([why, n]) => s.noFigure[why](n));
+      const excluded = Object.entries(e.none ?? {}).filter(([, n]) => n > 0);
+      const skipped = excluded.reduce((sum, [, n]) => sum + n, 0);
+      const since = !e.none?.time ? null : data.pricesSince ? s.saveSince(when(t, data.pricesSince)) : scoped || data.pricing === false ? null : s.saveNoPrices;
       const more = e.money.length > 0 && e.money.every((m) => m.saved < 0);
       const less = e.money.length > 0 && e.money.every((m) => m.saved > 0);
       const title = more ? s.saveMore : less ? s.save : s.saveNone;
-      const own = (data.modelgo?.money ?? []).filter((m) => m.cost > 0);
+      const own = scoped ? [] : (data.modelgo?.money ?? []).filter((m) => m.cost > 0);
       return h('section', { key: 'saving', className: 'mgo-box mgo-in-saving', 'data-insight': 'saving' },
         h('div', { className: 'mgo-section-head' },
           h('div', { className: 'mgo-stat-title mgo-grow' }, h('h3', { className: 'mgo-box-title' }, title),
             h(InfoTip, { label: s.saveBasis, id: scoped ? 'mgo-in-basis-session' : 'mgo-in-basis' }, h('span', null, s.saveBasisText))),
           e.calls ? h(ConsoleLink, { t, place: 'insight', className: 'mgo-btn quiet' }, s.saveGo) : null),
         e.money.length ? h('div', { className: 'mgo-in-sums' }, e.money.map((m) => h('div', { key: m.currency },
-          h('div', { className: `mgo-in-sum${m.saved < 0 ? ' more' : ''}` }, !more && !less && m.saved !== 0 ? difference(s, m) : about(Math.abs(m.saved), m.currency)),
+          h('div', { className: `mgo-in-sum${m.saved < 0 ? ' more' : !scoped && m.saved > 0 ? ' saving' : ''}` }, !more && !less && m.saved !== 0 ? difference(s, m) : about(Math.abs(m.saved), m.currency)),
           h('div', { className: 'mgo-note' }, `${s.saveLine(money(m.official, m.currency), money(m.modelgo, m.currency))} · ${s.saveCalls(m.calls)}`))))
           : h('p', { className: 'mgo-note' }, !e.calls ? (data.total.calls ? s.saveAllOwn : s.saveNoCalls) : data.pricing === false ? s.savePricingOff : s.saveNothing),
         e.models.length ? h(Longer, {
@@ -5802,9 +5807,12 @@ window.__ModuleLoader__.load({
             })),
           }),
         }) : null,
-        none.length ? h('p', { className: 'mgo-note' }, s.noFigureLead, none.join(t === ZH ? '、' : ', ')) : null,
-        e.none?.time ? h('p', { className: 'mgo-note' }, data.pricesSince ? s.saveSince(when(t, data.pricesSince)) : data.pricing === false ? null : scoped ? null : s.saveNoPrices) : null,
-        !scoped && own.length ? h('p', { className: 'mgo-note' }, s.ownCost(own.map((m) => about(m.cost, m.currency)).join(t === ZH ? '、' : ', '), data.modelgo.calls - (data.modelgo.unpriced ?? 0))) : null);
+        own.length || skipped ? h('div', { className: 'mgo-row mgo-note mgo-in-compare-foot' },
+          own.length ? h('span', null, s.ownCost(own.map((m) => about(m.cost, m.currency)).join(' · '), data.modelgo.calls - (data.modelgo.unpriced ?? 0))) : null,
+          skipped ? h('span', { className: 'mgo-stat-title' }, s.excludedCalls(skipped),
+            h(InfoTip, { label: s.excludedCalls(skipped), id: scoped ? 'mgo-in-excluded-session' : 'mgo-in-excluded' },
+              excluded.map(([why, n]) => h('span', { key: why }, s.noFigure[why](n))),
+              since ? h('span', null, since) : null)) : null) : null);
     }
 
     // ------------------------------------------------------ Insight: rings and strips
@@ -6799,6 +6807,7 @@ window.__ModuleLoader__.load({
       if (!data.since && !sum.sessions) return h('div', { className: 'mgo-insight' }, top, running || p.problem || p.failed || p.large ? null : h('p', { className: 'mgo-empty', role: 'status' }, s.noSessions), foot);
       const own = data.providers.reduce((n, row) => n + (row.modelgo ? row.calls : 0), 0);
       return h('div', { className: 'mgo-insight' }, top,
+        h(InsightSaving, { key: 'saving', t, data }),
         h('div', { key: 'tiles', className: 'mgo-in-tiles' },
           insightTile(s.tokenUse, shortTokens(sum.tokens), s.tokensSub(shortTokens(sum.input + sum.cacheRead + sum.cacheWrite), shortTokens(sum.output)), data.series, 'tokens'),
           insightTile(s.calls, sum.calls.toLocaleString(), s.callsSub(own.toLocaleString(), (sum.calls - own).toLocaleString()), data.series, 'calls'),
@@ -6817,7 +6826,6 @@ window.__ModuleLoader__.load({
         h('div', { key: 'trend', className: 'mgo-usage-grid' },
           h(RangeUsage, { t, series: data.series, cost: sum.cost }),
           h(InsightWho, { t, data, filter, onFilter: setFilter })),
-        h(InsightSaving, { key: 'saving', t, data }),
         h('div', { key: 'rings', className: 'mgo-in-pair' }, tokenRing(t, data), timeRing(t, data)),
         h('p', { key: 'hint', className: 'mgo-note' }, s.rankHint),
         h('div', { key: 'tallies', className: 'mgo-in-four' }, [['project', 'project', s.projects, s.noProjects, 'projects', s.projectSum], ['skill', 'skill', s.skills, s.noSkills, 'skills', s.skillSum], ['tool', 'tool', s.tools, s.noTools, 'tools', s.toolSum], ['program', 'command', s.commands, s.noCommands, 'programs', s.programSum]].map(([kind, icon, title, empty, of, words]) => {

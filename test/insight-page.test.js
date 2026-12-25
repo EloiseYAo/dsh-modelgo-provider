@@ -35,11 +35,12 @@ test('nothing is asked before the tab is opened; then the range\'s figures', asy
   assert.doesNotMatch(panel(), /undefined|NaN|\[object/);
 });
 
-test('session overview precedes activity, trends and the comparison, with selectable provider and model views', async () => {
+test('the ModelGo comparison leads the session overview, followed by metrics, activity and selectable trends', async () => {
   const { inside, panel, press, asked, words, box, page } = await open('zh');
-  const headings = ['会话概览', '涵盖所有服务商', '会话活动', '用量趋势', '用量分布', '预估节省'];
+  const headings = ['会话概览', '涵盖所有服务商', '改用 ModelGo 预计节省', '模型调用次数', '会话活动', '用量趋势', '用量分布'];
   const positions = headings.map((text) => panel().indexOf(text));
   assert.ok(positions.every((p, i) => p >= 0 && (!i || p > positions[i - 1])), positions.join());
+  assert.equal(inside((n) => n.props['data-insight'] === 'saving').length, 1);
   assert.equal(inside((n) => n.props.className === 'mgo-tile').length, 8);
   assert.match(words(box('usage')), /其他服务商/);
   await press((n) => n.props['data-pick'] === 'tokens');
@@ -77,12 +78,34 @@ test('the saving: about signs, currencies apart, what has no figure is counted, 
     assert.equal(sums.length, 2);
     assert.ok(sums.some((s) => /^≈ \$\d/.test(s)) && sums.some((s) => /^≈ [\d.]+ CNY$/.test(s)), String(sums));
     for (const amount of text.match(/(\S+ )(?:\$[\d.]+|[\d.]+ CNY)/g)) assert.match(amount, /^≈ /, `${lang}: ${amount}`);
-    assert.match(text, lang === 'zh' ? /本地或内网调用/ : /run on this computer or a private network/);
-    assert.match(text, lang === 'zh' ? /缺少历史价格/ : /without historical prices/);
+    const excluded = Object.values(elsewhere.none).reduce((sum, n) => sum + n, 0);
+    const tip = page.find((n) => n.props.id === 'mgo-in-excluded')[0];
+    assert.equal(tip.props.role, 'tooltip');
+    assert.ok(text.includes(lang === 'zh' ? `${excluded} 次未参与对比` : `${excluded} calls excluded`));
+    assert.match(words(tip), lang === 'zh' ? /本地或内网调用/ : /run on this computer or a private network/);
+    assert.match(words(tip), lang === 'zh' ? /缺少历史价格/ : /without historical prices/);
     assert.ok(!text.includes('home-made'));
     const link = page.find((n) => n.type === 'a' && /plugin_insight/.test(n.props.href ?? ''));
     assert.equal(link.length, 1);
   }
+});
+
+test('only positive differences receive the savings highlight when currencies disagree', async () => {
+  const money = [
+    { currency: 'USD', calls: 1, official: 5, modelgo: 3, saved: 2 },
+    { currency: 'CNY', calls: 1, official: 1, modelgo: 2, saved: -1 },
+    { currency: 'EUR', calls: 1, official: 1, modelgo: 1, saved: 0 },
+  ];
+  const { inside, words, box } = await open('zh', { answer: (name, payload) => {
+    if (name !== 'insight') return undefined;
+    const value = data.answer(name, payload);
+    return { ...value, elsewhere: { ...value.elsewhere, money, models: [] } };
+  } });
+  assert.match(words(box('saving')), /^ModelGo 费用对比/);
+  const sums = inside((n) => /^mgo-in-sum( |$)/.test(n.props.className ?? ''));
+  assert.deepEqual(sums.map((n) => n.props.className), ['mgo-in-sum saving', 'mgo-in-sum more', 'mgo-in-sum']);
+  assert.match(words(sums[0]), /节省 ≈ \$2/);
+  assert.match(words(sums[1]), /增加 ≈ 1.* CNY/);
 });
 
 test('nothing to compare is said in words, never as an amount', async () => {
