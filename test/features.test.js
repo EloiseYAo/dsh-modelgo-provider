@@ -91,7 +91,7 @@ test('model rows describe the inputs resolved for the chat picker, including ove
   const models = [{ id: 'a' }, { id: 'b' }, { id: 'c', input: ['image'] }];
   const plugin = startPlugin({ key: MOCK_KEY, config: at(mock, { models }) });
   const { value } = await plugin.call('models');
-  assert.deepEqual(value.models.map((m) => [m.id, m.image]), [['a', false], ['b', true], ['c', true]]);
+  assert.deepEqual(value.models.map((m) => [m.id, m.text, m.image]), [['a', true, false], ['b', true, true], ['c', false, true]]);
 }));
 
 test('saving stores the choice, reset removes it, and the picker is told', withMock({ models: ['a', 'b'] }, async (mock) => {

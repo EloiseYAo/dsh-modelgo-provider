@@ -47,6 +47,27 @@ test('a personal key: its name, the balance, what it can spend, its limit and bu
   assert.match(en.page.text(), /Account balance ≈ \$88\.10/);
 });
 
+test('personal quota stays in the header even when it matches the balance, with a focusable guardrail explanation', async () => {
+  for (const [lang, quota, hint] of [['zh', '密钥可用额度', '安全护栏'], ['en', 'Available key quota', 'Guardrails']]) {
+    const value = personal({ limit: null, budgets: [], can_spend: '88.10' });
+    const { page } = await open(ok(shown(value)), { lang });
+    const hasQuota = (part) => page.find((n, text) => n.props.className === part && text.includes(quota)).length;
+    assert.equal(hasQuota('mgo-row mgo-funds-head'), 1);
+    assert.equal(hasQuota('mgo-funds-detail'), 0);
+    const [info] = page.find((n) => n.props['aria-label'] === quota && n.props.role === 'img');
+    assert.equal(info.props.tabIndex, 0);
+    assert.equal(page.find((n, text) => n.props.role === 'tooltip' && n.props.id === info.props['aria-describedby'] && text.includes(hint)).length, 1);
+  }
+});
+
+test('an unlimited personal key has no note on what the quota depends on; one whose quota is not known has', async () => {
+  for (const [value, said, notes] of [[personal({ limit: null, budgets: [], can_spend: null }), '不限', 0], [personal({ can_spend: null }), '未知', 1]]) {
+    const { page } = await open(ok(shown(value)));
+    assert.match(page.text(), new RegExp(`密钥可用额度 ${said}`));
+    assert.equal(page.find((n) => n.props.id === 'mgo-key-quota-note').length, notes);
+  }
+});
+
 test('quota details start collapsed and toggle without a new balance request', async () => {
   const { page, asked } = await open(ok(shown(personal())));
   const toggle = () => button(page, /^额度明细/);
@@ -70,6 +91,8 @@ test('a member or workspace key shows no balance, and says that what is left is 
   for (const scope of ['member', 'workspace']) {
     const { page } = await open(ok(shown(member({ key: { name: 'Demo team key', scope } }))));
     assert.match(page.text(), /密钥可用额度 ≈ \$35\.00/);
+    assert.equal(page.find((n, text) => n.props.className === 'mgo-row mgo-funds-head' && text.includes('密钥可用额度')).length, 1);
+    assert.equal(page.find((n, text) => n.props.className === 'mgo-funds-detail' && text.includes('密钥可用额度')).length, 0);
     assert.match(page.text(), /共享预算 未用尽/);
     assert.match(page.text(), /无法查看账户余额。余额不足时，调用仍可能失败/);
     assert.doesNotMatch(page.text(), /账户余额 ≈|\$0|去充值/);

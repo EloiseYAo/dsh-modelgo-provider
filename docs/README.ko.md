@@ -92,12 +92,12 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="ModelGo 페이지의 Models 탭. 상단에 연결 상태, 가려진 키, Replace key, Console. 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄. Pick by use에는 Coding용 모델 세 개가 있고 각각 점수, 작업당 비용, 가격, Show in list, New chat 표시. 그 아래 검색창, 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, Image input, ModelGo 가격, New chat, 스위치. 할인이 있는 행에는 취소선이 그어진 공식 가격과 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="ModelGo 페이지의 Models 탭. 상단에 연결 상태, 가려진 키, Replace key, Console. 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄. Pick by use에는 Coding용 모델 세 개가 있고 각각 점수, 작업당 비용, 가격, New chat 표시. 그 아래 검색창, 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, 입력과 출력 종류를 나타내는 아이콘, ModelGo 가격, 스위치. 할인이 있는 행에는 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 <br><sub>공급사별로 묶인 모델: 표시할 모델을 고르고 이름도 바꿀 수 있습니다</sub>
 </td>
 <td width="50%" align="center">
-<img alt="ModelGo 페이지의 Usage 탭(최근 7일). 맨 앞의 가장 큰 수치는 공식 가격 대비 절약액. 이어서 예상 비용, 토큰, 호출 수, 캐시 적중, 캐시로 절약한 금액. 그 아래에 사용량 추이, 13주간의 Token Activity 격자, 모델별 비중" src="images/screenshot-usage-en.png" width="100%">
+<img alt="ModelGo 페이지의 Usage 탭(최근 7일). 맨 앞의 가장 큰 수치는 공식 가격 대비 절약액. 이어서 예상 비용, 토큰, 호출 수, 캐시 적중, 캐시로 절약한 금액. 그 아래에 13주간의 Token Activity 격자, 이어서 사용량 추이와 모델별 비중" src="images/screenshot-usage-en.png" width="100%">
 <br><sub>Usage 탭: 얼마를 어디에 썼는지</sub>
 </td>
 </tr>

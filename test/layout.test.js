@@ -1,7 +1,7 @@
 /**
  * The model rows laid out in a real Chrome (#40): nothing covers anything else
  * and the model's name can be read, at every width the settings page has, in
- * both languages, at rest, pointed at, and on a touch screen. Skipped where
+ * both languages, at rest, on hover, from the keyboard and on a touch screen. Skipped where
  * there is no Chrome, except in CI, where it must run.
  */
 import assert from 'node:assert/strict';
@@ -11,30 +11,32 @@ import { parsePrice, ratesFor } from '../lib/pricing.js';
 import { summarize } from '../lib/usage.js';
 import { loadClient } from './support/browser.js';
 import { insightPage } from './support/insight-data.js';
-import { chromePath, measurePages, measureRows, toHtml } from './support/render.js';
+import { chromePath, measureKeys, measurePages, measurePicks, measureRows, measureTips, toHtml } from './support/render.js';
 
-const WIDTHS = [420, 560, 659, 660, 661, 700, 760, 761, 800, 860, 900, 901, 920, 940, 980, 1040, 1100];
-/** Up to here the facts go under the name; a desktop settings page (from about 908 px) keeps the columns. */
+const WIDTHS = [420, 560, 659, 660, 661, 700, 760, 761, 800, 820, 821, 830, 860, 880, 895, 900, 901, 920, 940, 980, 981, 1040, 1100];
+/** Up to here the facts go under the name, and Rename and New chat always show; a desktop settings page (from about 908 px) keeps the columns. */
 const STACKED = 900;
 const PEAK = Date.UTC(2026, 11, 24, 9, 40); // Thursday 17:40 in Shanghai
 const CALM = Date.UTC(2026, 11, 24, 11, 0);
 const peak = (rate = '2') => [['09:00', '12:00'], ['14:00', '18:00']].map(([start_time, end_time]) => ({ dimension: 'peak_time', label: `${start_time}–${end_time}`, start_time, end_time, timezone: 'Asia/Shanghai', mode: 'multiplier', rate, input_per_1m: '1', output_per_1m: '1' }));
-// id, input, output, struck-out price, rules, more of the row
+// id, input, output, comparison price, rules, more of the row
 const MODELS = [
   ['deepseek-flash', 0.0746, 0.2985, [0.1493, 0.597], peak()],
   ['deepseek-v4-pro', 0.6402, 1.9206, [0.66, 1.98], peak()],
   ['deepseek-v4.1-flash', 0.0672, 0.2687, null, peak(), { unlisted: true }],
   ['deepseek-calm', 0.25, 1, [0.5, 2], []],
+  // Recommended and priced by context length: the row with the most beside its name.
+  ['claude-opus-5.5', 2.5, 12.5, [5, 25], [], {}, [{ min: 200000, label: '>200K', input: 5, output: 25 }]],
+  ['deepseek-custom', 0.25, 1, null, [], { name: 'My model' }],
   ['deepseek-very-long-model-name-instruct-2026-12-24-preview-thinking', 12.3456, 123.4567, [24.6912, 246.9134], peak('2.25')],
 ];
-const DISCOUNTED = MODELS.filter(([, , , was]) => was).map(([id]) => id);
-const RECOMMENDED = ['deepseek-flash', 'deepseek-v4-pro'];
+const RECOMMENDED = ['claude-opus-5.5', 'deepseek-flash', 'deepseek-v4-pro'];
 
 const mounted = async (lang, time) => {
   const [prices, official, peakNow] = [{}, {}, {}];
-  const models = MODELS.map(([id, input, output, was, rules, more]) => {
+  const models = MODELS.map(([id, input, output, was, rules, more, tiers]) => {
     const read = parsePrice({ id, model_id: id, name: id, display_name: id, pricing: { input_per_1m: String(input), output_per_1m: String(output), cache_read_per_1m: String(input / 50), currency: 'USD', mode: 'token', per_call_price: '0' }, pricing_rules: rules });
-    const price = read.price ?? read;
+    const price = { ...(read.price ?? read), ...(tiers ? { tiers } : {}) };
     prices[id] = price;
     if (was) official[id] = { input: was[0], output: was[1], from: 'catalog', official: false, discount: discountFor(price, { input: was[0], output: was[1], currency: 'USD' }, { currency: 'USD' }) };
     const now = ratesFor(price, { time });
@@ -71,15 +73,50 @@ for (const situation of ['rest', 'hover', 'touch']) {
     assert.ok(rows.every((row) => row.name[1] > 0), 'the rows are laid out, not hidden');
     const at = (row) => `${row.case} ${row.width}px ${row.id}`;
     assert.deepEqual(rows.filter((row) => row.covered.length).map((row) => `${at(row)}: ${row.covered.join('; ')}`), []);
-    // Just above the stacked layout, Rename takes room from the name while it shows.
-    const full = (width) => situation === 'rest' || width <= STACKED || width >= 980;
-    assert.deepEqual(rows.filter((row) => RECOMMENDED.includes(row.id) && full(row.width) && row.name[0] < row.name[1]).map((row) => `${at(row)}: ${row.name.join('/')}`), []);
-    // What a discount is off from: shown wherever it fits on the price's line.
-    assert.deepEqual(rows.filter((row) => row.struck !== (DISCOUNTED.includes(row.id) && row.width >= 660)).map((row) => `${at(row)}: struck-out price ${row.struck ? 'shown' : 'missing'}`), []);
-    assert.deepEqual(rows.filter((row) => !row.reachable).map((row) => `${at(row)}: no way to start a chat`), []);
+    assert.deepEqual(rows.filter((row) => RECOMMENDED.includes(row.id) && row.name[0] < row.name[1]).map((row) => `${at(row)}: ${row.name.join('/')}`), []);
+    assert.deepEqual(rows.filter((row) => row.struck).map(at), []);
+    assert.deepEqual(rows.filter((row) => row.reachable !== (situation !== 'rest' || row.stacked)).map(at), []);
+    // A line of its own for a hidden button would be 26 px and more of nothing.
+    assert.deepEqual(rows.filter((row) => row.blank > 16).map((row) => `${at(row)}: ${row.blank} px of nothing`), []);
+    // The pencil's own box reaches 4 px further left than what is drawn in it.
+    assert.deepEqual(rows.filter((row) => Math.abs(row.wrapped) > 4).map((row) => `${at(row)}: ${row.wrapped} px off the price line`), []);
+    // Beside the columns a touch screen has both buttons in every row, and gives up the context for them up to 980 px.
+    assert.deepEqual(rows.filter((row) => row.context !== (row.width > (situation === 'touch' ? 980 : STACKED))).map(at), []);
+    if (situation === 'hover') {
+      const rest = await measureRows(chrome, { css: pages['en peak'].css, cases: Object.fromEntries(Object.entries(pages).map(([name, { html }]) => [name, html])), widths: WIDTHS, situation: 'rest' });
+      assert.deepEqual(rows.filter((row, i) => row.height !== rest[i].height).map(at), [], 'pointing at a row moves nothing');
+    }
+    if (situation === 'touch') assert.deepEqual(rows.filter(({ pencil: [w, h, apart] }) => w < 32 || h < 32 || apart < 8).map((row) => `${at(row)}: Rename ${row.pencil.join('/')}`), []);
     assert.deepEqual(rows.filter((row) => row.stacked !== (row.width <= STACKED)).map(at), []);
   });
 }
+
+test('model rows from the keyboard in a real Chrome: Tab stops at Rename and New chat of every row, both show then, and no row changes its height', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the keyboard goes unchecked');
+  const { css, html } = await mounted('en', PEAK);
+  const widths = [420, 1100];
+  for (const [i, stops] of (await Promise.all(widths.map((width) => measureKeys(chrome, { css, html, width })))).entries()) {
+    const width = widths[i];
+    for (const stop of ['mgo-rename', 'mgo-go']) assert.equal(stops.filter((at) => at.stop === stop).length, MODELS.length, `${width}px: ${stop} in every row`);
+    assert.deepEqual(stops.filter((at) => !at.stop || !at.shows || !at.ring || !at.still), [], `${width}px`);
+  }
+});
+
+test('the notes of a model row in a real Chrome: what its icons mean and what a discount is off from show when pointed at, reached with Tab and tapped', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the notes go unchecked');
+  const { css, html } = await mounted('zh', CALM);
+  for (const [selector, count, text] of [['.mgo-item .mgo-vis', MODELS.length, /^输入：文本、图片 · 输出：文本$/], ['.mgo-item .mgo-rate', MODELS.filter(([, , , was]) => was).length, /标价：ModelGo 价格目录里的折前价$/]]) {
+    const widths = [420, 1100];
+    for (const [i, tips] of (await Promise.all(widths.map((width) => measureTips(chrome, { css, html, width, selector })))).entries()) {
+      const width = widths[i];
+      assert.equal(tips.length, count);
+      for (const { text: said, ...seen } of tips) {
+        assert.match(said, text);
+        assert.deepEqual(seen, { before: false, hover: true, key: true, tap: true }, `${selector} ${width}px`);
+      }
+    }
+  }
+});
 
 /** The page as it opens, on usage, with the self-check folded (`folded`) or opened, and a saving or a loss against official prices. */
 const usagePage = async (lang, { folded = false, dearer = false } = {}) => {
@@ -114,6 +151,8 @@ test('the banner, the usage page and the self-check under it in a real Chrome: n
       const at = `${situation} ${area.case} ${area.width}px`;
       const shows = (text) => area.texts.some((t) => text.test(t));
       assert.deepEqual(area.covered, [], at);
+      assert.ok(area.charts.full, `${at}: activity spans the row above the charts`);
+      assert.ok(area.width <= 740 ? area.charts.stacked : area.charts.paired, `${at}: trend and model mix`);
       assert.ok(shows(/^(连接自检与更新|Self-check and updates)$/), `${at}: the way to the self-check is there`);
       for (const text of [/^(重新自检|Run again)$/, /^(自动更新|Update automatically)$/, /^(立即检查|Check now)$/, /HTTP 401/]) assert.equal(shows(text), !area.case.endsWith('folded'), `${at}: ${text}`);
       // The two places that say what is saved: the banner's first point, and the first figure of the usage page.
@@ -137,8 +176,8 @@ test('dearer than official is not drawn in the colour of a saving, and both read
   }
 });
 
-test('the image models in a real Chrome: the struck-out price shows by itself wherever the Models tab shows it, and nothing covers anything', { skip }, async () => {
-  assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
+/** The Images tab in both languages. */
+const imagePages = async () => {
   const cases = {};
   let css;
   const was = { 'gpt-image-2': { input: 5.1234, output: 30.4567 }, 'doubao-seedream-5.0-flash': { perCall: 0.0179 } };
@@ -160,10 +199,31 @@ test('the image models in a real Chrome: the struck-out price shows by itself wh
     cases[lang] = toHtml(page.find((n) => n.props.id === 'mgo-panel-image')[0]);
     css = styles.map((element) => element.textContent ?? '').join('\n');
   }
+  return { css, cases };
+};
+
+test('pressing a discount badge of an image model in a real Chrome opens its note and chooses nothing; pressing the row anywhere else chooses the model', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the rows go unchecked');
+  const { css, cases } = await imagePages();
+  const widths = [420, 550, 700, 1100];
+  const measured = await Promise.all(widths.map((width) => measurePicks(chrome, { css, html: cases.zh, width })));
+  for (const [i, { badges, rows }] of measured.entries()) {
+    const width = widths[i];
+    assert.deepEqual(badges, ['mouse', 'mouse', 'finger', 'finger'].map((how) => ({ how, note: true, chosen: '', asked: 0 })), `${width}px`);
+    // Mouse and finger, three rows at three places, and two more beside each of the two badges.
+    assert.equal(rows.length, 2 * (3 * 3 + 2 * 2));
+    assert.deepEqual(rows.filter((row) => row.chosen !== row.id || row.asked !== 1), [], `${width}px`);
+  }
+});
+
+test('the image models in a real Chrome: comparison prices stay in tooltips, and nothing covers anything', { skip }, async () => {
+  assert.ok(chrome, 'CI has a Chrome; without one the layout goes unchecked');
+  const { css, cases } = await imagePages();
   for (const area of await measurePages(chrome, { css, cases, widths: [...WIDTHS, 590, 591, 775, 776], situation: 'rest' })) {
     const at = `${area.case} ${area.width}px`;
     assert.deepEqual(area.covered, [], at);
-    for (const price of ['$5.1234 / $30.4567', '$0.0179']) assert.equal(area.texts.includes(price), area.width >= 660, `${at}: ${price}`);
+    assert.ok(area.texts.some((t) => /^(按张或按 Token 计费|Pricing varies by model)/.test(t)), `${at}: how images are charged is said by the switch`);
+    for (const price of ['$5.1234 / $30.4567', '$0.0179']) assert.equal(area.texts.includes(price), false, `${at}: ${price}`);
     for (const price of [/^\$4\.2345 \/ \$25\.2345$/, /^\$0\.0111$/, /^\$0\.05$/]) assert.ok(area.texts.some((t) => price.test(t)), `${at}: ${price}`);
   }
 });

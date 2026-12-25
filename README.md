@@ -92,12 +92,12 @@ export MODELGO_API_KEY=mgk_...
 <td width="50%" align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/modelgo/dsh-modelgo-provider/HEAD/docs/images/screenshot-models-zh-dark.png">
-  <img alt="ModelGo 页面的模型管理页签：顶部是连接状态、打码的密钥、更换密钥和控制台；一行写明价格来源、币种、有价格的模型数和读取时间；「场景推荐」列出编程开发的三个模型，各有评分、单任务成本、价格、「在列表里看」和「开始会话」；下面是搜索框、筛选和「按折扣排序」；Claude 一组展开，每行是模型名、可看图、ModelGo 价、「开始会话」和开关，有折扣的另有划线的官方价和折扣标识" src="docs/images/screenshot-models-zh-light.png" width="100%">
+  <img alt="ModelGo 页面的模型管理页签：顶部是连接状态、打码的密钥、更换密钥和控制台；一行写明价格来源、币种、有价格的模型数和读取时间；「场景推荐」列出编程开发的三个模型，各有评分、单任务成本、价格和「开始会话」；下面是搜索框、筛选和「按折扣排序」；Claude 一组展开，每行是模型名、输入和输出能力的图标、ModelGo 价和开关，有折扣的另有折扣标识" src="docs/images/screenshot-models-zh-light.png" width="100%">
 </picture>
 <br><sub>按厂商分组，选择要显示的模型，也可以改名</sub>
 </td>
 <td width="50%" align="center">
-<img alt="ModelGo 页面的用量统计页签（近 7 天）：第一格、最大的数字是比官方价省，其后是估算费用、Token、调用次数、缓存命中和缓存省下；下面是用量趋势、近 13 周的 Token 活动方格和模型分布" src="docs/images/screenshot-usage-zh.png" width="100%">
+<img alt="ModelGo 页面的用量统计页签（近 7 天）：第一格、最大的数字是比官方价省，其后是估算费用、Token、调用次数、缓存命中和缓存省下；下面是近 13 周的 Token 活动方格，再下面是用量趋势和模型分布" src="docs/images/screenshot-usage-zh.png" width="100%">
 <br><sub>用量统计页签：花了多少、用在哪</sub>
 </td>
 </tr>

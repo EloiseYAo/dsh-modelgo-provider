@@ -130,6 +130,7 @@ test('a name in a ranking, a model, a project or a day narrows what is shown, an
   await press((n, text) => text === 'Project');
   await press((n) => n.props.className === 'mgo-in-pick');
   assert.equal(asked().at(-1).payload.filter.kind, 'project');
+  assert.equal(inside((n) => n.props.className === 'mgo-heat-week').length, 13, 'Insight only shows the selectable weeks');
   const day = inside((n) => /mgo-heat-day.* go/.test(n.props.className ?? '')).at(-1);
   day.props.onClick();
   await page.settle();

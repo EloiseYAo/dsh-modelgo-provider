@@ -232,6 +232,7 @@ window.__ModuleLoader__.load({
       balanceLow: '账户余额不足，请充值后重试。',
       balanceArrears: '账户已欠费，请充值结清。',
       canSpend: '密钥可用额度',
+      quotaHint: '受账户余额和密钥限额影响；如果在「安全护栏」里设了预算，也受剩余预算影响。',
       noLimit: '不限',
       noKeyLimit: '未设限额',
       tinyDebt: (v) => `欠款不足 ${v}`,
@@ -359,11 +360,10 @@ window.__ModuleLoader__.load({
       byUseFrom: (n) => `输入 ${n} 起加价`,
       byUseOver: (n) => `输入超过 ${n} 后加价`,
       byUsePeak: (rate) => (rate ? `高峰时段价格 ×${rate}` : '高峰时段加价'),
-      byUseFind: '在列表里看',
-      byUseFindLabel: (id) => `在列表里看 ${id}`,
-      vision: '可看图',
+      vision: '图片输入',
       rename: '改名',
       renameFor: (id) => `${id} 的显示名称`,
+      modelIO: (text, image) => `输入：${image ? (text ? '文本、图片' : '图片') : '文本'} · 输出：文本`,
       context: (n) => `上下文 ${n}`,
       newModels: '新模型默认显示设置',
       newShow: '自动显示',
@@ -383,7 +383,7 @@ window.__ModuleLoader__.load({
       reset: '恢复默认',
 
       imageTitle: '对话生图',
-      imageFee: '费用按各模型自己的计价方式算（按张或按 token），单价见 ModelGo 官网的模型价格',
+      imageFee: '按张或按 Token 计费，具体单价见 ModelGo 官网。',
       artHint: '点击卡片查看示例提示词，任意生图模型均可使用。',
       artDefault: '当前生图模型  ',
       artHistory: '生成历史',
@@ -582,6 +582,8 @@ window.__ModuleLoader__.load({
       usageNoSession: '非会话调用',
       usageUntitled: '未命名会话',
       usageRecent: '最近调用',
+      usageRecentMore: (n) => `展开剩余 ${n} 条`,
+      usageRecentLess: '收起',
       usageColTime: '时间',
       usageColModel: '模型',
       usageColCost: '估算',
@@ -872,6 +874,7 @@ window.__ModuleLoader__.load({
       balanceLow: 'The account balance is too low. Top up to keep making calls.',
       balanceArrears: 'The account has an amount overdue. Top up to settle it.',
       canSpend: 'Available key quota',
+      quotaHint: 'Affected by the account balance and the key limit. If a budget is set in Guardrails, what is left of it also counts.',
       noLimit: 'No limit',
       noKeyLimit: 'No limit set',
       tinyDebt: (v) => `less than ${v} overdue`,
@@ -998,11 +1001,10 @@ window.__ModuleLoader__.load({
       byUseFrom: (n) => `costs more from ${n} input tokens`,
       byUseOver: (n) => `costs more above ${n} input tokens`,
       byUsePeak: (rate) => (rate ? `prices ×${rate} at peak hours` : 'costs more at peak hours'),
-      byUseFind: 'Show in list',
-      byUseFindLabel: (id) => `Show ${id} in the list`,
       vision: 'Image input',
       rename: 'Rename',
       renameFor: (id) => `Display name for ${id}`,
+      modelIO: (text, image) => `Input: ${image ? (text ? 'text and images' : 'images') : 'text'} · Output: text`,
       context: (n) => `${n} context`,
       newModels: 'Default visibility for new models',
       newShow: 'Show automatically',
@@ -1022,7 +1024,7 @@ window.__ModuleLoader__.load({
       reset: 'Restore defaults',
 
       imageTitle: 'Images in chat',
-      imageFee: 'Each model charges its own way (per image or per token). Rates are on the ModelGo website\'s model prices.',
+      imageFee: 'Pricing varies by model and is per image or per token. See ModelGo for rates.',
       artHint: 'Select a card to preview a prompt. Try it with any image model.',
       artDefault: 'Current image model  ',
       artHistory: 'History',
@@ -1221,6 +1223,8 @@ window.__ModuleLoader__.load({
       usageNoSession: 'Outside a session',
       usageUntitled: 'Untitled session',
       usageRecent: 'Latest calls',
+      usageRecentMore: (n) => `Show ${n} more ${n === 1 ? 'call' : 'calls'}`,
+      usageRecentLess: 'Show less',
       usageColTime: 'Time',
       usageColModel: 'Model',
       usageColCost: 'Estimate',
@@ -1706,6 +1710,9 @@ window.__ModuleLoader__.load({
       .mgo-heat-week{display:grid;grid-template-rows:repeat(7,minmax(0,1fr));gap:var(--gap);min-width:0}
       .mgo-heat-day{display:block;background:var(--mgo-soft);border-radius:clamp(1px,.42cqw,4px);position:relative}
       .mgo-heat-day:only-child{grid-row:1 / -1}
+      /* On a row of its own the 13 weeks fill the width: low cells, or the card would be half a screen high. */
+      .mgo-activity.wide .mgo-heat{aspect-ratio:auto;height:152px}
+      @container mgo (max-width:600px){.mgo-activity-modes{gap:9px}}
       .mgo-heat-day.l0{background:color-mix(in srgb,var(--mgo-ink3) 9%,var(--mgo-soft))}
       .mgo-heat-day.l1{background:#cbe5ff}
       .mgo-heat-day.l2{background:#68b4ff}
@@ -1800,6 +1807,9 @@ window.__ModuleLoader__.load({
       .mgo-right{flex:none;min-width:84px;text-align:right;font-variant-numeric:tabular-nums}
       .mgo-ellipsis{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .mgo-path{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;color:var(--mgo-ink3)}
+      .mgo-box-recent .mgo-recent-toggle{align-self:center;display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border:0;background:none;color:var(--mgo-ink2);font:inherit;font-size:12px;cursor:pointer}
+      .mgo-box-recent .mgo-recent-toggle:hover{color:var(--mgo-ink)}
+      .mgo-recent-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
       .mgo-table-wrap{border:1px solid var(--mgo-line);border-radius:12px;overflow:auto}
       .mgo-table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
       .mgo-table th{padding:8px 12px;border-bottom:1px solid var(--mgo-line);font-weight:500;color:var(--mgo-ink2);text-align:right;white-space:nowrap}
@@ -1916,6 +1926,7 @@ window.__ModuleLoader__.load({
       .mgo-funds-actions .mgo-link{background:var(--mgo-blue-soft);color:var(--mgo-blue-text)}
       .mgo-funds-detail{margin:0 16px;border-top:1px solid var(--mgo-line);font-size:12px}
       .mgo-funds-meta{justify-content:space-between;padding:10px 0;gap:4px 12px}
+      .mgo-funds-quota{display:inline-flex;align-items:center;gap:4px}
       .mgo-funds-detail strong{font-weight:500;color:var(--mgo-ink)}
       .mgo-limits li{display:grid;grid-template-columns:1.2fr 1fr 1.45fr 1fr 1fr;align-items:center;gap:5px 16px;padding:10px 0;border-bottom:1px solid var(--mgo-hair)}
       .mgo-limits li>:last-child{text-align:right}
@@ -2211,9 +2222,13 @@ window.__ModuleLoader__.load({
 
       /* prices in the model rows: columns line up from row to row */
       .mgo-item-main{display:flex;flex:1 1 0;align-items:center;gap:10px;min-width:0}
-      .mgo-facts{display:grid;grid-auto-flow:column;grid-template-columns:76px 180px 92px 40px 36px;align-items:center;justify-items:end;gap:10px;margin-left:auto}
-      .mgo-facts.go{grid-template-columns:76px 180px 92px 40px max-content 36px}
+      .mgo-facts{display:grid;grid-auto-flow:column;grid-template-columns:68px 180px 82px 40px 40px;align-items:center;justify-items:end;gap:10px;margin-left:auto}
       .mgo-facts>.mgo-vis{justify-self:start;white-space:nowrap}
+      .mgo-vis[role=img]{display:inline-flex;align-items:center;justify-content:center;gap:3px;position:relative;color:var(--mgo-ink3);cursor:help;border-radius:4px;min-width:68px;min-height:22px}
+      .mgo-vis:is(:hover,:focus-visible){color:var(--mgo-ink2)}
+      .mgo-vis-input{display:inline-flex;align-items:center;justify-content:flex-end;width:25px;gap:1px}
+      .mgo-vis>svg:first-of-type{opacity:.72}
+      .mgo-vis>.mgo-hover-tip{width:max-content;max-width:85cqw;padding:7px 10px;font-size:12px}
       .mgo-facts>.mgo-disc-cell{justify-self:start}
       .mgo-pcell{display:flex;flex-direction:column;align-items:flex-end;min-width:0;line-height:1.3}
       .mgo-was{font-size:11px;color:var(--mgo-ink3);text-decoration:line-through;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -2229,19 +2244,26 @@ window.__ModuleLoader__.load({
       body[data-ds-dark-theme] .mgo-disc.lite.clear{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.08))}
       .mgo-disc.lite.band::before{animation:none;display:none}
       .mgo-facts .mgo-disc small{font-size:10px}
-      body [data-mgo-panel] .mgo-facts .mgo-go{flex:none;height:26px;min-height:26px;padding:0 9px;font-size:12px}
+      .mgo-item-main .mgo-rename{display:inline-flex;flex:none;align-items:center;justify-content:center;width:24px;height:24px;padding:0;margin:0 -4px;border:0;border-radius:5px;background:none;color:var(--mgo-ink3);cursor:pointer}
+      .mgo-rename:is(:hover,:focus-visible){background:var(--mgo-blue-soft);color:var(--mgo-blue-text)}
+      .mgo-rename:focus-visible{outline:2px solid var(--mgo-blue-text);outline-offset:1px}
+      body [data-mgo-panel] .mgo-item-main .mgo-input{min-width:0;height:28px;padding:0 8px}
+      body [data-mgo-panel] .mgo-item-main .mgo-go{flex:none;height:26px;min-height:26px;padding:0 9px;font-size:12px}
+      /* Only beside the columns, where they keep a place on the name's line. In the stacked layout they may wrap to a line
+         of their own, which would be an empty one while they are hidden: there they always show. */
+      @media (hover:hover){@container mgo (width > 900px){
+        .mgo-item:not(:hover) .mgo-rename:not(:focus-visible),
+        .mgo-item:not(:hover) .mgo-go:not(:focus-visible){opacity:0;pointer-events:none}
+      }}
+      /* Wide enough for a finger, and clear of New chat beside it. */
+      @media (hover:none){.mgo-item-main .mgo-rename{width:32px;height:32px;margin:0 2px 0 0}}
       /* A long list holds one row per model: a backdrop blur per row (button, tile) makes Chrome drop
          paint tiles while scrolling, so rows keep the glass gradients without sampling the backdrop. */
       .mgo-item :is(.mgo-btn,.mgo-glass-tile,.mgo-disc,.mgo-tag-btn){-webkit-backdrop-filter:none;backdrop-filter:none}
       .mgo-tag-btn{display:inline-flex;align-items:center;gap:3px;border:0;font:inherit;font-size:11px;cursor:pointer}
       .mgo-tag-btn:hover{color:var(--mgo-ink)}
-      /* Hidden until the row is pointed at or focused, and then taking no room, so names are not cut for it. */
-      .mgo-item .mgo-rename{flex:none;height:26px;max-width:0;padding:0;overflow:hidden;opacity:0}
-      .mgo-item:hover .mgo-rename,.mgo-rename:focus-visible,.mgo-item:focus-within .mgo-rename{max-width:120px;padding:0 6px;opacity:1}
-      @media (hover:none){.mgo-item .mgo-rename{max-width:120px;padding:0 6px;opacity:1}}
-      .mgo-item .mgo-input{height:30px;min-width:120px;flex:0 1 260px}
       .mgo-item-sub{display:flex;flex-basis:100%;flex-wrap:wrap;gap:4px 10px;margin:0 0 6px 36px;font-size:12px;color:var(--mgo-ink3);font-variant-numeric:tabular-nums}
-      .mgo-item-sub+.mgo-item-sub{margin-top:-4px}
+      .mgo-item-sub+.mgo-item-sub{margin-top:-2px}
       .mgo-item-rules{flex-basis:100%;margin:0 0 8px 36px;padding:6px 10px;list-style:none;border-radius:10px;background:var(--mgo-soft);font-size:12px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums}
       .mgo-pricebar{display:flex;flex-direction:column;gap:2px}
       .mgo-pricebar .mgo-row{flex-wrap:nowrap}
@@ -2261,30 +2283,31 @@ window.__ModuleLoader__.load({
       .mgo-pick-price{display:block;margin-top:1px;font-size:12px;color:var(--mgo-ink2);font-variant-numeric:tabular-nums}
       .mgo-pick .mgo-disc{flex:none;padding:1px 8px;font-size:11.5px}
       .mgo-pick .mgo-disc small{display:inline;font-size:10px;font-weight:600;color:inherit}
-      /* A touch screen always shows Rename: the peak chip wraps above the price, and the name gets the room. */
+      /* Around the panel's default width the columns are tighter, for the name's sake. A long peak price can wrap. */
+      @container mgo (max-width:980px){
+        .mgo-facts{grid-template-columns:68px 142px 78px 38px 40px;gap:7px}
+        .mgo-item-main{gap:6px}
+        .mgo-item-main .mgo-name{gap:8px}
+      }
+      /* A touch screen always shows Rename and New chat: just above the stacked layout the context makes room for the name. */
       @media (hover:none){@container mgo (max-width:980px){
-        .mgo-facts{grid-template-columns:76px 150px 92px 40px 36px}
-        .mgo-facts.go{grid-template-columns:76px 150px 92px 40px max-content 36px}
+        .mgo-facts{grid-template-columns:68px 142px 78px 40px;gap:7px}
+        .mgo-facts>.mgo-context{display:none}
+        .mgo-item-main{row-gap:8px}
       }}
       /* Too narrow for the columns beside a readable name: the name on its own line, the facts under it, no context. */
       @container mgo (max-width:900px){
         .mgo-facts>.mgo-context{display:none}
         .mgo-item{position:relative;gap:4px 8px;padding:8px 60px 8px 19px}
-        .mgo-item>.mgo-item-main{flex-basis:100%;flex-wrap:wrap}
+        /* What wraps under the name starts where the price line does. */
+        .mgo-item>.mgo-item-main{flex-basis:100%;flex-wrap:wrap;box-sizing:border-box;padding-left:36px}
+        .mgo-item-main>:first-child{margin-left:-36px}
         .mgo-item-main .mgo-name{flex:0 1 auto}
-        .mgo-item .mgo-rename{order:1}
-        /* In a place kept for it at the end of the name's line: pointing at the row moves and covers nothing. */
-        @media (hover:hover){
-          .mgo-item>.mgo-item-main{box-sizing:border-box;padding-right:80px}
-          .mgo-item .mgo-rename{position:absolute;right:60px;top:9px}
-        }
-        .mgo-facts,.mgo-facts.go{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-left:36px}
+        .mgo-facts{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-left:36px}
         .mgo-facts>.mgo-vis:empty{display:none}
         .mgo-facts .mgo-pcell{flex-direction:row;align-items:baseline;gap:6px}
         .mgo-facts>.mgo-switch{position:absolute;right:16px;top:12px}
       }
-      /* Narrower, the struck-out price would push New chat to another line. */
-      @container mgo (width < 660px){:is(.mgo-facts,.mgo-art-price) .mgo-was{display:none}}
 
       /* discount badges: four tiers from the logo band */
       .mgo-disc{position:relative;isolation:isolate;display:inline-flex;align-items:baseline;gap:4px;padding:3px 11px;border-radius:999px;overflow:hidden;font-size:13px;font-weight:800;line-height:1.4;white-space:nowrap;cursor:default;
@@ -2445,8 +2468,7 @@ window.__ModuleLoader__.load({
       .mgo-use-price{font-size:11px;color:var(--mgo-ink2)}
       .mgo-use-price>div{margin-top:3px;display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-height:20px}
       .mgo-use-price .mgo-now{font-size:13px}
-      body [data-mgo-panel] .mgo-use-footer .mgo-btn{height:30px;min-height:30px;font-size:12px;padding:0 11px}
-      .mgo-use-go{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+      body [data-mgo-panel] .mgo-use-footer .mgo-btn{height:30px;min-height:30px;font-size:12px;padding:0 11px;margin-left:auto}
       .mgo-use-basis{margin-top:6px;padding-top:10px;border-top:1px solid var(--mgo-hair)}
       .mgo-use-basis .mgo-saving-info{vertical-align:middle}
       .mgo-use-links{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px}
@@ -2465,7 +2487,7 @@ window.__ModuleLoader__.load({
       body [data-mgo-panel] .mgo-rate .mgo-disc.compact{padding:1px 6px;border:0;border-radius:5px;cursor:inherit;line-height:18px;font-size:11.5px;font-weight:550;background:var(--mgo-ok-soft);color:var(--mgo-ok);font-variant-numeric:tabular-nums}
       .mgo-hover-tip{position:absolute;bottom:calc(100% + 7px);left:calc(50% + var(--tip-shift,0px));transform:translateX(-50%);display:none;flex-direction:column;gap:4px;z-index:10;width:min(234px,85vw);padding:12px;background:var(--mgo-card);box-shadow:0 4px 18px #0002;border:1px solid var(--mgo-line);border-radius:9px;white-space:normal;overflow-wrap:anywhere;font-size:11px;line-height:1.5;text-align:left;color:var(--mgo-ink2)}
       .mgo-rate-tip strong,.mgo-rate-tip .mgo-was{font-size:12px;color:var(--mgo-ink);text-decoration:none}
-      .mgo-rate:is(:hover,:focus):not([data-dismissed])>.mgo-hover-tip,
+      :is(.mgo-rate,.mgo-vis):is(:hover,:focus):not([data-dismissed])>.mgo-hover-tip,
       .mgo-saving-info:is(:hover,:focus-visible):not([data-dismissed])>.mgo-hover-tip{display:flex}
       .mgo-hover-tip::after{content:"";position:absolute;inset:100% 0 auto;height:9px}
       [data-below]>.mgo-hover-tip{bottom:auto;top:calc(100% + 7px)}
@@ -2571,7 +2593,9 @@ window.__ModuleLoader__.load({
       @container mgo (max-width:760px){[data-mgo-panel] .mgo-spark{display:none}}
       [data-mgo-panel] .mgo-panel>.mgo-usage-grid:not(.even){grid-template-columns:minmax(0,1.55fr) minmax(282px,1fr);gap:16px}
       :is([data-mgo-panel],.mgo-session-view) .mgo-box{border-radius:14px;padding:17px 19px}
+      [data-mgo-panel] .mgo-box-recent:has(>.mgo-recent-toggle){padding-bottom:6px}
       :is([data-mgo-panel],.mgo-session-view) .mgo-box-title{font-size:15px}
+      .mgo-usage-grid .mgo-section-head{min-height:34px}
       .mgo-mix select{border:0;color:var(--mgo-ink2);background:transparent;font:inherit;font-size:12px;cursor:pointer}
       .mgo-mix-bar{display:flex;gap:2px;border-radius:4px;overflow:hidden;height:10px;margin:8px 0}
       .mgo-mix-row{display:flex;align-items:center;gap:8px;min-height:30px;font-size:13px}
@@ -2661,10 +2685,18 @@ window.__ModuleLoader__.load({
       body:not([data-ds-dark-theme]) .mgo-art-id .mgo-logo{background:none}
       .mgo-art-vendor,.mgo-art-price{color:var(--mgo-ink2);font-size:12px}
       .mgo-art-price{text-align:right}
-      .mgo-pick .mgo-art-price{display:flex;flex-direction:column;align-items:flex-end;line-height:1.35}
       .mgo-art-price .mgo-pick-price{font-size:13px;font-weight:500;color:var(--mgo-ink);margin:0}
       .mgo-art-price .mgo-pick-price>span{color:var(--mgo-ink2);font-size:12px;font-weight:400;white-space:nowrap}
       .mgo-art-discount{display:flex;justify-content:center;white-space:nowrap}
+      /* The label's parts are cells of the row; behind them it covers all of it, so that pressing anywhere but the badge chooses the model. */
+      .mgo-art-list .mgo-pick{position:relative}
+      .mgo-art-list label{display:contents;cursor:inherit}
+      .mgo-art-list label::before{content:"";position:absolute;inset:0}
+      .mgo-art-list label>*,.mgo-pick .mgo-art-discount{position:relative}
+      .mgo-art-list label>input{order:1}
+      /* The badge's cell can be much wider than the badge: only the badge itself is not the label. */
+      .mgo-art-list .mgo-pick .mgo-art-discount{pointer-events:none}
+      .mgo-art-list .mgo-pick .mgo-rate{pointer-events:auto}
       .mgo-art-discount .mgo-hover-tip{white-space:normal}
       @media (forced-colors:none){
         .mgo-art-list input[type=radio]{appearance:none;display:grid;place-items:center;border:1.5px solid var(--mgo-off);border-radius:50%!important;background:var(--mgo-card);cursor:inherit}
@@ -2696,7 +2728,7 @@ window.__ModuleLoader__.load({
         .mgo-art-list .mgo-pick{row-gap:3px}
         .mgo-art-id{grid-column:1/3}
         .mgo-art-list input{grid-column:3;grid-row:1/3}
-        .mgo-pick .mgo-art-price{grid-row:2;align-items:flex-start;text-align:left;padding-left:33px}
+        .mgo-pick .mgo-art-price{grid-row:2;text-align:left;padding-left:33px}
         .mgo-pick .mgo-art-discount{grid-row:2;justify-content:flex-start}
       }
       @container mgo (max-width:550px){
@@ -3376,23 +3408,33 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * The price column of a model row: the official price struck out over
-     * ModelGo's usual one, the same kind of price in every row whether or not it
-     * has a discount. In a peak window a chip says so; what a call costs right
-     * now is on the chip's hint and in the line under the row.
+     * Keep the usual price in the column. Current peak rates are shown
+     * below the row and comparison prices in the discount tooltip.
      */
     function PriceCell({ t, facts }) {
-      const { price, off, discount: d, peakNow, unpriced } = facts;
+      const { price, peakNow, unpriced } = facts;
       if (!price) return unpriced ? h('span', { className: 'mgo-pcell' }, h('span', { className: 'mgo-tag plain mgo-nop', title: t.costReason[unpriced] ?? unpriced }, t.costNoPrice)) : h('span', { className: 'mgo-pcell' });
       const cur = price.currency;
-      const source = off?.from === 'catalog' ? t.priceFromCatalog(off) : off ? t.priceFromList(off) : undefined;
       // The multiplier of the window in force now, as the panel found it; not the first rule's.
       const rate = peakNow?.rate;
       return h('span', { className: 'mgo-pcell', title: t.priceTitle(unit(price.input, cur), unit(price.output, cur), unit(price.cacheRead, cur)) },
-        d ? h('span', { className: 'mgo-was', title: source }, t.priceCell(unit(off.input, cur), unit(off.output, cur))) : null,
         h('span', { className: 'mgo-now' },
           peakNow ? h('span', { className: 'mgo-peak-chip', title: t.priceInPeak(t.priceTitle(unit(peakNow.input, cur), unit(peakNow.output, cur), unit(peakNow.cacheRead ?? price.cacheRead, cur))) }, rate !== undefined ? t.peakChipRate(+Number(rate).toFixed(2)) : t.peakChip) : null,
           t.priceCell(unit(price.input, cur), unit(price.output, cur))));
+    }
+
+    // The DSH chat picker only serves text output. Older hosts report image support alone.
+    function ModelIO({ t, model }) {
+      const text = model.text !== false;
+      const label = t.modelIO(text, model.image);
+      const textMark = () => glyph(12, 'M3 3h10M8 3v10');
+      return h('span', { className: 'mgo-vis', role: 'img', tabIndex: 0, 'aria-label': label, ...tipEvents },
+        h('span', { className: 'mgo-vis-input' },
+          text ? textMark() : null,
+          model.image ? glyph(12, 'M3.5 2.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1ZM3 12l4-4 2 2 2-2 2.5 2.5M6 5.5a.5.5 0 1 1-1 0 .5.5 0 1 1 1 0') : null),
+        glyph(11, 'M2.5 8h11M9 3.5 13.5 8 9 12.5'),
+        textMark(),
+        h('span', { className: 'mgo-hover-tip', role: 'tooltip' }, label));
     }
 
     function ModelRow({ t, m, family, models, prices, start, onStart, isNew, focused = false }) {
@@ -3425,8 +3467,9 @@ window.__ModuleLoader__.load({
               m.recommended ? h('span', { key: 'tag', className: 'mgo-tag', title: t.recommendedHint }, t.recommended) : null,
               rules.length ? h('button', { key: 'rules', type: 'button', className: 'mgo-tag plain mgo-tag-btn', 'aria-expanded': open, 'aria-controls': open ? detailsId : undefined, title: t.priceTieredHint, onClick: () => setOpen(!open) },
                 t.priceTiered, glyph(10, open ? 'M4 10l4-4 4 4' : 'M4 6l4 4 4-4')) : null,
-              h('button', { key: 'rename', ref: back, type: 'button', className: 'mgo-btn quiet mgo-rename', disabled: locked, 'aria-label': `${t.rename}: ${m.id}`, onClick: () => setRenaming(draft.names[m.id] ?? '') },
-                glyph(12, 'M10.8 2.7l2.5 2.5L5.5 13H3v-2.5z'), t.rename),
+              h('button', { key: 'rename', ref: back, type: 'button', className: 'mgo-rename', disabled: locked, title: t.rename, 'aria-label': `${t.rename}: ${m.id}`, onClick: () => setRenaming(draft.names[m.id] ?? '') },
+                glyph(14, 'M10.5 3.5l2 2M2.5 13.5l3-.6 8-8a1.4 1.4 0 0 0-2-2l-8 8z')),
+              start ? h('button', { key: 'start', type: 'button', className: 'mgo-btn mgo-go', 'aria-label': t.startWithLabel(m.id), onClick: () => onStart(m.id) }, t.startWith) : null,
             ]
             : [
               h(Logo, { key: 'logo', family, id: m.id, size: 24 }),
@@ -3448,12 +3491,11 @@ window.__ModuleLoader__.load({
               }),
               label === m.id ? null : h('span', { key: 'id', className: 'mgo-id' }, m.id),
             ]),
-        h('span', { className: `mgo-facts${start ? ' go' : ''}` },
-          h('span', { className: 'mgo-vis' }, m.image ? h('span', { className: 'mgo-tag plain' }, t.vision) : null),
+        h('span', { className: 'mgo-facts' },
+          h(ModelIO, { t, model: m }),
           h(PriceCell, { t, facts }),
           h('span', { className: 'mgo-disc-cell' }, h(ModelDiscount, { t, facts })),
           h('span', { className: 'mgo-context', title: t.context(tokens(m.contextWindow)) }, tokens(m.contextWindow)),
-          start ? h('button', { type: 'button', className: 'mgo-btn mgo-go', 'aria-label': t.startWithLabel(m.id), onClick: () => onStart(m.id) }, t.startWith) : null,
           h('input', { id: switchId, type: 'checkbox', role: 'switch', className: 'mgo-switch', 'aria-label': t.modelSwitch(m.id), checked: shown, disabled: locked, onChange: toggle })),
         m.unlisted ? h('p', { className: 'mgo-item-sub mgo-unlisted' }, h('span', null, t.unlistedTag)) : null,
         rule ? h('p', { className: 'mgo-item-sub' },
@@ -3582,7 +3624,7 @@ window.__ModuleLoader__.load({
      * Two or three models for each use, with why. The Host sends only those that
      * pass every check now (lib/recommend.js); with none there is no block.
      */
-    function ByUse({ t, scenes, checked, models, prices, start, onModel }) {
+    function ByUse({ t, scenes, checked, models, prices, start }) {
       const [picked, setPicked] = useState(undefined);
       const [failed, setFailed] = useState(undefined);
       const listed = new Map(models.map((m) => [m.id, m]));
@@ -3609,9 +3651,7 @@ window.__ModuleLoader__.load({
               h('div', { className: 'mgo-use-price' },
                 h('span', null, t.byUseUnit),
                 h('div', null, h(PriceCell, { t, facts }), h(ModelDiscount, { t, facts }))),
-              h('div', { className: 'mgo-use-go' },
-                h('button', { type: 'button', className: 'mgo-btn quiet', 'aria-label': t.byUseFindLabel(id), onClick: () => onModel(id) }, t.byUseFind),
-                start ? h('button', { type: 'button', className: 'mgo-btn primary', 'aria-label': t.startWithLabel(id), onClick: () => setFailed(start(id) ? undefined : id) }, t.startWith) : null)));
+              start ? h('button', { type: 'button', className: 'mgo-btn primary', 'aria-label': t.startWithLabel(id), onClick: () => setFailed(start(id) ? undefined : id) }, t.startWith) : null));
         })),
         failed ? h('p', { className: 'mgo-msg bad', role: 'alert' }, t.startFailed(failed)) : null,
         h('details', { className: 'mgo-about' },
@@ -3659,7 +3699,7 @@ window.__ModuleLoader__.load({
           anyUnlisted || filter === 'unlisted' ? option('unlisted', t.filterUnlisted, t.unlistedHint) : null));
     }
 
-    function ModelsPanel({ t, models: given, prices, fresh: freshValue, call, onImages, focus, onModel }) {
+    function ModelsPanel({ t, models: given, prices, fresh: freshValue, call, onImages, focus }) {
       // One set for the block, the "recommended" mark, its filter and "Recommended only": the scenes of the
       // last price reading, `prices.byUse`. A reading that failed, refused or answered with a problem, or one
       // made from another model list than this, leaves it empty until one works: nothing is recommended on prices or a key that could not be checked.
@@ -3780,7 +3820,7 @@ window.__ModuleLoader__.load({
         data.writable ? null : h('p', { key: 'locked', className: 'mgo-notice warn' }, t.readOnly),
         data.pinned ? h('p', { key: 'pinned', className: 'mgo-notice' }, t.pinned(data.pinned)) : null,
         prices ? h(PriceBar, { key: 'prices', t, prices }) : null,
-        h(ByUse, { key: 'use', t, scenes, checked: byUse?.checked, models: data.models, prices: prices?.value, start, onModel }),
+        h(ByUse, { key: 'use', t, scenes, checked: byUse?.checked, models: data.models, prices: prices?.value, start }),
         h('div', { key: 'find', className: 'mgo-row mgo-model-tools' },
           modelSearch(t.search, query, look(setQuery)),
           h('div', { className: 'mgo-row mgo-model-filters', role: 'group', 'aria-label': t.filters },
@@ -3994,22 +4034,19 @@ window.__ModuleLoader__.load({
         const price = prices?.shown?.[id];
         const family = familyOf(id);
         const recommended = !missing && id === artRecommendations[example];
-        const { off, discount } = facts;
-        const was = price && discount && off ? (off.perCall !== undefined ? unit(off.perCall, price.currency) : t.priceCell(unit(off.input, price.currency), unit(off.output, price.currency))) : null;
         const rate = price?.perCall !== undefined ? unit(price.perCall, price.currency)
           : price && Number.isFinite(price.input) && price.output > 0 ? t.priceCell(unit(price.input, price.currency), unit(price.output, price.currency)) : null;
-        return h('label', { key: id, className: 'mgo-pick' },
+        // The badge has a note of its own to open, so it is beside the label: pressing it must not choose the model.
+        return h('div', { key: id, className: 'mgo-pick' }, h('label', null,
           h('span', { className: 'mgo-art-id' }, h(Logo, { family, id, size: 24 }),
             h('span', null, missing ? t.imageGone(id) : id),
             recommended ? h('span', { className: 'mgo-tag mgo-art-rec' }, t.recommended)
               : newIds.has(id) ? h('span', { className: 'mgo-tag mgo-tag-new', title: t.freshTagHint }, t.freshTag) : null),
           h('span', { className: 'mgo-art-vendor' }, artVendor(id)),
-          h('span', { className: 'mgo-art-price' },
-            rate && was ? h('span', { className: 'mgo-was', title: off.from === 'catalog' ? t.priceFromCatalog(off) : t.priceFromList(off) }, was) : null,
-            rate ? h('span', { className: 'mgo-pick-price' }, rate, price.from ? h('span', null, t.artFrom) : null,
+          h('span', { className: 'mgo-art-price' }, rate ? h('span', { className: 'mgo-pick-price' }, rate, price.from ? h('span', null, t.artFrom) : null,
             price.perCall === undefined ? h('span', { title: price.imageOutput ? t.artUnit : t.imagePerM }, ' / 1M') : h('span', null, t.imagePerImage)) : '—'),
-          h('span', { className: 'mgo-art-discount' }, price && rate ? h(ModelDiscount, { t, facts: { ...facts, price } }) : null),
-          h('input', { type: 'radio', name: 'mgo-image-model', value: id, checked: model === id, disabled: missing, onChange: () => image.pick(id) }));
+          h('input', { type: 'radio', name: 'mgo-image-model', value: id, checked: model === id, disabled: missing, onChange: () => image.pick(id) })),
+          h('span', { className: 'mgo-art-discount' }, price && rate ? h(ModelDiscount, { t, facts: { ...facts, price } }) : null));
       };
       return [
         h('div', { key: 'head', className: 'mgo-row mgo-art-head' },
@@ -4252,7 +4289,9 @@ window.__ModuleLoader__.load({
       const [expanded, setExpanded] = useState(false);
       const estimate = (n, unit) => [h('small', { key: 'approx' }, '≈'), money(n, unit)];
       const rows = [...(limit ? [{ ...limit, name: t.limitKey }] : []), ...budgets.map((row) => ({ ...row, name: t.budgetNames[row.scope] ?? t.budgetOther }))];
-      const metric = (label, value) => h('div', { className: 'mgo-row mgo-funds-value' }, h('span', null, label), h('strong', null, value));
+      const metric = (label, value, info) => h('div', { className: 'mgo-row mgo-funds-value' },
+        h('span', null, label),
+        info ? h('span', { className: 'mgo-funds-quota' }, h('strong', null, value), info) : h('strong', null, value));
       const label = (row) => `${row.name}${t === ZH ? '（' : ' ('}${t.period(row.period, row.every)}${t === ZH ? '）' : ')'}`;
       const line = (row, i) => {
         const over = Math.max(-row.remaining, row.spent - row.amount);
@@ -4267,6 +4306,7 @@ window.__ModuleLoader__.load({
           h('span', null, reset ? t.fundsReset(when(t, row.resetsAt)) : null));
       };
       const short = balance && balance.status !== 'ok';
+      const quota = canSpend === null ? (rows.length || short ? t.sharedUnknown : personal ? t.noLimit : t.noKeyLimit) : estimate(canSpend, currency);
       const topup = (className) => h(TopupLink, { t, href: funds.topup?.[t === ZH ? 'zh' : 'en'], className });
       // Nothing left although there is a balance: what is used up is a limit or a budget, and it is named.
       const title = balance ? t.fundsTitle : t.fundsTitleTeam;
@@ -4279,7 +4319,8 @@ window.__ModuleLoader__.load({
         h('div', { className: 'mgo-funds-box' },
           h('div', { className: 'mgo-row mgo-funds-head' },
             balance ? metric(t.balance, tiny(balance.available) ? t.tinyDebt(money(0.0001, balance.currency)) : estimate(balance.available, balance.currency)) : null,
-            metric(t.canSpend, canSpend === null ? (rows.length || short ? t.sharedUnknown : personal ? t.noLimit : t.noKeyLimit) : estimate(canSpend, currency)),
+            // “No limit” is not worked out from a limit or a budget, so there is nothing to explain.
+            metric(t.canSpend, quota, personal && quota !== t.noLimit ? h(InfoTip, { label: t.canSpend, id: 'mgo-key-quota-note' }, t.quotaHint) : null),
             personal && shared === false ? null : metric(t.sharedLabel, shared === true ? t.sharedUsed : shared === false ? t.sharedFree : t.sharedUnknown),
             h('div', { className: 'mgo-row mgo-funds-actions' },
               h('button', { type: 'button', 'aria-expanded': expanded, onClick: () => setExpanded((open) => !open) }, t.fundsDetails, glyph(13, 'M3 6l5 5 5-5')),
@@ -4623,7 +4664,7 @@ window.__ModuleLoader__.load({
             h(CheckPanel, { key: 'check', t, call, version, active: checking && tab === 'usage', onDone: () => { void k.check(); void models.refresh(); } }),
             h(UpdateSettings, { key: 'updates', t, call, allowed: updateAllowed }))]],
         ['insight', t.tabInsight, () => h(InsightPanel, { t, call, active: tab === 'insight' })],
-        ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices, fresh: freshValue, call, focus, onModel: showModel, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })],
+        ['models', t.tabModels, () => h(ModelsPanel, { t, models, prices, fresh: freshValue, call, focus, onImages: () => { setTab('image'); document.getElementById('mgo-tab-image')?.focus(); } })],
         image.data && !image.data.available ? null : ['image', t.tabImage, () => h(ImagePanel, { t, image, call, active: picked === 'image', prices: prices.value, fresh: freshValue })],
       ].filter(Boolean);
       // Without a key the page opens on setting one; with one, on usage.
@@ -4861,8 +4902,8 @@ window.__ModuleLoader__.load({
       return weeks;
     }
 
-    /** The kept weeks, whatever the range chosen above. With `onDay`, a day can be chosen (`day`: the one that is). */
-    function Activity({ t, days, bounds, onDay, day, hint }) {
+    /** The kept weeks, whatever the range chosen above. With `onDay`, a day can be chosen (`day`: the one that is); `wide`: on a row of its own. */
+    function Activity({ t, days, bounds, wide, onDay, day, hint }) {
       const [mode, setMode] = useState('daily');
       const weeks = activityGrid(days, bounds, mode);
       const cells = weeks.flat().filter((d) => !d.blank);
@@ -4889,10 +4930,10 @@ window.__ModuleLoader__.load({
           h('h3', { className: 'mgo-box-title mgo-grow' }, t.usageActivity),
           h('div', { className: 'mgo-activity-modes', role: 'group', 'aria-label': t.usageActivity },
             Object.entries(modes).map(([id, name]) => h('button', { type: 'button', key: id, 'aria-pressed': mode === id, onClick: () => setMode(id) }, name)))),
-        weeks.length ? h('div', { className: 'mgo-activity', style: { '--weeks': weeks.length } },
+        weeks.length ? h('div', { className: `mgo-activity${wide ? ' wide' : ''}`, style: { '--weeks': weeks.length } },
           h('div', { className: 'mgo-heat', role: 'group', 'aria-label': modes[mode], onKeyDown: step },
             weeks.map((week) => h('div', { className: 'mgo-heat-week', key: week[0].day }, week.map(cell)))),
-          h('p', { className: 'mgo-note' }, t.activityPeriod(weeks.length, kept[0].day, kept.at(-1).day), hint ? ` ${hint}` : null)) : h('p', { className: 'mgo-note' }, t.usageNone));
+          h('p', { className: 'mgo-note' }, t.activityPeriod(weeks.length, kept[0].day, kept.at(-1).day), mode !== 'weekly' && hint ? ` ${hint}` : null)) : h('p', { className: 'mgo-note' }, t.usageNone));
     }
 
     // The input classes (lib/breakdown.js INPUT_PARTS).
@@ -5069,7 +5110,9 @@ window.__ModuleLoader__.load({
           })) : null);
     }
 
+    const RECENT_PREVIEW = 15;
     function UsageBoard({ t, call, newSession, onCleared, onModels, connected }) {
+      const [recentExpanded, setRecentExpanded] = useState(false);
       const [range, setRange] = useState('7d');
       const [groupBy, setGroupBy] = useState('family');
       const [span, setSpan] = useState({ from: localDay(daysBack(6)), to: localDay(Date.now()) });
@@ -5082,6 +5125,7 @@ window.__ModuleLoader__.load({
       const [clearFailed, setClearFailed] = useState(undefined);
       const turn = useRef(0);
       const sessionOf = useSessionRows();
+      useEffect(() => { setRecentExpanded(false); }, [range, span.from, span.to]);
       useEffect(() => {
         if (!call) return undefined;
         const mine = turn.current += 1;
@@ -5215,6 +5259,8 @@ window.__ModuleLoader__.load({
         // Calls without a price have no extra to show: none priced is "—", some priced say how many were left out.
         h('div', { className: 'mgo-right' }, r.calls && r.unpriced !== r.calls ? h(Amount, { t, value: r.extra, currency }) : '—',
           r.calls ? h('div', { className: 'mgo-note' }, r.unpriced === r.calls ? t.usageExtraNone(r.unpriced) : r.unpriced ? `${t.usageExtra} · ${t.usageUnpricedShort(r.unpriced)}` : t.usageExtra) : null));
+      const recent = recentExpanded ? data.recent : data.recent.slice(0, RECENT_PREVIEW);
+      const remaining = data.recent.length - RECENT_PREVIEW;
       const sessionsShown = data.bySession.slice(0, 8);
       const sessionBox = box('sessions', t.usageSessions,
         h('span', { className: 'mgo-note' }, [data.sessionCount > sessionsShown.length ? t.usageSessionsOf(sessionsShown.length, data.sessionCount) : null, t.usageSessionsScope].filter(Boolean).join(' · ')),
@@ -5266,6 +5312,7 @@ window.__ModuleLoader__.load({
                 : tile(t.usageSaved, h(Amount, { t, value: sum.saved, currency }), sum.savedUnknown ? `${t.usageSavedSub} · ${t.usageSavedSome(sum.savedUnknown)}` : t.usageSavedSub),
             ])),
           unpriced ? hitFact(t, sum) : null),
+        h(Activity, { key: 'activity', t, days: data.activity ?? [], bounds, wide: true }),
         h('div', { key: 'row1', className: 'mgo-usage-grid' },
           box('chart', t.trend,
             // Nothing to chart by cost when no call has a price.
@@ -5273,12 +5320,11 @@ window.__ModuleLoader__.load({
               h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': metric === 'tokens', onClick: () => setMetric('tokens') }, t.usageChartTokens),
               h('button', { type: 'button', className: 'mgo-pill', 'aria-pressed': metric === 'cost', onClick: () => setMetric('cost') }, t.usageChartCost)),
             h(UsageChart, { t, series: data.series, metric: chartMetric, currency }), chartMetric === 'cost' ? est : null),
-          h(Activity, { key: 'activity', t, days: data.activity ?? [], bounds })),
-        h(ModelMix, { key: 'mix', data, t, currency }),
+          h(ModelMix, { key: 'mix', data, t, currency })),
         box('recent', t.usageRecent, est,
-          data.recent.length ? h('div', { className: 'mgo-table-wrap' }, h('table', { className: 'mgo-table' },
+          recent.length ? h('div', { className: 'mgo-table-wrap' }, h('table', { className: 'mgo-table' },
             h('thead', null, h('tr', null, [t.usageColTime, t.usageColModel, t.usageInput, t.usageCacheRead, t.usageCacheWrite, t.usageOutput, t.usageColLatency, t.usageColCost].map((name) => h('th', { key: name, scope: 'col' }, name)))),
-            h('tbody', null, data.recent.map((row, i) => h('tr', { key: `${row.time}-${i}` },
+            h('tbody', { id: 'mgo-recent-calls' }, recent.map((row, i) => h('tr', { key: `${row.time}-${i}` },
               h('td', null, when(t, row.time)),
               h('td', null, h('span', { className: 'mgo-cell-model' }, h(Logo, { family: familyOf(row.model), id: row.model, size: 18 }), h('span', null, row.model), tags(row))),
               h('td', null, row.input.toLocaleString()),
@@ -5286,7 +5332,11 @@ window.__ModuleLoader__.load({
               h('td', null, row.cacheWrite.toLocaleString()),
               h('td', null, row.output.toLocaleString()),
               h('td', null, latency(row)),
-              h('td', null, row.cost === undefined ? h('span', { className: 'mgo-dim' }, t.costNoPrice) : h(Amount, { t, value: row.cost, currency }))))))) : nothing),
+              h('td', null, row.cost === undefined ? h('span', { className: 'mgo-dim' }, t.costNoPrice) : h(Amount, { t, value: row.cost, currency }))))))) : nothing,
+          remaining > 0 ? h('button', {
+            type: 'button', className: 'mgo-link mgo-recent-toggle', 'aria-controls': 'mgo-recent-calls', 'aria-expanded': recentExpanded,
+            onClick: () => setRecentExpanded((open) => !open),
+          }, recentExpanded ? t.usageRecentLess : t.usageRecentMore(remaining), glyph(13, 'M3 6l5 5 5-5')) : null),
         note,
         h('details', { key: 'detail', className: 'mgo-details' }, h('summary', null, t.moreStats),
           h('div', { className: 'mgo-stack' },

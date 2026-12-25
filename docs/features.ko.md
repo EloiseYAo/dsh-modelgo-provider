@@ -14,15 +14,15 @@
 
 ## 잔액과 한도
 
-페이지에 계정 잔액과 이 키로 더 쓸 수 있는 금액을 표시합니다. **Quota details**를 열면 키 이름, 한도, 예산 사용 현황, 초기화 시각을 볼 수 있습니다. 팀 키로는 더 쓸 수 있는 금액, 키 자체의 한도, 공유 예산의 상태만 표시합니다. 잔액 부족으로 호출이 실패하면 대화에 **Top up**과 **Try again**이 나타납니다(**Try again**에는 DSH 0.2.2-rc.2 이상 필요). 게이트웨이가 지원하지 않으면 이 부분은 표시되지 않습니다. 게이트웨이가 나중에 다시 시도하라고 응답하면 마지막 수치를 갱신 시각과 함께 남겨 둡니다.
+개인 계정에는 계정 잔액과 키의 사용 가능 금액이 표시됩니다. **Quota details**를 열면 키 이름, 한도, 예산 사용 현황, 초기화 시각을 확인할 수 있습니다. 사용 가능 금액 옆의 정보 아이콘에서 Guardrails 예산에 대한 설명을 확인할 수 있습니다(사용 가능 금액이 "No limit"이면 아이콘이 없습니다). 팀 키로는 더 쓸 수 있는 금액, 키 자체의 한도, 공유 예산의 상태만 표시합니다. 잔액 부족으로 호출이 실패하면 대화에 **Top up**과 **Try again**이 나타납니다(**Try again**에는 DSH 0.2.2-rc.2 이상 필요). 게이트웨이가 지원하지 않으면 이 부분은 표시되지 않습니다. 게이트웨이가 나중에 다시 시도하라고 응답하면 마지막 수치를 갱신 시각과 함께 남겨 둡니다.
 
 ## 표시할 모델 고르기
 
-**Plugins → ModelGo**의 **Models** 탭에서는 모델이 공급사별로 묶여 있습니다. 하나씩 또는 그룹 단위로 켜고 끄고, 검색하고, Recommended / Image input / Discounted로 필터링하고(숨긴 모델은 **More filters**에 있음), 할인율순으로 정렬하고, 표시 이름을 바꾸거나, 추천 모델만 남길 수 있습니다. **Restore defaults**를 포함한 모든 변경은 즉시 적용되고 저장됩니다. 사이트에 나중에 추가된 모델은 자동으로 표시하거나, 직접 켤 때까지 숨겨 둘 수 있습니다.
+**Plugins → ModelGo**의 **Models** 탭에서는 모델이 공급사별로 묶여 있습니다. 하나씩 또는 그룹 단위로 켜고 끄고, 검색하고, Recommended / Image input / Discounted로 필터링하고(숨긴 모델은 **More filters**에 있음), 할인율순으로 정렬하고, 표시 이름을 바꾸거나, 추천 모델만 남길 수 있습니다. 이름을 바꾸려면 모델 행에 마우스를 올리고 이름 옆의 연필 아이콘을 누르세요. 비워 두면 기본 이름으로 돌아갑니다. 좁은 창과 터치 화면에서는 연필 아이콘이 항상 표시되며, Tab 키로도 이동할 수 있습니다. **Restore defaults**를 포함한 모든 변경은 즉시 적용되고 저장됩니다. 사이트에 나중에 추가된 모델은 자동으로 표시하거나, 직접 켤 때까지 숨겨 둘 수 있습니다.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/screenshot-models-en-dark.png">
-  <img alt="ModelGo 페이지의 Models 탭. 상단에 연결 상태, 가려진 키, Replace key, Console. 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄. Pick by use에는 Coding용 모델 세 개가 있고 각각 점수, 작업당 비용, 가격, Show in list, New chat 표시. 그 아래 검색창, 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, Image input, ModelGo 가격, New chat, 스위치. 할인이 있는 행에는 취소선이 그어진 공식 가격과 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
+  <img alt="ModelGo 페이지의 Models 탭. 상단에 연결 상태, 가려진 키, Replace key, Console. 가격 출처, 통화, 가격이 있는 모델 수, 읽은 시각을 알려 주는 줄. Pick by use에는 Coding용 모델 세 개가 있고 각각 점수, 작업당 비용, 가격, New chat 표시. 그 아래 검색창, 필터, By discount. 펼쳐진 Claude 그룹의 각 행에 모델 이름, 입력과 출력 종류를 나타내는 아이콘, ModelGo 가격, 스위치. 할인이 있는 행에는 할인 배지도 표시" src="images/screenshot-models-en-light.png" width="100%">
 </picture>
 
 ## 용도별로 고르기
